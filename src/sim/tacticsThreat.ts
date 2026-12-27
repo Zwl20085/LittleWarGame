@@ -131,7 +131,7 @@ export function standoff(u: Unit, t: Unit | null): boolean {
 export function movesUp(world: World, u: Unit, t: Unit | null, sn: Sense, slot: V2 | null): boolean {
   const foe = sn.tank;
   const w = u.primary;
-  if (!ARMOUR_FACING_AB.on || !ARMOUR_FACING_AB.moveUp || t || !foe || !w || !slot || !hasAntiTank(u) || !armoured(foe)) return false;
+  if (!ARMOUR_FACING_AB.on || t || !foe || !w || !slot || !hasAntiTank(u) || !armoured(foe)) return false;
   const d = dist(u.pos, foe.pos);
   const want = w.range * ARMOUR_FACING.upK;
   if (d <= want || d > w.range + ARMOUR_FACING.upM) return false;

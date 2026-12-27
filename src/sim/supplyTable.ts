@@ -7,28 +7,21 @@ import { NECK } from './commandTable';
  */
 
 /**
- * Switches (A/B in the lab: `--ab SUPPLY_AB.states=off`). The per-front convoy code and stage C's route were deleted
+ * Switches (A/B in the lab: `--ab SUPPLY_AB.carriers=off`). The per-front convoy code and stage C's route were deleted
  * in the stage D review (switches `byMission`, `network`): all off is no longer the build before stage D.
  *   field        the denial field and the trace are computed at all (off: every query answers "open", no pockets)
- *   inSupply     sim.inSupply (income, stock intake, belts, the capital's cut-off ring) is a case of the trace
- *   dumps        forward dumps at intervals behind an advancing party
- *   consumption  the dispatch cap has a consumption-rate term (off: proportional to the deficit only)
  *   handover     a truck's hand-over is not throttled by the crowd of takers beyond what the area cap allows
  *   interdiction trucks refuse cut links and may refuse or be turned back on interdicted ones
- *   states       FULL / STRETCHED / CUT change fire, movement, morale regain and the fuel clock (supplyState.ts)
  *   surrender    a broken squad in a sealed pocket with a captor lays down its arms
  *   culmination  an HQ's party that runs down, loses its route or is pocketed halts and holds (judgeParties)
  *   retreat      rout, fall-back and the walk home go to supplyState.rearOf, a stock on other ground is skipped
  *   carriers     units in contact are fed by carriers from a truck within reach, at half rate
- *   leadDump     an advancing party's first dump is laid at its supply point
  *   economy      supply is bought (SUPPLY_ECON.mPerSp) as it enters a stock; off: free as before
  *   budget       the scheduler keeps a supply reserve and puts off MGs while supply binds (supplyBudget.ts)
- *   posture      aggression falls with the share of stretched and cut units; a half-cut front starts no push
  *   works        a fixed weapon's refill is by its ground and drawn from a stock (worksRefill)
- *   batteries    mortars and howitzers of a front are a mission of their own (kind 'battery')
  *   byBurn       hand-over rate is SUPPLY_FEED.burnMul x the weapon's use, never under the flat rate
  */
-export const SUPPLY_AB = { field: true, inSupply: true, dumps: true, consumption: true, handover: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true, budget: true, posture: true, works: true, batteries: true, byBurn: true, interdiction: true };
+export const SUPPLY_AB = { field: true, handover: true, surrender: true, culmination: true, retreat: true, carriers: true, economy: true, budget: true, works: true, byBurn: true, interdiction: true };
 
 export const SUPPLY_NET = {
   /** The field of a faction is rebuilt every this many seconds; factions are staggered over the ticks between. */
@@ -125,7 +118,7 @@ export const SUPPLY_FEED = {
   carryM: 240,
   /** `SUPPLY_AB.byBurn`: a unit is handed ammunition at burnMul x what its weapon uses in continuous fire (ammoCost / interval), when that is more than the flat rate (logistics.rearm_per_second); and the units with the fewest seconds of fire left are served first. */
   burnMul: 1.3,
-  /** `SUPPLY_AB.batteries`: mortars and howitzers of a front are a mission of their own (key `<front>g`): the trucks drive to the battery, standing this far behind its middle, and unload a dump there; the crews draw in full (not the carriers' share). */
+  /** Mortars and howitzers of a front are a mission of their own (key `<front>g`): the trucks drive to the battery, standing this far behind its middle, and unload a dump there; the crews draw in full (not the carriers' share). */
   batteryStandoffM: 30,
   carryShare: 0.5,
   carryBelow: 0.7,

@@ -1,4 +1,4 @@
-import { createHomeThreat, type HomeThreat } from './homeguard';
+import { createHomeThreat, type HomeThreat } from './capitalState';
 import type { SectorBoard } from './sectors';
 import type { DefenceBoard } from './defenceTable';
 import type { FireBoard } from './fireTable';
@@ -12,7 +12,7 @@ export interface HighCommand {
   fullness: number;
   /** Decisive offensive: enemy faction whose capital the plan goes for (-1 = none; groups/forcePlanInput.ts). */
   finishTarget: number;
-  /** The threat to the capital (homeguard.ts). */
+  /** The threat to the capital (capitalState.ts). */
   homeThreat: HomeThreat;
   /** The player's arrows (tasks.ts). */
   tasks: TaskBoard;

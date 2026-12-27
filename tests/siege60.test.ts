@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
+import { capitalSecond } from '../src/sim/capitalState';
 import { advanceProduction } from '../src/sim/production';
 import type { Faction, ProductionOrder, Unit } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 
-/** 6.0 a siege is a superiority around the capital, not an enemy in sight (production.ts capitalBesieged). Capital of side 0 at (1000, 1500). */
+/** 6.0 a siege is a superiority around the capital, not an enemy in sight (capitalState.ts). Capital of side 0 at (1000, 1500). */
 const data = loadGameData();
 const v = data.rules.victory;
 const places: LabPlace[] = [{ id: 'west', pos: { x: 2200, z: 1500 }, kind: 'town', owner: 0 }, { id: 'east', pos: { x: 4500, z: 1500 }, kind: 'town', owner: 1 }];
@@ -28,7 +29,7 @@ const order = (): ProductionOrder => {
   return { id: w.newId(), unitId: 'infantry', facility: inf.facility, slot: 0, manual: true, remaining: 0, total: inf.buildSeconds, costP: inf.costP, costM: inf.costM, blocked: false, spawn: { ...w.hqPos(0) }, placeId: 'none' };
 };
 const kill = (us: Unit[]): void => { for (const u of us) u.hp = 0; w.removeDead(); w.spatial.rebuild(w.aliveUnits); };
-const second = (): void => { advanceProduction(w, f, 1); w.tick += w.tickHz; w.spatial.rebuild(w.aliveUnits); };
+const second = (): void => { capitalSecond(w, () => true); advanceProduction(w, f, 1); w.tick += w.tickHz; w.spatial.rebuild(w.aliveUnits); };
 
 beforeEach(() => { w = emptyMatch(data, map, places, 1, 300, 1).world; f = w.factions[0]; o = order(); f.orders = [o]; });
 

@@ -1,3 +1,4 @@
+import { dutyOf } from './engineerDuty';
 import { beltRules, levelOf } from './beltTable';
 import {
   DRAWN, DEFENCE_TEMPLATES, TEMPLATE_RULES, drawnOf, polyLength, sideNormal,
@@ -7,7 +8,6 @@ import { refund, trySpend } from './economy';
 import { addBay, bayCostP, bayExists, traceOnWorld } from './fieldworks';
 import { askLabour, isLabourSite } from './fortplans';
 import { startMinefield, tierRules } from './minefields';
-import { ENGINEER_AB } from './engineerTable';
 import { startWire, wireAt, wireCost, wireSections } from './wire';
 import { assignJob, enemyNear, jobOf, startStructure, STRUCT, structureDef, structureSiteOk } from './structures';
 import { Ground } from './terrain';
@@ -143,7 +143,6 @@ export const maxTrenchLevel = (world: World): number => beltRules(world)?.levels
 export function templateAvailable(world: World, template: DefenceTemplate): boolean {
   const rule = TEMPLATE_RULES[template];
   if (rule.minesAheadM !== null && !tierRules(world)) return false;
-  if (rule.wireAheadM != null && !ENGINEER_AB.wire) return false;
   return rule.trench <= maxTrenchLevel(world);
 }
 
@@ -472,7 +471,7 @@ export function planDrawnLines(world: World, f: Faction): void {
     }
     for (const id of line.engineers) {
       const u = world.unitAlive(id);
-      if (!u || u.manual || u.routing || open.length === 0 || jobOf(u) !== null) continue;
+      if (!u || u.manual || u.routing || open.length === 0 || dutyOf(u) !== null) continue; // (on an errand he comes back to the line after it)
       const site = open.reduce((b, x) => (dist(x.pos, u.pos) < dist(b.pos, u.pos) ? x : b));
       assignJob(u, site);
       hands++;

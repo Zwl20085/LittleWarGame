@@ -85,8 +85,6 @@ export interface TransportJob {
   /** What the job cost when ordered (refunded if it is dropped before any work). */
   readonly costP?: number;
   readonly costM?: number;
-  /** Since when the assigned worker has been unfit (manual, routing, riding, far); undefined = fit. */
-  unfitSince?: number;
 }
 
 /** An engineer road: a → b, and the water gaps it bridged (mirrored to the main thread, transportsnap.ts). */

@@ -3,7 +3,7 @@ import { applyOverrides, parseOverride, type DataText } from './overrides';
 /**
  * `--set` / `--ab`: change numbers for one run without editing a file.
  *
- *   HALT_FIRE_AB=off            a switch (every yes/no field of it); `=on` puts its shipped values back
+ *   TRAFFIC_AB=off              a switch (every yes/no field of it); `=on` puts its shipped values back
  *   REACH_SLOTS_AB.goal=off     one field of a switch
  *   FIRE_HALT.fireS=6           a field of any exported UPPER_CASE table of src/sim or src/data (dots go deeper)
  *   FIRE_HALT.fireS*=1.5        also += ; numbers only

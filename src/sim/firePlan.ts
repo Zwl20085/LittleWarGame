@@ -3,7 +3,7 @@ import { countFire, FIRE, FIRE_COUNT, missionLive, type FireBoard, type FireMiss
 import { aimAhead, steadyWorth } from './artilleryAim';
 import { fixHalfM } from './fireCounter';
 import { bridgeOnOwnRoute, friendWithin, openMission, placeOf, placeSeen, placeSigma, reaches, safeM } from './fireMission';
-import { eyesNeeded, shellable } from './observation';
+import { shellable } from './observation';
 import { hostileMask } from './spatial';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -28,7 +28,7 @@ function places(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, bins:
     const at = { x: c.x / c.v, z: c.z / c.v };
     if (!b.batteries.some((t) => t.guns.length > 0 && t.guns.filter((id) => { const u = world.unitAlive(id); return !!u && reaches(world, u, at); }).length * 2 >= t.guns.length)) continue;
     const eyes = placeSeen(world, f.id, at);
-    if (!eyes && eyesNeeded()) continue;
+    if (!eyes) continue;
     if (friendWithin(world, f.id, at, safeM(placeSigma(FIRE.planRangeM, eyes, false, 0))) || bridgeOnOwnRoute(world, f, at)) continue;
     out.push(at);
     if (out.length === n) break;
@@ -100,7 +100,7 @@ export function planCounterBattery(world: World, f: Faction, b: FireBoard): void
     // (again only when it has fired since: a battery that has gone is not shelled)
     if (x.n < FIRE.counter.minFixes || x.at <= x.shelledAt + FIRE.kinds.counterBattery.maxS / 2) continue;
     if (!b.batteries.some((t) => t.guns.some((id) => { const u = world.unitAlive(id); return !!u && u.setup === 'set' && reaches(world, u, x.p); }))) continue;
-    if (eyesNeeded() && !placeSeen(world, f.id, x.p) && !(b.counterFirst && seenGuns(world, f, x.p))) { countFire(FIRE_COUNT.refused, 'counterBattery:unseen'); continue; }
+    if (!placeSeen(world, f.id, x.p) && !(b.counterFirst && seenGuns(world, f, x.p))) { countFire(FIRE_COUNT.refused, 'counterBattery:unseen'); continue; }
     // (6.0 battle groups: with its guns in sight it is laid on them, not on the mean of what was heard)
     const seen = b.counterFirst ? seenGuns(world, f, x.p) : null;
     const at = seen ?? x.p;

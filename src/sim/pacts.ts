@@ -1,7 +1,7 @@
 import { cancelMission } from './fireMission';
 import { missionLive } from './fireTable';
 import { cancelArrow6 } from './groups/playerOrders';
-import { playerTakes } from './worksHold';
+import { clearDuty } from './engineerDuty';
 import {
   createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, refuse, sidesOut, toWar,
   type DiplomacyRules, type EndReason, type PactState, type Proposal, type Worths,
@@ -110,7 +110,7 @@ function sendHome(w: World, u: Unit): void {
   if (!decides(w.factions[u.owner]) || u.manual || u.routing) return;
   let to = w.hqPos(u.owner);
   for (const o of w.objectives) if (o.owner === u.owner && dist(o.pos, u.pos) < dist(to, u.pos)) to = o.pos;
-  playerTakes(u);
+  clearDuty(u);
   u.manual = { type: 'move', dest: { ...to }, arrivedAt: null, hold: false };
   u.thinkAt = 0;
   u.repathAt = 0;

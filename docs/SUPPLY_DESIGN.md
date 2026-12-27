@@ -463,7 +463,7 @@ is narrower than `openNeckM` (= `NECK.minWidthM`, 240 m) somewhere, or trucks re
 a leaky pocket; else `open`. Deviations from 5.2 as designed: ground that is linked on foot but has no truck route
 is `interdicted`, not `cut`; a screen thinner than its denial radius does not seal. Pockets: `pocketsOf(world, f)`,
 `pocketOf(world, u)`, `enemyPocketsOf` with id, since, sealed, seal quality, cells, outline, units, centre, stock
-inside, `gapAt`, `reliefFrom`, captor. `sim.inSupply` = `linkedAt` (switch `SUPPLY_AB.inSupply`);
+inside, `gapAt`, `reliefFrom`, captor. `sim.inSupply` = `linkedAt` ;
 `capitalCutOff.ts` is unchanged and fed by it. `neck.ts` was NOT replaced: `supplyNet.corridorOf` feeds it the
 field's walls and the same table width, so there is one corridor model.
 
@@ -494,8 +494,8 @@ overlay). No truck is lost "by rule" on an interdicted link: fire does that.
 ### 5.8 As built: steps 3, 4 and 5 (2026-12-24)
 
 Files: `supplyState.ts` (unit states, surrender, retreat, the verdict on parties), `supplyView.ts` (the overlay's
-data), `SUPPLY_STATE` and `SUPPLY_ECON` tables; switches `SUPPLY_AB.states`, `.surrender`, `.culmination`,
-`.retreat`, `.carriers`, `.leadDump`, `.economy` (all on).
+data), `SUPPLY_STATE` and `SUPPLY_ECON` tables; switches `SUPPLY_AB.surrender`, `.culmination`,
+`.retreat`, `.carriers`, `.economy` (all on).
 
 **Step 3.** A unit is FULL / STRETCHED / CUT by the trace of its ground (open / interdicted / cut), held 10 s; CUT's
 penalties start 30 s later: fire interval x1.25 (mortar x1.5, howitzer x2; STRETCHED mortar x1.25, howitzer x1.5),
@@ -613,7 +613,7 @@ cut). The snapshot's flag word is full (24 bits of a float32), so the mark rides
 field. The counter's dot (amber / red), the empty-magazine pip (DRY), the selection panel ("in supply / stretched /
 cut off", "no convoy lately") and the morale rule all read these.
 
-**Batteries (`SUPPLY_AB.batteries`, `.byBurn`).** Cause of "the guns starve and the rifles do not", by lab sweep
+**Batteries (`SUPPLY_AB.byBurn`).** Cause of "the guns starve and the rifles do not", by lab sweep
 (`supply-guns-in-contact`, 8 minutes, 44 enemy squads every minute, mortars 60 m and howitzers 200 m behind the line;
 lowest mean / mean of the last 120 s, guns | MG; delivered over used):
 
@@ -666,7 +666,7 @@ under the 15 to 25 % aimed at; the cap of 0.2 bought a third less than was used 
 fill (the first run of 5.9) the spend sits at the cap, 24 %. The price is the owner's number; 0.75 gave 14.5 % (the
 cap binds). Works A/B (`SUPPLY_AB.works`) in `combined-v-fortified` and `infantry-v-fortified`: identical (those
 arenas have no stocks: nothing to measure), hence the rate taken back to today's. Posture A/B
-(`SUPPLY_AB.posture`) in `line-equal-war` and `line-2to1-blobs`: identical (nobody is stretched or cut there).
+(posture) in `line-equal-war` and `line-2to1-blobs`: identical (nobody is stretched or cut there).
 
 **Older estimates that still live beside the trace**, each with why:
 

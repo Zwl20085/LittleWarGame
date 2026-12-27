@@ -12,7 +12,7 @@ const memory = (over: Partial<PlanMemory>): PlanMemory => ({ ...newPlanMemory(),
 const op = (over: Partial<NonNullable<PlanMemory['op']>> = {}): Partial<PlanMemory> => ({ op: { option, phase: 'assault', since: 0, ...over } as PlanMemory['op'] });
 const plan = (go: boolean | null): Pick<ForcePlan, 'main' | 'tasks'> => (go === null ? { main: null, tasks: new Map() }
   : { main: { option, phase: 'assault', ratio: [1], first: [[7]], second: [], entries: [1] }, tasks: new Map([[7, { go }]]) as unknown as ForcePlan['tasks'] });
-const out = (homeAlert: boolean): Partial<PlanMemory> => ({ out: { finishTarget: null, aggression: 0, homeAlert, homeEnemy: 0 } });
+const out = (homeAlert: boolean): Partial<PlanMemory> => ({ out: { finishTarget: null, homeAlert, homeEnemy: 0 } });
 
 describe('the name of what the plan does', () => {
   it('an operation is an offensive from its go on, with its objective, also while a later step waits for its own go', () => {

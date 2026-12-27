@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { ENCIRCLE } from '../src/sim/commandTable';
 import { createMatch } from '../src/sim/sim';
-import { capitalCutOff, capitalRefillShare, cutOffRules, ringExits, waysOut } from '../src/sim/capitalCutOff';
+import { capitalOutput, capitalRefill, capitalSecond } from '../src/sim/capitalState';
+import { capitalCutOff, cutOffRules, ringExits, waysOut } from '../src/sim/capitalCutOff';
 import { stockSecond } from '../src/sim/settlements';
 import type { GameData } from '../src/data/types';
 import { dist } from '../src/sim/vec';
@@ -27,14 +28,16 @@ function capitalGain(w: World): number {
   w.factions[0].logistics = 120;
   const hq = w.hqPos(0);
   // Only the capital's own spot is "our ground": every exit ring point and every other place is cut.
-  stockSecond(w, (f, p) => f !== 0 || dist(p, hq) < 1);
+  const connected = (f: number, p: { x: number; z: number }): boolean => f !== 0 || dist(p, hq) < 1;
+  capitalSecond(w, connected);
+  stockSecond(w, connected);
   return cap.stock;
 }
 
 describe('5.1 capital cut off', () => {
   it('the shipped table has the rule on at a 0.4 share', () => {
     const w = worldWith(true);
-    expect(cutOffRules(w)).toMatchObject({ on: true, share: 0.4 });
+    expect(cutOffRules(w)).toMatchObject({ on: true, share: 0.4, income_share: 0.65 });
   });
 
   it('a capital has road exits on its ring; cut off when none is on its ground, not when one is', () => {
@@ -74,6 +77,9 @@ describe('5.1 capital cut off', () => {
     const keys = (w: World): string[] => w.log.filter((e) => e.faction === 0).map((e) => e.key);
     expect(keys(on)).toContain('log.capitalCutOff');
     expect(keys(off)).not.toContain('log.capitalCutOff');
+    // One cause, one set of consequences: its own output is down too, at any time of the match.
+    expect(capitalOutput(on, on.factions[0])).toBe(cutOffRules(on).income_share);
+    expect(capitalOutput(off, off.factions[0])).toBe(1);
     // Reconnected: full refill again and a note.
     const cap = on.places.find((p) => p.capitalOf === 0)!;
     cap.stock = 0;
@@ -81,8 +87,10 @@ describe('5.1 capital cut off', () => {
     const way = waysOut(on, 0)[0];
     on.spawnUnit(0, 'infantry', { ...way });
     on.spatial.rebuild(on.aliveUnits);
+    capitalSecond(on, yes);
     stockSecond(on, yes);
     expect(keys(on)).toContain('log.capitalReconnected');
+    expect(capitalOutput(on, on.factions[0])).toBe(1);
   });
 });
 
@@ -105,15 +113,16 @@ describe('6.0 what is an encirclement (capitalCutOff.ts)', () => {
     const one = waysOut(w, 0)[0];
     const open = (_f: number, p: { x: number; z: number }): boolean => dist(p, one) < 1;
     const share = cutOffRules(w).share;
+    const refill = (connected: typeof open): number => { capitalSecond(w, connected); return capitalRefill(w, w.factions[0]); };
     const notes = (): number => w.log.filter((l) => l.faction === 0 && l.key.startsWith('log.capital')).length;
-    expect(capitalRefillShare(w, 0, no)).toBe(share);
+    expect(refill(no)).toBe(share);
     const n = notes();
-    for (let i = 0; i < 6; i++) { w.tick += 6 * w.tickHz; expect(capitalRefillShare(w, 0, i % 2 ? no : open)).toBe(share); }
+    for (let i = 0; i < 6; i++) { w.tick += 6 * w.tickHz; expect(refill(i % 2 ? no : open)).toBe(share); }
     expect(notes()).toBe(n);
     w.spawnUnit(0, 'infantry', { x: one.x + 10, z: one.z });
     w.spatial.rebuild(w.aliveUnits);
-    expect(capitalRefillShare(w, 0, no)).toBe(share); // (he stands there, and the enemy still commands the road behind him)
-    expect(capitalRefillShare(w, 0, open)).toBe(1);
+    expect(refill(no)).toBe(share); // (he stands there, and the enemy still commands the road behind him)
+    expect(refill(open)).toBe(1);
     expect(notes()).toBe(n + 1);
   });
 });

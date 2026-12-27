@@ -51,9 +51,6 @@ export function beltLines(world: World, owner: number): BeltLine[] {
   return out.sort((x, y) => x.id - y.id);
 }
 
-/** The line a bay belongs to, or null. */
-export const lineWith = (world: World, bay: Fort): BeltLine | null => beltLines(world, bay.owner).find((l) => l.bays.some((f) => f.id === bay.id)) ?? null;
-
 /** What an attacker faces on a stretch of trench. */
 export interface BeltStrength {
   /** Mean level of the bays along the stretch by length (0: no trench), and the highest. */

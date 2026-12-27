@@ -4,6 +4,7 @@ import type { GameData } from '../src/data/types';
 import { capitalGates, capitalTownRadius, clearOfRoad, openGround } from '../src/sim/capitalGates';
 import { formationOf } from '../src/sim/formationTable';
 import { musterRules, musterSecond, musterSlotOf, musterDuty, pickGate } from '../src/sim/muster';
+import { capitalSecond } from '../src/sim/capitalState';
 import { advanceProduction, pickPlace, placeSlots } from '../src/sim/production';
 import { logisticsRules, placeOwner } from '../src/sim/settlements';
 import { createMatch } from '../src/sim/sim';
@@ -144,6 +145,7 @@ describe('5.1 muster: roll-out at a capital gate', () => {
     for (let i = 0; i < 60; i++) w.spawnUnit(1, 'infantry', { x: hq.x + 60 + (i % 8) * 4, z: hq.z + Math.floor(i / 8) * 4 });
     w.spatial.rebuild(w.aliveUnits);
     const known = new Set(w.units.keys());
+    capitalSecond(w, () => true);
     advanceProduction(w, f, 1);
     expect(freshUnits(w, known).length).toBe(0);
     expect(o.blocked).toBe(true);

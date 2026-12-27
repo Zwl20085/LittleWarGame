@@ -151,20 +151,13 @@ and the counter-strokes set intents, and their units stay under the one reflex l
 strikes the squad off through `leaveSector`, a reserve off its roll, an axis off its force). The planners that take
 units without an intent of their own (garrisons, occupations, raids, hunts, rearguards, infiltration, the doctrine's
 manoeuvre and siege parties, spearheads, tank riders, exit blocks, SECURE-REAR, the home guard) ask
-`takeable(u, 'detach' | 'home')` / `claim(...)`: a detachment gets no mission's unit, the home guard gets any. The
-player's direct order and focus order call `playerTakes`. `behavior.thinkUnit` calls `auditOwned`: a mission's unit
+`takeable(u, 'detach' | 'home')` / `claim(...)`: a detachment gets no mission's unit, the home guard gets any. `behavior.thinkUnit` calls `auditOwned`: a mission's unit
 whose `opRole` or `spearhead` somebody wrote past the door is counted (`OWN_COUNT.takenWithoutTransfer`) and its
 mission told; the test runs three minutes of both sides' planners and asserts 0. Every intent field has a reader
 (listed in `unitIntent.ts`): `mayHalt: never` and stance `withdraw` (`withdrawing`: no halt on the way), `mayHalt:
 bounds` (`byBounds` in `fireHalt.forwardOrder`), stance `delay` + `holdUntil` (`standsFast`: a rearguard does not
 back out before its time), `facing` (crew guns set up for a mission; squad frontage), `tempo: fast` (`hurries` in
-`fireHalt.presses`). **Engineers at work** are inside the door: a free engineer on a works job (`structures.assignJob`, a road / rail job)
-is held as `works`, one on a crossing errand (charges, an ordered pontoon, a breach, a bridge repair) as `crossing`
-(`holdWorks`, renewed by the job's registry, lapsing with the job); `takeable` and `transfer` refuse takers of the
-same or a lower priority, a higher one has the job dropped (`onWorksRelease`), `sectors.attackForce` leaves them
-out, and the job-givers (works dispatch, demolition, pontoon, the breach pool, bridge repair, road / rail jobs) take
-only free engineers (`freeForWorks`: no intent, role `line`, no spearhead) unless the order named one (`takeNamed`).
-The player's engineer orders (engineers on a drawn line, named for charges or a pontoon) call `playerTakes`.
+`fireHalt.presses`). **Engineers at work**: one book, `engineerDuty.ts` (`docs/SYSTEMS.md`).
 **The player's drawn arrow** is carried out by battle groups (`groups/playerOrders.ts`), not by manual orders. **Stand points** (`standPoint.ts`) are never in
 the side's own wire or minefield (`inOwnObstacle`); a drawn line of template `wire` is not manned. **Rearguard:** a
 sector with two or more squads that falls back leaves the squad farthest
@@ -580,7 +573,7 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   (`protection.ts`: hit x1.2, small arms x1.15, no cover) and fire at 0.3 of their accuracy
   (`TERRAIN_COMBAT.wadingHitMul`); nobody is ordered to stand in one. No vehicle wades (`FORD_RULES.vehiclesWade`);
   a pontoon may span any channel up to 70 m (`PONTOON_ORDER.maxWidthM`: every narrow stretch, fordable or not),
-  never a wide one. Queries for other systems: `riverClassAt`, `riverAt`, `riverWidthAt`, `fordableStretches`,
+  never a wide one. Queries for other systems: `riverAt`, `fordableStretches`,
   `fordWatchPoints`, `deckSiteAt`.
 - **As built, second round (stage C follow-ups):**
   - *Who wades:* one rule, `riverProfile.wadesFords(u)`: men on foot only. No vehicle, no squad riding its trucks
@@ -633,16 +626,16 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   - *Column on the deck:* `column.columnMul` asks `mouthStop` (the oncoming-traffic yield of `deckTraffic.ts`, and, with
     `farBlock` on, the blocked far mouth for a unit short of the water).
   - *Numbers for planners and UI:* `crossingStatus(world, owner)` (per crossing: waiting and passing per bank, by
-    row, far mouth blocked, lane direction), `queueLength`, `capacityOf(kind)`.
+    row, far mouth blocked, lane direction), `capacityOf(kind)`.
   - *Retired:* `crossingGate.ts` and its switch `CROSSING_GATE_AB` (the gate of every front, off since 5.1) are
     deleted with `CROSSING.squad.approachCap`; `tests/crossingGate51` became `tests/crossingArbiter60` (its storm
     scene kept with the same limits; its scene of the every-front gate has no door left to test).
   - *Spacing on the deck (was a known regression):* `tests/bridgeLanes51` asks 4.5 m on the deck and 10 m between
     waiting squads again (measured 5.0 m and 11.9 m; was 3.6 m and 8.7 m). Causes fixed: a squad took the lane of its
     march file although its route turned off to the other side beyond the deck and so crossed the other file at the
-    far mouth (`deckLane.footLaneSide`, `DECK_EXIT`, switch `DECK_LANE_AB.exitSide`); the stagger between the two
+    far mouth (`deckLane.footLaneSide`, `DECK_EXIT`); the stagger between the two
     files was not kept on the approach (`COLUMN.approachStaggerM`); a leader held up at the far mouth and already
-    turned was not seen by the squad behind it (`COLUMN.deckHeadingRad`, `deckTurn*`; switch `LANE_KEEP_AB`).
+    turned was not seen by the squad behind it (`COLUMN.deckHeadingRad`, `deckTurn*`).
   - *Measured* (movement lab, `scripts/lab/scenarios/movement/arbiter.json`): see `docs/LABS.md`.
 - **Known regressions of the wider rivers (open):**
   - `tests/railApproach` `KNOWN_TURN`: four rail junctions beside bank-side stations turn more than 6 deg per 3 m
@@ -728,7 +721,7 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 
 9. **Guns fire only at what is seen** (owner, 2026-12-24: "只打看得见的"). Mortars and howitzers, in open and fog mode alike,
    need somebody of their side to see the target at every round; nothing is fired from memory. The same holds for the HQ's
-   fire missions. The player's own barrage on a drawn place needs no observer (`STAGE_E_SPEC.md` 6.3, `OBSERVE_AB`).
+   fire missions. The player's own barrage on a drawn place needs no observer (`STAGE_E_SPEC.md` 6.3).
 
 10. **Artillery's share of kills** (owner): 25 to 30 % of all kills over a whole war, and at most 35 % in any 5 minutes of
    it. Not met by the last measured war (after-30min, seed 7, old structure): 4 % in minutes 0 - 5, 44 % in 5 - 10, 52 % in

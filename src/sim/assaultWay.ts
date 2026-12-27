@@ -82,6 +82,3 @@ export function wayPoint(world: World, u: Unit, t: Unit, rank: number): V2 {
   if (k.way.via && !k.turned) return k.way.via;
   return dist(u.pos, k.way.stand) < 6 ? t.pos : k.way.stand;
 }
-
-/** Bearing (deg off straight) of the way `u` is on, null: none. */
-export const wayAngle = (u: Unit): number | null => kept.get(u)?.way.angle ?? null;
