@@ -62,6 +62,11 @@ interface UnitState { level: SupplyLevel; since: number; want: SupplyLevel; want
 const states = new WeakMap<Unit, UnitState>();
 const blank = (now: number): UnitState => ({ level: 0, since: now, want: 0, wantSince: now, routSince: -1, pocket: 0, caught: false });
 
+/** The staff's copy of a unit (staff.ts): CUT since then, or not cut (null). */
+export const copyCut = (u: Unit, since: number | null): void => { if (since === null) states.delete(u); else states.set(u, { ...blank(since), level: 2, want: 2 }); };
+/** Since when `u` is CUT; null: it is not. */
+export const cutSince = (u: Unit): number | null => { const s = states.get(u); return s && s.level === 2 ? s.since : null; };
+
 export const statesOn = (): boolean => SUPPLY_AB.field && SUPPLY_AB.states;
 
 /** The supply level of `u`: 0 FULL, 1 STRETCHED, 2 CUT (as held for `holdS`). */

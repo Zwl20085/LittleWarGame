@@ -86,3 +86,9 @@ export function scaleRules(rules: Rules, k: number): Rules {
 export function scaledData(data: GameData, k: number): GameData {
   return { ...data, rules: scaleRules(data.rules, k) };
 }
+
+/** The data a match of `config` is played with: at its army scale (without one: the rules' own; in tests 10). */
+export function matchData(base: GameData, config: { readonly armyScale?: number }): GameData {
+  const isTest = !!(globalThis as { process?: { env?: Record<string, string> } }).process?.env?.VITEST;
+  return scaledData(base, config.armyScale ?? (isTest ? 10 : (base.rules.proposed_defaults.army_scale ?? 1)));
+}

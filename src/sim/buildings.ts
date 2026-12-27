@@ -154,6 +154,10 @@ export function isCollapsed(world: World, k: number): boolean {
   return ledgers.get(world)?.collapsed.has(k) ?? false;
 }
 
+/** The buildings that have fallen, in the order they fell; and the staff's copy of them (staff.ts). */
+export const collapsedList = (world: World): readonly number[] => [...(ledgers.get(world)?.collapsed ?? [])];
+export const copyCollapsed = (world: World, list: readonly number[]): void => { for (const k of list) ledger(world).collapsed.add(k); };
+
 export function collapsedCount(world: World): number {
   return ledgers.get(world)?.collapsed.size ?? 0;
 }

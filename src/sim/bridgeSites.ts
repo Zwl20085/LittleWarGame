@@ -157,6 +157,9 @@ export function bridgeSites(t: Terrain): readonly BridgeSite[] {
   return s;
 }
 
+/** Another view of the same terrain (staff.ts) has the same sites, whatever has been laid since they were first read. */
+export function shareBridgeSites(of: Terrain, to: Terrain): void { cache.set(to, bridgeSites(of)); }
+
 /**
  * Id of the site of `kind` nearest (x, z) within `maxM`, or -1. For the renderer: a road plan
  * is built from the same `Terrain.bridges` entry (same centre), a rail plan from the rendered

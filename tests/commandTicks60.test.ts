@@ -3,7 +3,9 @@ import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf, setTask } from '../src/sim/groups/battleGroups';
 import { COMMAND_TICKS, commandPart, lookCommand, orderCommand } from '../src/sim/groups/command6';
-import { orderForce } from '../src/sim/groups/forcePlanInput';
+import { orderForce, takeForce } from '../src/sim/groups/forcePlanInput';
+import { takeStaff } from '../src/sim/staff';
+import type { Faction } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 
 /** 6.0 LOOK AND ORDER (groups/command6.ts): the order is given a fixed number of ticks after the look, to the groups as they are then. */
@@ -18,6 +20,9 @@ const scene = (own = 20): World => {
   return world;
 };
 
+/** The first thing of the order: the staff's answer comes in. */
+const take = (world: World, f: Faction): void => takeForce(world, f, takeStaff(world, f)!);
+
 describe('look and order', () => {
   it('each side looks and orders once a second, in this order and at this distance, and no two sides share a tick', () => {
     const at = new Map<number, string>();
@@ -31,6 +36,8 @@ describe('look and order', () => {
     expect(at.size).toBe(8);
     // (none in the ticks of the once-a-second work and of the sight)
     expect([0, 10].some((t) => at.has(100 + t))).toBe(false);
+    // (nor in those of the front field: sim.step)
+    expect([33, 38].some((t) => at.has(100 + (t % 20)))).toBe(false);
   });
 
   it('the look tells nobody; the order waits as plain data and is given once', () => {
@@ -39,6 +46,9 @@ describe('look and order', () => {
     lookCommand(world, f);
     const groups = groupsOf(world, 0);
     expect(groups.length).toBeGreaterThan(2);
+    expect(groups.every((g) => g.task === null)).toBe(true);
+    expect(f.forcePlan!.written).toBeUndefined();
+    take(world, f);
     expect(groups.every((g) => g.task === null)).toBe(true);
     const written = f.forcePlan!.written!;
     expect(written.tasks.length).toBe(groups.length);
@@ -56,6 +66,7 @@ describe('look and order', () => {
     f.groups!.list = f.groups!.list.filter((g) => g.id !== gone.id);
     f.groups!.rev++;
     setTask(world, taken, { kind: 'hold', area: { a: { x: 700, z: 900 }, b: { x: 700, z: 1000 }, depthM: 100 }, facing: 0, level: 2, byPlayer: true });
+    take(world, f);
     const his = JSON.stringify(taken.task);
     orderForce(world, f);
     expect(gone.task).toBeNull();
@@ -68,6 +79,7 @@ describe('look and order', () => {
     const world = scene(40);
     const f = world.factions[0];
     lookCommand(world, f);
+    take(world, f);
     const w = f.forcePlan!.written!;
     expect(w.op).not.toBeNull();
     const first = w.op!.groups[0];

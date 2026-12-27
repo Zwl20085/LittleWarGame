@@ -40,6 +40,9 @@ function sameParams(a: Record<string, string | number>, b: Record<string, string
   return na === nb;
 }
 
+/** What a runtime change of the terrain may touch round its box (m). */
+export const TERRAIN_CHANGE_PAD_M = 24;
+
 export const FACTION_COLORS =['#3D78A8', '#BA7D34', '#856DA8', '#3F8B83', '#A8457A', '#5FA8B8'];
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 const PERSONALITIES: Personality[] = ['balanced', 'armor', 'infantry', 'mechanized', 'artillery'];
@@ -96,12 +99,15 @@ export class World {
   frontInfo: FrontInfo[] = [];
   /** Called when terrain changes at runtime (pontoon bridges): navigation must refresh. */
   onTerrainChanged: ((a: V2, b: V2) => void) | null = (a: V2, b: V2): void => {
+    this.terrainChanges.push([{ x: a.x, z: a.z }, { x: b.x, z: b.z }]);
     // Refresh only the changed box on every navigation grid built so far (flow fields reset).
-    const pad = 24;
+    const pad = TERRAIN_CHANGE_PAD_M;
     for (const g of this.navCache.values()) {
       g.refreshArea(this.terrain, Math.min(a.x, b.x) - pad, Math.min(a.z, b.z) - pad, Math.max(a.x, b.x) + pad, Math.max(a.z, b.z) + pad);
     }
   };
+  /** The boxes of those changes, in order (the staff's copy of the terrain follows them: staff.ts). */
+  readonly terrainChanges: [V2, V2][] = [];
   /** 3.0 roads and railways (road graph, rail lines, trains, engineer road / rail jobs; initTransport). */
   transport: TransportState | null = null;
   /** Sound-ranged enemy batteries (counter-battery intel). */
@@ -116,13 +122,14 @@ export class World {
   private nextId = 1;
   private readonly navCache = new Map<number, NavGrid>();
 
-  constructor(readonly data: GameData, readonly config: MatchConfig) {
+  /** `of`: a second world over the same ground (staff.ts); without it the map is made from the config. */
+  constructor(readonly data: GameData, readonly config: MatchConfig, of?: { readonly map: MapDef; readonly terrain: Terrain }) {
     this.tickHz = data.rules.simulation.tick_hz;
     this.dt = 1 / this.tickHz;
-    this.map = config.mapId === 'generated'
+    this.map = of ? of.map : config.mapId === 'generated'
       ? generateMap({ seed: config.seed, factions: config.factions, size: config.mapSize ?? 'medium' })
       : MAPS[config.mapId]();
-    this.terrain = new Terrain(this.map);
+    this.terrain = of ? of.terrain : new Terrain(this.map);
     this.spatial.setBounds(this.terrain.width, this.terrain.depth);
     this.rngCombat = new Rng(config.seed);
     this.rngScatter = new Rng(config.seed ^ 0x9e3779b9);
