@@ -43,10 +43,12 @@ interface CodecState {
   /** Resolves true once the probe transcoded; false: images only. */
   transcoder: Promise<boolean>;
   manifest: Promise<ReadonlyMap<string, Ktx2Entry>> | null;
-  onError: (what: string, err: unknown) => void;
 }
 
-const state: CodecState = { loader: null, support: null, override: null, transcoder: Promise.resolve(false), manifest: null, onError: () => undefined };
+const state: CodecState = { loader: null, support: null, override: null, transcoder: Promise.resolve(false), manifest: null };
+
+/** This module outlives every match: it holds nothing that belongs to one (a callback of the first renderer kept that whole match in memory). */
+const warn = (what: string, err: unknown): void => console.warn(`[textures] ${what}`, err);
 
 /** Transcode the embedded 8 x 8 KTX2 end to end; true when a compressed, mipmapped texture comes back. */
 async function probeTranscoder(loader: KTX2Loader): Promise<boolean> {
@@ -55,20 +57,19 @@ async function probeTranscoder(loader: KTX2Loader): Promise<boolean> {
     const t = await withStallTolerantTimeout(job, PROBE_TIMEOUT_MS, 'KTX2 transcoder probe', (v) => v.dispose());
     const ok = (t as THREE.CompressedTexture).isCompressedTexture === true && (t.mipmaps?.length ?? 0) >= 2;
     t.dispose();
-    if (!ok) state.onError('KTX2 transcoder probe', new Error('unexpected probe texture'));
+    if (!ok) warn('KTX2 transcoder probe', new Error('unexpected probe texture'));
     return ok;
   } catch (err: unknown) {
-    state.onError('KTX2 transcoder probe (using the images)', err);
+    warn('KTX2 transcoder probe (using the images)', err);
     return false;
   }
 }
 
 /** Register the renderer (once, after it is created): detects BC7/ASTC, probes the transcoder, fetches the manifest. */
-export function configureTextureCodec(renderer: THREE.WebGLRenderer, onError: (what: string, err: unknown) => void): void {
+export function configureTextureCodec(renderer: THREE.WebGLRenderer): void {
   if (state.loader) return;
   state.override = textureOverrideFromSearch(typeof location === 'undefined' ? '' : location.search);
   state.support = supportFromExtensions((n) => renderer.extensions.has(n));
-  state.onError = onError;
   const loader = new WorkerFileKTX2Loader(TRANSCODER_DIR + TRANSCODER_WORKER_FILE, TRANSCODER_DIR + TRANSCODER_WASM_FILE).detectSupport(renderer);
   state.loader = loader;
   // Workers start only where a compressed copy could be chosen at all.
@@ -78,7 +79,7 @@ export function configureTextureCodec(renderer: THREE.WebGLRenderer, onError: (w
     .then((r) => (r.ok ? r.json() : null))
     .then(parseKtx2Manifest)
     .catch((err: unknown) => {
-      onError(KTX2_MANIFEST_URL, err);
+      warn(KTX2_MANIFEST_URL, err);
       return new Map<string, Ktx2Entry>();
     });
 }
@@ -128,7 +129,7 @@ export async function loadAssetTexture(url: string, o: AssetTextureOptions): Pro
     try {
       return finish(await loadKtx2(url, entry), o);
     } catch (err: unknown) {
-      state.onError(`${url} (KTX2; using the image)`, err);
+      warn(`${url} (KTX2; using the image)`, err);
     }
   }
   return loadImage(url, o);
@@ -156,7 +157,7 @@ export async function loadAssetArrayTexture(url: string, layers: number, scale: 
     arr.wrapR = THREE.ClampToEdgeWrapping;
     return finish(arr, { ...o, repeat: true }) as THREE.CompressedArrayTexture;
   } catch (err: unknown) {
-    state.onError(`${url} (KTX2; using the image)`, err);
+    warn(`${url} (KTX2; using the image)`, err);
     return null;
   }
 }

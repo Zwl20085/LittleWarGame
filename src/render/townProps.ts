@@ -811,6 +811,13 @@ function telegraph(tiles: Tiles, t: Terrain, ground: Ground3): void {
 /** Places everything again (same terrain, same result), for a 4.x fallback asked for after its release. */
 let placeAgain: (() => void) | null = null;
 
+/** The renderer goes: let go of the match's ground, trees and props. */
+export function forgetTown(): void {
+  placeAgain = null;
+  lastTrees = { points: [], tiles: new Map() };
+  lastProps = { records: [], tiles: new Map() };
+}
+
 /** The 4.x tiles of the town trees or props, placed again if they were released. */
 export function fallbackTiles(which: 'trees' | 'props'): ReadonlyMap<string, GeoBuilder> {
   const now = (): ReadonlyMap<string, GeoBuilder> => (which === 'trees' ? lastTrees : lastProps).tiles;

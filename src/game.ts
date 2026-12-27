@@ -15,6 +15,7 @@ import type { GameContext } from './ui/context';
 import { h } from './ui/dom';
 import { Hud } from './ui/hud';
 import { t } from './ui/i18n';
+import { APP_VERSION } from './ui/update';
 import { CameraControls } from './ui/cameraControls';
 import { InputController } from './ui/input';
 import { MusicCues } from './ui/musicCues';
@@ -122,7 +123,7 @@ export class Game {
     };
     if (this.host) {
       this.host.onCommandResult = this.bus.onResult;
-      this.host.onError = (m) => console.error('[sim worker]', m);
+      this.host.onError = (m, at) => this.showError(m, at);
       this.host.onReadyForMore = () => this.pumpWorker();
     }
     if (this.attract) {
@@ -191,6 +192,16 @@ export class Game {
     this.renderer.day.drift = s.dayCycle;
     this.renderer.depthBlur = s.depthOfField;
     this.renderer.units.countersMid = s.unitCountersMid;
+  }
+
+  /** An error of the simulation is shown, so that it can be sent to us: the war goes on where it can. */
+  private showError(message: string, at?: number): void {
+    console.error('[sim worker]', at ?? '', message);
+    if (this.attract || this.root.querySelector('.sim-error')) return;
+    const text = `v${APP_VERSION} · seed ${this.match.world.config.seed} · ${Math.floor(at ?? 0)}s\n${message.split('\n').slice(0, 6).join('\n')}`;
+    const box = h('div', { class: 'sim-error', role: 'alert' }, h('b', {}, t('hud.simError')), h('pre', {}, text),
+      h('button', { class: 'btn', onclick: () => box.remove() }, t('hud.simErrorClose')));
+    this.root.append(box);
   }
 
   private qualityApplied: Settings['quality'] | null = null;

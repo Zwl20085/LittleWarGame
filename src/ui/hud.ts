@@ -162,6 +162,7 @@ export class Hud {
     this.economy.dispose();
     this.engineering.dispose();
     this.draw.dispose();
+    this.groups.dispose();
     this.town.dispose();
     this.upgrades.dispose();
     this.report.dispose();

@@ -1,28 +1,30 @@
 """
-Rifle-squad soldier (5.0 Phase 4, stage 2): smooth-skinned body and rigid kit (soldier_body.py),
-three levels of detail, a baked texture atlas, every clip of soldier_rig.py sampled into
-quantized vertex-animation textures. Run headless from the repo root:
+Rifle-squad soldier (6.2 model): lofted, skinned figure and rigid kit (soldier_body.py), three levels of
+detail, one painted and baked texture atlas, every clip of soldier_rig.py sampled into quantized
+vertex-animation textures. Run from the repo root with Blender's Python (`pip install bpy`), then
+make the compressed textures:
 
-    blender -b -P assets-src/units/make_rifleman.py -- <repo root>
+    python assets-src/units/make_rifleman.py -- <repo root>
+    python assets-src/textures/make_ktx2.py --only units/rifleman
 
-Writes under public/assets/units/:
+Writes under public/assets/units/ (or $UNIT_OUT):
   rifleman.glb      meshes lod0 / lod1 / lod2 in the rest pose; UVs into the atlas; custom
                     attributes _vid (VAT column) and _var (kit bits)
-  rifleman.png      512 atlas: sRGB albedo x baked AO in RGB, faction mask in A (cloth = 1)
+  rifleman.png      1024 atlas: sRGB albedo x baked AO in RGB, faction mask in A (cloth = 1)
+  rifleman_dirt.png 512: where mud gathers
   rifleman_vat.bin  per level: positions as RGB uint16 quantized into `bounds`, then normals as
                     octahedral RG8; one row per frame, all clips back to back
   rifleman.json     the asset description (clips, rows, byte offsets, bounds, LOD thresholds)
 
-Skinning: body vertices blend two rig segments (linear blend skinning, weights from the nearest
-bone and its neighbour across the joint); kit vertices follow one segment rigidly. Kit variants
-share one mesh: bit 1 rifleman, 2 light-MG gunner, 4 squad leader.
+Skinning: lofted parts blend two rig segments (linear blend skinning, their own weights); kit follows
+one segment rigidly. Kit variants share one mesh, a bit per kit.
 """
 import json
 import os
 import sys
 
-import bmesh
 import bpy
+import bmesh
 import numpy as np
 from mathutils import Matrix
 
@@ -35,18 +37,12 @@ import tankpaint as TP  # noqa: E402
 
 REPO = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = os.environ.get('UNIT_OUT') or os.path.join(REPO, 'public', 'assets', 'units')
-ATLAS = int(os.environ.get('UNIT_ATLAS', 512))
+ATLAS = B.ATLAS
 LOD_PPM = [9.0, 3.0]
-# Decimation ratios per level for the body and the kit.
-LOD_RATIOS = ((1.0, 1.0), (0.3, 0.45), (0.11, 0.3))
-BODY_LOD0 = 0.46
-# Stage 12 (triangle budget): candidate sets of target triangles for levels 1 and 2, e.g.
-# UNIT_LOD_SETS="a:224,64;b:128,40" (0: the stage-6 ratio of that level). Each set is written to OUT/<name>/ from one run (same body,
-# kit, atlas and clips; only the decimation of levels 1 and 2 differs; level 0 untouched).
-LOD_SETS = [
-    (name, [int(t) for t in tris.split(',')])
-    for name, tris in (part.split(':') for part in os.environ.get('UNIT_LOD_SETS', '').split(';') if part)
-]
+# The kit is decimated per level (the figure is not: it is lofted anew).
+KIT_RATIO = (1.0, 0.45, 0.22)
+# Ambient occlusion: how dark a fully covered texel gets.
+AO_FLOOR = 0.15
 
 
 def select_only(objs):
@@ -55,15 +51,21 @@ def select_only(objs):
     bpy.context.view_layer.objects.active = objs[0]
 
 
-def unwrap(objs):
-    select_only(objs)
-    for o in objs:
-        if not o.data.uv_layers:
-            o.data.uv_layers.new(name='UVMap')
+def unwrap_kit(kit):
+    select_only([kit])
+    if not kit.data.uv_layers:
+        kit.data.uv_layers.new(name='UVMap')
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.006, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.005, area_weight=0.0, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode='OBJECT')
+    x, y, w, h = B.KIT_RECT
+    uv = np.zeros(len(kit.data.loops) * 2, np.float32)
+    kit.data.uv_layers[0].data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    uv = (uv - uv.min(0)) / (uv.max(0) - uv.min(0))
+    uv = np.stack([(x + 2 + uv[:, 0] * (w - 4)) / ATLAS, 1 - (y + 2 + uv[:, 1] * (h - 4)) / ATLAS], 1)
+    kit.data.uv_layers[0].data.foreach_set('uv', uv.astype(np.float32).ravel())
 
 
 def bake(objs, kind, img, **kw):
@@ -75,54 +77,124 @@ def bake(objs, kind, img, **kw):
             node.image = img
             nt.nodes.active = node
     select_only(objs)
-    bpy.ops.object.bake(type=kind, **kw)
-    return np.array(img.pixels[:], dtype=np.float32).reshape(img.size[1], img.size[0], 4)
+    bpy.ops.object.bake(type=kind, margin=0, use_clear=False, **kw)
 
 
-def swap_materials(objs, to_mask):
-    for o in objs:
-        for slot in o.material_slots:
-            name = slot.material.name
-            if to_mask:
-                slot.material = B.body_material(True) if name == 'body' else B.mask_material(name)
-            else:
-                slot.material = B.body_material() if name == 'body_mask' else B.plain_material(name[:-5])
+def image(name, value):
+    img = bpy.data.images.new(name, ATLAS, ATLAS, alpha=True, float_buffer=True)
+    img.pixels.foreach_set(np.full(ATLAS * ATLAS * 4, value, np.float32))
+    return img
 
 
-def bake_atlas(objs):
-    K.setup_cycles(32)
-    bpy.context.scene.render.bake.margin = 4
-    img = bpy.data.images.new('atlas', ATLAS, ATLAS, alpha=True, float_buffer=True)
+def pixels(img):
+    px = np.empty(ATLAS * ATLAS * 4, np.float32)
+    img.pixels.foreach_get(px)
+    return px.reshape(ATLAS, ATLAS, 4)
+
+
+def spread(px, known):
+    """Fill the texels nothing was baked to from their nearest baked neighbours (mip-safe gutters)."""
+    px, known = px.copy(), known.copy()
+    while not known.all():
+        acc, n = np.zeros_like(px), np.zeros(known.shape, np.float32)
+        for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            k = np.roll(known, d, ax)
+            acc += np.roll(px, d, ax) * k[..., None]
+            n += k
+        new = ~known & (n > 0)
+        px[new] = acc[new] / n[new][:, None]
+        known |= new
+    return px
+
+
+def split_kit(kit):
+    """The kit as one object per variant set and weapon / worn, so that a bake sees only what one man carries."""
+    var, seg = np.zeros(len(kit.data.vertices), np.float32), np.zeros(len(kit.data.vertices), np.float32)
+    kit.data.attributes['_var'].data.foreach_get('value', var)
+    kit.data.attributes['_seg'].data.foreach_get('value', seg)
+    gun = seg == B.SEG_INDEX['gun']
+    out = []
+    for v, g in sorted(set(zip(var.astype(int).tolist(), gun.tolist()))):
+        o = K.duplicate(kit, f'kit{v}{g}')
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bm.verts.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[x for x in bm.verts if int(var[x.index]) != v or bool(gun[x.index]) != g], context='VERTS')
+        bm.to_mesh(o.data)
+        bm.free()
+        out.append((o, v, g))
+    return out
+
+
+def bake_atlas(kit):
+    K.setup_cycles(24)
+    figure = B.build_lofts(0, baking=True)
+    parts = [(o, int(o.data.attributes['_var'].data[0].value), o.name.startswith('launcher')) for o in figure] + split_kit(kit)
+    kit.hide_render = True
     bpy.ops.mesh.primitive_plane_add(size=6, location=(0, 0, 0))
     ground = bpy.context.active_object
-    alb = bake(objs, 'DIFFUSE', img, pass_filter={'COLOR'})
-    bpy.context.scene.world.light_settings.distance = 0.3
-    ao = bake(objs, 'AO', img)
-    swap_materials(objs, True)
-    mask = bake(objs, 'DIFFUSE', img, pass_filter={'COLOR'})
-    swap_materials(objs, False)
-    dirt = bake_dirt(objs, img)
-    bpy.data.objects.remove(ground)
-    rgb = alb[..., :3] * (0.35 + 0.65 * ao[..., :1])
-    srgb = np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * np.power(np.maximum(rgb, 0), 1 / 2.4) - 0.055)
-    rgba = np.concatenate([srgb, np.clip(mask[..., :1], 0, 1)], axis=2)
-    out = bpy.data.images.new('rifleman.png', ATLAS, ATLAS, alpha=True)
-    out.colorspace_settings.name = 'Non-Color'
-    out.pixels.foreach_set(rgba.astype(np.float32).ravel())
+    kits = [o for o, _, _ in parts if not o.get('twin') and o not in figure]
+    alb, ao = image('albedo', -1.0), image('ao', -1.0)
+    bake(kits, 'DIFFUSE', alb, pass_filter={'COLOR'})
+    bpy.context.scene.world.light_settings.distance = 0.22
+    # Who is seen together: the figure under its helmet and nothing else (not every man has a pack), the kit on the
+    # man who wears it, a weapon alone.
+    for v, g in sorted({(v, g) for _, v, g in parts}):
+        man = v & B.RIFLE or v
+        for o, w, gun in parts:
+            o.hide_render = (w, gun) != (v, g) if g else gun or (w not in (B.ALL, B.HELMET) if v == B.ALL else not (w & man))
+        bake([o for o, w, gun in parts if (w, gun) == (v, g) and not o.get('twin')], 'AO', ao)
+    for o, _, _ in parts:
+        o.hide_render = False
+    worn = [slot.material for o in kits for slot in o.material_slots]
+    for o in kits:
+        for slot in o.material_slots:
+            slot.material = B.mask_material(slot.material.name)
+    msk = image('mask', 0.0)
+    bake(kits, 'DIFFUSE', msk, pass_filter={'COLOR'})
+    for m, slot in zip(worn, [slot for o in kits for slot in o.material_slots]):
+        slot.material = m
+    dirt = image('dirt', -1.0)
+    baked = [o for o, _, _ in parts if not o.get('twin')]
+    for o in baked:
+        for slot in o.material_slots:
+            slot.material = dirt_material()
+    bake(baked, 'DIFFUSE', dirt, pass_filter={'COLOR'})
+    # Lofted parts: painted straight into their rectangles (row 0 of an image is its bottom).
+    rgb, mask, light = pixels(alb)[..., :3], pixels(msk)[..., 0], pixels(ao)[..., 0]
+    known = light >= 0
+    for loft, twin in B.lofts():
+        if twin:
+            continue
+        x, y, w, h = loft.rect
+        c, m = loft.painted()
+        rgb[ATLAS - y - h:ATLAS - y, x:x + w] = c
+        mask[ATLAS - y - h:ATLAS - y, x:x + w] = m
+    px = np.concatenate([np.clip(rgb, 0, 1) * (AO_FLOOR + (1 - AO_FLOOR) * np.clip(light, 0, 1))[..., None], np.clip(mask, 0, 1)[..., None]], 2)
+    px = spread(px, known)
+    lin = px[..., :3]
+    px[..., :3] = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 0), 1 / 2.4) - 0.055)
+    save('rifleman.png', px, 'RGBA')
+    d = spread(pixels(dirt)[..., :3], known)[..., :1]
+    d = d.reshape(ATLAS // 2, 2, ATLAS // 2, 2).mean((1, 3))[..., None]
+    save('rifleman_dirt.png', np.concatenate([d, d, d, np.ones_like(d)], 2), 'BW')
+    for o in [ground] + [o for o, _, _ in parts]:
+        bpy.data.objects.remove(o)
+    kit.hide_render = False
+
+
+def save(name, px, mode):
+    h, w, _ = px.shape
+    img = bpy.data.images.new(name, w, h, alpha=mode == 'RGBA')
+    img.colorspace_settings.name = 'Non-Color'
+    img.alpha_mode = 'CHANNEL_PACKED'
+    img.pixels.foreach_set(np.clip(px, 0, 1).astype(np.float32).ravel())
     sc = bpy.context.scene
     sc.render.image_settings.file_format = 'PNG'
-    sc.render.image_settings.color_mode = 'RGBA'
-    path = os.path.join(OUT, 'rifleman.png')
-    out.save_render(path, scene=sc)
+    sc.render.image_settings.color_mode = mode
+    path = os.path.join(OUT, name)
+    img.save_render(path, scene=sc)
     K.log('wrote', path, f'{os.path.getsize(path) / 1024:.0f} KB')
-    d = np.repeat(np.clip(dirt[..., :1], 0, 1), 3, axis=2)
-    dimg = bpy.data.images.new('rifleman_dirt.png', ATLAS, ATLAS, alpha=False)
-    dimg.colorspace_settings.name = 'Non-Color'
-    dimg.pixels.foreach_set(np.concatenate([d, np.ones_like(d[..., :1])], axis=2).astype(np.float32).ravel())
-    sc.render.image_settings.color_mode = 'BW'
-    dpath = os.path.join(OUT, 'rifleman_dirt.png')
-    dimg.save_render(dpath, scene=sc)
-    K.log('wrote', dpath, f'{os.path.getsize(dpath) / 1024:.0f} KB')
 
 
 def dirt_material():
@@ -143,40 +215,20 @@ def dirt_material():
     return mat
 
 
-def bake_dirt(objs, img):
-    saved = [[slot.material for slot in o.material_slots] for o in objs]
-    for o in objs:
-        for slot in o.material_slots:
-            slot.material = dirt_material()
-    out = bake(objs, 'DIFFUSE', img, pass_filter={'COLOR'})
-    for o, mats in zip(objs, saved):
-        for slot, m in zip(o.material_slots, mats):
-            slot.material = m
-    return out
-
-
 def mesh_arrays(o):
+    """Points, normals and skinning (segment, segment, weight of the second) per vertex."""
     me = o.data
     n = len(me.vertices)
     pts = np.zeros((n, 3), np.float32)
     nrm = np.zeros((n, 3), np.float32)
     me.vertices.foreach_get('co', pts.ravel())
     me.vertex_normals.foreach_get('vector', nrm.ravel())
-    seg = np.zeros(n, np.float32)
-    me.attributes['_seg'].data.foreach_get('value', seg)
-    return pts, nrm, seg.astype(np.int32)
-
-
-def weights(pts, seg):
-    """(segA, segB, wB) per vertex: rigid kit keeps its segment, the body is skinned."""
-    a = seg.copy()
-    b = seg.copy()
-    w = np.zeros(len(seg), np.float32)
-    body = np.where(seg < 0)[0]
-    sw = B.skin_weights([tuple(pts[i]) for i in body])
-    for j, i in enumerate(body):
-        a[i], b[i], w[i] = sw[j]
-    return a, b, w
+    skin = []
+    for name in ('_seg', '_segb', '_w'):
+        v = np.zeros(n, np.float32)
+        me.attributes[name].data.foreach_get('value', v)
+        skin.append(v)
+    return pts, nrm, skin[0].round().astype(np.int32), skin[1].round().astype(np.int32), skin[2]
 
 
 def frame_matrices(rest_inv):
@@ -226,8 +278,9 @@ def oct_encode(n):
 
 
 def kit_level(kit0, d, ratio):
-    """The kit for level d: parts finer than d dropped; coarser levels welded and smooth (fewer
-    vertices: one per corner instead of one per face corner), then decimated."""
+    """The kit for level d: parts finer than d dropped; welded and smooth (one vertex per
+    corner instead of one per face corner; the weapon keeps its crisp edges at level 0), then decimated, except
+    what is held: those are a few boxes already, and a collapse would leave a stump of the rifle."""
     o = K.duplicate(kit0, f'k{d}')
     me = o.data
     lod = np.zeros(len(me.vertices), np.float32)
@@ -237,93 +290,30 @@ def kit_level(kit0, d, ratio):
     bm.verts.ensure_lookup_table()
     seg = np.zeros(len(me.vertices), np.float32)
     me.attributes['_seg'].data.foreach_get('value', seg)
-    gun = B.SEG_INDEX['gun']
-    hard = {v.index for v in bm.verts if d == 0 and int(seg[v.index]) == gun}
+    soft = [v for v in bm.verts if lod[v.index] >= d and (d > 0 or int(seg[v.index]) != B.SEG_INDEX['gun'])]
     drop = [v for v in bm.verts if lod[v.index] < d]
     bmesh.ops.delete(bm, geom=drop, context='VERTS')
-    # Weld split edges (one vertex per corner, smooth): the weapon keeps crisp edges at level 0.
-    bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if v.index not in hard], dist=0.0005)
+    bmesh.ops.remove_doubles(bm, verts=soft, dist=0.0005)
     bm.to_mesh(me)
     bm.free()
-    seg2 = np.zeros(len(me.vertices), np.float32)
-    me.attributes['_seg'].data.foreach_get('value', seg2)
-    for p in me.polygons:
-        p.use_smooth = d > 0 or int(seg2[p.vertices[0]]) != gun
     if ratio < 1:
-        out = K.decimate(o, ratio, f'kd{d}')
-        bpy.data.objects.remove(o)
-        o = out
+        held = lambda v: v == B.SEG_INDEX['gun']
+        worn, gun = K.part_of(o, '_seg', lambda v: not held(v)), K.part_of(o, '_seg', held)
+        o = K.join([K.decimate(worn, ratio, f'kd{d}'), gun], f'kd{d}')
     return o
 
 
-def level_at(body0, kit0, d, target):
-    """Level d decimated to about `target` triangles: body and kit scaled by one common factor of
-    their stage-6 ratios (the kit keeps its share), found by bisection on the factor."""
-    rb0, rk0 = LOD_RATIOS[d]
-    lo, hi, best = 0.02, 1.6, None
-    for _ in range(9):
-        f = (lo + hi) / 2
-        lb = K.decimate(body0, min(1.0, rb0 * f), f'b{d}')
-        lk = kit_level(kit0, d, min(1.0, rk0 * f))
-        o = K.join([lb, lk], f'lod{d}')
-        n = K.tri_count(o)
-        if best is not None:
-            me = best[0].data
-            bpy.data.objects.remove(best[0])
-            bpy.data.meshes.remove(me)
-        best = (o, n)
-        if abs(n - target) <= max(2, target * 0.04):
-            break
-        if n > target:
-            hi = f
-        else:
-            lo = f
-    K.log(f'level {d}: target {target}, got {best[1]} triangles')
-    # The bisection made it next to its predecessor ('lod1.001'); three's GLTFLoader drops dots
-    # from names, so the level must be called exactly lod<d>, object and mesh.
-    best[0].name = f'lod{d}'
-    best[0].data.name = f'lod{d}'
-    return best[0]
-
-
-def build_base():
-    body = B.build_body(subdiv=1)
-    K.log('body raw triangles', K.tri_count(body))
-    body0 = K.decimate(body, BODY_LOD0, 'body0')
-    bpy.data.objects.remove(body)
-    kit0 = K.join(B.build_kit(), 'kit0')
-    unwrap([body0, kit0])
-    bake_atlas([body0, kit0])
-    return body0, kit0
-
-
-def build_levels(body0, kit0, targets=None):
-    levels = []
-    for d, (rb, rk) in enumerate(LOD_RATIOS):
-        if targets and d > 0 and targets[d - 1] > 0:
-            levels.append(level_at(body0, kit0, d, targets[d - 1]))
-            continue
-        lb = K.decimate(body0, rb, f'b{d}')
-        lk = kit_level(kit0, d, rk)
-        o = K.join([lb, lk], f'lod{d}')
-        levels.append(o)
-    return levels
+def build_levels(kit):
+    return [K.join([*B.build_lofts(d), kit_level(kit, d, ratio)], f'lod{d}') for d, ratio in enumerate(KIT_RATIO)]
 
 
 def main():
-    global OUT
     K.reset_scene()
     os.makedirs(OUT, exist_ok=True)
-    body0, kit0 = build_base()
-    root = OUT
-    for name, targets in LOD_SETS or [(None, None)]:
-        OUT = os.path.join(root, name) if name else root
-        os.makedirs(OUT, exist_ok=True)
-        if name:
-            for f in ('rifleman.png', 'rifleman_dirt.png'):
-                with open(os.path.join(root, f), 'rb') as src, open(os.path.join(OUT, f), 'wb') as dst:
-                    dst.write(src.read())
-        write_asset(build_levels(body0, kit0, targets))
+    kit = K.join(B.build_kit(), 'kit')
+    unwrap_kit(kit)
+    bake_atlas(kit)
+    write_asset(build_levels(kit))
 
 
 def write_asset(levels):
@@ -332,22 +322,11 @@ def write_asset(levels):
     mats, clips, frames = frame_matrices(rest_inv)
     data = []
     for o in levels:
-        pts, nrm, seg = mesh_arrays(o)
-        a, b, w = weights(pts, seg)
-        P, N = skin_frames(mats, pts, nrm, a, b, w)
-        if os.environ.get('UNIT_DEBUG'):
-            ed = np.array([e.vertices[:] for e in o.data.edges])
-            rest_len = np.linalg.norm(pts[ed[:, 0]] - pts[ed[:, 1]], axis=1)
-            mx = np.max(np.linalg.norm(P[:, ed[:, 0]] - P[:, ed[:, 1]], axis=2), axis=0)
-            bad = np.where(mx > rest_len * 2 + 0.05)[0]
-            K.log(o.name, 'stretched edges', len(bad))
-            for i in bad[:12]:
-                v0, v1 = ed[i]
-                K.log('  ', [round(float(x), 2) for x in pts[v0]], [round(float(x), 2) for x in pts[v1]], 'seg', seg[v0], seg[v1], 'w', (a[v0], b[v0], round(float(w[v0]), 2)), (a[v1], b[v1], round(float(w[v1]), 2)))
+        P, N = skin_frames(mats, *mesh_arrays(o))
         data.append((o, to_gltf(P), to_gltf(N)))
         vid = o.data.attributes.new('_vid', 'FLOAT', 'POINT')
-        vid.data.foreach_set('value', np.arange(len(pts), dtype=np.float32))
-        for n in ('_seg', '_lod'):
+        vid.data.foreach_set('value', np.arange(P.shape[1], dtype=np.float32))
+        for n in ('_seg', '_segb', '_w', '_lod'):
             if o.data.attributes.get(n):
                 o.data.attributes.remove(o.data.attributes[n])
     lo = np.min([d[1].reshape(-1, 3).min(axis=0) for d in data], axis=0) - 0.01
@@ -379,20 +358,13 @@ def write_asset(levels):
         'glb': 'rifleman.glb', 'vat': 'rifleman_vat.bin', 'atlas': 'rifleman.png', 'dirt': 'rifleman_dirt.png', 'fps': R.FPS, 'frames': frames,
         'bounds': {'min': [float(x) for x in lo], 'max': [float(x) for x in hi]},
         'lods': lods, 'lodPpm': LOD_PPM, 'clips': clips,
-        'variants': {'rifle': B.RIFLE, 'gunner': B.GUNNER, 'leader': B.LEADER, 'crew': B.CREW, 'loader': B.LOADER, 'engineer': B.ENGINEER, 'recon': B.RECON, 'officer': B.OFFICER, 'radio': B.RADIO},
+        'variants': {'rifle': B.RIFLE, 'gunner': B.GUNNER, 'leader': B.LEADER, 'crew': B.CREW, 'loader': B.LOADER, 'engineer': B.ENGINEER, 'recon': B.RECON, 'officer': B.OFFICER, 'radio': B.RADIO, 'launcher': B.LAUNCHER},
         'triangles': [K.tri_count(o) for o in levels],
         'precisionMm': [round(float(x) * 1000, 3) for x in step],
     }
     with open(os.path.join(OUT, 'rifleman.json'), 'w', encoding='utf8') as f:
         json.dump(desc, f, indent=1)
     K.log('wrote rifleman.glb / rifleman_vat.bin', f'{offset / 1e6:.2f} MB', desc['triangles'], 'precision mm', desc['precisionMm'])
-    # The next candidate set builds fresh levels with the same names.
-    # Remove the meshes too: an orphan 'lod1' mesh would make the next set's mesh 'lod1.001', and
-    # the glb names meshes after their data while rifleman.json names them after the object.
-    for o in levels:
-        me = o.data
-        bpy.data.objects.remove(o)
-        bpy.data.meshes.remove(me)
 
 
 main()

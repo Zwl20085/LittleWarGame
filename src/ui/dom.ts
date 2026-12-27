@@ -32,21 +32,22 @@ export function h<K extends keyof HTMLElementTagNameMap>(
  */
 export class PressGuard {
   private down = false;
-  private readonly off: (() => void)[] = [];
+  private readonly press = (): void => {
+    this.down = true;
+    // Only while pressed: a listener left on the window would keep the panel, and the whole match behind it, in memory.
+    window.addEventListener('pointerup', this.release, true);
+    window.addEventListener('pointercancel', this.release, true);
+    window.addEventListener('blur', this.release);
+  };
+  private readonly release = (): void => {
+    this.down = false;
+    window.removeEventListener('pointerup', this.release, true);
+    window.removeEventListener('pointercancel', this.release, true);
+    window.removeEventListener('blur', this.release);
+  };
 
-  constructor(el: HTMLElement) {
-    const press = (): void => { this.down = true; };
-    const release = (): void => { this.down = false; };
-    el.addEventListener('pointerdown', press, true);
-    window.addEventListener('pointerup', release, true);
-    window.addEventListener('pointercancel', release, true);
-    window.addEventListener('blur', release);
-    this.off.push(
-      () => el.removeEventListener('pointerdown', press, true),
-      () => window.removeEventListener('pointerup', release, true),
-      () => window.removeEventListener('pointercancel', release, true),
-      () => window.removeEventListener('blur', release),
-    );
+  constructor(private readonly el: HTMLElement) {
+    el.addEventListener('pointerdown', this.press, true);
   }
 
   /** A pointer is down inside the panel: do not replace its elements now. */
@@ -55,7 +56,8 @@ export class PressGuard {
   }
 
   dispose(): void {
-    for (const f of this.off) f();
+    this.el.removeEventListener('pointerdown', this.press, true);
+    this.release();
   }
 }
 

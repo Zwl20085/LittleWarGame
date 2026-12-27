@@ -5,6 +5,8 @@ from the repo root:
 
     blender -b -P assets-src/units/make_trucks.py -- <repo root> [supply_truck|troop_truck]
 
+(or `python` with the bpy package), then pack_maps.py and ../textures/make_ktx2.py.
+
 The rig is the tank rig with no turret and no belts: road wheels (part 4) turn about their own
 axles by the distance driven, the body bobs on its springs. Footprint and wheel stations follow
 the 4.x procedural truck (render/vehicleModels.ts truckChassis) so contact blobs, slope rest and
@@ -15,6 +17,7 @@ import math
 import os
 import sys
 
+import bpy  # noqa: F401  (registers mathutils)
 from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -154,16 +157,33 @@ def supply_body(M, lod, wreck):
     return out
 
 
-def seated_soldier(M, x, s, lod):
-    """A seated rifleman on the bench (uniform tinted by faction, like the soldiers' masks)."""
-    y = s * 0.62
-    out = [K.box(f'sit{x}{s}', (0.34, 0.32, 0.55), (x, y, 1.62), M['uniform'], P['hull'], bevel=0.06, tint=0.45)]
-    out.append(K.box(f'thigh{x}{s}', (0.4, 0.28, 0.16), (x, y - s * 0.22, 1.38), M['uniform'], P['hull'], bevel=0.05, tint=0.45))
-    out.append(K.sphere(f'head{x}{s}', 0.11, (x, y, 2.0), M['skin'], P['hull'], segs=8, rings=5))
-    out.append(K.sphere(f'helmet{x}{s}', 0.15, (x, y, 2.05), M['uniform'], P['hull'], scale=(1, 1, 0.6), segs=10, rings=5, tint=0.25, cut_below=0))
-    if lod == 0:
-        out.append(K.cyl(f'rifle{x}{s}', 0.02, 1.0, (x + 0.12, y - s * 0.12, 1.75), M['wood'], P['hull'], (0, 0.15, 0), verts=5))
-    return out
+def seated_soldier(M, x, s):
+    """A rifleman on the bench, facing across the bed, dressed like the soldier model (soldier_body.py): jacket and
+    helmet in the faction's colour, drab trousers, webbing, pack against the side, rifle upright between the knees."""
+    y, f = s * 0.66, -s
+    lean = (f * -0.06, 0, 0)
+    # By the coarsest level that has them: the silhouette, the limbs, the small things.
+    far = [
+        K.box(f'jacket{x}{s}', (0.4, 0.26, 0.5), (x, y, 1.66), M['cloth'], P['hull'], rot=lean, bevel=0.07, tint=0.75, taper=(0.98, 0.9)),
+        K.sphere(f'helmet{x}{s}', 0.165, (x, y + f * 0.02, 2.04), M['cloth'], P['hull'], scale=(0.95, 1.05, 0.85), segs=10, rings=6, tint=1.0, cut_below=0),
+    ]
+    mid = [
+        K.sphere(f'head{x}{s}', 0.115, (x, y + f * 0.03, 2.01), M['skin'], P['hull'], segs=8, rings=5),
+        K.box(f'pack{x}{s}', (0.32, 0.13, 0.32), (x, y - f * 0.19, 1.72), M['webbing'], P['hull'], bevel=0.03),
+    ]
+    near = [
+        K.box(f'belt{x}{s}', (0.42, 0.285, 0.06), (x, y, 1.5), M['webbing'], P['hull'], bevel=0.01),
+        K.cyl(f'rifle{x}{s}', 0.02, 1.0, (x, y + f * 0.42, 1.7), M['wood'], P['hull'], (f * -0.05, 0, 0), verts=5),
+    ]
+    for k in (1, -1):
+        far.append(K.box(f'thigh{x}{s}{k}', (0.16, 0.44, 0.16), (x + k * 0.1, y + f * 0.22, 1.46), M['uniform'], P['hull'], bevel=0.05))
+        mid.append(K.box(f'shin{x}{s}{k}', (0.14, 0.15, 0.3), (x + k * 0.1, y + f * 0.4, 1.32), M['uniform'], P['hull'], bevel=0.04))
+        mid.append(K.box(f'arm{x}{s}{k}', (0.12, 0.14, 0.36), (x + k * 0.235, y + f * 0.04, 1.72), M['cloth'], P['hull'], rot=(f * 0.35, k * -0.12, 0), bevel=0.045, tint=0.75))
+        mid.append(K.box(f'fore{x}{s}{k}', (0.1, 0.3, 0.1), (x + k * 0.17, y + f * 0.24, 1.6), M['cloth'], P['hull'], rot=(f * 0.15, 0, k * f * 0.5), bevel=0.035, tint=0.75))
+        near.append(K.box(f'boot{x}{s}{k}', (0.13, 0.26, 0.09), (x + k * 0.1, y + f * 0.44, 1.2), M['boot'], P['hull'], bevel=0.03))
+        near.append(K.box(f'strap{x}{s}{k}', (0.045, 0.28, 0.46), (x + k * 0.1, y, 1.69), M['webbing'], P['hull'], rot=lean))
+        near.append(K.sphere(f'hand{x}{s}{k}', 0.055, (x + k * 0.06, y + f * 0.38, 1.6 + k * 0.06), M['skin'], P['hull'], segs=6, rings=4))
+    return V.riders(far, 2) + V.riders(mid, 1) + V.riders(near, 0)
 
 
 def troop_body(M, lod, wreck):
@@ -178,7 +198,7 @@ def troop_body(M, lod, wreck):
     out.append(K.cyl('tarproll', 0.3, w - 0.1, (cx + ln / 2 - 0.25, 0, z + 1.05), M['canvas'], P['hull'], (HALF_PI, 0, 0), verts=10, bevel=0.03))
     for i in range(4):
         for s in (1, -1):
-            out += seated_soldier(M, -0.15 - i * 0.78, s, lod)
+            out += seated_soldier(M, -0.15 - i * 0.78, s)
     return out
 
 
@@ -186,8 +206,11 @@ def body_parts(build, lod, wreck):
     M = dict(V.mats(wreck))
     if not wreck:
         M['rubber'] = TP.vehicle_paint('tyre', (0.03, 0.03, 0.03), rough=0.9, mud=0.45, dust=0.6, wear=0.0, streaks=0.0)
-        M['uniform'] = K.paint_material('uniform', (0.16, 0.15, 0.1), mud=0.4, dust=0.5, wear=0.0)
-        M['skin'] = K.paint_material('skin', (0.42, 0.28, 0.2), mud=0.0, dust=0.1, wear=0.0)
+        M['uniform'] = K.paint_material('uniform', (0.15, 0.135, 0.095), mud=0.3, dust=0.2, wear=0.0)
+        M['cloth'] = K.paint_material('cloth', (0.40, 0.385, 0.33), mud=0.0, dust=0.1, wear=0.0)
+        M['webbing'] = K.paint_material('webbing', (0.36, 0.31, 0.18), mud=0.0, dust=0.1, wear=0.0)
+        M['boot'] = K.paint_material('boot', (0.075, 0.045, 0.026), mud=0.3, dust=0.1, wear=0.0)
+        M['skin'] = K.paint_material('skin', (0.50, 0.31, 0.21), mud=0.0, dust=0.1, wear=0.0)
     parts = chassis(M, lod, wreck) + build(M, lod, wreck) + wheels(M, wreck)
     if wreck:
         bonnet = [o for o in parts if o.name.startswith('bonnet')]
@@ -206,6 +229,9 @@ def details(M):
 
 
 SPECS = {'supply_truck': supply_body, 'troop_truck': troop_body}
+# Decimation per level: the truck, and the men on it (who also lose their small parts, seated_soldier).
+RATIOS = (1.0, 0.33, 0.1)
+RIDER_RATIOS = (1.0, 0.3, 0.3)
 
 
 def make(asset_id):
@@ -215,7 +241,7 @@ def make(asset_id):
         K.reset_scene()
         name = f'{asset_id}_wreck' if wreck else asset_id
         M, parts = body_parts(SPECS[asset_id], 0, wreck)
-        lods = baker.bake(parts, name, (1.0, 0.33, 0.1), details(M), wreck, ground=12, ao_dist=0.5)
+        lods = baker.bake(parts, name, RATIOS, details(M), wreck, ground=12, ao_dist=0.5, rider_ratios=RIDER_RATIOS)
         tris[name] = V.export_levels(baker, name, lods, lambda i: [])
     rig = {'turretPivot': [0.0, 1.5], 'gunPivot': [0.0, 1.5], 'link': 0.16, 'trackDir': 1, 'bobY': 0.9}
     V.describe(OUT, asset_id, [asset_id], rig, LOD_PPM, tris)

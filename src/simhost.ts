@@ -19,7 +19,8 @@ export class SimHost {
   lastBatch = 1;
   unranTicks = 0;
   onCommandResult: ((env: CommandEnvelope, out: CommandOutcome) => void) | null = null;
-  onError: ((message: string) => void) | null = null;
+  /** `at`: the game time of it (s), where it is known. */
+  onError: ((message: string, at?: number) => void) | null = null;
   /** The worker has failed: nobody waits for it behind the loading screen any longer. */
   failed = false;
   onReadyForMore: (() => void) | null = null;
@@ -41,13 +42,18 @@ export class SimHost {
     this.worker.postMessage(msg);
   }
 
-  private onMessage(msg: { t: string; snap?: Snapshot; ran?: number; req?: number; ff?: boolean; still?: boolean; env?: CommandEnvelope; out?: CommandOutcome; message?: string; forecast?: BarrageForecast }): void {
+  private onMessage(msg: { t: string; snap?: Snapshot; ran?: number; req?: number; ff?: boolean; still?: boolean; env?: CommandEnvelope; out?: CommandOutcome; message?: string; at?: number; forecast?: BarrageForecast }): void {
     switch (msg.t) {
       case 'ready':
         this.ready = true;
         break;
       case 'snap':
-        applySnapshot(this.match, msg.snap!, this.observer);
+        try {
+          if (msg.snap) applySnapshot(this.match, msg.snap, this.observer);
+        } catch (err: unknown) {
+          // (the next snapshot is asked for all the same)
+          this.onError?.(err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err), this.match.world.time);
+        }
         if (msg.still) break; // (a command in a pause: no batch of ticks has ended)
         this.lastSnapAt = performance.now();
         this.lastBatch = Math.max(1, msg.ran ?? 1);
@@ -77,8 +83,8 @@ export class SimHost {
         this.onCommandResult?.(msg.env!, msg.out!);
         break;
       case 'error':
-        this.failed = true;
-        this.onError?.(msg.message ?? 'simulation error');
+        this.failed = !this.ready; // (once it runs it goes on after an error)
+        this.onError?.(msg.message ?? 'simulation error', msg.at);
         break;
     }
   }
