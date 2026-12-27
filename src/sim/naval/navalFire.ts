@@ -184,6 +184,7 @@ export function blastAtSea(world: World, at: V3, radius: number, damage: number,
     p.battery.hp = Math.max(0, p.battery.hp - damage * (1 - d / radius) * 0.6);
     p.battery.hitAt = world.time;
     if (p.battery.hp <= 0) {
+      p.battery.hp = -BATTERY.hp * BATTERY.backAt;
       const o = placeOwner(world, p);
       world.emit({ t: 'explosion', pos: { x: h.quay.x, y: at.y, z: h.quay.z }, radius: 10, kind: 'he' });
       if (o >= 0) world.note(o, 'log.batteryOut', { x: Math.round(h.quay.x), z: Math.round(h.quay.z) }, 'warn');

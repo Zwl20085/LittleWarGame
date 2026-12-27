@@ -98,9 +98,9 @@ export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
 
 export const newShipState = (now: number): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null });
 
-/** The gun battery at the quay of every port: it belongs to whoever holds the town. */
+/** The gun battery at the quay of every port: it belongs to whoever holds the town. Knocked out it has `hp` below 0, which the repair must make up first: it fires again with the share `backAt` of its strength. */
 export interface Battery { hp: number; cooldown: number; hitAt: number; dir: number }
-export const BATTERY = { hp: 9000, weapon: 'coastal_gun', guns: 2, repairPerS: 30, repairAfterS: 25, spPerShot: 0.6, muzzleY: 5 } as const;
+export const BATTERY = { hp: 9000, weapon: 'coastal_gun', guns: 2, repairPerS: 30, repairAfterS: 25, backAt: 0.5, spPerShot: 0.6, muzzleY: 5 } as const;
 
 export function harbourOf(world: World, place: string): HarbourDef | null {
   const list = world.map.sea?.harbours;

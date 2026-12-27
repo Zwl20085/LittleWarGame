@@ -8,7 +8,8 @@ import { launch, placeOf, setTask } from '../src/sim/naval/navalExec';
 import { approach, seaLink } from '../src/sim/naval/seaLink';
 import { board, byLand, portsOf } from '../src/sim/naval/seaSupply';
 import { nearestWater } from '../src/sim/naval/seaNav';
-import { harbourOf, navyOf } from '../src/sim/naval/ships';
+import { blastAtSea } from '../src/sim/naval/navalFire';
+import { BATTERY, harbourOf, navyOf } from '../src/sim/naval/ships';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { Unit } from '../src/sim/types';
@@ -206,6 +207,22 @@ describe('ships', () => {
     setTask(w, s, { kind: 'load', place: id, dest: place });
     run(m, 60, () => s.ship!.task.kind !== 'load');
     expect(s.ship!.task.kind).not.toBe('load');
+  }, 60000);
+
+  it('silence a battery for minutes, not for a moment', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    run(m, 1);
+    const p = placeOf(w, portOf(m, 0))!;
+    const h = harbourOf(w, p.id)!;
+    p.battery!.hp = 10;
+    blastAtSea(w, { x: h.quay.x, y: 2, z: h.quay.z }, 20, 260, 90, 1, 'battleship_gun', 'battleship', null);
+    expect(p.battery!.hp).toBeLessThan(0);
+    run(m, BATTERY.repairAfterS + 30);
+    expect(p.battery!.hp).toBeLessThan(0);
+    run(m, (BATTERY.hp * BATTERY.backAt) / BATTERY.repairPerS);
+    expect(p.battery!.hp).toBeGreaterThanOrEqual(BATTERY.hp * BATTERY.backAt);
   }, 60000);
 
   it('travel in the snapshot with their record', () => {

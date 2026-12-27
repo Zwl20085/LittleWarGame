@@ -264,5 +264,7 @@ export function carryTrucks(world: World, u: Unit): void {
 export function batterySecond(world: World, p: Place): void {
   const b = p.battery;
   if (!b || b.hp >= BATTERY.hp || placeContested(world, p) || placeOwner(world, p) < 0 || world.time - b.hitAt < BATTERY.repairAfterS) return;
+  const out = b.hp <= 0;
   b.hp = Math.min(BATTERY.hp, b.hp + BATTERY.repairPerS);
+  if (out && b.hp > 0) b.hp = BATTERY.hp * BATTERY.backAt;
 }
