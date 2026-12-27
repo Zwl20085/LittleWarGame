@@ -7,6 +7,7 @@ import { NavGrid } from './nav';
 import { navCostFns, wheeledNav } from './transport';
 import type { TransportState } from './transportstate';
 import { Rng } from './rng';
+import type { Plane } from './air';
 import { SpatialHash } from './spatial';
 import { Terrain } from './terrain';
 import type { MapDef } from './mapdef';
@@ -67,6 +68,9 @@ export class World {
   readonly factions: Faction[] = [];
   readonly objectives: Objective[] = [];
   readonly projectiles: Projectile[] = [];
+  /** 6.1 aircraft (air.ts), on the ground and in the air. No units. */
+  readonly planes: Plane[] = [];
+  planeSeq = 1;
   readonly forts: Fort[] = [];
   /** 2.2 production / supply places (capitals, cities, towns; settlements.ts initPlaces). */
   readonly places: Place[] = [];

@@ -1,3 +1,4 @@
+import { planeSees } from './air';
 import type { DefenceBoard } from './defenceTable';
 import { settlementWatches } from './visionSettlements';
 import { unitValue } from './strength';
@@ -33,7 +34,7 @@ const near: Unit[] = [];
 
 /** Would side `f` see a unit like `t` if it stood at `p`? */
 export function wouldSee(world: World, f: number, t: Unit, p: V2): boolean {
-  if (settlementWatches(world, f, p)) return true;
+  if (settlementWatches(world, f, p) || planeSees(world, f, p)) return true;
   const y = world.terrain.heightAt(p.x, p.z);
   const ghost: Unit = { ...t, pos: { x: p.x, z: p.z }, y };
   const works = mannedObservationM(world);

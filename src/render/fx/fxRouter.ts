@@ -68,7 +68,7 @@ const WRECK_LIFT = 4.2;
 /** Vehicle hits are guessed from a vehicle standing within this distance of an AP burst. */
 export const VEHICLE_HIT_M = 3.5;
 
-const KIND_CODE: Record<FxEvent['t'], number> = { muzzle: 1, tracer: 2, explosion: 3, death: 4, ricochet: 5 };
+const KIND_CODE: Record<FxEvent['t'], number> = { muzzle: 1, tracer: 2, explosion: 3, death: 4, ricochet: 5, flak: 6 };
 const rec = new Float32Array(REC_FLOATS);
 
 /** What the renderer tells the effects about the view each frame. */

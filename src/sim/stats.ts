@@ -50,7 +50,7 @@ export const REPORT_MAX_CAPTURES = 300;
  * What destroyed a unit, as far as the damage code can tell (from the weapon id). `collapse`: a
  * pillbox or a bridge span coming down with the unit in or on it.
  */
-export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'tankGun', 'atGun', 'rocket', 'fortGun', 'mine', 'collapse', 'surrendered', 'evacuated', 'other'] as const;
+export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'tankGun', 'atGun', 'rocket', 'fortGun', 'air', 'mine', 'collapse', 'surrendered', 'evacuated', 'other'] as const;
 export type ReportCause = (typeof REPORT_CAUSES)[number];
 
 const CAUSE_OF: Record<string, ReportCause> = {
@@ -60,7 +60,7 @@ const CAUSE_OF: Record<string, ReportCause> = {
   mortar_shell: 'mortar', howitzer_shell: 'howitzer',
   light_cannon: 'tankGun', medium_cannon: 'tankGun', heavy_cannon: 'tankGun',
   at_cannon: 'atGun', rocket_launcher: 'rocket', casemate_gun: 'fortGun',
-  mine: 'mine', collapse: 'collapse',
+  air_bomb: 'air', mine: 'mine', collapse: 'collapse',
 };
 
 /** Cause class of a weapon id; ids the table does not know fall back on their suffix, then `other`. */
