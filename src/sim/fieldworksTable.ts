@@ -155,9 +155,8 @@ export const FIELDWORKS_TABLE = {
     rearPadM: 140,
     /** Work rate per site, in engineer-equivalents (a labour gang is slower than combat engineers). */
     rate: 0.5,
-    /** Sites a faction's labour works at once (works), and economic-zone sites besides. */
+    /** Sites a faction's labour works at once. */
     maxSites: 2,
-    maxZoneSites: 2,
     /** Longest gap credited between two HQ thinks (s). */
     maxDtS: 10,
   },

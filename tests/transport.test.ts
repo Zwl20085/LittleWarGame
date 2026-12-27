@@ -193,24 +193,27 @@ describe('3.0 transport: railways and engineer jobs', () => {
     expect(needRoadLinks(w, 0)).toEqual([]);
   });
 
-  it('extraSites (unlinked zones) become a road job from the capital net', () => {
+  it('an own town no road reaches becomes a road job from the capital net', () => {
     const w = match.world;
     const st = w.transport!;
     const hq = w.hqPos(1);
+    // (generated roads reach every settlement: a town of its own is set down off the roads)
+    const town = { ...w.objectives.find((o) => o.kind === 'town')!, owner: 1 };
+    w.objectives.push(town);
     let site: V2 | null = null;
     for (let rad = 300; rad <= 900 && !site; rad += 50) for (let k = 0; k < 64 && !site; k++) {
       const ang = (k / 64) * Math.PI * 2;
       const q = { x: hq.x + Math.cos(ang) * rad, z: hq.z + Math.sin(ang) * rad };
       if (!st.roads.nodes.every((n) => dist(n.pos, q) > 170) || !st.roads.nearestNode(q, 550)) continue;
       // (a site whose link can be built: on this map the first one far from every road lies behind a river)
-      const link = needRoadLinks(w, 1, [q])[0];
+      Object.assign(town, { pos: q });
+      const link = needRoadLinks(w, 1)[0];
       if (link && roadSegmentOk(w, link.from, link.to).ok) site = q;
     }
     expect(site).not.toBeNull();
-    expect(needRoadLinks(w, 1)).toEqual([]);
-    const want = needRoadLinks(w, 1, [site!]);
+    const want = needRoadLinks(w, 1);
     expect(want).toHaveLength(1);
-    expect(want[0].objIdx).toBe(-1);
+    expect(want[0].objIdx).toBe(w.objectives.indexOf(town));
     expect(dist(want[0].to, site!)).toBe(0);
     // thinkTransport lays it: an engineer and a stock are needed, the AI is not the player.
     const f = w.factions[1];
@@ -218,7 +221,8 @@ describe('3.0 transport: railways and engineer jobs', () => {
     f.m = 1e5;
     w.spawnUnit(1, 'engineer', hq);
     const jobs = st.jobs.length;
-    thinkTransport(w, f, [site!]);
+    thinkTransport(w, f);
+    w.objectives.pop();
     expect(st.jobs.length).toBe(jobs + 1);
     expect(st.jobs[st.jobs.length - 1].owner).toBe(1);
   });

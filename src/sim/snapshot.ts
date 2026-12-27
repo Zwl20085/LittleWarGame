@@ -14,10 +14,8 @@ import type {
 import { COMBAT_STATES, COVER_KINDS } from './squadTable';
 import type { V2 } from './vec';
 import { applyTransport, mirrorRide, packTransport, type TransportSnap } from './transportsnap';
-import type { EconZone } from './econZones';
 import { refit } from './upgradestats';
 import { packRounds, unpackRounds } from './rounds';
-import { fogFiltered, knownZones } from './fogview';
 import { applyBridges, packBridges, type BridgeSnap } from './bridgeDamage';
 
 /**
@@ -89,8 +87,6 @@ export interface Snapshot {
   readonly ships: readonly (readonly [number, import('./naval/ships').ShipState])[];
   readonly batteries: readonly number[];
   readonly econ: EconBuilding[];
-  /** 3.0 economic zones (econZones.ts; render + zone panel). */
-  readonly econZones: EconZone[];
   readonly fx: FxEvent[];
   readonly log: LogEntry[];
   /** Observer's visible enemy ids and memory (fog mode only; null in open mode). */
@@ -266,8 +262,6 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     ships: w.ships.filter((u) => u.hp > 0).map((u) => [u.id, u.ship!]),
     batteries: w.places.map((p) => (p.battery ? p.battery.hp : -1)),
     econ: w.econ,
-    // Review HIGH 2: in fog the observer gets only the zones it knows (fogview.ts).
-    econZones: fogFiltered(w, observer) ? knownZones(w, observer) : w.econZones,
     fx,
     log,
     // Only the observer's visibility matters on the main thread, and only in fog mode.
@@ -391,7 +385,6 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     if (b && snap.batteries) b.hp = snap.batteries[i];
   }
   replace(w.econ, snap.econ);
-  replace(w.econZones, snap.econZones ?? []);
   for (const e of snap.fx) w.fx.push(e);
   if (w.fx.length > 4000) w.fx.splice(0, w.fx.length - 4000);
   for (const l of snap.log) w.log.push(l);

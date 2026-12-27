@@ -9,7 +9,6 @@ import { targetArmy } from '../src/sim/groups/groupProduction';
 import { createMatch, type Match } from '../src/sim/sim';
 import { assignJob, dropJob } from '../src/sim/structures';
 import { applyTransport, packTransport, TRAIN_STRIDE } from '../src/sim/transportsnap';
-import type { EconZone } from '../src/sim/econZones';
 import { fogFiltered, pointSeen } from '../src/sim/fogview';
 import { makeSnapshot, type SnapshotCursor } from '../src/sim/snapshot';
 import type { Train } from '../src/sim/transportstate';
@@ -141,17 +140,24 @@ describe('review MED 6: AI road links try every candidate and remember failures'
     const w = match.world;
     const st = w.transport!;
     const hq = w.hqPos(1);
+    // (generated roads reach every settlement: towns of its own are set down off the roads)
+    const some = w.objectives.find((o) => o.kind === 'town')!;
+    const wantsWith = (at: readonly V2[]): ReturnType<typeof needRoadLinks> => {
+      while (w.objectives[w.objectives.length - 1].id === 'off-road') w.objectives.pop();
+      for (const pos of at) w.objectives.push({ ...some, id: 'off-road', owner: 1, pos });
+      return needRoadLinks(w, 1);
+    };
     const sites: V2[] = [];
     for (let rad = 300; rad <= 900 && sites.length < 2; rad += 50) for (let k = 0; k < 64 && sites.length < 2; k++) {
       const ang = (k / 64) * Math.PI * 2;
       const q = { x: hq.x + Math.cos(ang) * rad, z: hq.z + Math.sin(ang) * rad };
       if (sites.some((s) => dist(s, q) < 400)) continue;
       if (!st.roads.nodes.every((n) => dist(n.pos, q) > 170) || !st.roads.nearestNode(q, 550)) continue;
-      const want = needRoadLinks(w, 1, [q])[0];
+      const want = wantsWith([q])[0];
       if (want && roadSegmentOk(w, want.from, want.to).ok) sites.push(q);
     }
     expect(sites).toHaveLength(2);
-    const wants = needRoadLinks(w, 1, sites);
+    const wants = wantsWith(sites);
     expect(wants).toHaveLength(2);
     // Another faction's job already covers the first link: starting it fails (BUSY).
     w.factions[2].m = 1e5;
@@ -161,21 +167,21 @@ describe('review MED 6: AI road links try every candidate and remember failures'
     f.m = 1e5;
     w.spawnUnit(1, 'engineer', hq);
     w.tick += w.tickHz * 10;
-    thinkTransport(w, f, sites);
+    thinkTransport(w, f);
     const mine = st.jobs.filter((j) => j.owner === 1);
     expect(mine).toHaveLength(1);
     expect(dist(mine[0].b, wants[1].to)).toBeLessThan(1);
     // Both jobs gone: the failed site is still skipped on the next think.
     st.jobs.length = 0;
     w.tick += w.tickHz * 120;
-    thinkTransport(w, f, sites);
+    thinkTransport(w, f);
     const again = st.jobs.filter((j) => j.owner === 1);
     expect(again).toHaveLength(1);
     expect(dist(again[0].b, wants[1].to)).toBeLessThan(1);
   }, 120_000);
 });
 
-describe('review MED 8: loader validates transport / econ_zones / capital_defence', () => {
+describe('review MED 8: loader validates transport / capital_defence', () => {
   const unitsCsv = readFileSync('docs/data/units.csv', 'utf8');
   const weaponsCsv = readFileSync('docs/data/weapons.csv', 'utf8');
   const base = JSON.parse(readFileSync('docs/data/rules.json', 'utf8')) as Record<string, Record<string, unknown>>;
@@ -199,12 +205,7 @@ describe('review MED 8: loader validates transport / econ_zones / capital_defenc
     expect(() => load((r) => { ((r.transport.rail as Obj).repair as Obj).work_seconds = -1; })).toThrow(/transport\.rail\.repair\.work_seconds/);
   });
 
-  it('fails with the key name on bad econ_zones / capital_defence values', () => {
-    expect(() => load((r) => { ((r.econ_zones.levels as Obj[])[1]).m_per_min_k = 'x'; })).toThrow(/econ_zones\.levels\[1\]\.m_per_min_k/);
-    expect(() => load((r) => { ((r.econ_zones.levels as Obj[])[0]).p_per_min_k = -2; })).toThrow(/econ_zones\.levels\[0\]\.p_per_min_k/);
-    expect(() => load((r) => { r.econ_zones.road_link_m = 0; })).toThrow(/econ_zones\.road_link_m/);
-    expect(() => load((r) => { r.econ_zones.max_per_faction = 1.5; })).toThrow(/econ_zones\.max_per_faction/);
-    expect(() => load((r) => { r.econ_zones.beaten_output = 2; })).toThrow(/econ_zones\.beaten_output/);
+  it('fails with the key name on bad capital_defence values', () => {
     expect(() => load((r) => { r.capital_defence.crew_respawn_seconds = 0; })).toThrow(/capital_defence\.crew_respawn_seconds/);
     expect(() => load((r) => { r.capital_defence.quiet_m = -5; })).toThrow(/capital_defence\.quiet_m/);
   });
@@ -267,37 +268,31 @@ describe('review MED 5: engineer roads and their bridges reach the main-thread m
   }, 180_000);
 });
 
-describe('review HIGH 2: zones and trains respect the observer\'s fog', () => {
+describe('review HIGH 2: trains respect the observer\'s fog', () => {
   const cursor = (): SnapshotCursor => ({ lastLog: null, frontVersion: -1, viewVersion: -1, statusIndex: new Map(), statusSent: 0, sent: 0, defIndex: null, transportVersion: -1 });
 
-  it('an enemy zone is hidden until seen, then shown as last seen; enemy trains only in sight, without their load', () => {
+  it('enemy trains are sent only while in sight, without their load', () => {
     const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'fog', seed: 7, difficulty: 'normal', playerSlot: 0 });
     const w = match.world;
     expect(fogFiltered(w, 0)).toBe(true);
     // Far from everything of faction 0: the capital of faction 2.
     const far = w.hqPos(2);
     expect(pointSeen(w, 0, far)).toBe(false);
-    const zone: EconZone = { id: 990001, kind: 'ezone1', pos: { ...far }, facing: 0, owner: 2, level: 1, target: 1, hp: 100, maxHp: 100, progress: 1, ruined: false, linked: true };
-    w.econZones.push(zone);
     const cur = cursor();
-    expect(makeSnapshot(match, cur, 0).econZones.some((z) => z.id === zone.id)).toBe(false);
     // A train of faction 2 there, loaded: not sent.
     const train = { id: 77, owner: 2, from: 0, to: 0, path: [], cum: [], len: 0, lines: [], state: 'running', s: 0, pos: { ...far }, prev: { ...far }, heading: 0, riders: [1, 2, 3], timer: 0 } as Train;
     w.transport!.trains.push(train);
     expect(makeSnapshot(match, cur, 0).transport!.trains.length / TRAIN_STRIDE).toBe(0);
-    // A scout of faction 0 next to it: zone and train visible, the train's riders not.
+    // A scout of faction 0 next to it: the train is visible, its riders not.
     const scout = w.spawnUnit(0, 'infantry', { x: far.x + 20, z: far.z });
     const seen = makeSnapshot(match, cur, 0);
-    expect(seen.econZones.find((z) => z.id === zone.id)?.level).toBe(1);
     const tr = seen.transport!.trains;
     expect(tr.length).toBe(TRAIN_STRIDE);
     expect(tr[7]).toBe(0);
-    // The scout leaves; the zone is upgraded out of sight: the player still sees level 1.
+    // The scout leaves: out of sight again.
     scout.hp = 0;
     w.aliveUnits.splice(w.aliveUnits.indexOf(scout), 1);
-    zone.level = 3;
     const later = makeSnapshot(match, cur, 0);
-    expect(later.econZones.find((z) => z.id === zone.id)?.level).toBe(1);
     expect(later.transport!.trains.length).toBe(0);
     // Open mode / spectators: everything.
     const spec = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'fog', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true });

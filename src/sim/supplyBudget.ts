@@ -2,7 +2,7 @@
  * 6.0 stage D (docs/SUPPLY_DESIGN.md 2.2, 5.8): what the stewards of the economy must know now that supply is BOUGHT.
  *
  * Every side pays `SUPPLY_ECON.mPerSp` M for each SP of intake above the free base (settlements.stockSecond). The
- * stewards that spend M (econai, econZoneAi, upgrades, the production scheduler) knew nothing of it: they spent the
+ * stewards that spend M (econai, upgrades, the production scheduler) knew nothing of it: they spent the
  * treasury down to their own reserves and the shells were bought with what was left. This file keeps, per faction,
  * - the smoothed supply spend (M per second) and from it the RESERVE the stewards leave for the next `reserveS`
  *   seconds of shells (`supplyReserveM`), and

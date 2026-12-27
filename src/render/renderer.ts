@@ -351,17 +351,10 @@ export class GameRenderer {
     this.extraViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
     // 2.2 economic buildings (factory, recruitment office, depot) through the kind registry.
     registerEconModels();
-    // 3.0: economic zones and the new works kinds (worksModels.ts).
+    // 3.0: the new works kinds (worksModels.ts).
     const mines = w.data.rules.construction.defensive.tiers?.minefield;
     registerWorksModels(mines?.depth_m, mines?.length_m);
-    const extra: StructureRecord[] = [];
-    this.extraStructures = () => {
-      if (w.econZones.length === 0) return w.econ;
-      extra.length = 0;
-      for (const b of w.econ) extra.push(b);
-      for (const z of w.econZones) extra.push(z);
-      return extra;
-    };
+    this.extraStructures = () => w.econ;
     this.scene.add(this.extraViews.group);
     this.opArrows = new OpArrows((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.opArrows.mesh);
