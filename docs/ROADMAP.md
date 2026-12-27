@@ -18,7 +18,7 @@
 
 - 目标：四方约 1,200 单位时 3 倍速流畅（约 14 ms/tick）；2,500 单位时 1–2 倍不卡。中档优先，低档也要。
 - 现状：所有者电脑约 22–24 ms/tick，**达不到 3 倍**。
-- 主要办法：把“看”放进第二个 worker，N = 5–6 tick 后生效（先单线程证明等价）。分析与数字见 `archive/PERFORMANCE_3X_FEASIBILITY.md`。
+- 已做（6.1）：兵力计划在第二个线程里算，看之后 7 个 tick 下令（`staff.ts`）；数字见 `PERFORMANCE.md` 最后一节。所有者的电脑上还没有重测。
 - 其他：补丁 `asks-only-where-needed`（已从仓库移除，在提交 `fb78039` 的 `docs/handover/patches/` 里）（约省 5 % CPU，旧代码上测的，未在新代码上测试）；`settleUpTo` 每 tick 1.0–1.3 ms；多支袭扰队时选路的开销增长快于数量（1 支 3–5 ms，3 支约 15 ms，每方每秒一次）；坦克型号首次建图约 50 ms。WASM 已否决。
 - 数字见 `docs/PERFORMANCE.md` 最后几节。
 

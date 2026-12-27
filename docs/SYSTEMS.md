@@ -26,6 +26,7 @@
 | 屋里的班组朝哪边、从哪边来的火被墙挡住 | `shelter.ts` `atWindows` | |
 | 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算） | |
 | 飞机飞到哪里 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |
+| 兵力计划（`judgeForce`）能读到什么 | 只有参谋的副本：`staff.ts` 的 `StaffAsk`。计划要读新的战场状态，先加进 `StaffAsk`，否则副本里是旧值（`tests/staff61.test.ts` 用短战局对照，能发现大多数遗漏，不是全部） | |
 | 要造什么兵 | `groups/groupProduction.ts` | |
 | 一个兵种属于哪种战斗群 | `groups/battleGroups.ts` `kindOfSlot`（没登记的直接报错） | |
 | 谁能过桥、什么时候过 | `crossingArbiter.ts`（卡车先由 `crossingTraffic.ts` 决定派不派） | B8 |
@@ -44,4 +45,5 @@
 | 哪个工兵修哪处工事 | `groups/groupWorks.ts` `dealEngineers` | B7 |
 | 房屋的损伤和倒塌（占格、墙边、寻路） | `shelter.ts` `hitBuilding` → `buildings.ts` `razeBuilding` | |
 | 飞机 `World.planes`（不是单位） | `air.ts`；命令只经 `sendPlane` | |
+| 兵力计划的记忆 `Faction.forcePlan` | `judgeForce` 在副本上写，`orderCommand` 用 `takeForce` 取回；两次之间不要在别处改它 | |
 | 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/doctrineInput.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |

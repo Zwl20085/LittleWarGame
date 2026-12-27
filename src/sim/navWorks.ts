@@ -17,14 +17,14 @@ import type { World } from './world';
  */
 
 interface Applied { readonly cells: readonly number[]; readonly a: V2; readonly b: V2 }
-interface MaskState { world: World | null; readonly applied: Map<number, Applied>; nextAt: number }
+interface MaskState { world: World | null; readonly applied: Map<number, Applied>; nextAt: number; /** Counts the changes of the mask. */ rev: number }
 
 const states = new WeakMap<Terrain, MaskState>();
 
 function stateOf(terrain: Terrain): MaskState {
   let s = states.get(terrain);
   if (!s) {
-    s = { world: null, applied: new Map(), nextAt: 0 };
+    s = { world: null, applied: new Map(), nextAt: 0, rev: 0 };
     states.set(terrain, s);
   }
   return s;
@@ -89,6 +89,11 @@ export function syncTrenchNav(world: World): void {
   }
 }
 
+/** The mask as it is now, and a number that changes with it; and the staff's copy of it (staff.ts: before the grids are refreshed). */
+export const trenchRev = (terrain: Terrain): number => states.get(terrain)?.rev ?? 0;
+export const trenchMask = (terrain: Terrain): Uint8Array => navBase(terrain).trench;
+export const copyTrenchMask = (terrain: Terrain, mask: Uint8Array): void => navBase(terrain).trench.set(mask);
+
 /** A new world on a terrain that carried another world's bays: clear them first. */
 function resetFor(world: World, s: MaskState): void {
   const base = navBase(world.terrain);
@@ -102,6 +107,7 @@ function resetFor(world: World, s: MaskState): void {
 }
 
 function refreshBand(world: World, a: V2, b: V2): void {
+  stateOf(world.terrain).rev++;
   const r = TRENCH_NAV.bandM;
   world.onTerrainChanged?.({ x: Math.min(a.x, b.x) - r, z: Math.min(a.z, b.z) - r }, { x: Math.max(a.x, b.x) + r, z: Math.max(a.z, b.z) + r });
 }
