@@ -16,10 +16,6 @@ export type Behavior = 'rally' | 'advance' | 'hold' | 'retreat' | 'recover' | 'r
 export type SetupState = 'packed' | 'setting' | 'set' | 'packing';
 export type MoraleState = 'normal' | 'suppressed' | 'pinned';
 export type InfoMode = 'open' | 'fog';
-/** Force doctrine: production mix and preferred battle operations. */
-export type Personality = 'armor' | 'infantry' | 'artillery' | 'balanced' | 'mechanized';
-/** 3.0 AI war doctrine (作战风格, doctrines.ts): builder 优先发育, blitz 一波直捣黄龙, attrition 稳扎稳打, maneuver 寻机决战. */
-export type DoctrineId = 'builder' | 'blitz' | 'attrition' | 'maneuver';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
 export type ManualTask =
@@ -327,11 +323,8 @@ export interface Faction {
   readonly roman: string;
   readonly isPlayer: boolean;
   readonly cityIdx: number;
-  readonly personality: Personality;
-  /** 3.0: the supreme HQ's war doctrine (doctrines.ts); steers AI factions only. */
-  readonly doctrine: DoctrineId;
-  /** 3.0: match time of the first battle with each faction (index = faction id, -1 = none yet; HUD doctrine reveal). */
-  contactAt: number[];
+  /** The parameters this side's HQ commands by (template.ts). */
+  readonly template: import('./template').TacticalTemplate;
   readonly difficulty: Difficulty;
   alive: boolean;
   eliminatedAt: number | null;
@@ -350,7 +343,7 @@ export interface Faction {
   besieged?: boolean;
   /** No way out of the capital is open (capitalState.capitalSecond, once a second). */
   cutOff?: boolean;
-  /** 3.0.1: the doctrine AI picks the player's directive while no manual directive is in force (directive.chooseDirective). */
+  /** 3.0.1: the HQ commands the player's side while no manual directive is in force (directive.autoCommandActive). */
   autoCommand: boolean;
   /** 6.0: the raiding groups the player wants (raiders.ts); absent: the commander decides. */
   raidGroups?: number;
@@ -409,9 +402,9 @@ export interface Faction {
   musterGates?: MusterGateState;
   /** The player's own orders that have not started; `placeId` = queued at a chosen place (2.2). */
   manualQueue: { id: number; unitId: string; placeId?: string; why?: { k: Why; for?: string } }[];
-  /** 2.2: the supreme HQ's universal directive (player: `setDirective`; AI: directive.chooseDirective). */
+  /** 2.2: the supreme HQ's universal directive (player: `setDirective`; AI: groups/stance.ts). */
   directive: Directive;
-  /** 6.0 battle groups: what the side's own doctrine asks of the force plan (groups/doctrineInput.ts); `directive` then is the name of what the plan does (groups/directiveName.ts). */
+  /** 6.0 battle groups: whether the side's own HQ attacks at all (groups/stance.ts); `directive` then is the name of what the plan does (groups/directiveName.ts). */
   stance?: Directive;
   /** Permanent fortified-zone projects (2.1). */
   zones: Zone[];
@@ -575,9 +568,8 @@ export interface MatchConfig {
   readonly infoMode: InfoMode;
   readonly seed: number;
   readonly difficulty: Difficulty;
-  readonly personalities?: Personality[];
-  /** 3.0 doctrine per faction slot ('random' or absent = drawn from the seed, all different while they last). */
-  readonly doctrines?: readonly (DoctrineId | 'random')[];
+  /** Configuration of the tactical template per slot, 1 ... ('random' or absent: drawn from the seed, all different while they last). */
+  readonly templates?: readonly (import('./template').TemplateChoice | undefined)[];
   readonly playerSlot: number;
   readonly spectate?: boolean;
   /** 6.0 pacts in wars of three and four sides (pacts.ts). Only `true` turns them on: the set-up panel says so by default, tests and labs ask for them. */

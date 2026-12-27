@@ -125,7 +125,7 @@ describe('the force plan: the main effort', () => {
     groups[groups.length - 1].strength = 0.9;
     expect(planForce(input(groups, st, [], { now: 2 }), m).refill.get(63)).toBeLessThan(FORCE.refillMain);
   });
-  it('the doctrine sets how superior the first echelon must be and how much is kept in reserve (PlanInput.style)', () => {
+  it('the template sets how superior the first echelon must be and how much is kept in reserve (PlanInput.style)', () => {
     const go = (ratio: number, reserve: number) => { const { groups, stretches } = scene(); return planForce(input(groups, stretches, [single(1, 2, 2 * W)], { style: { ratio, reserve } }), newPlanMemory()); };
     const first = (r: number): number => go(r, 1).main!.first[0].length;
     expect([first(0.85), first(1), first(1.13)]).toEqual([3, 4, 5]);

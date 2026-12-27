@@ -32,7 +32,12 @@ const APPROACH_GAP_M = 12;
  * time may now move up to 330 m along its river (railApproach.ts CHORD_FAR).
  */
 const KNOWN_TURN: Record<string, readonly string[]> = {
-  '2/4/large': ['deck 28 line 8 at (4241, 2917): 6.1 deg'],
+  // On the larger maps with the sea (6.2) three re-laid lines are straight over the deck and the 60 m, and bend hard only 85 to 110 m past its
+  // end, where they join the routed line: their station stands within about 120 m of the river, and the line has to turn round to it.
+  // As routed each of them bent 11 to 15 deg on the bridge or at its end.
+  '2/4/large': ['deck 36 line 12 at (5408, 2759): 15.0 deg'],
+  '5/4/large': ['deck 20 line 5 at (4878, 904): 13.3 deg'],
+  '9/4/large': ['deck 37 line 5 at (834, 3211): 11.6 deg'],
 };
 /** Lines whose number of rail decks changes: none since 6.0 (5.x: line 1 of 2/4/large, for a house in the channel). */
 const KNOWN_DECKS: Record<string, Readonly<Record<number, readonly [number, number]>>> = {};
@@ -42,8 +47,9 @@ const KNOWN_GAP: Record<string, readonly string[]> = {};
  * Lines the rule re-laid although every deck met this test's limit as routed: the rule measures the turn over its
  * whole chord (deck + 60 m window + 24 m margin each side), this test within 60 m of the deck ends the sim finds.
  * 12/4/medium line 5 ends at a station on the bank, and its last stretch turned 15 deg without a deck there.
+ * 9/4/large line 3 keeps off the crossing of line 2, laid before it: with line 2 re-laid, line 3 is routed another way, and that way was sharp.
  */
-const KNOWN_RELAID: Record<string, readonly number[]> = { '12/4/medium': [5] };
+const KNOWN_RELAID: Record<string, readonly number[]> = { '12/4/medium': [5], '9/4/large': [3] };
 
 const cum = (pts: readonly { x: number; z: number }[]): number[] => {
   const s = [0];

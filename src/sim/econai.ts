@@ -7,7 +7,6 @@ import { enemyDistance } from './frontai';
 import { populationCap, populationOf } from './production';
 import { placeEfficiency, placeOwner, placeContested } from './settlements';
 import type { Faction, Place } from './types';
-import { investWeight } from './doctrines';
 import { dist } from './vec';
 import type { World } from './world';
 import { armyRatio } from './armyWorth';
@@ -121,7 +120,7 @@ export function thinkInvestment(world: World, f: Faction): void {
   if (!f.autoInvest) return releaseFund(world, f); // (what had no room in the stock when he switched it off)
   const fund = f.econFund;
   const { appetite: base, safe } = investAppetite(world, f);
-  const appetite = base * investWeight(world, f); // 3.0: the doctrine's invest share (doctrines.ts)
+  const appetite = base * f.template.invest;
   appetites.set(f, appetite);
   // Threatened: the money set aside goes back to the army.
   if (appetite <= 0) releaseFund(world, f);

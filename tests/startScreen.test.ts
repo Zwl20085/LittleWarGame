@@ -47,12 +47,11 @@ describe('setup state', () => {
   it('falls back field by field on bad storage', () => {
     expect(parseState(null, def)).toEqual(def);
     expect(parseState('{not json', def)).toEqual(def);
-    const s = parseState(JSON.stringify({ factions: 9, difficulty: 'hard', infoMode: 'fog', doctrine: 'tanks', aiDoctrines: ['nope'] }), def);
+    const s = parseState(JSON.stringify({ factions: 9, difficulty: 'hard', infoMode: 'fog', templates: ['nope', 9, 2] }), def);
     expect(s.factions).toBe(4);
     expect(s.difficulty).toBe('hard');
     expect(s.infoMode).toBe('fog');
-    expect(s.doctrine).toBe('balanced');
-    expect(s.aiDoctrines).toEqual(['random', 'random', 'random', 'random']);
+    expect(s.templates).toEqual(['random', 'random', 2, 'random']);
   });
   it('a stored hand-made map (5.x menu) becomes a generated one: every war has its sea', () => {
     const s = parseState(JSON.stringify({ mapId: 'two_wings', factions: 2 }), def);
@@ -65,7 +64,7 @@ describe('setup state', () => {
     const q = quickConfig(def);
     expect([q.mapId, q.infoMode, q.spectate, q.factions, q.difficulty]).toEqual(['generated', 'fog', false, 4, 'normal']);
     const v = spectateConfig(def);
-    expect([v.spectate, v.infoMode, v.personalities]).toEqual([true, 'open', undefined]);
+    expect([v.spectate, v.infoMode, v.templates]).toEqual([true, 'open', ['random', 'random', 'random', 'random']]);
   });
 });
 

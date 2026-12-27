@@ -31,8 +31,7 @@ Cancelling a research returns `cancel_refund_ratio` of the price.
   `refitOnSpawn` (World.spawnUnit), `refitAtTown` (settlements.drawSecond), `refitNow` (field items).
   `u.upg` holds the bits a unit carries (snapshot field `upg`; the mirror refits too).
 - `src/sim/upgrades.ts` — prices, `startResearch` / `cancelResearch` / `grantUpgrade`,
-  `upgradeSecond` (timer + AI), `UPGRADE_PRIORITY` and `upgradePriority(doctrineId?, personality?)`.
-  WP-A fills doctrine rows; `Faction.doctrine` may be an id string or an object with `id`.
+  `upgradeSecond` (timer + AI), `nextWanted` (the order in the side's tactical template, TACTICAL_TEMPLATE.md).
 - `src/sim/upgradekit.ts` — AP grenades (combat.updateWeapons → `kitFire`).
 - Commands: `{ type: 'research', upgradeId }`, `{ type: 'cancelResearch' }`.
 - UI: `src/ui/upgrades.ts` (panel, HUD button, Y), unit card line, strings in `src/ui/i18n-upgrades.ts`.
@@ -44,10 +43,10 @@ Cancelling a research returns `cancel_refund_ratio` of the price.
 
 After `ai.start_s`, with no threat to the capital, income ≥ `income_floor_k` and not falling more
 than `trend_drop` over `trend_window_s`, the AI sets aside `fund_share` of its income for the
-first item of its priority table it does not own, and starts it when the fund (plus stock above
+first item of its template's order it does not own, and starts it when the fund (plus stock above
 `reserve_*_k`) covers the price. The fund goes back to the stock when it stops being eligible.
 
-3.0.1: the player's HQ staff buy the same way, in the order of the player's doctrine, while
+3.0.1: the player's HQ staff buy the same way, in the order of the player's template, while
 **Auto-research** (`Faction.autoResearch`, Upgrades panel and economy panel; command
 `setAutoResearch`) is on — the default. A manual purchase leaves it on; switching it off returns the fund.
 

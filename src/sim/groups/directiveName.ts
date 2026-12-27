@@ -8,7 +8,7 @@ import type { ForcePlan, OpOption, PlanMemory } from './forcePlan';
  * 6.0 WHO LEADS, AND THE NAME OF WHAT IS DONE (docs/CUTOVER_6.md section 8).
  *
  * `leading`: what the force plan and its neighbours READ as the order from above: the directive the player gave while it
- * stands, else the stance of the side's own doctrine (Faction.stance, doctrineInput.thinkDirective).
+ * stands, else the stance of its own HQ (Faction.stance, stance.thinkStance).
  * `nameDirective`: while the HQ commands by itself the directive that is SHOWN is written after the plan and says what the
  * plan does. Nothing in the plan reads it back, so there is no second judge and no loop; a player's directive is never written.
  */
@@ -26,8 +26,8 @@ export function planName(stance: DirectiveKind, m: PlanMemory, plan: Pick<ForceP
   if (m.line) return { kind: 'contract', axis: null };
   if (Object.keys(m.entered ?? {}).length > 0 || m.out?.homeAlert) return { kind: 'defend', axis: null };
   if (op) return { kind: 'advance', axis: null }; // (still gathering for it)
-  // (no operation because none is allowed: the side holds, as its doctrine says it)
-  return { kind: stance === 'offensive' ? 'advance' : stance, axis: null };
+  // (no operation because none is allowed: the side holds, as its stance says it)
+  return { kind: stance, axis: null };
 }
 
 export function nameDirective(world: World, f: Faction, m: PlanMemory, plan: ForcePlan): void {

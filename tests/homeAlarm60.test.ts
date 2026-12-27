@@ -93,6 +93,23 @@ describe('a force that can be at the capital before help', () => {
   };
   const at = (us: Unit[], heading: number): void => { for (const u of us) { u.moving = true; u.heading = heading; } };
 
+  it('a besieged capital is threatened, also by who stands before it and does not come on; the siege over, so is the alert', () => {
+    const { w, hq, put, think } = scene('four_cities', 4);
+    const f = w.factions[0];
+    put(0, { x: hq.x + 40, z: hq.z }, 30);
+    put(1, { x: hq.x, z: hq.z - 430 }, 12);
+    for (let i = 0; i < 3; i++) think();
+    expect(f.command.homeThreat.alert).toBe(false);
+    f.besieged = true;
+    think();
+    expect(f.command.homeThreat.alert).toBe(true);
+    expect(f.command.homeThreat.enemy).toBeGreaterThan(0);
+    expect(f.command.homeThreat.bearing).toBeCloseTo(-Math.PI / 2, 0);
+    f.besieged = false;
+    think();
+    expect(f.command.homeThreat.alert).toBe(false);
+  });
+
   it('three groups, nobody at the post, ONE squad coming: one group holds the post, no alert; it turns away: over', () => {
     const { w, hq, put, think, f, home } = small();
     for (let i = 0; i < 3; i++) think();

@@ -60,9 +60,12 @@ const troops = (n: number): readonly BattleGroup[] => {
   return groupsOf(world, 0);
 };
 
+/** Side 0 commands by configuration `n` of the template. */
+const lead = (n: number): void => { const t = data.rules.templates; Object.assign(world.factions[0], { template: { ...t.base, ...t.sets[n - 1], set: n } }); };
+
 /** A railway of side 1, from its town in the south-east to its capital. */
 const railway = (): void => {
-  (world.factions[0] as { doctrine: string | null }).doctrine = 'attrition'; // (the one that raids railways)
+  lead(3); // (the one that raids railways)
   Object.assign(world.map, { stations: [{ pos: { x: 2600, z: 2500 }, placeIdx: 4 }, { pos: { x: 5900, z: 1500 }, placeIdx: -2 }], rails: [{ a: 0, b: 1, pts: [{ x: 2600, z: 2500 }, { x: 3300, z: 1500 }, { x: 5900, z: 1500 }] }] });
   initTransport(world);
   expect(world.transport!.lines[0].heldBy).toBe(1);
@@ -388,15 +391,15 @@ describe('the raiders', () => {
     /** The side has its first line. */
     const onLine = (raids: ReturnType<typeof newRaidMemory>): void => { f0().forcePlan = { ...newPlanMemory(), raids, given: { [groupsOf(world, 0).find((g) => g.kind === 'infantry')!.id]: 'hold:0' } }; };
 
-    it('one, until the plan has fast groups over during an effort; his doctrine says which share of them', () => {
+    it('one, until the plan has fast groups over during an effort; his template says which share of them', () => {
       const { r } = withRaiders();
       const ids = more(4).map((g) => g.id);
       const m = newRaidMemory();
       onIt(r, look(m)[0].raid!);
       expect([m.want, m.more]).toEqual([1, undefined]);
-      const want: Record<string, number> = {};
-      for (const d of ['blitz', 'builder', 'maneuver', 'attrition']) { (f0() as { doctrine: string | null }).doctrine = d; look(m, ids); want[d] = m.want!; }
-      expect(want).toEqual({ blitz: 2, builder: 3, maneuver: 4, attrition: 5 });
+      const want: Record<number, number> = {};
+      for (const d of [1, 2, 3, 4]) { lead(d); look(m, ids); want[d] = m.want!; }
+      expect(want).toEqual({ 1: 3, 2: 2, 3: 5, 4: 4 });
       look(m, Array.from({ length: 40 }, () => ids[0]));
       expect(m.want).toBe(RAID.groupsMax);
       look(m); // (the effort is over: its next one comes first)
@@ -411,7 +414,7 @@ describe('the raiders', () => {
       (world.factions[0] as { isPlayer: boolean }).isPlayer = false;
       const { r } = withRaiders();
       const ids = more(3).map((g) => g.id);
-      (f0() as { doctrine: string | null }).doctrine = 'attrition';
+      lead(3);
       const m = newRaidMemory();
       onLine(m);
       r.strength = 0.3;

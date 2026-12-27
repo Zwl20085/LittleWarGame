@@ -11,8 +11,7 @@ import type { OpOption, Stretch } from './forcePlan';
  *                        the second arm of an envelopment too). The plan begins that one first when it begins one.
  *   defend, fortify,     `stretches`: the stretches of the line at the point, or along the drawn line: the plan holds
  *   contract             those best (their full `hold` before the others' risk is taken).
- * A directive the player gave (manual) with a point or a line gives a preference, and so does the HQ's own OFFENSIVE with
- * a point: the objective its doctrine names (doctrineInput.ts).
+ * Only a directive the player gave (manual) with a point or a line gives a preference: the HQ's own stance names none.
  * Pure: plain data in, plain data out.
  */
 export interface PlanPrefer {
@@ -44,7 +43,7 @@ const mid = (s: Stretch): V2 => ({ x: (s.area.a.x + s.area.b.x) / 2, z: (s.area.
 const len = (s: Stretch): number => Math.hypot(s.area.b.x - s.area.a.x, s.area.b.z - s.area.a.z);
 
 export function directivePrefer(d: Directive, options: readonly OpOption[], stretches: readonly Stretch[]): PlanPrefer | undefined {
-  if ((!d.manual && d.kind !== 'offensive') || (!d.axis && !d.line)) return undefined;
+  if (!d.manual || (!d.axis && !d.line)) return undefined;
   if (d.kind === 'offensive' || d.kind === 'advance') {
     if (!d.axis) return undefined;
     let best: OpOption | null = null;
@@ -53,7 +52,7 @@ export function directivePrefer(d: Directive, options: readonly OpOption[], stre
       const dist = Math.min(lineDist(d.axis, [o.entry, ...o.axis]), o.axis2 ? lineDist(d.axis, [...(o.entry2 ? [o.entry2] : []), ...o.axis2]) : Infinity);
       if (dist < near || (dist === near && best !== null && o.id < best.id)) { near = dist; best = o; }
     }
-    return best ? { option: best.id, ...(d.manual && d.forced ? { force: true } : {}) } : undefined;
+    return best ? { option: best.id, ...(d.forced ? { force: true } : {}) } : undefined;
   }
   // the stretches the point or the line lies on: within a stretch's own length of its middle; at least the nearest
   const dOf = (s: Stretch): number => (d.line ? segDist(mid(s), d.line.a, d.line.b) : Math.hypot(mid(s).x - d.axis!.x, mid(s).z - d.axis!.z));

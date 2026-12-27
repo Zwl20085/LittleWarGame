@@ -36,10 +36,9 @@ export interface TankDeal {
   odds: boolean;
 }
 export const DEAL = {
-  /** Guns sent to one tank at most: the soonest. */
-  guns: 2,
+  /** Guns sent to one tank at most: the soonest. (Every tank gets its first before one gets a second: tankDeal.sendGuns. One gun against one tank is an even fight.) */
+  guns: 3,
 } as const;
-export const DEAL_AB = { on: true };
 
 const SC: Unit[] = [];
 const fit = (o: Unit | null | undefined): o is Unit => !!o && o.hp > 0 && !o.routing && o.moraleState !== 'pinned' && o.ammo > 0 && hasAntiTank(o) && o.rail?.stage !== 'aboard';
@@ -73,7 +72,6 @@ const spare = (g: BattleGroup, o: Unit, had: boolean): boolean => g.kind !== 'ra
 
 /** The order tick of a side: after the groups have given their tasks (command6.orderCommand). */
 export function dealTanks(world: World, f: number, groups: readonly BattleGroup[]): void {
-  if (!DEAL_AB.on) return;
   const tanks = world.aliveUnits.filter((e) => world.hostile[f]?.[e.owner] && isThreat(world, f, e));
   /** Each tank once for the side: the groups it is near, and who deals with it. */
   const rows = new Map<number, { t: Unit; of: BattleGroup[]; was: number[]; on: number[]; by: number[] }>();

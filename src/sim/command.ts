@@ -8,10 +8,6 @@ import { createTaskBoard, type TaskBoard } from './tasks';
 export interface HighCommand {
   /** Command priority (orderPriority.ts): levels the player set on engineer jobs (key `job:<kind>:<id>`: a pontoon, a demolition, a repair, works). */
   levels?: Record<string, import('./orderPriority').Level>;
-  /** Army fullness pop / popCap (0 … 1), refreshed with the doctrine's stance (groups/doctrineInput.ts). */
-  fullness: number;
-  /** Decisive offensive: enemy faction whose capital the plan goes for (-1 = none; groups/forcePlanInput.ts). */
-  finishTarget: number;
   /** The threat to the capital (capitalState.ts). */
   homeThreat: HomeThreat;
   /** The player's arrows (tasks.ts). */
@@ -25,7 +21,7 @@ export interface HighCommand {
 }
 
 export function createHighCommand(): HighCommand {
-  return { fullness: 0, finishTarget: -1, homeThreat: createHomeThreat(), tasks: createTaskBoard() };
+  return { homeThreat: createHomeThreat(), tasks: createTaskBoard() };
 }
 
 

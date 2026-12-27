@@ -2,7 +2,7 @@ import { declineOrder, cancelQueued, placeSlots, replan } from '../production';
 import { startBuilding, ECON_KINDS } from '../econ';
 import { placeById, placeOwner } from '../settlements';
 import { releaseFund } from '../econai';
-import { doctrineCaps } from '../doctrines';
+import { startCaps } from '../template';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
@@ -22,7 +22,7 @@ export function applyResetProduction(match: Match, f: Faction, c: C<'resetProduc
   const d = match.world.data.rules.proposed_defaults;
   if (c.unitId !== undefined && !producibleId(match.world, c.unitId)) return fail('BAD_VALUE');
   const start = f.startWeights ?? d.production_unit_weights;
-  const caps = doctrineCaps(match.world, f, d.production_unit_caps);
+  const caps = startCaps(match.world, f);
   for (const id of c.unitId !== undefined ? [c.unitId] : Object.keys(d.production_unit_weights)) {
     f.weights = { ...f.weights, [id]: start[id] ?? 0 };
     f.caps = { ...f.caps, [id]: caps[id] ?? 0 };

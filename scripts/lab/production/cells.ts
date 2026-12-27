@@ -1,5 +1,6 @@
-import type { MatchConfig, Personality, Unit } from '../../../src/sim/types';
-import { personalityWeights, thinkCity } from '../../../src/sim/cityai';
+import type { MatchConfig, Unit } from '../../../src/sim/types';
+import { thinkCity } from '../../../src/sim/cityai';
+import { templateWeights } from '../../../src/sim/template';
 import { trucksAsked } from '../../../src/sim/convoy';
 import { fundSecond } from '../../../src/sim/econai';
 import { groupOf, groupsHash } from '../../../src/sim/groups/battleGroups';
@@ -21,7 +22,7 @@ import { cmd, count, data, def, field, fill, fillPlan, give, lose, map, popOf, p
 type Three<T> = [T, T, T];
 const r0 = Math.round;
 /** A game on the cells' own map, as the set-up screen starts it. */
-const setUp = (o: Partial<MatchConfig>): Match => createMatch(data, { mapId: map.id as string as MatchConfig['mapId'], factions: 2, infoMode: 'open', seed: 1, difficulty: 'normal', playerSlot: 0, armyScale: 36, doctrines: ['builder', 'builder'], ...o });
+const setUp = (o: Partial<MatchConfig>): Match => createMatch(data, { mapId: map.id as string as MatchConfig['mapId'], factions: 2, infoMode: 'open', seed: 1, difficulty: 'normal', playerSlot: 0, armyScale: 36, templates: ['random', 1], ...o });
 
 /** A war between two HQs on the generated map. */
 const generated = (armyScale: number, o: Partial<MatchConfig>): Match => createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale, ...o });
@@ -269,7 +270,7 @@ export const CELLS: Readonly<Record<string, (r: Report) => void>> = {
     r.check(`weight x1.5 lowers: ${down.join(', ') || 'none'} (none)`, down.length === 0);
     r.check(`raises nothing: ${dead.join(', ') || 'none'} (none)`, dead.length === 0);
     r.check(`same value moves the army: ${moved.join(', ') || 'none'} (none)`, moved.length === 0);
-    const five: Personality[] = ['balanced', 'armor', 'infantry', 'mechanized', 'artillery'];
+    const four = [1, 2, 3, 4];
     const nearest = (as: [string, Map<string, number>][]): [number, string] => {
       let d = Infinity;
       let n = '';
@@ -286,45 +287,44 @@ export const CELLS: Readonly<Record<string, (r: Report) => void>> = {
     };
     {
       const as: [string, Map<string, number>][] = []; const bad: string[] = []; mk();
-      for (const p of five) {
-        const m = setUp({ playerSlot: 0, spectate: false, personalities: [p, 'balanced'] });
+      for (const p of four) {
+        const m = setUp({ playerSlot: 0, spectate: false, templates: [p, 1] });
         const s = sideOf(m);
         give(s, 'west', 0); lose(s, units(s)); put(s, 'medium_tank', 24); s.w.tick = 900 * s.w.tickHz; s.f.truckNeed = 18; thinkCity(s.w, s.f);
-        const a = targetArmy(s.w, s.f); as.push([p, a]); if (!legal(s, a)) bad.push(p); trucks(s, `set-up ${p}`);
+        const a = targetArmy(s.w, s.f); as.push([`${p}`, a]); if (!legal(s, a)) bad.push(`${p}`); trucks(s, `set-up ${p}`);
       }
-      report('5 set-up choices', as, bad);
+      report('4 set-up choices', as, bad);
     }
     {
       const as: [string, Map<string, number>][] = []; const bad: string[] = [];
-      for (const d of ['builder', 'blitz', 'attrition', 'maneuver'] as const) {
-        const m = setUp({ playerSlot: 0, spectate: true, doctrines: [d, 'builder'] });
+      for (const d of four) {
+        const m = setUp({ playerSlot: 0, spectate: true, templates: [d, 1] });
         const s = sideOf(m);
         lose(s, units(s)); put(s, 'medium_tank', 24); s.w.tick = 900 * s.w.tickHz; s.f.truckNeed = 18; thinkCity(s.w, s.f);
-        const a = targetArmy(s.w, s.f); as.push([d, a]); if (!legal(s, a)) bad.push(d); trucks(s, `doctrine ${d}`);
+        const a = targetArmy(s.w, s.f); as.push([`${d}`, a]); if (!legal(s, a)) bad.push(`${d}`); trucks(s, `HQ ${d}`);
       }
-      report('4 doctrines', as, bad);
+      report('4 HQs', as, bad);
     }
     // (as the production bar does it: ui/production.ts applyPreset)
-    const press = (s: Side, p: Personality): void => {
-      if (p === 'balanced') cmd(s, { type: 'resetProduction' });
-      else for (const [id, v] of Object.entries(personalityWeights(s.w, p))) if (id !== 'supply_truck') cmd(s, { type: 'setWeight', unitId: id, weight: v });
+    const press = (s: Side, p: number): void => {
+      const rules = s.w.data.rules.templates;
+      for (const [id, v] of Object.entries(templateWeights(s.w, { ...rules.base, ...rules.sets[p - 1] }))) if (id !== 'supply_truck') cmd(s, { type: 'setWeight', unitId: id, weight: v });
     };
     {
       const as: [string, Map<string, number>][] = []; const bad: string[] = [];
-      for (const p of five) {
+      for (const p of four) {
         const s = mk();
         press(s, p);
         const a = targetArmy(s.w, s.f);
-        as.push([p, a]);
-        if (!legal(s, a)) bad.push(p);
+        as.push([`${p}`, a]);
+        if (!legal(s, a)) bad.push(`${p}`);
         trucks(s, `preset ${p}`);
       }
-      report('5 presets', as, bad);
-      r.check(`preset balanced moves a balanced army ${(apart(was, as[0][1]) * 100).toFixed(1)}% (<=1)`, apart(was, as[0][1]) <= 0.01);
+      report('4 presets', as, bad);
     }
     r.check(`trucks planned at least ${least.toFixed(1)} with ${leastBy} (>=18 asked)`, least >= 18 - 1e-6);
     const s = mk();
-    press(s, 'armor');
+    press(s, 2);
     cmd(s, { type: 'setWeight', unitId: 'mortar', weight: 30 });
     cmd(s, { type: 'resetProduction' });
     const d = apart(was, targetArmy(s.w, s.f));
@@ -359,7 +359,7 @@ export const CELLS: Readonly<Record<string, (r: Report) => void>> = {
   },
   /** 5. A side whose HQ wants fewer infantry does not leave its barracks idle with the manpower in hand. A war on a generated map at the shipped scale. */
   '5b-idle'(r) {
-    const m = generated(36, { personalities: ['mechanized', 'balanced'], doctrines: ['maneuver', 'blitz'] });
+    const m = generated(36, { templates: [4, 2] });
     const w = m.world;
     const idle = [0, 0];
     const early = [0, 0];
@@ -385,7 +385,7 @@ export const CELLS: Readonly<Record<string, (r: Report) => void>> = {
   },
   /** 5. What the same side builds beyond its plan is paid with what the plan leaves: the labour goes to the munitions of its tanks. */
   '5c-plan-first'(r) {
-    const m = generated(36, { personalities: ['mechanized', 'balanced'], doctrines: ['maneuver', 'blitz'] });
+    const m = generated(36, { templates: [4, 2] });
     const w = m.world;
     for (let i = 1; i <= 300 * w.tickHz; i++) { step(m); w.fx.length = 0; }
     const s = sideOf(m, 0);

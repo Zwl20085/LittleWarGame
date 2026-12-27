@@ -144,12 +144,6 @@ export const MOVE_LIFT = {
 /** A/B switch (scripts and tests): off = only fresh units leaving muster ride. */
 export const MOVE_LIFT_AB = { on: true };
 
-/**
- * 6.0: do the plan's groups ride on their own marches? Off until it pays (docs/CUTOVER_6.md, the row of liftRide): over
- * whole wars their side held no more places with it. A group on the player's order rides either way.
- */
-export const GROUP_LIFT_AB = { on: false };
-
 /** Give line squad `u` a ride for its strategic move (true when a ticket was issued). */
 export function offerMoveLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !MOVE_LIFT_AB.on || u.liftRide || !liftable(world, u) || u.routing || u.manual || u.mounted) return false;
@@ -175,7 +169,8 @@ const rideLeft = (world: World, u: Unit): number => marchLeft(groupOf(world, u))
  * a trip (MOVE_LIFT.minTripM), no known enemy can fire at the road of any of them, and there are trucks for all but its stragglers.
  */
 function offerGroupLift(world: World, g: BattleGroup): void {
-  if ((!GROUP_LIFT_AB.on && !g.task?.byPlayer) || marchLeft(g) < MOVE_LIFT.minTripM) return;
+  // (the plan's own marches go on foot: over whole wars a side whose groups rode held no more places)
+  if (!g.task?.byPlayer || marchLeft(g) < MOVE_LIFT.minTripM) return;
   const body = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !!g.exec!.with?.[u.id]);
   if (body.some((u) => u.routing || rideUnsafe(world, u))) return;
   const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && u.order6?.purpose === 'move');
@@ -185,7 +180,7 @@ function offerGroupLift(world: World, g: BattleGroup): void {
 
 /** 5.1 press: a pressing side (6.0: one whose plan is to end the war) with every truck out and a full stock buys one more each second (LIFT.extraTrucks). */
 export function buyTrucks(world: World, f: Faction): boolean {
-  if (!f.alive || f.command.finishTarget < 0) return false;
+  if (!f.alive || !f.forcePlan?.goal) return false;
   const trucks = trucksOf(world, f.id);
   if (trucks.length >= liftCapacity(world) + LIFT.extraTrucks || trucks.some((at) => at <= world.time)) return false;
   const def = world.data.units.get('supply_truck');

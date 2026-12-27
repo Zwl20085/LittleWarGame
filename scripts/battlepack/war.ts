@@ -29,7 +29,7 @@ const times = (raw: readonly number[]): Record<string, number> => {
 
 export function playWar(data: GameData, job: Job, clock: () => number, progress: (s: number) => void): unknown {
   const t0 = clock();
-  const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, pacts: true, doctrines: ['random', 'random', 'random', 'random'].slice(0, Number(job.config.factions ?? 4)) as 'random'[], ...job.config }); // (as the start screen has them; without the word there are no pacts)
+  const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, pacts: true, ...job.config }); // (as the start screen has them; without the word there are no pacts)
   const w = match.world;
   const created = clock() - t0;
   const rec = new WarRecorder(w, job.untilS, 60);

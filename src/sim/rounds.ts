@@ -21,7 +21,8 @@ export const ROUNDS = {
     max: { infantry: 2, motor_inf: 2 } as Readonly<Record<string, number>>,
     sp: 1.5,
     perS: 0.1,
-    from: ['town'] as readonly RoundSource[],
+    // (from the towns alone nearly every launcher at the front was empty: a tank had to fear only the first two rockets of a squad's life)
+    from: ['truck', 'town'] as readonly RoundSource[],
   },
 } as const;
 

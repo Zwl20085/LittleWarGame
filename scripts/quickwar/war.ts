@@ -27,7 +27,7 @@ export function killsOf(r: WarRecord): Record<string, [number, number]> {
 export async function runWar(data: GameData, preset: Preset, seed: number, clock: () => number, progress: (s: number) => void = () => undefined, fires = false, record: { readonly binS?: number } | null = null, staff: ((c: MatchConfig) => StaffThread) | null = null): Promise<WarResult> {
   const t0 = clock();
   const config: MatchConfig = {
-    mapId: 'generated', mapSize: preset.mapSize, factions: preset.factions, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate: true, ...(preset.armyScale === null ? {} : { armyScale: preset.armyScale }),
+    mapId: 'generated', mapSize: preset.mapSize, factions: preset.factions, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate: true, ...(preset.armyScale === null ? {} : { armyScale: preset.armyScale }), ...(preset.templates ? { templates: preset.templates } : {}),
   };
   const thread = staff?.(config);
   const match = createMatch(data, config);

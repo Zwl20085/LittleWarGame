@@ -14,8 +14,8 @@ import { serviceRoutes } from './routeQueue';
 import type { GameData } from '../data/types';
 import { thinkUnit } from './behavior';
 import { majorityBleed, hqCaptured, updateHq, updateObjective } from './capture';
-import { personalityWeights, thinkCity } from './cityai';
-import { assignDoctrines, doctrineCaps, doctrinesOn } from './doctrines';
+import { thinkCity } from './cityai';
+import { drawTemplates, startCaps, templateWeights } from './template';
 import { updateProjectiles, updateWeapons } from './combat';
 import { AI } from './config';
 import { applyIncome, economyRates, splitMul, stewardStep } from './economy';
@@ -77,20 +77,17 @@ export interface Match {
 
 function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
   const e = world.data.rules.economy;
-  const personalities = world.config.personalities;
-  // 3.0: every slot gets a doctrine (seeded, all different in a 4-FFA); an AI's production flavour follows it.
-  const doctrine = assignDoctrines(world.config.seed, world.hostile.length, world.config.doctrines)[id];
-  const flavour = !isPlayer && doctrinesOn(world) ? world.data.rules.doctrines?.profiles[doctrine]?.personality : undefined;
-  const personality = personalities?.[id] ?? flavour ?? (['balanced', 'armor', 'infantry', 'mechanized', 'artillery'] as const)[id % 5];
-  // The player's chosen doctrine sets the starting production mix too (balanced = spec defaults).
-  const weights = isPlayer && !personalities?.[id] ? { ...world.data.rules.proposed_defaults.production_unit_weights } : personalityWeights(world, personality);
+  const choice = world.config.templates?.[id];
+  const template = drawTemplates(world.data.rules.templates, world.config.seed, world.hostile.length, world.config.templates)[id];
+  // (the player's army is the plain one unless he chose a configuration)
+  const weights = isPlayer && typeof choice !== 'number' ? { ...world.data.rules.proposed_defaults.production_unit_weights } : templateWeights(world, template);
   return {
-    id, color: FACTION_COLORS[id], roman: ROMAN[id], isPlayer, cityIdx: id, personality, doctrine, contactAt: world.hostile.map(() => -1), difficulty: world.config.difficulty,
+    id, color: FACTION_COLORS[id], roman: ROMAN[id], isPlayer, cityIdx: id, template, difficulty: world.config.difficulty,
     alive: true, eliminatedAt: null, p: e.starting_p, m: e.starting_m,
     alloc: [...e.allocation_default] as [number, number, number], locks: [false, false, false], autoEconomy: true, autoInvest: true, autoResearch: true, autoEngineering: true, autoCommand: true, autoEngReason: '',
     stewardHoldUntil: 0, stewardLastDir: -1, stewardReason: 'steward.default', stewardParams: {},
     resolve: world.data.rules.victory.initial_resolve, popPresent: 0, popReserved: 0, logistics: 0, supplyDemand: 0,
-    weights, startWeights: { ...weights }, caps: doctrineCaps(world, { isPlayer, doctrine }, world.data.rules.proposed_defaults.production_unit_caps), paused: {},
+    weights, startWeights: { ...weights }, caps: startCaps(world, { isPlayer, template }), paused: {},
     command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer), zones: [], zoneSeq: 0,
     incomeP: 0, incomeM: 0, overflowWarnAt: -1e9, hqProgress: {}, lostUnits: 0, producedUnits: 0,
     spentTotalP: 0, spentTotalM: 0, air: newAirOrders(), aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),

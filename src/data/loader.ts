@@ -1,5 +1,5 @@
 import { parseCsv, num, bool, type CsvRow } from './csv';
-import { validateDoctrineRules } from './doctrineRules';
+import { validateTemplateRules } from './templateRules';
 import { validateDiplomacy } from '../sim/pactRules';
 import { validateInfiltrationRules } from './infiltrationRules';
 import { artyDamageOf, artySplashOf, withShellDamage, withSplash } from './artySplash';
@@ -115,7 +115,7 @@ export function buildGameData(unitsCsv: string, weaponsCsv: string, rulesJson: s
   validateInfiltrationRules(rules.infiltration);
   validateCapitalDefence(rules, units);
   validateTransportRules(rules.transport, units);
-  validateDoctrineRules(rules.doctrines, new Set(units.keys()));
+  validateTemplateRules(rules.templates, new Set(units.keys()), new Set(Object.keys(rules.upgrades?.items ?? {})));
   validateDiplomacy(rules.diplomacy);
   // 2.2 endurance (V22_SPEC §3.1): one documented lever, every weapon's ammo cost × multiplier.
   const ammoMul = rules.logistics?.ammo_cost_multiplier ?? 1;

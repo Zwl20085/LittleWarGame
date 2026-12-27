@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { plainArena } from '../scripts/lab/core/plain';
 import { killsOf } from '../scripts/quickwar/war';
 import type { WarRecord } from '../scripts/lab/record/record';
-import { betterSpot, CREW_HOLD, CREW_HOLD_AB, holdsGun, keepsFiring, noteTarget, sightedTarget } from '../src/sim/crewHold';
+import { betterSpot, CREW_HOLD, holdsGun, keepsFiring, noteTarget, sightedTarget } from '../src/sim/crewHold';
 import { loadGameData } from '../src/data';
 import { noteBurst } from '../src/sim/tacticsFire';
 import type { Unit } from '../src/sim/types';
@@ -29,8 +29,6 @@ function wall(w: World, at: number, lo: number, hi: number): void {
   };
 }
 const later = (w: World, s: number): void => { w.tick += s * w.tickHz; };
-const on = { ...CREW_HOLD_AB };
-afterEach(() => { Object.assign(CREW_HOLD_AB, on); });
 
 describe('crews that stay on the gun (crewHold.ts)', () => {
   it('a packed crew has no target behind a wall, and takes the one it does see', () => {
@@ -42,8 +40,6 @@ describe('crews that stay on the gun (crewHold.ts)', () => {
     seen.y = w.terrain.heightAt(1500, 664);
     w.spatial.rebuild(w.aliveUnits);
     expect(sightedTarget(w, gun, foe)).toBe(seen);
-    CREW_HOLD_AB.sight = false;
-    expect(sightedTarget(w, gun, foe)).toBe(foe);
   });
 
   it('it stays quietS after its last target, nearS with an enemy it can hurt near by', () => {
@@ -88,6 +84,20 @@ describe('crews that stay on the gun (crewHold.ts)', () => {
     expect(betterSpot(w, gun)).toBe(p); // it goes on until it is there
     noteTarget(w, gun);
     expect(betterSpot(w, gun)).toBeNull();
+  });
+
+  it('moved to another seat it looks for a place there too, though the enemy has not moved', () => {
+    const { w, gun } = scene('mg', 'infantry', 120);
+    wall(w, 60, 692, 900);
+    gun.setup = 'set';
+    betterSpot(w, gun);
+    later(w, CREW_HOLD.blindS + 1);
+    expect(betterSpot(w, gun)).not.toBeNull();
+    later(w, CREW_HOLD.spotMaxS + 1);
+    expect(betterSpot(w, gun)).toBeNull(); // (from the same seat: it has been to the best place there is)
+    gun.pos.z += 20;
+    later(w, CREW_HOLD.spotEveryS + 1);
+    expect(betterSpot(w, gun)).not.toBeNull();
   });
 
   it('a few shells do not take a firing crew off its gun, a barrage does', () => {

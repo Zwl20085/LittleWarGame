@@ -1,5 +1,5 @@
 import type { RailLineDef, RailStationDef, RiverDef } from './mapdef';
-import { alongside, BORDER_STATION_M, roadApproachSamples, straightApproach, type RailApproachNote } from './railApproach';
+import { alongside, BORDER_STATION_M, roadApproachSamples, roadDeckSamples, straightApproach, type RailApproachNote } from './railApproach';
 import { segCross } from './railGeom';
 import { segDist } from './roadnet';
 import { dist, type V2 } from './vec';
@@ -238,6 +238,7 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
   const nz = Math.floor(inp.depth / RAIL_CELL) + 1;
   const keyAt = settlementGrid(inp, nx, nz);
   const roadApproach = roadApproachSamples(inp.roads ?? [], inp.roadCrossings ?? []);
+  const roadDecks = roadDeckSamples(roadApproach, inp.rivers ?? []);
   // Grade, river, road-bridge and border cost per router cell, computed once on first use (shared by every line).
   const baseCost = new Float64Array(nx * nz).fill(NaN);
   // The crossings there are: the roads', then those of the lines laid before. The next line keeps off all of them (two lines went over one river at one place, bridge in bridge).
@@ -286,7 +287,7 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
       ground(p) ?? (alongside(roadApproach, p, heading) ? 'alongside a road bridge approach' : null);
     const log = inp.onApproach ?? null;
     const pts = inp.approach !== false && inp.rivers
-      ? straightApproach(routed, { rivers: inp.rivers, route, blocked, ground, line: rails.length, log, nearRiver: inp.nearRiver, roadCrossings: crossings, roadClearM: RAIL_ROAD_BRIDGE.radiusM })
+      ? straightApproach(routed, { rivers: inp.rivers, route, blocked, ground, line: rails.length, log, nearRiver: inp.nearRiver, roadCrossings: crossings, roadDecks, roadClearM: RAIL_ROAD_BRIDGE.radiusM })
       : routed;
     rails.push({ a, b, pts });
     const own = roadRiverCrossings([pts], inp.rivers ?? []);

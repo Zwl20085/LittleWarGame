@@ -1,9 +1,8 @@
 import { backToStock, freeM, freeP, setAside } from './purse';
 import { supplyReserveM } from './supplyBudget';
 import type { UpgradeRules } from '../data/upgradeRules';
-import { doctrinesOn, profileOf } from './doctrines';
 import { refund, trySpend } from './economy';
-import type { Faction, Personality, UpgradeState } from './types';
+import type { Faction, UpgradeState } from './types';
 import { refitNow, UPG, upgradeBit, upgradeRules, UPGRADE_IDS, type UpgradeId } from './upgradestats';
 import type { World } from './world';
 
@@ -12,7 +11,7 @@ import type { World } from './world';
  * The supreme HQ pays P/M up front; the item is researched at the capital (one at a time) and then
  * applies through the stat layer (upgradestats.ts). Prices rise: every owned item makes the next one
  * `escalation` dearer, and tiers I–III are priced up in rules.json. The AI buys from a priority
- * table (`upgradePriority`) when its stock is above a reserve and its income is not falling.
+ * table (the order in its template) when its stock is above a reserve and its income is not falling.
  */
 
 export { UPGRADE_IDS, type UpgradeId } from './upgradestats';
@@ -117,50 +116,13 @@ export function upgradeSecond(world: World, f: Faction): void {
 
 // ------------------------------------------------------------------ AI
 
-/**
- * Purchase order by doctrine (WP-A fills doctrine-specific rows; unknown ids fall back to the
- * personality row, then `default`). Items missing from a row are never bought by the AI.
- */
-export const UPGRADE_PRIORITY: Record<string, readonly UpgradeId[]> = {
-  default: ['staff', 'ap_grenades', 'gun_1', 'armour_1', 'truck_capacity', 'arty_range', 'eng_speed', 'motorization', 'gun_2', 'armour_2', 'gun_3', 'armour_3'],
-  armor: ['gun_1', 'armour_1', 'gun_2', 'armour_2', 'staff', 'truck_capacity', 'gun_3', 'armour_3', 'ap_grenades', 'motorization', 'arty_range', 'eng_speed'],
-  infantry: ['ap_grenades', 'staff', 'eng_speed', 'truck_capacity', 'motorization', 'arty_range', 'gun_1', 'armour_1', 'gun_2', 'armour_2', 'gun_3', 'armour_3'],
-  mechanized: ['motorization', 'truck_capacity', 'staff', 'gun_1', 'armour_1', 'ap_grenades', 'gun_2', 'armour_2', 'arty_range', 'eng_speed', 'gun_3', 'armour_3'],
-  artillery: ['arty_range', 'staff', 'truck_capacity', 'ap_grenades', 'eng_speed', 'gun_1', 'armour_1', 'motorization', 'gun_2', 'armour_2', 'gun_3', 'armour_3'],
-  // 3.0 doctrine rows (WP-Y) = rules.json doctrines.profiles.<id>.upgrades; used only while doctrines steer the AI.
-  builder: ['truck_capacity', 'eng_speed', 'staff', 'motorization', 'armour_1', 'ap_grenades', 'gun_1', 'arty_range', 'armour_2', 'gun_2', 'armour_3', 'gun_3'],
-  blitz: ['gun_1', 'armour_1', 'motorization', 'truck_capacity', 'gun_2', 'armour_2', 'staff', 'gun_3', 'armour_3', 'ap_grenades', 'arty_range', 'eng_speed'],
-  attrition: ['arty_range', 'ap_grenades', 'staff', 'eng_speed', 'truck_capacity', 'armour_1', 'gun_1', 'motorization', 'armour_2', 'gun_2', 'armour_3', 'gun_3'],
-  maneuver: ['motorization', 'gun_1', 'arty_range', 'truck_capacity', 'armour_1', 'staff', 'gun_2', 'armour_2', 'ap_grenades', 'gun_3', 'armour_3', 'eng_speed'],
-};
-
-/** Priority table for a doctrine (WP-A) or personality; the default order otherwise. */
-export function upgradePriority(doctrineId?: string, personality?: Personality): readonly UpgradeId[] {
-  return (doctrineId !== undefined ? UPGRADE_PRIORITY[doctrineId] : undefined)
-    ?? (personality !== undefined ? UPGRADE_PRIORITY[personality] : undefined)
-    ?? UPGRADE_PRIORITY.default;
-}
-
-/**
- * Next item the AI wants: first in its table not owned with its prerequisites met. With `world` the
- * doctrine row applies while doctrines steer this faction (doctrines.profileOf); else the personality row.
- */
-export function nextWanted(f: Faction, r: UpgradeRules, world?: World): UpgradeId | null {
-  // 3.0.1: the player's auto research follows its drawn / chosen doctrine too (doctrines on).
-  const key = world && (profileOf(world, f) || (f.isPlayer && doctrinesOn(world))) ? doctrineKey(f) : undefined;
-  for (const id of upgradePriority(key, f.personality)) {
+/** Next item the automatic wants: first in its template's order not owned with its prerequisites met. Items missing there are never bought by it. */
+export function nextWanted(f: Faction, r: UpgradeRules): UpgradeId | null {
+  for (const id of f.template.upgrades as readonly UpgradeId[]) {
     if (owns(f.upgrades, id) || !r.items[id]) continue;
     if ((r.items[id].requires ?? []).every((q) => owns(f.upgrades, q))) return id;
   }
   return null;
-}
-
-/** WP-A seam: `Faction.doctrine` as an id string or a profile with an `id`. */
-function doctrineKey(f: Faction): string | undefined {
-  const d = (f as { doctrine?: unknown }).doctrine;
-  if (typeof d === 'string') return d;
-  const id = (d as { id?: unknown } | undefined)?.id;
-  return typeof id === 'string' ? id : undefined;
 }
 
 /** Income not falling: the newest sample ≥ (1 − trend_drop) × the oldest in the window. */
@@ -189,7 +151,7 @@ function aiThink(world: World, f: Faction, r: UpgradeRules): void {
   const k = costScale(world);
   const eligible = !s.research && world.time >= ai.start_s && !f.command.homeThreat.alert
     && f.incomeP + f.incomeM >= ai.income_floor_k * k && incomeSteady(s, ai.trend_drop);
-  s.want = eligible ? nextWanted(f, r, world) : null;
+  s.want = eligible ? nextWanted(f, r) : null;
   if (!s.want && !s.research) releaseUpgradeFund(world, f);
 }
 

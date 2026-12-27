@@ -1,5 +1,5 @@
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../src/sim/directive';
-import { thinkDirective } from '../src/sim/groups/doctrineInput';
+import { thinkStance } from '../src/sim/groups/stance';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
@@ -283,8 +283,8 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect(directivePrefer(dir('fortify', null, { a: { x: 2050, z: 900 }, b: { x: 2050, z: 1500 } }), options, stretches)).toEqual({ stretches: [3, 4, 2] });
     expect(directivePrefer(dir('defend', { x: 2000, z: 5000 }), options, stretches)).toEqual({ stretches: [4] }); // far from all: the nearest
     expect(directivePrefer(dir('offensive', null), options, stretches)).toBeUndefined();
-    // (the HQ's own offensive names its doctrine's objective: doctrineInput.ts; its other kinds give none)
-    expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }, null, false), options, stretches)).toEqual(directivePrefer(dir('offensive', { x: 2500, z: 950 }), options, stretches));
+    // (only the player names a direction: whom his HQ goes for is the war goal's)
+    expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }, null, false), options, stretches)).toBeUndefined();
     expect(directivePrefer(dir('defend', { x: 2050, z: 950 }, null, false), options, stretches)).toBeUndefined();
     expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }), [], stretches)).toBeUndefined();
   });
@@ -298,10 +298,10 @@ describe('the player\'s drawn commands and the battle groups', () => {
     const due = autoResumeAt(world, f);
     expect(due - world.time).toBe(autoResumeS(world));
     world.tick = (Math.floor(due / 5) * 5 - 5) * world.tickHz;
-    thinkDirective(world, f);
+    thinkStance(world, f);
     expect([f.directive.kind, f.directive.manual]).toEqual(['defend', true]);
     world.tick = Math.ceil(due / 5) * 5 * world.tickHz;
-    thinkDirective(world, f);
+    thinkStance(world, f);
     // (the HQ's own choice by the same rules as an AI side's: here nothing calls for a defence)
     expect(f.directive.manual).toBe(false);
     expect(autoCommandActive(world, f)).toBe(true);

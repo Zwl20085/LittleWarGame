@@ -205,8 +205,7 @@
     "suppression_decay_delay_seconds": 3,
     "suppression_decay_per_second": 8,
     "safe_morale_regen_per_second": 1.5,
-    "city_morale_regen_per_second": 3,
-    "auto_retreat_hp_ratio": 0.2
+    "city_morale_regen_per_second": 3
   },
   "construction": {
     "projects": [
@@ -275,7 +274,7 @@
     "fronts_initial": 3,
     "commander_respawn_seconds": 90,
     "insist_window_s": 30,
-    "auto_resume_comment": "3.0.1 auto HQ (Faction.autoCommand, directive.chooseDirective): the doctrine AI picks the player's directive while no manual directive is in force; a manual directive other than advance pauses it for auto_resume_s after it was given.",
+    "auto_resume_comment": "3.0.1 auto HQ (Faction.autoCommand, groups/stance.ts): the HQ chooses the stance itself while no manual directive is in force; a manual directive other than advance pauses it for auto_resume_s after it was given.",
     "auto_resume_s": 600,
     "capital_line_works": {"trench": 2, "pillbox": 2}
   },
@@ -293,60 +292,72 @@
     "report_match_m": 600,
     "report_forget_s": 30
   },
-  "doctrines": {
-    "comment": "3.0 AI doctrines (V30_SPEC §1, sim/doctrines.ts, sim/doctrineai.ts, docs/DOCTRINES.md). Each AI supreme HQ has one: builder 优先发育, blitz 一波直捣黄龙, attrition 稳扎稳打, maneuver 寻机决战. The profile scales the existing AI levers (production mix and caps, investment appetite, occupation detachments, directive thresholds, damaged-unit retreat, raid cadence and targets, troops per front, compliance temperament, main-effort share, armour on the main front) and picks the doctrine offensive (late: convert a late lead; strike: one deep offensive on an enemy capital when the ratio is met, then re-arm; battle: hunt an isolated enemy front at attack_ratio). enabled=false = no doctrine effects (2.2 AI). The player's faction also has a doctrine (music, spectate, custom-game pick). While Auto HQ (Faction.autoCommand, on by default) is active the doctrine AI chooses the player's directive and auto research follows its upgrade order; a manual directive pauses that for command.auto_resume_s. The other levers (production mix, raids, retreat, compliance) never steer the player (docs/DOCTRINES.md).",
-    "enabled": true,
-    "reveal_s": 300,
-    "profiles": {
-      "builder": {
-        "personality": "balanced",
+  "templates": {
+    "comment": "One tactical template for every commander (sim/template.ts, docs/TACTICAL_TEMPLATE.md). `base` is the whole set of parameters, and what the player's side goes by while the player commands. Each of the four configurations in `sets` changes some of them; how a side fights follows from the numbers. `vary`: a side that did not choose gets the numbers of its configuration up to this share off, by the seed.",
+    "vary": 0.1,
+    "base": {
+      "production": {},
+      "caps": {},
+      "invest": 1,
+      "attack_ratio": 1.4,
+      "main_share": 1,
+      "pincer": 1,
+      "defend_below": 0.35,
+      "defend_exit": 0.55,
+      "defend_kind": "defend",
+      "contract_below": 0,
+      "retreat_hp": 0.2,
+      "raid_share": 0.5,
+      "raid_targets": {"econ": 1, "convoy": 1, "rail": 1},
+      "upgrades": ["staff", "ap_grenades", "gun_1", "armour_1", "truck_capacity", "arty_range", "eng_speed", "motorization", "gun_2", "armour_2", "gun_3", "armour_3"]
+    },
+    "sets": [
+      {
         "production": {"engineer": 1.5, "infantry": 1.1, "heavy_tank": 0.8},
         "caps": {"engineer": 1.7, "supply_truck": 1.3},
         "invest": 1.3,
-        "attack_ratio": 1.35, "defend_below": 0.45, "defend_exit": 0.65, "defend_kind": "defend", "contract_below": 0.2,
+        "attack_ratio": 1.35,
+        "defend_below": 0.45,
+        "defend_exit": 0.65,
+        "contract_below": 0.2,
         "retreat_hp": 0.25,
-        "raid_share": 0.5, "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0},
-        "main_share": 1.0,
-        "offensive": {"mode": "late", "after_s": 1500, "min_fullness": 0.8, "max_s": 900, "break_share": 0.6, "cooldown_s": 240, "force_after_s": 0, "force_ratio": 0, "between": "advance"},
+        "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0},
         "upgrades": ["truck_capacity", "eng_speed", "staff", "motorization", "armour_1", "ap_grenades", "gun_1", "arty_range", "armour_2", "gun_2", "armour_3", "gun_3"]
       },
-      "blitz": {
-        "personality": "balanced",
+      {
         "production": {"medium_tank": 1.6, "heavy_tank": 1.6, "light_tank": 0.8, "howitzer": 0.6, "mortar": 0.7, "engineer": 0.8},
         "caps": {"infantry": 1.3, "medium_tank": 1.5, "heavy_tank": 1.3, "light_tank": 1.3},
         "invest": 0.5,
-        "attack_ratio": 1.2, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
-        "retreat_hp": 0.2,
-        "raid_share": 0.25, "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0},
+        "attack_ratio": 1.2,
         "main_share": 1.4,
-        "offensive": {"mode": "strike", "after_s": 540, "min_fullness": 0.7, "max_s": 720, "break_share": 0.6, "cooldown_s": 150, "force_after_s": 480, "force_ratio": 0.9, "between": "advance"},
+        "pincer": 0.8,
+        "raid_share": 0.25,
+        "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0},
         "upgrades": ["gun_1", "armour_1", "motorization", "truck_capacity", "gun_2", "armour_2", "staff", "gun_3", "armour_3", "ap_grenades", "arty_range", "eng_speed"]
       },
-      "attrition": {
-        "personality": "infantry",
-        "production": {"mg": 1.3, "at_gun": 1.3, "howitzer": 1.4, "engineer": 1.4, "light_tank": 0.7},
+      {
+        "production": {"infantry": 1.25, "mg": 1.5, "engineer": 2, "at_gun": 1.3, "mortar": 1.3, "howitzer": 1.4, "light_tank": 0.5, "medium_tank": 0.6, "heavy_tank": 0.6},
         "caps": {"mg": 1.5, "at_gun": 1.5, "howitzer": 1.5, "engineer": 1.5},
-        "invest": 1.0,
-        "attack_ratio": 1.6, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "fortify", "contract_below": 0,
+        "attack_ratio": 1.6,
+        "defend_kind": "fortify",
+        "pincer": 0.9,
         "retreat_hp": 0.35,
-        "raid_share": 1, "raid_targets": {"econ": 1, "convoy": 1, "rail": 1},
-        "main_share": 1.0,
-        "offensive": {"mode": "late", "after_s": 1800, "min_fullness": 0.8, "max_s": 900, "break_share": 0.65, "cooldown_s": 300, "force_after_s": 0, "force_ratio": 0, "between": "advance"},
+        "raid_share": 1,
         "upgrades": ["arty_range", "ap_grenades", "staff", "eng_speed", "truck_capacity", "armour_1", "gun_1", "motorization", "armour_2", "gun_2", "armour_3", "gun_3"]
       },
-      "maneuver": {
-        "personality": "mechanized",
-        "production": {"light_tank": 1.7, "howitzer": 1.5, "infantry": 0.8, "mg": 0.7, "heavy_tank": 0.6},
+      {
+        "production": {"light_tank": 1.7, "medium_tank": 1.4, "heavy_tank": 0.5, "infantry": 0.75, "mg": 0.85, "at_gun": 0.8, "howitzer": 0.9, "mortar": 0.6},
         "caps": {"infantry": 1.2, "medium_tank": 1.5, "howitzer": 1.5, "light_tank": 1.3},
         "invest": 0.8,
-        "attack_ratio": 1.5, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
-        "retreat_hp": 0.25,
-        "raid_share": 0.75, "raid_targets": {"econ": 1, "convoy": 1, "rail": 0},
+        "attack_ratio": 1.45,
         "main_share": 1.5,
-        "offensive": {"mode": "battle", "after_s": 600, "min_fullness": 0.7, "max_s": 420, "break_share": 0.6, "cooldown_s": 180, "force_after_s": 0, "force_ratio": 0, "between": "advance"},
+        "pincer": 1.3,
+        "retreat_hp": 0.25,
+        "raid_share": 0.75,
+        "raid_targets": {"econ": 1, "convoy": 1, "rail": 0},
         "upgrades": ["motorization", "gun_1", "arty_range", "truck_capacity", "armour_1", "staff", "gun_2", "armour_2", "ap_grenades", "gun_3", "armour_3", "eng_speed"]
       }
-    }
+    ]
   },
   "diplomacy": {
     "comment": "6.0 pacts in wars of three and four sides (docs/V6_DESIGN.md 10, sim/pactRules.ts). The hard limit, for HQs and player alike: pact_min_s, rejoin_s, change_every_s, changes_kept, changes_max. Entering and leaving are one change each for every side concerned.",
