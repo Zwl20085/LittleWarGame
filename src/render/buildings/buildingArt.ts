@@ -7,6 +7,7 @@ import type { LegacyMask } from './legacyMask';
 import { disposeBuildings, loadBuildingAssets, type LoadedBuildings, type LoadedKit } from './assetLoader';
 import { buildLayers, moduleVar, type ArtLayers, type ShellKind } from './artLayers';
 import { DamageLedger, ruinScorch } from './damage';
+import { razeBuilding } from '../../sim/buildings';
 import { HIT_TEX_W, hitRuns } from './hitSlots';
 import { texSubUpload } from '../gl/subUpload';
 import { BLEND_BAND, blendOf, chooseLevelsFor, RUIN_LO, ruinFine } from './levels';
@@ -320,6 +321,7 @@ export class BuildingArt {
       }
       if (this.ledger.stateOf(k) === 2) {
         const b = this.terrain.buildings[k];
+        razeBuilding(this.terrain, k); // (6.1: men and tanks go over it: the picture's own copy of the terrain)
         if (this.trees) this.treeClears.push(k);
         this.props?.knock(b.x, b.z, Math.hypot(b.w, b.d) / 2 + 4, !this.toppleRuinProps);
       }

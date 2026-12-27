@@ -1,6 +1,7 @@
 import { buildingsNear, extentAlong, isCollapsed, noteBuildingHit } from './buildings';
 import { inCircle, type Circle } from './captureHold';
 import { selectTarget } from './combat';
+import { addSuppression, applyDamage } from './damage';
 import { moveTo, stop } from './movement';
 import { garrisonCover } from './structures';
 import { trenchProtection } from './trenchSlots';
@@ -9,8 +10,8 @@ import { threatCentre } from './terrainai';
 import { noteBurst } from './tacticsFire';
 import { claimSpot, spotTaken } from './tacticsCover';
 import { TACTICS_AB } from './tacticsTable';
-import type { Unit } from './types';
-import { dist, type V2 } from './vec';
+import type { Unit, V3 } from './types';
+import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 
 /**
@@ -49,6 +50,11 @@ export const SHELTER = {
   /** Squads per building: one per this many m² of footprint, 1..maxCapacity. 5.1 crowding round 4: 45 -> 90 m², 4 -> 2 (a bridgehead hamlet took a whole front, 4 squads a house). */
   capacityM2: 90,
   maxCapacity: 2,
+  /**
+   * 6.1 a house has a front: the windows its squad fights from cover this far to either side (deg). Fire from elsewhere finds the
+   * squad in light cover only, and it takes no new target there while it has one in front.
+   */
+  arcDeg: 75,
   /** Indirect fire target score penalty for squads inside intact buildings (prefer exposed targets). */
   artyInsidePenalty: 0.35,
 } as const;
@@ -75,6 +81,8 @@ interface Mark {
   checkedAt: number;
   /** Taken to hold it, not only to sit a shelling out (occupyHouse): it lasts for as long as the squad stands there. */
   held?: boolean;
+  /** The way its windows look (rad); null until it is asked for (frontOf). */
+  front?: number;
 }
 
 interface State {
@@ -220,12 +228,52 @@ export function housedIn(world: World, u: Unit): number {
  * Blast on a squad inside a building (damage.resolveBlast): the reduced multiplier, and the walls
  * take part of what was kept off the squad (they wear down and collapse). Null when not inside.
  */
-export function insideBlastMul(world: World, u: Unit, raw: number): number | null {
+export function insideBlastMul(world: World, u: Unit, raw: number, by: number): number | null {
   const k = housedIn(world, u);
   if (k < 0) return null;
   const b = world.terrain.buildings[k];
-  noteBuildingHit(world, { x: b.x, y: world.terrain.heightAt(b.x, b.z) + 1, z: b.z }, raw * (1 - SHELTER.insideBlastMul) * SHELTER.absorbFrac);
+  hitBuilding(world, { x: b.x, y: world.terrain.heightAt(b.x, b.z) + 1, z: b.z }, raw * (1 - SHELTER.insideBlastMul) * SHELTER.absorbFrac, by);
   return SHELTER.insideBlastMul;
+}
+
+/** The way the windows of its house look: toward what it went in from, or the way it was told to hold, until it turns (faceWindow). */
+function frontOf(world: World, u: Unit): number | null {
+  if (housedIn(world, u) < 0) return null;
+  const m = states.get(world)!.marks.get(u.id)!;
+  if (m.front === undefined) {
+    const from = m.from ?? m;
+    m.front = headingTo(m.spot!, from) + (m.held ? Math.PI : 0);
+  }
+  return m.front;
+}
+
+/** Does `p` lie before the windows of the house `u` is in? True for a squad in no house. */
+export function atWindows(world: World, u: Unit, p: V2): boolean {
+  const front = frontOf(world, u);
+  return front === null || Math.abs(angleDiff(front, headingTo(u.pos, p))) <= SHELTER.arcDeg * DEG;
+}
+
+/** It fires on `p`: when that is not before its windows, the squad changes to those that look there. */
+export function faceWindow(world: World, u: Unit, p: V2): void {
+  if (!atWindows(world, u, p)) states.get(world)!.marks.get(u.id)!.front = headingTo(u.pos, p);
+}
+
+/** An HE burst of `by` at `at` wears the building there down; when it collapses, it does so on the squads in it. */
+export function hitBuilding(world: World, at: V3, damage: number, by: number): void {
+  const k = noteBuildingHit(world, at, damage);
+  if (k >= 0) crushHoused(world, k, by);
+}
+
+function crushHoused(world: World, k: number, by: number): void {
+  const st = states.get(world);
+  const gr = world.data.rules.construction.defensive.garrison;
+  for (const id of [...(st?.rooms.get(k) ?? [])]) {
+    const u = world.unitAlive(id);
+    const m = st!.marks.get(id);
+    if (!u || !m || m.k !== k || !m.spot || !counts(world, id, m) || !within(u, m.spot)) continue;
+    addSuppression(world, u, gr.collapse_suppression);
+    applyDamage(world, u, u.def.maxHp * gr.collapse_damage_ratio, by, 'collapse');
+  }
 }
 
 const NEAR: number[] = [];

@@ -552,6 +552,18 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
 - Buildings have hit points, collapse to rubble under artillery, and rubble is still light cover.
 - Cities grow; **streets three times wider** so units can fight inside; city blocks become sectors
   of their own.
+- **As built (6.1):**
+  - *Streets:* towns and cities have streets of 36 m from house front to house front (12 m before; `terrain.ts`
+    `TOWN_STREET_M`), one terrace on each side of a block, open corners into the yard behind, a crossing in the middle of the
+    place. `Terrain.streetGrids` is the one record of the grids; the picture reads it (`townPlan.ts`). The capitals keep their
+    own plan (`capitalTown.ts`).
+  - *A house has a front:* its squad has the `house` protection only against fire from within 75 degrees either side of its
+    windows (`SHELTER.arcDeg`); from elsewhere it is in light cover. It fires at who is before its windows first; with nobody
+    there it changes to the other windows, and its back is then the old front (`shelter.atWindows`, `faceWindow`). No timer.
+  - *Rubble:* a collapsed house is open to walk, drive, shoot and see through, its ground is town ground (light cover), and the
+    routes are laid anew there (`buildings.razeBuilding`). It comes down on the squads in it (15 % of their men,
+    suppression, cause `collapse`), on the account of whoever fired (`shelter.hitBuilding`, the one door for blast on houses).
+  - Not built: city blocks as sectors of their own. The sectors follow the settlements; a block is smaller than a battle group.
 
 ## 5. Battlefield
 

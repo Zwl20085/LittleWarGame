@@ -21,6 +21,8 @@
 | 打哪里、什么时候打 | `groups/forcePlan.ts`；战争目标 `groups/campaignGoal.ts` | B6 |
 | 上面的命令是什么（玩家的方针或学说的立场） | `groups/directiveName.ts` `leading` | |
 | 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`、`backToStock` | |
+| 屋里的班组朝哪边、从哪边来的火被墙挡住 | `shelter.ts` `atWindows` | |
+| 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算） | |
 | 飞机飞到哪里 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |
 | 要造什么兵 | `groups/groupProduction.ts` | |
 | 一个兵种属于哪种战斗群 | `groups/battleGroups.ts` `kindOfSlot`（没登记的直接报错） | |
@@ -36,5 +38,6 @@
 | 路线 `path`、`dest` | `movement.ts` | B8 |
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
 | 哪个工兵修哪处工事 | `groups/groupWorks.ts` `dealEngineers` | B7 |
+| 房屋的损伤和倒塌（占格、墙边、寻路） | `shelter.ts` `hitBuilding` → `buildings.ts` `razeBuilding` | |
 | 飞机 `World.planes`（不是单位） | `air.ts`；命令只经 `sendPlane` | |
 | 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/doctrineInput.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |

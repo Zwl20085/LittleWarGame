@@ -15,10 +15,10 @@ import { ARMOUR_FACING_AB, hitOn } from './armourFacing';
 import { recordDamage, recordRemoval } from './stats';
 import { moraleLossMul } from './groups/groupCommanders';
 import { noteHit } from './events';
-import { noteBuildingHit, shieldBuilding } from './buildings';
+import { shieldBuilding } from './buildings';
 import { noteBridgeHit } from './bridgeDamage';
 import { exposureSuppressionMul } from './terrainrules';
-import { housedIn, insideBlastMul, noteShellBurst } from './shelter';
+import { hitBuilding, housedIn, insideBlastMul, noteShellBurst } from './shelter';
 import type { Fort, ProjectileKind, Unit, V3 } from './types';
 import { angleDiff, DEG, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -229,7 +229,7 @@ export function resolveBlast(
   if (radius <= 0) return;
   // Structural damage: AP rounds are shaped for armour, not walls (capped and halved).
   const structural = kind === 'ap' ? Math.min(damage, 150) * 0.5 : damage;
-  noteBuildingHit(world, at, structural);
+  hitBuilding(world, at, structural, attackerOwner);
   noteBridgeHit(world, at, structural, attackerOwner);
   // 2.2: squads around an artillery / mortar burst look for a building to shelter in (shelter.ts).
   if (kind === 'shell') noteShellBurst(world, at);
@@ -255,7 +255,7 @@ export function resolveBlast(
     const cover = coverAgainst(world, u, { x: at.x, z: at.z }, !blocked);
     const kept = footRow(world, u, null, cover) ?? COVER[cover];
     // Inside a building (shelter.ts): reduced blast, the walls take part of it; no double count with the blocked ray.
-    const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * heTargetMul(u.def)) : null;
+    const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * heTargetMul(u.def), attackerOwner) : null;
     const dmg = damage * fall * (garrisonBlastMul(u, d) ?? inside ?? kept.blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
     const crew = (kind === 'shell' ? crewBlastMul(u) : 1) * scatterMul(u); // 6.0: half the men, half the harm (artilleryAim.ts); men on the run are no knot (routTactics.ts)
     const supMul = armorSuppressionMul(u.def) * (blocked ? 0.5 : 1) * crowdMul * exposureSuppressionMul(world, u);

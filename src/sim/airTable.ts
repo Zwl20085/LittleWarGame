@@ -68,6 +68,6 @@ export const AIR = {
     /** Every known anti-aircraft gun that covers the place leaves this share of its worth. */
     aaMul: 0.45,
     /** The staff buys when the price is no more than this share of the free munitions. */
-    buyShare: 0.4,
+    buyShare: 0.75,
   },
 } as const;
