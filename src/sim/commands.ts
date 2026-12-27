@@ -70,9 +70,7 @@ export type Command =
   | { type: 'setDirective'; kind: DirectiveKind; axis?: V2; line?: { a: V2; b: V2 }; force?: boolean }
   /** 2.1: stop a fortified-zone project (works already standing remain). */
   | { type: 'cancelZone'; zoneId: number }
-  /** 3.0: found an economic zone at a point / raise or rebuild one (econZones.ts); upgrade a work or lay a minefield (worksTiers.ts). */
-  | { type: 'buildZone'; pos: V2 }
-  | { type: 'upgradeZone'; zoneId: number }
+  /** 3.0: upgrade a work or lay a minefield (worksTiers.ts). */
   | { type: 'upgradeWork'; fortId: number }
   /** 5.2: raise the whole trench line of this bay by one level (beltPlan.orderLine; sections are paid as they start). */
   | { type: 'upgradeLine'; fortId: number }
@@ -189,8 +187,6 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'resetProduction': return applyResetProduction(match, f, c);
     case 'queueUnit': return applyQueueUnit(match, f, c, actor);
     case 'buildEcon': return applyBuildEcon(match, f, c);
-    case 'buildZone':
-    case 'upgradeZone':
     case 'upgradeWork':
     case 'upgradeLine':
     case 'layMines':

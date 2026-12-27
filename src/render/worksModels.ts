@@ -4,12 +4,10 @@ import { registerStructureKind, type StructureKindDef } from './structureKinds';
 import { registerBeltModels } from './beltModels';
 
 /**
- * 3.0 models in the structure-kind registry (V30 §7, §8), drawn instanced by StructureViews:
- *  - economic zones by level: `ezone1` workshops and sheds, `ezone2` works with chimneys,
- *    `ezone3` a walled plant with a hall, chimneys and a water tower;
- *  - defensive works: `fortress` (stepped concrete casemate with turret cupolas), `at_emplacement`
- *    (horseshoe sandbag pit with a camouflage net), `strongpoint` (perimeter blockhouse with an
- *    observation cupola) and `minefield` (stakes, wire and warning signs).
+ * 3.0 models in the structure-kind registry (V30 §8), drawn instanced by StructureViews:
+ * `fortress` (stepped concrete casemate with turret cupolas), `at_emplacement`
+ * (horseshoe sandbag pit with a camouflage net), `strongpoint` (perimeter blockhouse with an
+ * observation cupola) and `minefield` (stakes, wire and warning signs).
  * Local frame: +x toward the facing, y up, metres; `body` is built at unit height (it rises with
  * construction progress), roof / skirt / ruin at absolute heights.
  */
@@ -17,15 +15,12 @@ import { registerBeltModels } from './beltModels';
 const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 10).toNonIndexed();
 const DOME = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed();
-const PYR = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0).toNonIndexed();
 
 const C = {
-  brick: new THREE.Color('#8a5642'), brickDark: new THREE.Color('#6a4434'), soot: new THREE.Color('#38332e'),
-  tin: new THREE.Color('#6b6d66'), tinDark: new THREE.Color('#55574f'), timber: new THREE.Color('#77654a'),
   timberDark: new THREE.Color('#564834'), concrete: new THREE.Color('#9d988c'), concreteDark: new THREE.Color('#7f7a6f'),
   glass: new THREE.Color('#3a4247'), sand: new THREE.Color('#b5a479'), earth: new THREE.Color('#6d5d43'),
   net: new THREE.Color('#5d6440'), wire: new THREE.Color('#4a4640'), sign: new THREE.Color('#d8c9a0'),
-  red: new THREE.Color('#8a3a2c'), crate: new THREE.Color('#9c8358'), drum: new THREE.Color('#4f5a3c'),
+  red: new THREE.Color('#8a3a2c'), crate: new THREE.Color('#9c8358'),
   charred: new THREE.Color('#3b3632'), steel: new THREE.Color('#5a5c58'),
 };
 
@@ -35,9 +30,6 @@ const box = (b: B, w: number, h: number, d: number, x: number, y: number, z: num
 };
 const cyl = (b: B, r: number, h: number, x: number, y: number, z: number, c: THREE.Color, rx = 0): void => {
   b.add(CYL, trs(x, y, z, rx, 0, 0, r, h, r), c);
-};
-const roofRidge = (b: B, w: number, h: number, d: number, x: number, y: number, z: number, c: THREE.Color): void => {
-  b.add(PYR, trs(x, y, z, 0, 0, 0, w, h, d), c);
 };
 
 /** Burnt-out remains over a footprint: low wall stubs and heaps. */
@@ -49,59 +41,6 @@ function ruinOf(fx: number, fz: number, h: number): THREE.BufferGeometry {
   }
   box(b, fx * 0.7, 0.6, fz * 0.6, 0, 0.3, 0, C.earth);
   return b.build();
-}
-
-/** Corrugated shed: unit-height body + absolute pitched roof. */
-function shed(body: B, roof: B, w: number, d: number, h: number, x: number, z: number, wall: THREE.Color): void {
-  box(body, w, 1, d, x, 0.5, z, wall);
-  box(body, 0.06, 0.5, d * 0.5, x + w / 2 + 0.03, 0.3, z, C.timberDark);
-  roofRidge(roof, w * 1.08, h * 0.35, d * 1.08, x, 0, z, C.tin);
-}
-
-function chimney(b: B, x: number, z: number, h: number, r: number): void {
-  cyl(b, r, h, x, h / 2, z, C.brickDark);
-  cyl(b, r * 1.15, 0.5, x, h - 0.25, z, C.soot);
-}
-
-function zoneModel(level: 1 | 2 | 3): StructureKindDef {
-  const body = new GeoBuilder();
-  const roof = new GeoBuilder();
-  const skirt = new GeoBuilder();
-  const fx = [16, 22, 30][level - 1];
-  const fz = [14, 20, 26][level - 1];
-  const h = [3.2, 4.2, 5.4][level - 1];
-  if (level === 1) {
-    shed(body, roof, 7, 5, h, -2, -3, C.timber);
-    shed(body, roof, 5, 4, h, 3, 3.5, C.tinDark);
-    shed(body, roof, 4, 3.5, h, -4, 4, C.timber);
-  } else if (level === 2) {
-    box(body, 12, 1, 8, -1, 0.5, -4, C.brick);
-    box(body, 6, 1, 5, 5, 0.5, 5, C.tinDark);
-    roofRidge(roof, 12.6, 1.6, 8.6, -1, 0, -4, C.tin);
-    roofRidge(roof, 6.4, 1.2, 5.4, 5, 0, 5, C.tin);
-    chimney(skirt, -5, -6.5, 11, 0.55);
-    chimney(skirt, 2, -6.5, 9, 0.45);
-  } else {
-    box(body, 18, 1, 11, -2, 0.5, -5, C.brick);
-    box(body, 8, 1, 7, 8, 0.5, 6, C.brickDark);
-    box(body, 7, 1, 6, -8, 0.5, 7, C.concrete);
-    for (let i = 0; i < 4; i++) roofRidge(roof, 4.5, 1.8, 11.4, -8.75 + i * 4.5, 0, -5, C.tin);
-    roofRidge(roof, 8.4, 1.4, 7.4, 8, 0, 6, C.tinDark);
-    for (const [cx, ch] of [[-9, 16], [-4, 14], [1, 15]] as const) chimney(skirt, cx, -11, ch, 0.7);
-    // Water tower and the plant wall.
-    for (const [sx, sz] of [[11, -9], [13, -9], [11, -11], [13, -11]] as const) cyl(skirt, 0.15, 8, sx, 4, sz, C.steel);
-    cyl(skirt, 1.6, 2.4, 12, 9, -10, C.steel);
-    for (const s of [-1, 1]) box(skirt, fx, 1.8, 0.4, 0, 0.9, s * (fz / 2), C.brickDark);
-    box(skirt, 0.4, 1.8, fz, -fx / 2, 0.9, 0, C.brickDark);
-  }
-  // Yard: crates, drums, a cart track.
-  for (let i = 0; i < 3 + level * 2; i++) box(skirt, 1, 1, 1, fx / 2 - 2 - (i % 3) * 1.2, 0.5, -fz / 2 + 2 + Math.floor(i / 3) * 1.2, i % 2 ? C.crate : C.timberDark);
-  for (let i = 0; i < 2 + level; i++) cyl(skirt, 0.33, 0.95, fx / 2 - 2 - i * 0.8, 0.47, fz / 2 - 2, C.drum);
-  box(skirt, fx, 0.04, 2.4, 0, 0.02, 0, C.earth);
-  return {
-    body: body.build(), roof: roof.build(), skirt: skirt.build(), ruin: ruinOf(fx, fz, h),
-    height: h, footprint: { x: fx, z: fz }, flag: { back: fx * 0.3, top: h + 2.2 },
-  };
 }
 
 function fortress(): StructureKindDef {
@@ -173,13 +112,10 @@ function minefield(depth: number, length: number): StructureKindDef {
 
 let registered = false;
 
-/** Register the 3.0 zone and works kinds (idempotent). Minefield size from rules.json defaults. */
+/** Register the 3.0 works kinds (idempotent). Minefield size from rules.json defaults. */
 export function registerWorksModels(minefieldDepth = 18, minefieldLength = 48): void {
   if (registered) return;
   registered = true;
-  registerStructureKind('ezone1', zoneModel(1));
-  registerStructureKind('ezone2', zoneModel(2));
-  registerStructureKind('ezone3', zoneModel(3));
   registerStructureKind('fortress', fortress());
   registerStructureKind('at_emplacement', atEmplacement());
   registerStructureKind('strongpoint', strongpoint());

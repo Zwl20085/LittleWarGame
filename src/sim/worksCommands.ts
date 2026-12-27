@@ -1,7 +1,6 @@
 import { groundSeenBy } from './frontline';
 import { orderSite } from './groups/groupWorks';
 import type { Command, CommandFail, CommandOutcome } from './commands';
-import { startZone, upgradeZone, zoneById, type ZoneFail } from './econZones';
 import { startMinefield, tierRules } from './minefields';
 import type { Match } from './sim';
 import type { Faction } from './types';
@@ -9,50 +8,19 @@ import { startUpgrade } from './worksTiers';
 import { orderLine } from './beltPlan';
 
 /**
- * 3.0 player commands for economic zones and defensive works (V30 §7, §8), validated here so
+ * 3.0 player commands for defensive works (V30 §7, §8), validated here so
  * commands.ts keeps a one-line hook. The HQ's engineers do the work (fortplans.planStructures).
  */
-type WorksCommand = Extract<Command, { type: 'buildZone' | 'upgradeZone' | 'upgradeWork' | 'upgradeLine' | 'layMines' }>;
+type WorksCommand = Extract<Command, { type: 'upgradeWork' | 'upgradeLine' | 'layMines' }>;
 
 const OK: CommandOutcome = { ok: true };
 const fail = (reason: CommandFail): CommandOutcome => ({ ok: false, reason });
-
-function zoneFail(r: ZoneFail): CommandOutcome {
-  switch (r) {
-    case 'INSUFFICIENT_P': case 'INSUFFICIENT_M': case 'NOT_OWNER': case 'MAX_LEVEL': case 'BUSY':
-      return fail(r);
-    case 'OUT_OF_BOUNDS':
-      return fail('OUT_OF_BOUNDS');
-    case 'NO_RULES':
-      return fail('BAD_VALUE');
-    default:
-      return fail('BAD_SITE');
-  }
-}
 
 const finite = (p: { x: number; z: number } | undefined): boolean => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
 export function applyWorks(match: Match, f: Faction, c: WorksCommand): CommandOutcome {
   const w = match.world;
   switch (c.type) {
-    case 'buildZone': {
-      if (!finite(c.pos)) return fail('BAD_VALUE');
-      // Own or neutral ground only (by the field he sees).
-      const o = groundSeenBy(match, f.id).ownerAt(c.pos);
-      if (o >= 0 && o !== f.id) return fail('BAD_SITE');
-      const r = startZone(w, f, c.pos);
-      if (typeof r === 'string') return zoneFail(r);
-      orderSite(f, r.id);
-      return OK;
-    }
-    case 'upgradeZone': {
-      const z = zoneById(w, c.zoneId);
-      if (!z) return fail('STALE_TARGET');
-      const r = upgradeZone(w, f, z);
-      if (r) return zoneFail(r);
-      orderSite(f, z.id);
-      return OK;
-    }
     case 'upgradeWork': {
       const fort = w.fortById(c.fortId);
       if (!fort || fort.hp <= 0) return fail('STALE_TARGET');

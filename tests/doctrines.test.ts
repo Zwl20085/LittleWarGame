@@ -6,7 +6,6 @@ import { createMatch } from '../src/sim/sim';
 import { assignDoctrines, DOCTRINE_AB, DOCTRINE_IDS, doctrineCaps, doctrineKnown, doctrineWeights, investWeight, markContact } from '../src/sim/doctrines';
 import { nextWanted, upgradePriority } from '../src/sim/upgrades';
 import { doctrineDirective as directive, doctrinePhase } from '../src/sim/doctrineai';
-import { zoneEngineerMul } from '../src/sim/econZoneAi';
 import type { DoctrineId } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 import type { Faction } from '../src/sim/types';
@@ -62,11 +61,11 @@ describe('doctrines: assignment (V30_SPEC §1)', () => {
 
 describe('doctrines: profile levers', () => {
 
-  it('the doctrine invest weight drives the zones: a builder keeps more engineers for them, a blitz does not', () => {
+  it('the doctrine invest weight is the profile\'s: a builder invests more than a blitz', () => {
     const w = duel(['builder', 'blitz']);
     expect(investWeight(w, w.factions[0])).toBe(data.rules.doctrines!.profiles.builder.invest);
-    expect(zoneEngineerMul(w, w.factions[0])).toBeCloseTo(1 + 0.4 * (data.rules.doctrines!.profiles.builder.invest - 1), 9);
-    expect(zoneEngineerMul(w, w.factions[1])).toBe(1);
+    expect(investWeight(w, w.factions[1])).toBe(data.rules.doctrines!.profiles.blitz.invest);
+    expect(investWeight(w, w.factions[0])).toBeGreaterThan(investWeight(w, w.factions[1]));
   });
 
   it('production weights and caps are scaled by the doctrine (blitz: armour, attrition: guns)', () => {

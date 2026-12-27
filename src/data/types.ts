@@ -219,45 +219,13 @@ export interface CapitalDefenceRules {
   readonly crew_min_hp_ratio: number;
   /**
    * A faction holding less than this share of the living factions' mean settlements, and of the most it ever held, is beaten: its
-   * ring is no longer manned anew or repaired, and its zones pay `econ_zones.beaten_output` (absent = never).
+   * ring is no longer manned anew or repaired (absent = never).
    */
   readonly min_held_share?: number;
   readonly quiet_m: number;
   /** Engineers restore this much HP per second each. */
   readonly repair_hp_per_second: number;
   readonly observation: { readonly enabled: boolean; readonly radius_m: number };
-}
-
-/** 3.0 engineer-built economic zones (经济区, V30 §7): one entry per level 1..3. */
-export interface EconZoneLevelDef {
-  readonly cost_p: number;
-  readonly cost_m: number;
-  readonly work_seconds: number;
-  readonly max_hp: number;
-  readonly p_per_min_k: number;
-  readonly m_per_min_k: number;
-}
-
-export interface EconZoneRules {
-  readonly enabled: boolean;
-  readonly levels: readonly EconZoneLevelDef[];
-  /** Clearance (m) beyond a town / city's radius, a village's radius, and a capital (+100). */
-  readonly min_town_distance_m: number;
-  readonly min_village_distance_m: number;
-  readonly min_zone_distance_m: number;
-  /** Hostile ground at least this far away to start a zone. */
-  readonly min_enemy_distance_m: number;
-  /** Output share without a road link to an own town. */
-  readonly unlinked_output: number;
-  /** A zone within this of a road counts as on it. */
-  readonly road_link_m: number;
-  readonly captured_hp_ratio: number;
-  readonly rebuild_cost_ratio: number;
-  readonly max_per_faction: number;
-  /** Output share for a beaten side (capital_defence.min_held_share; absent = 1). */
-  readonly beaten_output?: number;
-  /** Engineers working one zone job. */
-  readonly builders: number;
 }
 
 export interface DefensiveRules {
@@ -562,8 +530,6 @@ export interface Rules {
   readonly econ?: EconRules;
   /** 3.0 roads and railways (V30_SPEC §10; optional for old rule sets = 2.2 movement). */
   readonly transport?: TransportRules;
-  /** 3.0 economic zones (V30 §7). */
-  readonly econ_zones?: EconZoneRules;
   /** 3.0 absolute defence perimeter + capital observation ring (V30 §8). */
   readonly capital_defence?: CapitalDefenceRules;
   /** 3.0 unit upgrades (V30_SPEC §9, upgrades.ts; optional for old rule sets = no upgrades). */

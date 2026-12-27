@@ -12,7 +12,6 @@ import { Ground } from './terrain';
 import { dig } from './works';
 import { digBay, isBay, noBuildEnemyMFor } from './fieldworks';
 import { needsWork, tierStep } from './worksTiers';
-import { zoneStep } from './econZones';
 import type { Faction, Fort, FortKind, Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -455,7 +454,7 @@ function completeStructure(world: World, fort: Fort): void {
 // ---------------------------------------------------------------- jobs and claims
 
 /**
- * Who works on which site: a work (fort) or an economic zone (ids are world-unique). A job belongs to the ground, not to the
+ * Who works on which site: a work (fort). A job belongs to the ground, not to the
  * order its engineer's group has at the moment, and it has no clock: it ends when the work is done or gone, when the enemy
  * is too near (`jobStep`), when its ground is given up or the engineer breaks (groups/groupWorks.ts), or when somebody else takes
  * the engineer: a crossing, a breach, the player.
@@ -545,9 +544,7 @@ export function jobStep(world: World, u: Unit): boolean {
   const id = jobOf(u);
   if (id === null) return false;
   const fort = world.fortById(id);
-  // 3.0: an economic-zone job (econZones.ts).
-  if (!fort ? zoneStep(world, u, id)
-    : needsWork(fort) && !enemyNear(world, u.owner, fort.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM)) && !underFire(world, u, fort) && work(world, u, fort)) return true;
+  if (fort && needsWork(fort) && !enemyNear(world, u.owner, fort.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM)) && !underFire(world, u, fort) && work(world, u, fort)) return true;
   dropJob(u);
   return false;
 }
