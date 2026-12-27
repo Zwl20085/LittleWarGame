@@ -116,6 +116,12 @@ pub fn whole(x: f64) -> i64 {
     debug_assert!(x == x.trunc(), "{x} is not whole");
     x as i64
 }
+/// `a % b` of numbers that may be whole.
+#[inline]
+pub fn modulo(a: f64, b: f64) -> f64 {
+    let (x, y) = (a as i32, b as i32);
+    if x > 0 && y > 0 && x as f64 == a && y as f64 == b { (x % y) as f64 } else { a % b }
+}
 /// `a % b`; by 0 it is no number.
 #[inline(always)]
 pub fn rem(a: i64, b: i64) -> i64 {
@@ -142,6 +148,9 @@ pub fn to_text(x: f64) -> String {
     }
     if x == 0.0 {
         return "0".into();
+    }
+    if x as i64 as f64 == x && x.abs() < 9e15 {
+        return (x as i64).to_string();
     }
     let a = x.abs();
     if a >= 1e21 || a < 1e-6 {

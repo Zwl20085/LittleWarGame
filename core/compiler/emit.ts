@@ -1025,7 +1025,7 @@ export class Fn {
       case K.MinusToken: case K.MinusEqualsToken: return `(${a} - ${b})`;
       case K.AsteriskToken: case K.AsteriskEqualsToken: return `(${a} * ${b})`;
       case K.SlashToken: case K.SlashEqualsToken: return `(${a} / ${b})`;
-      case K.PercentToken: case K.PercentEqualsToken: return `(${a} % ${b})`;
+      case K.PercentToken: case K.PercentEqualsToken: return `num::modulo(${a}, ${b})`;
       case K.AsteriskAsteriskToken: return `num::pow(${a}, ${b})`;
       case K.AmpersandToken: case K.AmpersandEqualsToken: return `((num::i(${a}) & num::i(${b})) as f64)`;
       case K.BarToken: case K.BarEqualsToken: return `((num::i(${a}) | num::i(${b})) as f64)`;

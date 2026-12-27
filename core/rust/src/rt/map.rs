@@ -381,7 +381,18 @@ impl Name for Str {
     }
 }
 impl Name for f64 {
+    #[allow(static_mut_refs)]
     fn name(self) -> Str {
+        // (ids: each has its text made once)
+        static mut SMALL: Vec<Option<Str>> = Vec::new();
+        let k = self as usize;
+        if k < 1 << 16 && k as f64 == self {
+            let l = unsafe { &mut SMALL };
+            if k >= l.len() {
+                l.resize(k + 1024, None)
+            }
+            return *l[k].get_or_insert_with(|| s(&k.to_string()));
+        }
         s(&num::to_text(self))
     }
 }

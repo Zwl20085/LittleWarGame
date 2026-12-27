@@ -148,8 +148,15 @@ fn find(re: Str, t: &[char], from: usize) -> Option<(usize, usize, Vec<(usize, u
 fn cut(t: &[char], a: usize, b: usize) -> Str {
     s(&t[a..b].iter().collect::<String>())
 }
+#[allow(static_mut_refs)]
 pub fn test(re: Str, t: Str) -> bool {
-    find(re, &t.0.s.chars().collect::<Vec<_>>(), 0).is_some()
+    // (the same few texts are asked about over and over)
+    static mut KNOWN: Option<std::collections::HashMap<(usize, usize), bool>> = None;
+    let known = unsafe { KNOWN.get_or_insert_with(Default::default) };
+    if known.len() > 1 << 16 {
+        known.clear()
+    }
+    *known.entry((re.0 as *const _ as usize, t.0 as *const _ as usize)).or_insert_with(|| find(re, &t.0.s.chars().collect::<Vec<_>>(), 0).is_some())
 }
 pub fn exec(re: Str, t: Str) -> Option<Arr<Str>> {
     let c: Vec<char> = t.0.s.chars().collect();
