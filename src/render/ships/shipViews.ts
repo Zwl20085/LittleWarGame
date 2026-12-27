@@ -1,0 +1,310 @@
+import * as THREE from 'three';
+import { BATTERY, harbourOf, specOf } from '../../sim/naval/ships';
+import type { Unit } from '../../sim/types';
+import type { World } from '../../sim/world';
+import type { ScreenOverlay } from '../screenOverlay';
+import { coastalGun, shipModel, type ShipModel } from './shipModels';
+import { drawShipGlyph } from './shipGlyph';
+
+/** Radians a second a turret trains. */
+const TRAIN = 0.9;
+/** Seconds a sinking ship is seen going down. */
+const SINK_S = 16;
+/** Pixels per metre from which the guns and the wake are drawn, and from which the hull alone does (above: no sign over it). */
+const DETAIL_PPM = 0.35;
+const SIGN_UNTIL_PPM = 2.4;
+
+interface ShipView {
+  readonly id: number;
+  readonly model: ShipModel;
+  readonly group: THREE.Group;
+  readonly turrets: THREE.Mesh[];
+  readonly yaw: number[];
+  readonly wake: THREE.Mesh;
+  readonly wakeMat: THREE.MeshStandardMaterial;
+  readonly ring: THREE.Mesh;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  visible: boolean;
+  /** Seconds since she was lost (-1: afloat). */
+  sinking: number;
+  smoke: number;
+}
+interface GunView { readonly group: THREE.Group; readonly gun: THREE.Mesh; yaw: number; readonly rest: number }
+
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const turn = (from: number, to: number, step: number): number => from + Math.max(-step, Math.min(step, wrap(to - from)));
+
+/** Foam spreading from the bow and streaming off the stern, as an alpha picture (u along the ship, the bow at 1). */
+function wakeTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(c.width, c.height);
+  let s = 7;
+  const noise = (): number => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const grain = Array.from({ length: 64 * 32 }, noise);
+  const n = (u: number, v: number): number => grain[(Math.floor(v * 32) % 32) * 64 + (Math.floor(u * 64) % 64)];
+  for (let j = 0; j < c.height; j++) {
+    for (let i = 0; i < c.width; i++) {
+      const u = i / (c.width - 1);
+      const v = Math.abs(j / (c.height - 1) - 0.5) * 2;
+      const back = 1 - u;
+      // Two arms opening from the bow, and the churned water right astern.
+      const arm = 0.12 + 0.8 * back;
+      const a = Math.exp(-(((v - arm) / (0.035 + 0.07 * back)) ** 2)) * (0.85 - 0.75 * back);
+      const churn = back > 0.38 ? Math.exp(-((v / (0.1 + 0.12 * back)) ** 2)) * (1 - back) * 1.25 : 0;
+      const k = Math.min(1, (a + churn) * (0.55 + 0.75 * n(u, j / c.height))) * Math.min(1, u * 5);
+      const o = (j * c.width + i) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = 255;
+      img.data[o + 3] = Math.round(255 * k);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** What it asks of the effects (effects.ts). */
+export interface ShipFx { smoke(x: number, y: number, z: number): void; burst(recipe: string, x: number, y: number, z: number, scale: number): void }
+
+/**
+ * The ships and the guns of the ports (world.ships, Place.battery). A dozen or two of single objects: hull, band of the side's
+ * colour, turrets that train on `Unit.turret`, wake, a ring when selected; a lost ship lists, goes down by the stern and burns.
+ */
+export class ShipViews {
+  readonly group = new THREE.Group();
+  private readonly views = new Map<number, ShipView>();
+  private readonly guns = new Map<string, GunView>();
+  private readonly mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide });
+  private readonly bandMats = new Map<number, THREE.MeshStandardMaterial>();
+  private readonly ringMat = new THREE.MeshBasicMaterial({ color: '#f4ecd9', transparent: true, opacity: 0.85, depthWrite: false });
+  private readonly wakeTex = wakeTexture();
+  private readonly level: number;
+  private readonly v3 = new THREE.Vector3();
+  private readonly P = { x: 0, y: 0 };
+
+  constructor(private readonly world: World, private readonly units: { readonly selected: Set<number>; readonly hovered: number | null }, private readonly fx: ShipFx) {
+    this.level = world.map.sea?.level ?? 0;
+  }
+
+  private band(owner: number): THREE.MeshStandardMaterial {
+    let m = this.bandMats.get(owner);
+    if (!m) this.bandMats.set(owner, (m = new THREE.MeshStandardMaterial({ color: this.world.factions[owner]?.color ?? '#888888', roughness: 0.7 })));
+    return m;
+  }
+
+  private create(u: Unit): ShipView {
+    const model = shipModel(u.def.id);
+    const group = new THREE.Group();
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, shadow: boolean): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = shadow;
+      m.receiveShadow = shadow;
+      group.add(m);
+      return m;
+    };
+    add(model.hull, this.mat, true);
+    add(model.band, this.band(u.owner), false);
+    const turrets = model.turret ? model.mounts.map((mt) => {
+      const m = add(model.turret!, this.mat, true);
+      m.position.set(mt.x, mt.y, 0);
+      m.rotation.y = mt.aft ? Math.PI : 0;
+      return m;
+    }) : [];
+    const L = model.lengthM;
+    const wakeGeo = new THREE.PlaneGeometry(L * 2.1, model.beamM * 5).rotateX(-Math.PI / 2);
+    const wakeMat = new THREE.MeshStandardMaterial({ map: this.wakeTex, transparent: true, opacity: 0, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const wake = add(wakeGeo, wakeMat, false);
+    wake.position.set(-L * 0.55, 0.3, 0);
+    wake.renderOrder = 2;
+    const ring = add(new THREE.RingGeometry(0.965, 1, 56).rotateX(-Math.PI / 2), this.ringMat, false);
+    ring.scale.set(L * 0.62, 1, model.beamM * 1.5);
+    ring.position.y = 0.6;
+    ring.renderOrder = 3;
+    ring.visible = false;
+    this.group.add(group);
+    const v: ShipView = { id: u.id, model, group, turrets, yaw: model.mounts.map((m) => (m.aft ? Math.PI : 0)), wake, wakeMat, ring, x: u.pos.x, z: u.pos.z, heading: u.heading, speed: u.speedNow, visible: false, sinking: -1, smoke: 0 };
+    this.views.set(u.id, v);
+    return v;
+  }
+
+  sync(alpha: number, dt: number, playerId: number, fog: boolean, ppm: number): void {
+    const w = this.world;
+    if (!w.map.sea) return;
+    const fogOn = fog && w.factions[playerId]?.alive !== false;
+    const near = ppm > DETAIL_PPM;
+    for (const u of w.ships) {
+      if (u.hp <= 0) continue;
+      const v = this.views.get(u.id) ?? this.create(u);
+      v.visible = !(fogOn && !w.shown(playerId, u));
+      v.group.visible = v.visible;
+      v.x = u.prev.x + (u.pos.x - u.prev.x) * alpha;
+      v.z = u.prev.z + (u.pos.z - u.prev.z) * alpha;
+      const h0 = v.heading;
+      v.heading = wrap(turn(v.heading, u.heading, Math.max(0.02, dt * 1.2)));
+      v.speed += (u.speedNow - v.speed) * Math.min(1, dt * 2);
+      if (!v.visible) continue;
+      const t = w.time + alpha * w.dt + u.id;
+      const lean = dt > 0 ? Math.max(-0.06, Math.min(0.06, (wrap(v.heading - h0) / dt) * 0.35)) : 0;
+      const size = 40 / v.model.lengthM;
+      v.group.position.set(v.x, this.level + Math.sin(t * 0.7) * 0.12 * size, v.z);
+      v.group.rotation.set(Math.sin(t * 0.55) * 0.012 * size + lean, -v.heading, Math.sin(t * 0.43 + 1) * 0.008 * size, 'YXZ');
+      for (let i = 0; i < v.turrets.length; i++) {
+        const m = v.model.mounts[i];
+        const rest = m.aft ? Math.PI : 0;
+        let want = wrap(u.turret - v.heading);
+        // The arc its own superstructure leaves it: 135 degrees either side of where it looks at rest.
+        const off = wrap(want - rest);
+        want = Math.abs(off) > 2.35 ? rest + Math.sign(off) * 2.35 : want;
+        v.yaw[i] = turn(v.yaw[i], want, TRAIN * dt);
+        v.turrets[i].rotation.y = -v.yaw[i];
+        v.turrets[i].visible = near;
+      }
+      const way = Math.min(1, v.speed / Math.max(1, u.def.speed));
+      v.wake.visible = near && way > 0.04;
+      v.wakeMat.opacity = way * 0.85;
+      v.ring.visible = this.units.selected.has(u.id) || this.units.hovered === u.id;
+      this.trailSmoke(v, dt, near, 0.35 + way * 1.4, u.hp / u.def.maxHp);
+    }
+    this.sink(dt);
+    this.coast(dt, near);
+  }
+
+  /** Smoke of the funnels, thicker under way; black smoke amidships when she is badly hit. */
+  private trailSmoke(v: ShipView, dt: number, near: boolean, rate: number, health: number): void {
+    if (!near || dt <= 0) return;
+    v.smoke += dt * rate;
+    if (v.smoke < 1) return;
+    v.smoke = 0;
+    const c = Math.cos(v.heading);
+    const n = Math.sin(v.heading);
+    for (const f of v.model.funnels) this.fx.smoke(v.x + c * f.x, this.level + f.y + 1, v.z + n * f.x);
+    if (health < 0.5) this.fx.burst('wreck.smoke', v.x - c * 8, this.level + 6, v.z - n * 8, health < 0.25 ? 1.8 : 1);
+  }
+
+  private sink(dt: number): void {
+    for (const [id, v] of this.views) {
+      const u = this.world.units.get(id);
+      if (u && u.hp > 0) continue;
+      if (v.sinking < 0) {
+        if (!v.visible) { this.drop(v); continue; }
+        v.sinking = 0;
+        for (const t of v.turrets) t.visible = true;
+        v.wake.visible = v.ring.visible = false;
+        this.units.selected.delete(id);
+        this.fx.burst('vehicle.kill', v.x, this.level + 5, v.z, 2.6);
+      }
+      v.sinking += dt;
+      const k = v.sinking / SINK_S;
+      if (k >= 1) { this.drop(v); continue; }
+      const e = k * k * (3 - 2 * k);
+      v.group.position.set(v.x, this.level - e * (v.model.lengthM * 0.24 + 8), v.z);
+      v.group.rotation.set(0.75 * e * (id % 2 ? 1 : -1), -v.heading, 0.32 * e, 'YXZ');
+      v.smoke += dt;
+      if (v.smoke > 0.5 && k < 0.8) { v.smoke = 0; this.fx.burst(k < 0.5 ? 'wreck.flame' : 'impact.splash', v.x + ((id * 7 + Math.floor(v.sinking * 5)) % 24) - 12, this.level + 3 * (1 - k), v.z, 2 * (1 - k * 0.5)); }
+    }
+  }
+
+  private drop(v: ShipView): void {
+    this.group.remove(v.group);
+    v.wake.geometry.dispose();
+    v.wakeMat.dispose();
+    v.ring.geometry.dispose();
+    this.views.delete(v.id);
+  }
+
+  /** The battery at every quay: its gun follows the shot it fires, and droops when it is out. */
+  private coast(dt: number, near: boolean): void {
+    const w = this.world;
+    for (const p of w.places) {
+      const b = p.battery;
+      if (!b) continue;
+      let g = this.guns.get(p.id);
+      if (!g) {
+        const h = harbourOf(w, p.id);
+        if (!h) continue;
+        const art = coastalGun();
+        const group = new THREE.Group();
+        const rest = Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x);
+        const base = new THREE.Mesh(art.base, this.mat);
+        base.rotation.y = -rest;
+        const gun = new THREE.Mesh(art.gun, this.mat);
+        gun.position.y = 1.7;
+        for (const m of [base, gun]) { m.castShadow = m.receiveShadow = true; group.add(m); }
+        group.position.set(h.quay.x, w.terrain.heightAt(h.quay.x, h.quay.z), h.quay.z);
+        this.group.add(group);
+        g = { group, gun, yaw: rest, rest };
+        this.guns.set(p.id, g);
+      }
+      const want = b.hp > 0 ? b.dir : g.rest;
+      g.yaw = turn(g.yaw, want, TRAIN * dt);
+      g.gun.rotation.set(0, -g.yaw, b.hp > 0 ? 0 : -0.16, 'YXZ');
+      g.group.visible = near;
+      if (b.hp < BATTERY.hp * 0.3 && dt > 0 && near && Math.random() < dt * 0.8) this.fx.burst('wreck.smoke', g.group.position.x, g.group.position.y + 3, g.group.position.z, 1);
+    }
+  }
+
+  /** The nearest seen ship whose hull lies under the pointer (NDC), within `maxPx` of it. */
+  pick(ndc: THREE.Vector2, camera: THREE.Camera, maxPx: number, viewport: { w: number; h: number }, filter: (u: Unit) => boolean): Unit | null {
+    let best: Unit | null = null;
+    let bd = maxPx * 0.7;
+    const at = (v: ShipView, x: number, y: number): [number, number] | null => {
+      const p = this.v3.set(v.x + Math.cos(v.heading) * x, this.level + y, v.z + Math.sin(v.heading) * x).project(camera);
+      return p.z < -1 || p.z > 1 ? null : [((p.x - ndc.x) * viewport.w) / 2, ((p.y - ndc.y) * viewport.h) / 2];
+    };
+    for (const v of this.views.values()) {
+      const u = this.world.units.get(v.id);
+      if (!u || !v.visible || v.sinking >= 0 || !filter(u)) continue;
+      const half = specOf(u).lengthM / 2;
+      const a = at(v, -half, 4);
+      const b = at(v, half, 4);
+      if (!a || !b) continue;
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const k = Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(a[0] + dx * k, a[1] + dy * k);
+      if (d < bd) { bd = d; best = u; }
+    }
+    return best;
+  }
+
+  inRect(a: THREE.Vector2, b: THREE.Vector2, camera: THREE.Camera, filter: (u: Unit) => boolean): Unit[] {
+    const out: Unit[] = [];
+    for (const v of this.views.values()) {
+      const u = this.world.units.get(v.id);
+      if (!u || v.sinking >= 0 || !filter(u)) continue;
+      const p = this.v3.set(v.x, this.level, v.z).project(camera);
+      if (p.z < -1 || p.z > 1) continue;
+      if (p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y)) out.push(u);
+    }
+    return out;
+  }
+
+  /** Signs over the ships while they are small on the screen, and the hit points of a damaged or chosen one at every zoom. */
+  draw(o: ScreenOverlay, ppm: number, scale: number): void {
+    const g = o.ctx;
+    for (const v of this.views.values()) {
+      const u = this.world.units.get(v.id);
+      if (!u || !v.visible || v.sinking >= 0) continue;
+      const hi = this.units.selected.has(u.id) || this.units.hovered === u.id;
+      const sign = ppm < SIGN_UNTIL_PPM || hi;
+      const hurt = u.hp < u.def.maxHp * 0.98;
+      if (!sign && !hurt) continue;
+      if (!o.project(v.x, this.level + (ppm < 1 ? 0 : v.model.lengthM * 0.24), v.z, this.P) || !o.onScreen(this.P)) continue;
+      const wide = (hi ? 38 : u.def.id === 'battleship' ? 36 : 28) * scale;
+      if (sign) drawShipGlyph(g, u.def.id, this.P.x, this.P.y - 4, wide, this.world.factions[u.owner].color, hi ? '#f4ecd9' : '#1c1a17');
+      if (hurt || hi) {
+        const k = Math.max(0, u.hp / u.def.maxHp);
+        g.fillStyle = '#1f231e';
+        g.fillRect(this.P.x - wide / 2, this.P.y, wide, 4);
+        g.fillStyle = k > 0.6 ? '#7fa05a' : k > 0.3 ? '#c8a040' : '#a63f36';
+        g.fillRect(this.P.x - wide / 2 + 0.5, this.P.y + 0.5, (wide - 1) * k, 3);
+      }
+    }
+  }
+}

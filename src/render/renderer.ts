@@ -49,6 +49,7 @@ import { buildCityMarkers } from './cityMarkers';
 import { FrontPainter } from './frontPainter';
 import { LooseForts } from './looseForts';
 import { BridgeCollapse } from './bridgeCollapse';
+import { ShipViews } from './ships/shipViews';
 import { SelectionOverlays } from './selectionOverlays';
 import { createSun } from './sunLight';
 import { ScreenOverlay } from './screenOverlay';
@@ -125,6 +126,8 @@ export class GameRenderer {
   private readonly looseForts: LooseForts;
   /** 6.0 stage C: demolition charges and the collapse of a bridge (bridgeCollapse.ts). */
   readonly bridgeCollapse: BridgeCollapse;
+  /** The ships and the guns of the ports (ships/shipViews.ts). */
+  readonly ships: ShipViews;
   private readonly railField: RailField;
   private readonly fieldWorks: FieldWorks;
   /** Pillboxes / bunkers (instanced; works agent). */
@@ -321,6 +324,9 @@ export class GameRenderer {
     // 6.0 stage C: charges on a span and the span falling (bridgeCollapse.ts); its splash and dust are effect recipes.
     this.bridgeCollapse = new BridgeCollapse(w, (r, x, y, z, sc, seed) => { this.effects.fire(r, x, y, z, sc, seed); });
     this.scene.add(this.bridgeCollapse.group);
+    this.ships = new ShipViews(w, this.units, { smoke: (x, y, z) => this.effects.chimneySmoke(x, y, z), burst: (r, x, y, z, k) => this.effects.fire(r, x, y, z, k, Math.floor(Math.random() * 1e6)) });
+    this.scene.add(this.ships.group);
+    this.units.ships = this.ships;
     // Burning wrecks are effect streams started by the vehicle's death event (fx/streams.ts).
     this.units.onWreckFire = null;
     this.units.onTrackDust = (x, y, z, h) => this.effects.trackDust(x, y, z, h);
@@ -399,7 +405,7 @@ export class GameRenderer {
     // The scene root and the container groups never move. With matrixAutoUpdate on, the root
     // recomposed its matrix every frame and flagged itself dirty, which forced a world-matrix
     // multiply for every object in the scene; now only objects that move pay for it.
-    for (const o of [this.scene, this.units.group, this.effects.group, this.selOverlays.group, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group, this.drawn.group]) {
+    for (const o of [this.scene, this.units.group, this.ships.group, this.effects.group, this.selOverlays.group, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group, this.drawn.group]) {
       o.updateMatrix();
       o.matrixAutoUpdate = false;
     }
@@ -551,6 +557,7 @@ export class GameRenderer {
     if (far && this.shadowTick % 8 === 0) this.renderer.shadowMap.needsUpdate = true;
     this.units.art?.setView(this.rig.camera, ppm, this.rig.distance);
     this.units.sync(alpha, dt, this.rig.camera, this.playerId, this.fog);
+    this.ships.sync(alpha, dt, this.playerId, this.fog, ppm);
     this.fogShroud.update(w, this.playerId, this.fog, realDt);
     const fxDt = this.fxDtOverride ?? dt;
     // 5.0 chimney smoke (fx/chimneyLayer.ts): the house chimneys of the buildings at full detail.
@@ -609,6 +616,7 @@ export class GameRenderer {
     this.groupMark.draw(this.overlay);
     this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf);
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
+    this.ships.draw(this.overlay, ppm, this.units.markerScale);
     this.groupMark.drawNames(this.overlay, ppm); // (6.0 battle groups: every group's name, in the far view only)
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).
     this.counterMask.update(this.counterBoxes, this.counters.screenBoxes(this.counterBoxes), this.overlay.w, this.overlay.h, this.rig.camera.matrixWorld.elements);

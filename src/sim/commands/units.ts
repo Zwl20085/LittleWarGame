@@ -6,6 +6,7 @@ import { groupGoals } from '../groupOrder';
 import type { ManualTask, Unit } from '../types';
 import { headingTo, type V2 } from '../vec';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
+import { focusShips, orderShips } from './navy';
 import { playerTakes } from '../worksHold';
 
 const UNIT_ORDERS: readonly string[] = ['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'face', 'resume'];
@@ -39,6 +40,14 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
   if (c.order === 'face' && !c.pos) return fail('BAD_VALUE');
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
+  // Ships keep their own orders (naval/ships.ts ShipTask).
+  const ships = units.filter((u) => u.ship);
+  if (ships.length > 0) {
+    const left = orderShips(match, ships, c);
+    if (left === ships.length && ships.length === units.length) return fail('UNREACHABLE');
+    if (ships.length === units.length) return left > 0 ? { ok: true, skipped: { of: ships.length, routing: 0, unreachable: left } } : OK;
+    return applyUnitOrder(match, { ...c, unitIds: units.filter((u) => !u.ship).map((u) => u.id) }, actor);
+  }
   if (c.order === 'resume') {
     for (const u of units) {
       u.manual = null;
@@ -86,7 +95,10 @@ export function applyFocus(match: Match, c: Extract<Command, { type: 'focus' }>,
   if (w.inPact(actor, t.owner)) return fail('ALLY');
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
+  const ships = units.filter((u) => u.ship);
+  if (ships.length > 0 && focusShips(match, ships, t) === units.length) return fail('UNREACHABLE');
   for (const u of units) {
+    if (u.ship) continue;
     playerTakes(u);
     u.manual = { type: 'focus', targetId: t.id, startedAt: w.time };
     u.queue = []; // (as every order that is not told to wait its turn)

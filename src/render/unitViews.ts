@@ -30,6 +30,7 @@ import { TOW } from '../sim/tow';
 import { gunElevation } from './units/kits';
 import type { CorpseGround } from './units/corpseVariety';
 import { SC, SOL_STRIDE, SS, SX, SZ, Trail } from './soldierMotion';
+import type { ShipViews } from './ships/shipViews';
 
 export type { UnitView } from './units/unitView';
 
@@ -824,13 +825,17 @@ export class UnitViews implements ViewHost {
     return true;
   }
 
+  /** The ships, picked by their hulls (ships/shipViews.ts, set by the renderer). */
+  ships: Pick<ShipViews, 'pick' | 'inRect'> | null = null;
+
   /** Screen-space pick of the nearest unit (ground point or counter point) to an NDC point. */
   pick(ndc: THREE.Vector2, camera: THREE.Camera, maxPx: number, viewport: { w: number; h: number }, filter: (u: Unit) => boolean): Unit | null {
-    return pickUnit(this.views, this.world, ndc, camera, maxPx, viewport, filter);
+    return this.ships?.pick(ndc, camera, maxPx, viewport, filter) ?? pickUnit(this.views, this.world, ndc, camera, maxPx, viewport, filter);
   }
 
   /** Units whose ground position projects inside a screen rectangle (NDC). */
   inRect(a: THREE.Vector2, b: THREE.Vector2, camera: THREE.Camera, filter: (u: Unit) => boolean): Unit[] {
-    return unitsInRect(this.views, this.world, a, b, camera, filter);
+    const land = unitsInRect(this.views, this.world, a, b, camera, filter);
+    return land.length > 0 ? land : this.ships?.inRect(a, b, camera, filter) ?? land; // (a box over both takes the troops: ships and squads never share an order)
   }
 }

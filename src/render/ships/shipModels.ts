@@ -235,6 +235,15 @@ export function coastalGun(): { base: THREE.BufferGeometry; gun: THREE.BufferGeo
   b.cyl(6.4, 6.4, 0.5, 20, 0, 1.4, 0, C.dark);
   for (let i = 0; i < 9; i++) { const a = Math.PI * 0.62 + (i / 8) * Math.PI * 0.76; b.box(3.6, 2.4, 1.6, Math.cos(a) * 8.2, 2, Math.sin(a) * 8.2, concrete, 0, 0, -a + Math.PI / 2, 0); }
   b.box(6, 3.2, 5, -12, 1.4, 0, concrete); b.box(0.2, 2, 1.4, -8.95, 1.2, 0, C.dark);
+  // The mole beside it: a stone pier out to the berth, bollards, stacked cargo and a crane.
+  const z = 19;
+  b.box(34, 5, 8, 6, -1.1, z, concrete);
+  b.box(34, 0.25, 7.2, 6, 1.45, z, C.wood);
+  for (let i = 0; i < 7; i++) for (const s of [1, -1]) b.cyl(0.32, 0.4, 0.9, 8, -8 + i * 5, 1.9, z + s * 3.5, C.dark);
+  for (const [x, q, c] of [[-6, -1.4, C.cargo], [-3.2, 1.2, C.wood], [-7.4, 1.6, C.wood], [0.5, -1.7, C.cargo]] as const) b.box(2.2, 1.5, 1.8, x, 2.3, z + q, c);
+  b.box(2.6, 4.4, 2.6, 12, 3.7, z, C.steel);
+  b.box(3, 1.7, 3, 12, 6.6, z, C.house);
+  b.cyl(0.18, 0.3, 15, 6, 17.6, 10.4, z, C.steel, 0, 0, 0, 0.62 - Math.PI / 2);
   return { base: b.build(), gun: gunHouse(6.4, 5, 2.6, 2, 0.26, 8.6) };
 }
 

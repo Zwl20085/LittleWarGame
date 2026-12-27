@@ -1,0 +1,28 @@
+/** The sign of a ship on the map, the minimap and the cards: her side view, drawn into a 48 x 20 box standing on the waterline (y = 17). */
+export const SHIP_GLYPH: Readonly<Record<string, string>> = {
+  supply_ship: 'M2 10 L8 10 L8 5 L13 5 L13 2 L16 2 L16 5 L17 5 L17 10 L21 10 L21 4 L22.4 4 L22.4 10 L31 10 L31 4 L32.4 4 L32.4 10 L40 10 L46 8 L43 17 L4 17 Z',
+  destroyer: 'M1 11 L6 11 L6 9 L1.5 8.4 L6 8 L10 8 L10 11 L15 11 L16 5 L19 5 L19 11 L22 11 L23 4 L26 4 L26 11 L28 11 L28 6 L30 6 L30 1 L31 1 L31 6 L34 6 L34 10 L36 10 L36 8 L46 7.4 L40.5 9 L40.5 10.4 L47 9.6 L43 17 L3 17 Z',
+  battleship: 'M1 11 L5 11 L5 9 L0.5 7.4 L5 7.4 L11 7.4 L11 11 L14 11 L14 6 L18 6 L18 8 L20 8 L20 2.4 L24 2.4 L24 8 L26 8 L26 1 L31 1 L31 8 L32 8 L32 5.6 L37 5.6 L42 4 L38 7 L38 10.4 L39.4 10.4 L39.4 8 L44 8 L48 6.6 L44.4 10.2 L47.6 10 L44 17 L3.4 17 Z',
+};
+export const GLYPH_W = 48;
+export const GLYPH_H = 20;
+
+const paths = new Map<string, Path2D>();
+/** Draw the sign of `type`, `w` px wide, its waterline centred on (x, y). */
+export function drawShipGlyph(g: CanvasRenderingContext2D, type: string, x: number, y: number, w: number, fill: string, edge = '#1c1a17'): void {
+  const d = SHIP_GLYPH[type];
+  if (!d) return;
+  let p = paths.get(type);
+  if (!p) paths.set(type, (p = new Path2D(d)));
+  const k = w / GLYPH_W;
+  g.save();
+  g.translate(x - w / 2, y - 17 * k);
+  g.scale(k, k);
+  g.lineJoin = 'round';
+  g.lineWidth = 2.6 / k > 6 ? 6 : 2.6 / k;
+  g.strokeStyle = edge;
+  g.stroke(p);
+  g.fillStyle = fill;
+  g.fill(p);
+  g.restore();
+}

@@ -135,7 +135,7 @@ export function shipSecond(world: World, u: Unit): void {
     case 'load': {
       const src = placeOf(world, t.place)!;
       const dst = placeOf(world, t.dest)!;
-      if (!holds(world, f, t.place) || !holds(world, f, t.dest)) { setTask(world, u, { kind: 'hold' }, s.player); return; }
+      if (!holds(world, f, t.place) || !holds(world, f, t.dest)) { setTask(world, u, { kind: 'hold' }); return; }
       u.status = 'status.shipLoading';
       const there = toBerth(world, u, t.place);
       const wait = world.time - s.since;
@@ -196,7 +196,7 @@ export function shipSecond(world: World, u: Unit): void {
     case 'attack': {
       const e = world.unitAlive(t.target);
       const at = e ? (world.knows(f, e) ? e.pos : world.lastSeen[f]?.get(e.id)?.pos ?? null) : null;
-      if (!e || !at || (!world.knows(f, e) && dist(u.pos, at) < 120)) { setTask(world, u, { kind: 'hold' }, s.player); return; }
+      if (!e || !at || (!world.knows(f, e) && dist(u.pos, at) < 120)) { setTask(world, u, { kind: 'hold' }); return; }
       u.status = 'status.shipAttack';
       const r = (u.primary?.range ?? 0) * NAVAL_EXEC.fightAt;
       if (world.time < u.repathAt) return;
@@ -220,9 +220,10 @@ export function shipSecond(world: World, u: Unit): void {
     case 'bombard': {
       u.status = 'status.shipBombard';
       const near = dist(u.pos, t.at) <= (u.primary?.range ?? 0) * 0.92;
-      if (!near && (arrived(u) || !s.goal || dist(s.goal, t.from) > 30)) { if (!sail(world, u, t.from, dangersFor(world, f, false))) setTask(world, u, { kind: 'hold' }, s.player); }
+      if (!near && (arrived(u) || !s.goal || dist(s.goal, t.from) > 30)) { if (!sail(world, u, t.from, dangersFor(world, f, false))) setTask(world, u, { kind: 'hold' }); }
       else if (near && dist(u.pos, t.from) < 60 && !arrived(u)) halt(u);
-      if (near && u.ammo < (u.primary?.ammoCost ?? 0)) setTask(world, u, { kind: 'hold' }, s.player);
+      // (his order is over when the magazines are nearly empty: the fleet command takes the ship back and sends it home)
+      if (near && u.ammo < (u.primary?.ammoCost ?? 0)) setTask(world, u, { kind: 'hold' });
       return;
     }
   }

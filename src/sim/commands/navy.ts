@@ -1,0 +1,128 @@
+import type { Command, CommandOutcome } from '../commands';
+import { firingWater, havenFor, layDown } from '../naval/fleetPlan';
+import { placeOf, setTask } from '../naval/navalExec';
+import { nearestWater } from '../naval/seaNav';
+import { portsOf } from '../naval/seaSupply';
+import { harbourOf, isSupplyShip, navyOf, SHIP_TYPES, type ShipType } from '../naval/ships';
+import { freeM, freeP } from '../purse';
+import { placeContested, placeOwner } from '../settlements';
+import type { Match } from '../sim';
+import type { Faction, Unit } from '../types';
+import { dist, type V2 } from '../vec';
+import { fail, OK } from './shared';
+
+/**
+ * The player at sea (docs/NAVAL_DESIGN.md 4). A ship he orders about is his (`ShipState.player`) until the order is done (a target sunk, a
+ * place shelled, a cargo landed) or he hands it back (`resume`); one sent to a place or told to lie still stays there.
+ */
+type UnitOrder = Extract<Command, { type: 'unitOrder' }>;
+/** A supply ship told to go this near an own quay lands what it carries there; a click this near it means the port (m). */
+const PORT_CLICK_M = 260;
+
+/** How many of `ships` could not obey. */
+export function orderShips(match: Match, ships: readonly Unit[], c: UnitOrder): number {
+  const w = match.world;
+  let left = 0;
+  ships.forEach((u, k) => {
+    switch (c.order) {
+      case 'resume': setTask(w, u, { kind: 'hold' }); return;
+      case 'hold': case 'face': setTask(w, u, { kind: 'hold' }, true); return;
+      case 'retreat': {
+        const p = havenFor(w, u.owner, u.pos);
+        if (p) setTask(w, u, { kind: 'port', place: p.id }, true); else left++;
+        return;
+      }
+      default: if (!c.pos || !goTo(match, u, c.pos, k)) left++;
+    }
+  });
+  return left;
+}
+
+/** Sail to `pos`; a warship told to go ashore shells the place, a supply ship puts into the port there. */
+function goTo(match: Match, u: Unit, pos: V2, k: number): boolean {
+  const w = match.world;
+  if (isSupplyShip(u)) {
+    for (const p of portsOf(w, u.owner)) {
+      const h = harbourOf(w, p.id)!;
+      if (dist(h.quay, pos) > PORT_CLICK_M && dist(p.pos, pos) > PORT_CLICK_M) continue;
+      setTask(w, u, u.ship!.sp > 1 || u.ship!.aboard.length > 0 ? { kind: 'haul', dest: p.id } : { kind: 'port', place: p.id }, true);
+      return true;
+    }
+  } else if (!nearestWater(w, pos, 60)) return bombard(match, u, pos);
+  // (several ships: side by side)
+  const a = k * 2.4;
+  const r = k === 0 ? 0 : 60 + 22 * k;
+  const at = nearestWater(w, { x: pos.x + Math.cos(a) * r, z: pos.z + Math.sin(a) * r }, 500, 24);
+  if (!at) return false;
+  setTask(w, u, { kind: 'move', at }, true);
+  return true;
+}
+
+function bombard(match: Match, u: Unit, at: V2): boolean {
+  if (!u.primary) return false;
+  const w = match.world;
+  const from = dist(u.pos, at) <= u.primary.range * 0.9 ? { ...u.pos } : firingWater(w, u, at);
+  if (!from) return false;
+  setTask(w, u, { kind: 'bombard', at: { ...at }, from, shots: 0 }, true);
+  return true;
+}
+
+/** Fight this one: a ship is hunted down, a unit on land is shelled where it stands. Supply ships take no part. */
+export function focusShips(match: Match, ships: readonly Unit[], target: Unit): number {
+  let left = 0;
+  for (const u of ships) {
+    if (!u.primary) left++;
+    else if (target.ship) setTask(match.world, u, { kind: 'attack', target: target.id }, true);
+    else if (!bombard(match, u, target.pos)) left++;
+  }
+  return left;
+}
+
+export function applyNavy(match: Match, f: Faction, c: Extract<Command, { type: 'buildShip' | 'cancelShip' | 'seaLane' | 'setAutoFleet' }>): CommandOutcome {
+  const w = match.world;
+  if (!w.map.sea) return fail('DISABLED');
+  const n = navyOf(f);
+  switch (c.type) {
+    case 'buildShip': {
+      if (!(SHIP_TYPES as readonly string[]).includes(c.unitId)) return fail('BAD_VALUE');
+      const p = placeOf(w, c.placeId);
+      if (!p || !harbourOf(w, c.placeId)) return fail('BAD_VALUE');
+      if (placeOwner(w, p) !== f.id) return fail('NOT_OWNER');
+      if (placeContested(w, p)) return fail('CONTESTED');
+      if (n.orders.some((o) => o.place === p.id)) return fail('BUSY');
+      const def = w.data.units.get(c.unitId)!;
+      if (w.time < def.unlockSeconds) return fail('LOCKED');
+      // (what the fleet has set aside for its own next ship goes to his first)
+      const pay = { p: Math.min(n.fund.p, def.costP), m: Math.min(n.fund.m, def.costM) };
+      if (freeP(f) + pay.p < def.costP) return fail('INSUFFICIENT_P');
+      if (freeM(f) + pay.m < def.costM) return fail('INSUFFICIENT_M');
+      n.fund = { p: n.fund.p - pay.p, m: n.fund.m - pay.m };
+      f.p -= def.costP - pay.p; f.m -= def.costM - pay.m;
+      f.spentTotalP += def.costP; f.spentTotalM += def.costM;
+      layDown(w, f, c.unitId as ShipType, p.id, true);
+      return OK;
+    }
+    case 'cancelShip': {
+      const o = n.orders.find((q) => q.id === c.orderId);
+      if (!o) return fail('NO_ORDER');
+      // (what is not yet built is paid back)
+      const def = w.data.units.get(o.unitId)!;
+      const k = Math.max(0, 1 - o.done / o.seconds);
+      f.p += def.costP * k; f.m += def.costM * k;
+      f.spentTotalP -= def.costP * k; f.spentTotalM -= def.costM * k;
+      n.orders = n.orders.filter((q) => q !== o);
+      return OK;
+    }
+    case 'seaLane': {
+      if (!harbourOf(w, c.placeId) || (c.wish !== null && c.wish !== 'on' && c.wish !== 'off')) return fail('BAD_VALUE');
+      const { [c.placeId]: _was, ...rest } = n.laneWish;
+      n.laneWish = c.wish === null ? rest : { ...rest, [c.placeId]: c.wish };
+      return OK;
+    }
+    case 'setAutoFleet': {
+      if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
+      n.auto = c.on;
+      return OK;
+    }
+  }
+}

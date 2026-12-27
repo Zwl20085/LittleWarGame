@@ -1,8 +1,7 @@
 import { isSupplyTruck } from '../formulas';
-import { armyScale, logisticsRules, placeContested, placeOwner, stockCap } from '../settlements';
+import { armyScale, placeContested, placeOwner, stockCap } from '../settlements';
 import { linkedAt, readCell, supplyField } from '../supplyField';
 import type { Faction, Place, Unit } from '../types';
-import { truckCapacityMul } from '../upgradestats';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { approach, laneFoes } from './seaLink';
@@ -16,15 +15,15 @@ import { BATTERY, batteryAgainst, harbourOf, isSupplyShip, knownShips, navyOf, s
  */
 export const SEA_SUPPLY = {
   /** Cargo of a ship (SP for each 1 of army scale), and the seconds it takes to load or land it. */
-  cargoK: 6, handleS: 24,
+  cargoK: 12, handleS: 30,
   /** Trucks a ship carries; a piece of ground cut off by land is sent trucks until it has one for this many units, `trucksMin` at least. */
-  trucks: 4, unitsPerTruck: 10, trucksMin: 4,
+  trucks: 4, unitsPerTruck: 10, trucksMin: 4, pair: 2, nearM: 450,
   /** A ship leaves this share of its source's room there, and sails with this share of a full load at least. */
   leaveShare: 0.3, sailShare: 0.3,
   /** A port joined by land is worth a lane when its stock is under `lowShare` and it lies this far from the capital (m). */
   lowShare: 0.6, farM: 800,
   /** Trucks called to the quay come from this near (m); the ship waits this long for them at the most (s). */
-  callM: 1600, waitS: 75, boardM: 45,
+  callM: 2000, waitS: 150, boardM: 45,
 } as const;
 
 export const shipCapacity = (world: World): number => SEA_SUPPLY.cargoK * armyScale(world);
@@ -111,9 +110,12 @@ export function planLanes(world: World, f: Faction): void {
   n.lanes = lanes.map((l) => l.lane);
 }
 
-/** Trucks a ship should bring to `dest`: none to a port trucks can drive to. */
+/** Trucks a ship should bring to `dest`: as many as the ground cut off there needs; to a port joined by land a pair, when none work near it. */
 export function trucksFor(world: World, f: number, dest: Place): number {
-  if (byLand(world, f, dest.pos)) return 0;
+  if (byLand(world, f, dest.pos)) {
+    const there = world.unitsOf(f).reduce((n, u) => n + (u.hp > 0 && isSupplyTruck(u.def) && dist(u.pos, dest.pos) < SEA_SUPPLY.nearM ? 1 : 0), 0);
+    return Math.max(0, SEA_SUPPLY.pair - there);
+  }
   const g = onGround(world, f, dest.pos);
   return Math.min(SEA_SUPPLY.trucks, Math.max(0, Math.max(SEA_SUPPLY.trucksMin, Math.ceil(g.armed / SEA_SUPPLY.unitsPerTruck)) - g.trucks));
 }
@@ -127,9 +129,6 @@ export function calledAboard(world: World, u: Unit): { ship: Unit; at: V2 } | nu
   }
   return null;
 }
-
-/** Full load of a truck of side `f` (SP). */
-export const truckLoad = (world: World, f: number): number => (logisticsRules(world).truck_capacity ?? 40) * truckCapacityMul(world, f);
 
 /** The ship calls loaded trucks that stand idle near its quay. */
 export function callTrucks(world: World, ship: Unit, place: Place, want: number): void {

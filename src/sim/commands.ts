@@ -15,6 +15,7 @@ import { applyBuildRoad, applyExtendRail, applyRepairRail } from './commands/tra
 import { applyCancelResearch, applyResearch } from './commands/upgrades';
 import { applySetAutoCommand, applySetRaidGroups, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
 import { fail } from './commands/shared';
+import { applyNavy } from './commands/navy';
 import { applyPact } from './commands/pact';
 import { applyDrawn } from './commands/drawn';
 import { applyEngineer } from './commands/engineer';
@@ -109,6 +110,11 @@ export type Command =
   | { type: 'cancelDemolition'; site: number }
   | { type: 'buildPontoon'; pos: V2; unitIds?: number[] }
   | { type: 'cancelPontoon'; fortId: number }
+  /** At sea (commands/navy.ts): lay down a ship in an own port, take the order back, run (`on`) / forbid (`off`) / leave to the staff (null) the sea lane to a port; the fleet command builds and leads by itself, or not. */
+  | { type: 'buildShip'; unitId: string; placeId: string }
+  | { type: 'cancelShip'; orderId: number }
+  | { type: 'seaLane'; placeId: string; wish: 'on' | 'off' | null }
+  | { type: 'setAutoFleet'; on: boolean }
   /** 6.0 pacts (pacts.ts): ask side `to` for one, answer an offer, end the one in force. */
   | { type: 'pact'; act: 'ask' | 'accept' | 'refuse' | 'end'; to?: number };
 
@@ -210,6 +216,11 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'setAutoArtillery':
     case 'setPriority':
       return applyDrawn(match, f, c);
+    case 'buildShip':
+    case 'cancelShip':
+    case 'seaLane':
+    case 'setAutoFleet':
+      return applyNavy(match, f, c);
     case 'pact': return applyPact(match, f, c);
     case 'groupTask':
       return applyGroupTask(match, f, c);
