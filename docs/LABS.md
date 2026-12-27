@@ -338,7 +338,7 @@ the shipped 36). The population limits of `1-income` were set from measurements 
 
 ## Whole wars and the war recorder
 
-`npm run quickwar -- [preset]` plays whole wars at the size of a preset (`scripts/quickwar/presets.ts`: `smoke` one shipped
+`npm run quickwar -- [preset]` plays whole wars at the size of a preset (`scripts/quickwar/presets.ts`: `duel` two small armies, `smoke` one shipped
 game to 300 s, `quick`, `full`). Since 6.0 every quick war is **recorded** (`scripts/lab/record/`), and so are combat and
 command scenarios on request (`npm run lab -- <scenario> --record`, or `"record": true` in the scenario; not `mode: range`).
 
@@ -347,6 +347,7 @@ samples every unit once a second. It only reads: a war with and without it ends 
 (`tests/warRecord.test.ts`; `hash` in `--json` is the end state's hash). Cost: 2 to 3 % of a war's time.
 
 ```
+npm run quickwar -- duel                              # two sides, a quarter of the armies, 15 minutes: the fastest whole war
 npm run quickwar -- smoke                             # summary, casualty matrix, table per class; files
 npm run quickwar -- smoke --show dps,time,chance      # other tables in the terminal
 npm run quickwar -- quick --seeds 3,5,7 --ab "weapon.mortar_shell.damage*=0.8"   # A/B: tables of A, then A > B; compare.html
@@ -361,6 +362,10 @@ npm run lab -- fires-hq-full --record --show range,cover
 | `--bin S` | seconds per time bin (default 10 up to 120 s planned, 30 up to 300 s, else 60; quickwar only) |
 | `--out DIR` | where the files go (default `.probe/6.0/war/<preset or scenario>-<UTC stamp>/`) |
 | `--norecord` | quickwar without the recorder |
+| `--sides 2` | 2, 3 or 4 sides; one side less saves more time than fewer units |
+
+When at least half of the cores would stand idle (one war alone, two on four cores), the staff of each war gets a thread of its own, as in the game: the war is the
+same, about 1.3 times as fast. Not under `--profile`.
 
 Files: `report.html` (one file, Chinese, light and dark; choose variant and side at the top; it opens with a list of what stands out:
 classes far from the median, guns that do not fire with an enemy in range, late first kills, sides that stand still;

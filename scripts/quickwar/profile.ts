@@ -8,13 +8,13 @@ export interface ProfileReport { readonly seconds: number; readonly inTick: read
 const FRAMES: ReadonlySet<string> = new Set(['step', 'economySecond']);
 const SAMPLE_US = 1000;
 
-export function withProfile<T>(work: () => T): { readonly out: T; readonly profile: ProfileReport } {
+export async function withProfile<T>(work: () => Promise<T>): Promise<{ readonly out: T; readonly profile: ProfileReport }> {
   const s = new Session();
   s.connect();
   s.post('Profiler.enable');
   s.post('Profiler.setSamplingInterval', { interval: SAMPLE_US });
   s.post('Profiler.start');
-  const out = work();
+  const out = await work();
   let profile: Profiler.Profile | null = null;
   s.post('Profiler.stop', (e, r) => { if (!e) profile = r.profile; });
   s.disconnect();
