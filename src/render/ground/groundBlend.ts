@@ -40,6 +40,36 @@ export function rockWeight(slopeDeg: number, rel: number, forest = 0): number {
   return Math.min(0.88, Math.max(0, (slopeDeg - 24 - 14 * f) / (19 + 5 * f)) + Math.max(0, rel - 0.82) * 0.9 * (1 - f));
 }
 
+/**
+ * Share of town ground (0..1) at every node: full among the houses, thinning over the last ~25 m to nothing at the edge of the
+ * settlement's disc, so the worn ground gives way to the meadow raggedly instead of along a circle.
+ */
+export function townShare(g: Pick<GroundGrid, 'nx' | 'nz' | 'ground'>): Float32Array {
+  const { nx, nz } = g;
+  const R = 5;
+  let soft = new Float32Array(nx * nz);
+  for (let k = 0; k < soft.length; k++) soft[k] = g.ground[k] === TOWN ? 1 : 0;
+  const sharp = soft;
+  for (const [dx, count, step] of [[1, nx, nx], [nx, nz, 1]] as const) {
+    const out = new Float32Array(soft.length);
+    for (let line = 0; line < (dx === 1 ? nz : nx); line++) {
+      const at = (i: number): number => soft[line * step + Math.min(count - 1, Math.max(0, i)) * dx];
+      let sum = 0;
+      for (let i = -R; i <= R; i++) sum += at(i);
+      for (let i = 0; i < count; i++) {
+        out[line * step + i * dx] = sum / (2 * R + 1);
+        sum += at(i + R + 1) - at(i - R);
+      }
+    }
+    soft = out;
+  }
+  for (let k = 0; k < soft.length; k++) {
+    const t = Math.min(1, Math.max(0, (soft[k] - 0.4) / 0.45));
+    soft[k] = sharp[k] * t * t * (3 - 2 * t);
+  }
+  return soft;
+}
+
 export function groundWeights(g: GroundGrid, surface: ArrayLike<number>): GroundWeights {
   const { nx, nz, cell } = g;
   const a = new Float32Array(nx * nz * 4);
@@ -47,24 +77,24 @@ export function groundWeights(g: GroundGrid, surface: ArrayLike<number>): Ground
   const cl = (v: number, n: number): number => Math.min(n - 1, Math.max(0, v));
   const sAt = (i: number, j: number): number => surface[cl(j, nz) * nx + cl(i, nx)];
   const relMax = Math.max(45, g.maxHeight);
+  const town = townShare(g);
   const worn = countrysideWorn(g);
   const lanes = countrysideLanes(g);
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
-      let f = 0, t = 0, m = 0, fd = 0, w = 0;
+      let f = 0, m = 0, fd = 0, w = 0;
       for (let dj = -1; dj <= 1; dj++) {
         for (let di = -1; di <= 1; di++) {
           const gg = g.ground[cl(j + dj, nz) * nx + cl(i + di, nx)];
           if (gg === FOREST) f++;
-          else if (gg === TOWN) t++;
           else if (gg === MUD) m++;
           else if (gg === FORD) fd++;
           else if (gg === WATER) w++;
         }
       }
       a[k * 4] = f / 9;
-      a[k * 4 + 1] = Math.max(t / 9, worn ? worn[k] * 0.8 : 0); // 5.1: farm yards and lanes read as worn ground
+      a[k * 4 + 1] = Math.max(town[k], worn ? worn[k] * 0.8 : 0); // 5.1: farm yards and lanes read as worn ground
       a[k * 4 + 2] = Math.max(m / 9, lanes ? lanes[k] * 0.6 : 0); // 5.1: farm lanes as darker earth tracks
       a[k * 4 + 3] = fd / 9;
       const dx = (sAt(i + 1, j) - sAt(i - 1, j)) / (2 * cell);

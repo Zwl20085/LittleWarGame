@@ -29,6 +29,7 @@ import { VegetationArt } from './vegetation/vegetationArt';
 import { townTreeSink, type TownTreeSink } from './vegetation/townTrees';
 import { townField, townGrids, type TownGrid } from './townPlan';
 import { buildTownProps } from './townProps';
+import { buildWonder } from './wonder';
 import { WaterArt, approachRamps, planBridges, waterFromSearch } from './water/waterArt';
 import { applyApproachRamps } from './water/approach';
 import { pointBars } from './water/pointBars';
@@ -294,6 +295,8 @@ export class TerrainView {
     const props = buildTownProps(terrain, this.towns, (x, z) => this.surfaceAt(x, z), diet ? DIET.propTile : undefined);
     this.settlements = buildSettlements(terrain, props, diet);
     this.group.add(this.forests.group, this.scatter, this.settlements.group, this.buildBase(diet));
+    const wonder = buildWonder(terrain.def.features?.find((f) => f.kind === 'wonder'), (x, z) => terrain.heightAt(x, z), this.winter);
+    if (wonder) this.group.add(wonder);
   }
 
   /** Allocate the scar map and bake the static ground plan (once, with the renderer). */

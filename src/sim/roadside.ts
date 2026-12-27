@@ -134,7 +134,7 @@ function keepOut(t: RoadsideGround): Array<{ p: V2; r: number }> {
   const out: Array<{ p: V2; r: number }> = [];
   for (const b of t.bridges) out.push({ p: b, r: ROADSIDE.bridgeClearM });
   for (const rv of t.def.rivers) for (const f of rv.fords) out.push({ p: f, r: ROADSIDE.fordClearM });
-  for (const f of t.def.features ?? []) if (f.kind === 'pass' || f.kind === 'bridge' || f.kind === 'ford') out.push({ p: f.pos, r: f.radius + ROADSIDE.passClearM });
+  for (const f of t.def.features ?? []) if (f.kind === 'pass' || f.kind === 'wonder' || f.kind === 'bridge' || f.kind === 'ford') out.push({ p: f.pos, r: f.radius + ROADSIDE.passClearM });
   for (const o of t.def.objectives) out.push({ p: o.pos, r: (o.radius ?? 30) + ROADSIDE.objectiveClearM });
   for (const c of t.def.cities) for (const p of [c.hq, c.exit, c.truck]) out.push({ p, r: ROADSIDE.pointClearM });
   for (const tw of t.def.towns) out.push({ p: tw, r: tw.r + ROADSIDE.townClearM });

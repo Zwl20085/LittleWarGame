@@ -236,7 +236,7 @@ function keepOut(t: RoadsideGround, rules: CountrysideRules): KeepOut {
   const k = new KeepOut();
   for (const b of t.bridges) k.add(b, Math.max(c.bridgeM, b.length / 2 + c.bridgeHeadM)); // (a long bridge's heads lie past the disc round its middle)
   for (const rv of t.def.rivers) for (const f of rv.fords) k.add(f, c.fordM);
-  for (const f of t.def.features ?? []) if (f.kind === 'pass') k.add(f.pos, f.radius + c.passM);
+  for (const f of t.def.features ?? []) if (f.kind === 'pass' || f.kind === 'wonder') k.add(f.pos, f.radius + c.passM);
   for (const s of t.def.stations ?? []) k.add(s.pos, c.stationM);
   for (const o of t.def.objectives) k.add(o.pos, (o.radius ?? 30) + c.objectiveM);
   for (const city of t.def.cities) {

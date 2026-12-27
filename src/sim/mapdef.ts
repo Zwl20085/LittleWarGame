@@ -1,3 +1,4 @@
+import type { Wonder } from './wonder';
 import type { CapitalRing } from './capitalRoads';
 import type { SeaDef } from './naval/coast';
 import type { V2 } from './vec';
@@ -47,7 +48,7 @@ export interface ObjectiveDef {
 }
 
 /** Named geographic features, for map labels, terrain readouts and AI terrain analysis. */
-export type FeatureKind = 'mountain' | 'hill' | 'river' | 'lake' | 'forest' | 'town' | 'city' | 'pass' | 'bridge' | 'ford';
+export type FeatureKind = 'mountain' | 'hill' | 'river' | 'lake' | 'forest' | 'town' | 'city' | 'pass' | 'bridge' | 'ford' | 'wonder';
 
 export interface MapFeature {
   readonly kind: FeatureKind;
@@ -55,6 +56,8 @@ export interface MapFeature {
   readonly pos: V2;
   /** Approximate extent radius (m) for label placement / hover hit-testing. */
   readonly radius: number;
+  /** Of a wonder (wonder.ts): what it is and the way it is turned (rad). */
+  readonly wonder?: Wonder;
 }
 
 export type SettlementKind = 'village' | 'town' | 'city' | 'capital';
@@ -66,6 +69,8 @@ export interface TownDef {
   readonly buildings: number;
   /** Layout style: villages are organic clusters, towns/cities get street grids and landmarks. */
   readonly kind?: SettlementKind;
+  /** The way its street grid is turned (rad): the one its roads meet (roadShape.ts); absent: drawn by lot. */
+  readonly streetAng?: number;
 }
 
 /** 6.0 one stretch of a river's width profile (riverProfile.ts), by arc length along `RiverDef.points`. */
