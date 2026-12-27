@@ -104,6 +104,8 @@ export const FORCE = {
   fallbackM: 400,
   /** The reserve's post lies this far behind the stretch it stands behind (m): behind the line, not at the capital (a line 300 - 500 m before it had its posts there). */
   reserveM: 250,
+  /** Who stands within this of its post is there (m). */
+  reservePostM: 300,
   /** So many known units are a body, not scouts (the same as FORCE_IN.homeBodyUnits). */
   raceUnits: 4,
   /** What a smaller blow is worth in metres of way, the whole of the price it takes away (OpOption.forward). */
@@ -1303,6 +1305,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     posts: line0.map((x) => ({ stretch: x.id, at: postOf(x, groundOf(x)) })),
     away: (p) => dist(p, now0 ?? mass),
     post: now0 && line0.some((x) => servesAt(x, now0)) ? now0 : null,
+    onWay: !!now0 && fit.some((g) => g.state !== 'cut' && m.posts?.[g.id] && dist(m.posts[g.id], now0) <= FORCE.sameAreaM && dist(g.centre, now0) > FORCE.reservePostM),
     sent: m.sent ?? {},
     units: FORCE.raceUnits,
     most: outMost + slack,
@@ -1321,7 +1324,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const p = { x: c.x - (Math.cos(x.facing) * x.area.depthM) / 2, z: c.z - (Math.sin(x.facing) * x.area.depthM) / 2 };
     return need({ key: `meet:${sid}`, kind: 'reserve', area: { a: p, b: { ...p }, depthM: 200 }, facing: x.facing, want: fit.reduce((n, g) => n + (m.sent![g.id] === sid ? w(g) : 0), 0), level: 2, stays: true, why: 'plan.reserve' });
   });
-  const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: 300 }, facing: behind?.facing ?? 0, want: fit.length >= FORCE.reserveFrom && !general ? inHandWant(meets.reduce((n, x) => n + x.want, 0)) : 0, level: 0, open: !second && (grab || !stretches.some((s) => s.id >= 0)), why: 'plan.reserve' });
+  const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: FORCE.reservePostM }, facing: behind?.facing ?? 0, want: fit.length >= FORCE.reserveFrom && !general ? inHandWant(meets.reduce((n, x) => n + x.want, 0)) : 0, level: 0, open: !second && (grab || !stretches.some((s) => s.id >= 0)), why: 'plan.reserve' });
   // places nobody holds: one group each, as far as groups are left after the line's threats (not an operation: many at once)
   // (a place is taken when it is ours: then it is no longer offered. Until then its group stays, and so does the need)
   // OCCUPYING A PLACE NOBODY DEFENDS IS A DETACHMENT'S JOB. Neighbouring unowned places with no known defender are ONE

@@ -84,6 +84,8 @@ export interface RaceInput {
   readonly away: (at: V2) => number;
   /** Where it stands now (null: nowhere yet, or its place is no longer behind the line). */
   readonly post: V2 | null;
+  /** Is it still on its way there? Then it goes there first. */
+  readonly onWay?: boolean;
   /** Who was sent where, at the looks before. */
   readonly sent: Readonly<Record<number, number>>;
   readonly units: number;
@@ -124,13 +126,15 @@ export function answerRaces(x: RaceInput): RaceAnswer {
     if (won && out + more <= (x.most ?? Infinity)) { for (const id of go) sent[id] = r.stretch; out += more; }
     else open.push(r);
   }
-  // THE POST: the one from which what is left wins most of what is lost, by worth; it is left only for a post that wins more.
+  // THE POST: the one from which what is left wins most of what is lost, by worth. It is judged again when the reserve is there, and left only for a
+  // post that wins more by its own worth. (Races come and go at every look: it was called from one end of the line to the other every second, a
+  // kilometre and a half apart, and arrived nowhere. Who can win a race in time is sent to it, above.)
   const rest = x.reserve.filter((g) => sent[g.id] === undefined);
   const wins = (at: V2): number => rest.length === 0 ? 0 : open.reduce((n, r) => n + (raceGap(r.comes, [...with_(r.stretch), ...rest.map((g) => ({ t: x.arrive(g.id, r.stretch, at), worth: g.worth }))], x.units) <= 0 ? r.worth : 0), 0);
   let post = x.post;
-  let best = post ? wins(post) : -1;
+  let best = post ? wins(post) + rest.reduce((n, g) => n + g.worth, 0) : -1;
   let far = post ? 0 : Infinity;
-  for (const p of x.posts) {
+  if (!post || !x.onWay) for (const p of x.posts) {
     const n = wins(p.at);
     const d = x.away(p.at);
     if (n > best || (n === best && d < far)) { best = n; far = d; post = p.at; }

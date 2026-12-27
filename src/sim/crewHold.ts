@@ -40,18 +40,18 @@ import type { World } from './world';
 export const CREW_HOLD = {
   
   quietS: 10, nearS: 30, nearK: 1.1,
-  blindS: 6, spotEveryS: 10, spotMaxS: 45, spotRingsM: [15, 30, 45], spotBearings: 10, spotFoes: 8, spotMinK: 0.45, spotInK: 0.95,
+  blindS: 6, spotEveryS: 10, spotMaxS: 45, spotRingsM: [15, 30, 45], spotBearings: 10, spotFoes: 8, spotMinK: 0.45, spotInK: 0.95, spotFoeM: 30,
   shellBursts: 3,
 } as const;
 /** A/B switches: all off = 5.1. `post` is off: it cut the changes of goal under way from 2.4 to 0.9 a minute of marching (MG, 8 lab seeds), but the guns fired no more for it. */
 export const CREW_HOLD_AB = { on: true, sight: true, spot: true, post: false, shells: true, stand: true, open: true, home: true };
 
 const holders: ReadonlySet<string> = new Set(['mg', 'at_gun']);
-interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number; }
+interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number; /** Where the nearest enemy was when it last looked for a place: no other is looked for on his account while he is there. */ foeAt: V2 | null; }
 const guns = new WeakMap<Unit, Gun>();
 const gunOf = (u: Unit): Gun => {
   let g = guns.get(u);
-  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0 }));
+  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0, foeAt: null }));
   return g;
 };
 
@@ -61,6 +61,7 @@ export function noteTarget(world: World, u: Unit): void {
   g.targetAt = world.time;
   g.blindSince = -1;
   g.spot = null;
+  g.foeAt = null;
 }
 
 const SC: Unit[] = [];
@@ -116,6 +117,7 @@ export function betterSpot(world: World, u: Unit): V2 | null {
   const range = u.primary?.range ?? 0;
   const near = foes(world, u, range * CREW_HOLD.nearK).slice(0, CREW_HOLD.spotFoes);
   if (near.length === 0) return null;
+  if (g.foeAt && dist(g.foeAt, near[0].pos) < CREW_HOLD.spotFoeM) return null; // (it has been to the best place there is for him)
   const closest = Math.min(dist(near[0].pos, u.pos), range * CREW_HOLD.spotMinK);
   const nav = world.navFor(u);
   const eye = muzzleHeight(u);
@@ -134,7 +136,7 @@ export function betterSpot(world: World, u: Unit): V2 | null {
     }
     if (score > 0 && score - r / 60 > bs) { bs = score - r / 60; best = p; }
   }
-  if (best) { g.spot = best; g.spotUntil = world.time + CREW_HOLD.spotMaxS; }
+  if (best) { g.foeAt = { x: near[0].pos.x, z: near[0].pos.z }; g.spot = best; g.spotUntil = world.time + CREW_HOLD.spotMaxS; }
   return best;
 }
 

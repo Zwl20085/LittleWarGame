@@ -21,7 +21,7 @@ import { inArea } from './groupExec';
 import { choosePlace } from './proposePlace';
 import { isSalvo } from '../indirectTable';
 import { loading, seatOf } from './salvoPlan';
-import { gunStep } from '../tankHunt';
+import { gunStep, keepsGunPlace } from '../tankHunt';
 import { namedFor } from './tankDeal';
 import { hunt } from './tankHunters';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
@@ -97,8 +97,11 @@ const tankGun: Proposer = {
   propose: (c) => {
     const { world, u } = c;
     if ((u.def.id !== 'at_gun' && !isTank(u)) || c.crossing || c.housed || u.fixed || c.task?.purpose === 'withdraw') return null;
-    const t = namedFor(world, u);
+    const had = c.act?.gunFor === undefined ? null : world.unitAlive(c.act.gunFor);
+    // (nobody named it, but a tank has it under his gun on its march: it takes a place against him instead of driving on past him)
+    const t = had && keepsGunPlace(world, u, had) ? had : namedFor(world, u) ?? (u.def.id === 'at_gun' && c.passing ? c.sn.tank : null);
     const to = t && gunStep(world, u, t);
+    if (c.act) c.act.gunFor = to ? t!.id : undefined;
     if (!t || !to) return null;
     if (to === 'here') return { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.7, endsOn: ['taskChanged', 'broken'], targetId: null };
     return { to, status: 'status.huntsTank', worth: 0.7, endsOn: ['taskChanged', 'broken'], targetId: null };

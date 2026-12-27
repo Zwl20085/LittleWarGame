@@ -84,6 +84,22 @@ function crossingOf(world: World, u: Unit): Crossing {
 const Ford = Ground.Ford;
 
 /**
+ * The unit stands in the way of a crossing: in a ford, on a deck or at its mouth. By its place alone, never by its heading
+ * (crossingState asks where it faces: a unit that turned on the approach was "crossing" and not in turn, and changed its mind
+ * with every turn).
+ */
+export function onCrossing(world: World, u: Unit): boolean {
+  if (world.terrain.groundAt(u.pos.x, u.pos.z) === Ford) return true;
+  return bridgesNear(world, u.pos.x, u.pos.z).some((b) => {
+    const dx = u.pos.x - b.x;
+    const dz = u.pos.z - b.z;
+    const c = Math.cos(b.angle);
+    const s = Math.sin(b.angle);
+    return Math.abs(dx * c + dz * s) <= b.length / 2 + COLUMN.mouthM && Math.abs(dz * c - dx * s) <= COLUMN.mouthM;
+  });
+}
+
+/**
  * 5.1 closing round (.probe/5.1/close): a squad riding its trucks (motorized infantry, a lift ticket) is a vehicle in
  * the column rule (it crawled behind every walking squad on its road). Off = foot by its unit kind as before.
  */

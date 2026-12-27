@@ -185,6 +185,8 @@ describe('a tank before a battle group', () => {
     clear(f);
     const gun = squad(f, 0, 'at_gun', at(f, -118));
     const foe = squad(f, 1, 'light_tank', at(f, 110));
+    const foot = [-60, 0, 60].map((z) => squad(f, 0, 'infantry', at(f, -40, z)));
+    w.spatial.rebuild(w.aliveUnits);
     const to = gunStep(w, gun, foe) as { x: number; z: number };
     expect(to).toHaveProperty('x');
     foe.moving = true;
@@ -192,6 +194,12 @@ describe('a tank before a battle group', () => {
     expect(gunStep(w, gun, foe)).toEqual(to);
     foe.pos.x += 400; // (out of reach of that place)
     expect(gunStep(w, gun, foe)).not.toEqual(to);
+    // (it goes only to places where its own foot stands before it)
+    foe.pos = at(f, 110);
+    for (const u of foot) u.hp = 0;
+    const alone = squad(f, 0, 'at_gun', at(f, -118));
+    w.spatial.rebuild(w.aliveUnits);
+    expect(gunStep(w, alone, foe)).toBeNull();
   });
 
   it('a tank before a front its shell does not pierce is not "in place": it goes for the side, or is not named', () => {

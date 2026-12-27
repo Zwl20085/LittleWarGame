@@ -893,7 +893,7 @@ describe('6.0 groupExec: an attacking group', () => {
     s.enemy.push({ at: { x: 10, z: 10 }, value: 200 });
     look(s);
     expect(inside()).toEqual([]); // (still 700 m off: the body goes there anyway)
-    for (const m of s.ms.values()) { m.pos = { x: m.pos.x + 550, z: m.pos.z }; m.contact = true; }
+    for (const m of s.ms.values()) { m.pos = { x: m.pos.x + 350, z: m.pos.z }; m.contact = true; }
     look(s);
     expect(groupPhase(s.g)).toBe('march');
     const who = inside();

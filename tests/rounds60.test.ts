@@ -52,14 +52,15 @@ describe('round counters', () => {
     expect(spendRound(c, 'rockets')).toBe(false);
     expect(c.ammo).toBe(1);
   });
-  it('a truck hands out grenades only, a town both; each pays its supply, and two trucks do not make it faster', () => {
+  it('a truck hands out grenades and rockets, as a town does; each pays its supply, and two trucks do not make it faster', () => {
     const u = carrier(0);
     fillRounds(u, false);
-    expect(roundsNeed(u, 'truck', 'rockets')).toBe(0);
+    expect(roundsNeed(u, 'truck', 'rockets')).toBe(2);
     let sp = 0;
     for (let s = 0; s < 20; s++) { sp += giveRounds(w, u, 'truck', 10); expect(giveRounds(w, u, 'truck', 10)).toBe(0); pass(1); }
-    expect([u.nades, u.rockets]).toEqual([6, 0]);
-    expect(sp).toBeCloseTo(6 * ROUNDS.grenades.sp, 9);
+    expect([u.nades, u.rockets]).toEqual([6, 2]);
+    expect(sp).toBeCloseTo(6 * ROUNDS.grenades.sp + 2 * ROUNDS.rockets.sp, 9);
+    u.rockets = 0;
     sp = 0;
     let n = 0;
     while (u.rockets < 2 && n < 60) { sp += giveRounds(w, u, 'town', 10); pass(1); n++; }

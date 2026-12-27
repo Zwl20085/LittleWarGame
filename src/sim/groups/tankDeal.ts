@@ -36,8 +36,8 @@ export interface TankDeal {
   odds: boolean;
 }
 export const DEAL = {
-  /** Guns sent to one tank at most: the soonest. */
-  guns: 2,
+  /** Guns sent to one tank at most: the soonest. (Every tank gets its first before one gets a second: tankDeal.sendGuns. One gun against one tank is an even fight.) */
+  guns: 3,
 } as const;
 export const DEAL_AB = { on: true };
 

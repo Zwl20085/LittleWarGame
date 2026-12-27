@@ -353,6 +353,13 @@ export function forgetShelling(world: World, u: Unit): void {
   st.marks.delete(u.id);
 }
 
+/** Shelled a moment ago, and in a trench, a work or a pillbox: that is its shelter. */
+export function sitsOut(world: World, u: Unit): boolean {
+  const m = states.get(world)?.marks.get(u.id);
+  return !!m && world.time - m.at <= (attacks(u) ? SHELTER.attackHoldS : SHELTER.holdS) && protectedHere(u);
+}
+const protectedHere = (u: Unit): boolean => u.fortId !== null || u.worksFacing !== null || garrisonCover(u) !== null || trenchProtection(u) !== null;
+
 /** On an assault it goes in later and comes out sooner. */
 function attacks(u: Unit): boolean {
   // (a squad of the line sent to stand on an undefended place assaults nobody: it takes cover like any other)
@@ -378,7 +385,7 @@ export function takeShelter(world: World, u: Unit, keepIn: Circle | null = null)
   }
   if (attack ? m.close < SHELTER.attackBursts : m.close < 1 && m.ranging < SHELTER.rangingBursts) return false;
   // Works, a fort slot or a pillbox / bunker already protect it (their own duty keeps it there).
-  if (u.fortId !== null || u.worksFacing !== null || garrisonCover(u) !== null || trenchProtection(u) !== null) return false;
+  if (protectedHere(u)) return false;
   if (m.spot && !inCircle(keepIn, m.spot)) release(st, u.id, m);
   if (!m.spot || world.time - m.checkedAt > SHELTER.recheckS) {
     // Enter on the side away from the enemy (guns and spotters), else away from the bursts.
