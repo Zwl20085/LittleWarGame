@@ -122,7 +122,7 @@ export function planMuzzle(weapon: string, big: boolean): MuzzlePlan {
   if (weapon === 'howitzer_shell') return { recipe: 'muzzle.howitzer', elevation: 0.45, dust: true, light: true };
   if (weapon === 'rocket_launcher') return { recipe: 'muzzle.gun', elevation: 0.02, dust: true, light: true }; // (its back-blast)
   if (big) return { recipe: weapon === 'at_cannon' ? 'muzzle.gun' : 'muzzle.tank', elevation: 0.02, dust: true, light: true };
-  return { recipe: MG_WEAPONS.has(weapon) ? 'muzzle.mg' : 'muzzle.rifle', elevation: 0, dust: false, light: false };
+  return { recipe: MG_WEAPONS.has(weapon) || weapon === 'aa_cannon' ? 'muzzle.mg' : 'muzzle.rifle', elevation: 0, dust: false, light: false };
 }
 
 export interface TracerLook {
@@ -139,6 +139,8 @@ export const SKY_M = 15;
 
 /** Machine guns fire visible tracer bolts; rifles leave a faint, quick line. */
 export function tracerLook(weapon: string): TracerLook {
+  // (40 mm: a slow, fat, bright ball of light)
+  if (weapon === 'aa_flak' || weapon === 'aa_cannon') return { speed: 330, stretch: 0.05, width: 0.42, alpha: 1, color: 'mg' };
   return MG_WEAPONS.has(weapon)
     ? { speed: 520, stretch: 0.05, width: 0.24, alpha: 1, color: 'mg' }
     : { speed: 700, stretch: 0.03, width: 0.07, alpha: 0.35, color: 'rifle' };

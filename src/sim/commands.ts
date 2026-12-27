@@ -56,7 +56,7 @@ export type Command =
   | { type: 'setAutoAir'; on: boolean }
   | { type: 'buyPlane'; kind: PlaneKind }
   | { type: 'flyRecon'; at: V2 | null }
-  | { type: 'flyStrike'; at: V2 }
+  | { type: 'flyStrike'; at: V2 | null }
   | { type: 'setLock'; index: number; locked: boolean }
   | { type: 'resetAlloc' }
   /**
@@ -128,7 +128,7 @@ export type CommandFail =
   | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR'
   | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF' | 'FIXED_GROUP'
   | 'PACT_OFF' | 'PACT_LIMIT' | 'PACT_NO_REASON' | 'PACT_NONE' | 'ALLY'
-  | 'NO_PLANE' | 'PLANE_BUSY';
+  | 'NO_PLANE';
 
 export interface CommandEnvelope {
   readonly commandId: number;

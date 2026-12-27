@@ -310,6 +310,8 @@ export interface Faction {
   forcePlan?: import('./groups/forcePlan').PlanMemory;
   /** 6.1 what the side has said about its aircraft (air.ts). */
   air: import('./air').AirOrders;
+  /** It has seen an enemy aircraft (6.1): from then on its army has anti-aircraft guns. */
+  airMet?: boolean;
   readonly color: string;
   readonly roman: string;
   readonly isPlayer: boolean;

@@ -3,6 +3,7 @@ import { thinkAir } from './airPlan';
 import { resolveBlast } from './damage';
 import { trySpend } from './economy';
 import { spares } from './pactRules';
+import { freeM } from './purse';
 import { Ground } from './terrain';
 import type { Faction, Unit } from './types';
 import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from './vec';
@@ -22,7 +23,8 @@ import type { World } from './world';
  */
 export type PlaneState = 'refit' | 'ready' | 'out' | 'over' | 'home';
 
-export interface Bomb { x: number; z: number; y: number; at: number }
+/** A bomb in the air (`World.bombs`): where it will fall and when, from which height, and whose it is. */
+export interface Bomb { readonly owner: number; readonly x: number; readonly z: number; readonly y: number; readonly at: number; readonly heading: number }
 
 export interface Plane {
   readonly id: number;
@@ -46,8 +48,6 @@ export interface Plane {
   bombs: number;
   /** Ordered by the player: the place itself is the target, seen or not. */
   ordered: boolean;
-  /** Bombs in the air. */
-  drops: Bomb[];
 }
 
 /** What a side has said about its aircraft. */
@@ -56,9 +56,11 @@ export interface AirOrders {
   auto: boolean;
   /** The player's place for the recon aircraft (null: the staff's choice). */
   recon: V2 | null;
+  /** The place his next strike goes to, as soon as an attacker is ready (null: none). */
+  strike: V2 | null;
 }
 
-export const newAirOrders = (): AirOrders => ({ auto: true, recon: null });
+export const newAirOrders = (): AirOrders => ({ auto: true, recon: null, strike: null });
 
 const airborne = (p: Plane): boolean => p.state === 'out' || p.state === 'over' || p.state === 'home';
 export const inTheAir = airborne;
@@ -81,7 +83,7 @@ export function buyPlane(world: World, f: Faction, kind: PlaneKind): AirFail | n
   const y = world.terrain.heightAt(at.x, at.z);
   world.planes.push({
     id: world.planeSeq++, owner: f.id, kind, state: 'refit', x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, heading: 0, hp: r.hp, left: r.refitS, paid: true,
-    aim: null, targetId: null, bombs: 0, ordered: false, drops: [],
+    aim: null, targetId: null, bombs: 0, ordered: false,
   });
   return null;
 }
@@ -98,14 +100,13 @@ export function sendPlane(p: Plane, aim: V2, targetId: number | null, ordered: b
 
 /** Every tick: flight, bombs. */
 export function airTick(world: World): void {
-  if (world.planes.length === 0) return;
   for (const p of world.planes) {
     p.px = p.x;
     p.pz = p.z;
     p.py = p.y;
     if (airborne(p)) fly(world, p);
-    if (p.drops.length > 0) burst(world, p);
   }
+  burst(world);
 }
 
 /** Once a second: anti-aircraft fire, the work on the ground, and the staff. */
@@ -114,12 +115,11 @@ export function airSecond(world: World): void {
   for (let i = world.planes.length - 1; i >= 0; i--) {
     const p = world.planes[i];
     if (p.hp > 0 && world.factions[p.owner].alive) continue;
-    // (its bombs that are in the air already still fall)
-    if (p.drops.length > 0 && world.factions[p.owner].alive) { p.state = 'home'; continue; }
     world.planes.splice(i, 1);
   }
   for (const f of world.factions) {
     if (!f.alive) continue;
+    if (!f.airMet && world.planes.some((p) => airborne(p) && world.isHostile(f.id, p.owner) && knowsPlane(world, f.id, p))) f.airMet = true;
     for (const p of world.planes) if (p.owner === f.id && p.state === 'refit') refit(f, p);
     thinkAir(world, f);
   }
@@ -128,6 +128,8 @@ export function airSecond(world: World): void {
 function refit(f: Faction, p: Plane): void {
   const r = AIR.rows[p.kind];
   if (!p.paid) {
+    // (the staff's aircraft wait for what is not saved for something else)
+    if (f.air.auto && freeM(f) < r.refitM) return;
     if (!trySpend(f, 0, r.refitM).ok) return;
     p.paid = true;
   }
@@ -195,9 +197,9 @@ function stillThere(world: World, p: Plane): Unit | null {
   return best;
 }
 
-/** Is somebody of ours, or of a side that is no enemy, too near to the aim? */
+/** Is somebody of ours, or of a side that is no enemy, too near to the aim? (Also of one that this side leaves alone for now.) */
 export function friendsNear(world: World, f: number, at: V2): boolean {
-  for (const u of world.spatial.query(at.x, at.z, AIR.safeM, SC)) if (u.hp > 0 && !world.isHostile(f, u.owner)) return true;
+  for (const u of world.spatial.query(at.x, at.z, AIR.safeM, SC)) if (u.hp > 0 && (!world.isHostile(f, u.owner) || spares(world, f, u.owner))) return true;
   return false;
 }
 
@@ -216,11 +218,15 @@ function attack(world: World, p: Plane): V2 {
   const lead = r.speed * AIR.bombFallS;
   const off = Math.abs(angleDiff(p.heading, headingTo(p, aim)));
   if (d <= lead && off <= 0.35) {
-    // (whom it cannot see to be clear of our own men, it does not bomb; the player's own place it does)
-    if (!p.ordered && friendsNear(world, p.owner, aim)) { p.state = 'home'; return aim; }
+    if (friendsNear(world, p.owner, aim)) {
+      if (p.ordered) world.note(p.owner, 'log.bombsHeld', { x: Math.round(aim.x), z: Math.round(aim.z) }, 'warn');
+      p.state = 'home';
+      return aim;
+    }
     for (let k = 0; k < p.bombs; k++) {
       const along = (k - (p.bombs - 1) / 2) * AIR.bombGapM;
-      p.drops.push({
+      world.bombs.push({
+        owner: p.owner, heading: p.heading,
         x: aim.x + Math.cos(p.heading) * along + world.rngCombat.normal() * AIR.bombSigmaM,
         z: aim.z + Math.sin(p.heading) * along + world.rngCombat.normal() * AIR.bombSigmaM,
         y: p.y, at: world.time + AIR.bombFallS + k * 0.2,
@@ -236,14 +242,14 @@ function attack(world: World, p: Plane): V2 {
   return aim;
 }
 
-function burst(world: World, p: Plane): void {
-  for (let i = p.drops.length - 1; i >= 0; i--) {
-    const b = p.drops[i];
+function burst(world: World): void {
+  for (let i = world.bombs.length - 1; i >= 0; i--) {
+    const b = world.bombs[i];
     if (world.time < b.at) continue;
-    p.drops.splice(i, 1);
+    world.bombs.splice(i, 1);
     const at = { x: b.x, y: world.terrain.heightAt(b.x, b.z), z: b.z };
     const splash = world.data.artySplash ?? 1;
-    resolveBlast(world, at, AIR.bombRadiusM * splash, AIR.bombPower, AIR.bombSuppression, p.owner, 'air_bomb', 'shell', null, 'plane');
+    resolveBlast(world, at, AIR.bombRadiusM * splash, AIR.bombPower, AIR.bombSuppression, b.owner, 'air_bomb', 'shell', null, 'plane');
   }
 }
 
@@ -267,7 +273,11 @@ function shotAt(world: World, p: Plane): void {
     const from = { x: u.pos.x, y: u.y + 2, z: u.pos.z };
     const j = ((u.id * 37 + world.tick) % 13) - 6;
     world.emit({ t: 'tracer', from, to: { x: p.x + j, y: p.y - 2, z: p.z - j }, hit: false, weapon: u.def.id === 'aa_gun' ? 'aa_flak' : 'mg' });
-    if (u.def.id === 'aa_gun') world.emit({ t: 'flak', pos: { x: p.x - j * 1.7, y: p.y + j * 0.8, z: p.z + j * 1.3 } });
+    if (u.def.id === 'aa_gun') {
+      world.emit({ t: 'flak', pos: { x: p.x - j * 1.7, y: p.y + j * 0.8, z: p.z + j * 1.3 } });
+      world.emit({ t: 'muzzle', pos: from, dir: headingTo(u.pos, p), big: false, weapon: 'aa_cannon' });
+      if (u.targetId === null) u.turret = headingTo(u.pos, p);
+    }
   });
   if (p.hp > 0 || by < 0) return;
   world.emit({ t: 'explosion', pos: { x: p.x, y: p.y, z: p.z }, radius: 6, kind: 'he' });
@@ -302,7 +312,7 @@ export function observePlanes(world: World, f: number, vis: Set<number>): void {
 
 /** Does side `f` know of this aircraft? (Open mode: always; fog: its own, and those over its troops.) */
 export function knowsPlane(world: World, f: number, p: Plane): boolean {
-  if (p.owner === f || world.config.infoMode === 'open' || world.config.spectate) return true;
+  if (p.owner === f || world.sharesSight(f, p.owner) || world.config.infoMode === 'open' || world.config.spectate) return true;
   if (!airborne(p)) return false;
   for (const u of world.spatial.query(p.x, p.z, AIR.heardM, SC)) if (u.owner === f && u.hp > 0) return true;
   return false;

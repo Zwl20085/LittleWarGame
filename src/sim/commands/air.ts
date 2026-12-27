@@ -20,8 +20,8 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
     const no = buyPlane(w, f, c.kind);
     return no ? fail(no) : OK;
   }
-  if (c.type === 'flyRecon' && c.at === null) {
-    f.air = { ...f.air, recon: null };
+  if (c.at === null) {
+    f.air = { ...f.air, [c.type === 'flyRecon' ? 'recon' : 'strike']: null };
     return OK;
   }
   if (!c.at || !Number.isFinite(c.at.x) || !Number.isFinite(c.at.z) || !w.terrain.inBounds(c.at.x, c.at.z)) return fail('OUT_OF_BOUNDS');
@@ -34,8 +34,13 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
     if (p.state === 'out' || p.state === 'over') { p.aim = at; p.state = 'out'; p.ordered = true; }
     return OK;
   }
-  const p = planesOf(w, f.id, 'attack').find((x) => x.state === 'ready');
-  if (!p) return fail(planesOf(w, f.id, 'attack').length ? 'PLANE_BUSY' : 'NO_PLANE');
-  sendPlane(p, at, null, true);
+  const mine = planesOf(w, f.id, 'attack');
+  if (!mine.length) return fail('NO_PLANE');
+  // one that stands ready, or one on its way for the staff; else the next to be ready goes there
+  const p = mine.find((x) => x.state === 'ready');
+  const on = p ? null : mine.find((x) => x.state === 'out' && !x.ordered);
+  if (p) sendPlane(p, at, null, true);
+  else if (on) { on.aim = at; on.targetId = null; on.ordered = true; }
+  else f.air = { ...f.air, strike: at };
   return OK;
 }

@@ -16,7 +16,7 @@ import type { World } from './world';
  *            (that is what it is for: guns fire only at what is seen)
  *   attack   at the enemy that is SEEN now, where the two bombs take more than the sortie costs; nobody of ours beside him
  *
- * The player's place for the recon aircraft comes before the staff's; his strikes are his own (commands/air.ts).
+ * The player's place for the recon aircraft comes before the staff's; so does the place of his next strike.
  */
 export function thinkAir(world: World, f: Faction): void {
   const say = f.air;
@@ -26,6 +26,9 @@ export function thinkAir(world: World, f: Faction): void {
     if (p.kind === 'recon') {
       const at = say.recon ?? (say.auto ? hiddenPlace(world, f) : null);
       if (at) sendPlane(p, at, null, say.recon !== null);
+    } else if (say.strike) {
+      sendPlane(p, say.strike, null, true);
+      f.air.strike = null;
     } else if (say.auto) {
       const u = strikeTarget(world, f, p);
       if (u) sendPlane(p, u.pos, u.id, false);
@@ -91,9 +94,18 @@ export function strikeTarget(world: World, f: Faction, p: Plane): Unit | null {
   let best: Unit | null = null;
   let bv = AIR.rows.attack.refitM * P.paysMul;
   const going = world.planes.filter((o) => o !== p && o.owner === f.id && o.kind === 'attack' && o.state === 'out' && o.aim);
+  // where the most stands together, roughly; only there it is worth looking closely
+  const cells = new Map<number, { key: number; v: number; units: Unit[] }>();
   for (const id of world.visibleTo[f.id]) {
     const u = world.unitAlive(id);
     if (!u || u.fixed || !world.isHostile(f.id, u.owner) || spares(world, f.id, u.owner)) continue;
+    const key = Math.floor(u.pos.x / P.strikeCellM) * 4096 + Math.floor(u.pos.z / P.strikeCellM);
+    let c = cells.get(key);
+    if (!c) cells.set(key, (c = { key, v: 0, units: [] }));
+    c.v += unitValue(u);
+    c.units.push(u);
+  }
+  for (const u of [...cells.values()].sort((a, b) => b.v - a.v || a.key - b.key).slice(0, P.strikeCells).flatMap((c) => c.units)) {
     if (going.some((o) => dist(o.aim!, u.pos) < AIR.aimReachM)) continue;
     let v = takes(world, f.id, u.pos);
     if (v <= bv) continue;

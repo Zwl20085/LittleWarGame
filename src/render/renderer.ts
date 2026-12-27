@@ -576,7 +576,7 @@ export class GameRenderer {
     this.syncObjectives();
     this.syncForts(dt);
     this.railField.update(alpha, dt);
-    this.planes.update(w.planes, w.time + (alpha - 1) * w.dt, alpha, dt);
+    this.planes.update(w.planes, w.bombs, w.time + (alpha - 1) * w.dt, alpha, dt);
     this.front.paint(this.match.frontView ?? this.match.front, this.layers.front);
     const l = this.layers;
     this.selOverlays.draw(realDt, { fronts: l.fronts, supply: l.supply, ranges: l.ranges, selected: this.units.selected, playerId: this.playerId, spectator: this.spectator }, this.routeInk);

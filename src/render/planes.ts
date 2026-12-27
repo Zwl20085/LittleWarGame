@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { inTheAir, type Plane } from '../sim/air';
+import { inTheAir, type Bomb, type Plane } from '../sim/air';
 import { AIR } from '../sim/airTable';
 import { tintedMaterial, trs } from './instancing';
 import { cylGeo, Kit, paint, sphereGeo } from './modelKit';
@@ -175,21 +175,21 @@ export class PlaneView {
   }
 
   /** Every frame, between the last two ticks (`alpha`). */
-  update(planes: readonly Plane[], time: number, alpha: number, dt: number): void {
+  update(planes: readonly Plane[], falling: readonly Bomb[], time: number, alpha: number, dt: number): void {
     const n = { recon: 0, attack: 0 };
     let discs = 0;
     let bombs = 0;
+    for (const b of falling) {
+      if (bombs >= MAX_BOMBS) break;
+      const f = Math.min(1, Math.max(0, 1 - (b.at - time) / AIR.bombFallS));
+      // it starts under the machine and noses over as it falls
+      const back = (1 - f) * AIR.rows.attack.speed * AIR.bombFallS;
+      const g = this.groundY(b.x, b.z);
+      this.e.set(0, -b.heading, -f * 1.2, 'YXZ');
+      this.p.set(b.x - Math.cos(b.heading) * back, g + (b.y - g) * (1 - f * f), b.z - Math.sin(b.heading) * back);
+      this.bombs.setMatrixAt(bombs++, this.m.compose(this.p, this.q.setFromEuler(this.e), this.s.setScalar(SCALE)));
+    }
     for (const p of planes) {
-      for (const b of p.drops) {
-        if (bombs >= MAX_BOMBS) break;
-        const f = Math.min(1, Math.max(0, 1 - (b.at - time) / AIR.bombFallS));
-        const g = 1 - f;
-        // it starts under the machine and noses over as it falls
-        const back = g * AIR.rows.attack.speed * AIR.bombFallS;
-        this.e.set(0, -p.heading, -f * 1.2, 'YXZ');
-        this.p.set(b.x - Math.cos(p.heading) * back, this.groundY(b.x, b.z) + (b.y - this.groundY(b.x, b.z)) * (1 - f * f), b.z - Math.sin(p.heading) * back);
-        this.bombs.setMatrixAt(bombs++, this.m.compose(this.p, this.q.setFromEuler(this.e), this.s.setScalar(SCALE)));
-      }
       if (!inTheAir(p) || n[p.kind] >= MAX) continue;
       let o = this.poses.get(p.id);
       if (!o) this.poses.set(p.id, (o = { bank: 0, pitch: 0, heading: p.heading, smoke: 0 }));

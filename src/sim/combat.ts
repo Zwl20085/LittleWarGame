@@ -117,6 +117,8 @@ function suitability(w: WeaponDef, t: Unit): number {
       return armored ? 1 : veh ? 0.8 : t.def.kind === 'crew' ? 0.5 : 0.25;
     case 'light_cannon': case 'medium_cannon': case 'heavy_cannon':
       return armored ? 1 : t.def.kind === 'crew' ? 0.85 : 0.6;
+    case 'aa_cannon':
+      return armored ? 0.15 : 1;
     case 'mortar_shell': case 'howitzer_shell':
       return veh ? 0.25 : t.setup === 'set' || t.fixed || t.fortId !== null ? 1 : 0.8;
     default:

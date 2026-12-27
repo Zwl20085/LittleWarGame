@@ -37,17 +37,15 @@ function planeButton(w: World, f: Faction, ctx: GameContext, kind: PlaneKind): H
     }, open ? t('air.buy', { kind: name, p: r.buyP, m: r.buyM }) : t('air.locked', { kind: name, t: fmtTime(AIR.unlockS) }));
   }
   const armed = ctx.mode.kind === 'air' && ctx.mode.plane === kind;
-  const his = kind === 'recon' && f.air.recon !== null;
+  const his = f.air[kind === 'recon' ? 'recon' : 'strike'] !== null;
   // the one that can go next, or else the one that is back first
   const p = mine.find((x) => x.state === 'ready') ?? mine.find((x) => x.state === 'refit') ?? mine[0];
-  const state = his && p.state !== 'refit' ? t('air.reconSet') : t(`air.state.${stateOf(p)}`, { kind: name, s: Math.ceil(p.left / 5) * 5, m: r.refitM });
+  const state = his && (kind === 'attack' || p.state !== 'refit') ? t(`air.${kind}Set`) : t(`air.state.${stateOf(p)}`, { kind: name, s: Math.ceil(p.left / 5) * 5, m: r.refitM });
   return h('button', {
     class: `btn ${armed || his ? 'on' : ''}`, 'aria-pressed': String(armed || his), 'data-plane': kind,
-    // (the recon aircraft takes a place at any time; a strike needs one that is ready)
-    disabled: kind === 'attack' && !armed && p.state !== 'ready',
     title: t(`air.${kind}Tip`, { m: r.refitM, safe: AIR.safeM }),
     onclick: () => {
-      if (his) ctx.issue({ type: 'flyRecon', at: null });
+      if (his) ctx.issue(kind === 'recon' ? { type: 'flyRecon', at: null } : { type: 'flyStrike', at: null });
       else ctx.mode = armed ? { kind: 'normal' } : { kind: 'air', plane: kind };
     },
   }, state);

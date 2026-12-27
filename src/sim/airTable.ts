@@ -14,7 +14,7 @@ export interface PlaneRow {
   readonly turnDegps: number;
   readonly altM: number;
   readonly hp: number;
-  /** Fuel for so long in the air (s). It always gets home: with what it takes to fly there left, it turns back. */
+  /** Fuel for so long in the air (s): enough for the far side of the largest map and back. It always gets home: with what it takes to fly there left, it turns back. */
   readonly fuelS: number;
   readonly most: number;
 }
@@ -23,8 +23,8 @@ export const AIR = {
   /** Aircraft are available from here on (s). */
   unlockS: 540,
   rows: {
-    recon: { buyP: 30, buyM: 260, refitM: 50, refitS: 45, speed: 40, turnDegps: 24, altM: 95, hp: 150, fuelS: 170, most: 1 },
-    attack: { buyP: 40, buyM: 420, refitM: 170, refitS: 70, speed: 60, turnDegps: 27, altM: 60, hp: 210, fuelS: 110, most: 2 },
+    recon: { buyP: 30, buyM: 260, refitM: 50, refitS: 45, speed: 40, turnDegps: 24, altM: 95, hp: 150, fuelS: 260, most: 1 },
+    attack: { buyP: 40, buyM: 420, refitM: 170, refitS: 70, speed: 60, turnDegps: 27, altM: 60, hp: 210, fuelS: 230, most: 2 },
   } as Readonly<Record<PlaneKind, PlaneRow>>,
   /** The recon aircraft circles its place at this radius and sees so far round itself; troops under trees only from close by. */
   orbitM: 120,
@@ -59,6 +59,9 @@ export const AIR = {
     gunReachM: 560,
     /** Strike: the worth within the bombs' reach must beat the price of the sortie so many times; what a bomb takes of it, about. */
     paysMul: 1.2,
+    /** Looked at closely: the units in so many cells of this size, those with the most in them. */
+    strikeCellM: 30,
+    strikeCells: 8,
     takes: 0.55,
     /** Guns first (they stand still and cost most), then vehicles. */
     worth: { gun: 1.6, vehicle: 0.9, foot: 1 },

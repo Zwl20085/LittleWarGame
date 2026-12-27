@@ -1,4 +1,4 @@
-import { knowsPlane, type Plane } from './air';
+import { knowsPlane, type Bomb, type Plane } from './air';
 import type { PactState } from './pactRules';
 import type { Level } from './orderPriority';
 import type { SupplyView } from './supplyView';
@@ -72,6 +72,7 @@ export interface Snapshot {
   readonly projectiles: Projectile[];
   /** 6.1 aircraft the observer knows of (air.knowsPlane). */
   readonly planes: Plane[];
+  readonly bombs: Bomb[];
   /** Null on most snapshots: sent every FORT_EVERY-th, and whenever works are added or removed. */
   readonly forts: Fort[] | null;
   /** 2.2 supply stock per place (world.places order) and economic buildings (render + town panel). */
@@ -239,6 +240,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     objectives: packObjectives(w.objectives),
     projectiles: w.projectiles,
     planes: w.planes.filter((p) => knowsPlane(w, observer, p)),
+    bombs: w.bombs,
     forts: sendForts ? w.forts : null,
     placeStock,
     placeContestedSince,
@@ -355,6 +357,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     if (was) { p.px = was.x; p.pz = was.z; p.py = was.y; }
   }
   replace(w.planes, snap.planes);
+  replace(w.bombs, snap.bombs);
   if (snap.forts) replace(w.forts, snap.forts);
   for (let i = 0; i < w.places.length && i < snap.placeStock.length; i++) {
     w.places[i].stock = snap.placeStock[i];
