@@ -63,17 +63,6 @@ Kept from earlier decisions:
 **Settlements are the resource points.** A village, town or city pays P and M while owned, uncontested
 and on connected ground; towns and cities also hold stock and can be depots (R `settlements.ts` initPlaces).
 
-**Industry and manpower types.** Generated maps mark settlements alternately `industry` or `manpower`
-(R `mapgen.ts:427`), and territory mode discards the result (R `sim.ts` economySecond, `nodeBonus`). Give the mark an effect:
-
-| Type | P income | M income |
-|---|---|---|
-| industry | x0.85 (P) | x1.30 (P) |
-| manpower | x1.30 (P) | x0.85 (P) |
-
-The map label shows the mark. The unused `economy.node_*` values and `nodeBonus` stay only for maps
-without settlement kinds.
-
 ### 2.2 Intake: how SP enters the network
 
 Per faction, per minute, at scale 36:
@@ -529,7 +518,7 @@ unit in contact that nobody hit for 12 s draws in full. A moving party's point i
 **Step 4.** `settlements.stockSecond`: half of `logistics_base` is free; the rest of the intake is bought at 0.5 M
 per SP as it enters a stock, with at most 30 % of the M income and never what is saved for a unit; a depot
 building's fill x1/3, bought too. Rocket, air and ship ammunition are rows of `SUPPLY_ECON.heavySp` only. Not
-built: industry / manpower marks, building cost scaling, healing of buildings, the forecast's slot count, works
+built: building cost scaling, healing of buildings, the forecast's slot count, works
 consuming supply (the rest of sections 2 to 4).
 
 **Step 5.** The "supply" layer button now also draws `match.supplyViews` (in the snapshot with the supply nodes):
@@ -581,7 +570,7 @@ is the operations layer's and was being rewritten. The halt itself is covered by
 
 **Section 4.** Done earlier: `rebuildSupply` deleted. Not done, with reasons: building and zone cost scaling
 (it changes every payback time: it needs a ledger check of income and payback over 30 minutes, and belongs to the balance pass);
-healing of buildings; the forecast's slot count; one "repair point" test; `supply_weight`; industry / manpower marks.
+healing of buildings; the forecast's slot count; one "repair point" test; `supply_weight`.
 
 **The eye.** `convoy.supplyFlowsOf`: the hand-overs of the last second (from, unit, SP, owner; the 64 strongest), in
 every snapshot; nothing in the sim reads it. `render/supplyFlows.ts` draws on the 2D screen overlay (no mesh, no

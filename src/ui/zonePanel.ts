@@ -68,20 +68,20 @@ export class ZonePanel {
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
     const max = zoneRules(w)?.levels.length ?? 3;
-    const state = z.ruined ? t('zone.ruined')
-      : z.progress < 1 ? t('zone.building', { pct: Math.round(z.progress * 100), level: z.target })
-      : t('zone.level', { level: z.level });
+    const state = z.ruined ? t('ezone.ruined')
+      : z.progress < 1 ? t('ezone.building', { pct: Math.round(z.progress * 100), level: z.target })
+      : t('ezone.level', { level: z.level });
     const action = !mine ? null
       : cost ? h('button', { class: 'btn', disabled: !afford, onclick: () => this.ctx.issue({ type: 'upgradeZone', zoneId: z.id }) },
-        z.ruined ? t('zone.rebuild', cost) : t('zone.upgrade', { level: z.level + 1, p: cost.p, m: cost.m }))
-      : z.level >= max ? h('span', { class: 'small' }, t('zone.max')) : null;
+        z.ruined ? t('ezone.rebuild', cost) : t('ezone.upgrade', { level: z.level + 1, p: cost.p, m: cost.m }))
+      : z.level >= max ? h('span', { class: 'small' }, t('ezone.max')) : null;
     this.el.innerHTML = '';
     this.el.append(
-      h('div', { class: 'title' }, mine ? t('zone.title') : t('zone.enemy'), h('button', { class: 'btn icon close', onclick: () => this.pickAt(null) }, '×')),
+      h('div', { class: 'title' }, mine ? t('ezone.title') : t('ezone.enemy'), h('button', { class: 'btn icon close', onclick: () => this.pickAt(null) }, '×')),
       h('div', { class: 'row' }, h('b', {}, state)),
-      h('div', { class: 'small' }, t('zone.hp', { pct: Math.round((100 * Math.max(0, z.hp)) / Math.max(1, z.maxHp)) })),
-      h('div', { class: 'small' }, t('zone.output', { p: Math.round(out.p), m: Math.round(out.m) })),
-      h('div', { class: 'small' }, z.linked ? t('zone.linked') : t('zone.unlinked')),
+      h('div', { class: 'small' }, t('ezone.hp', { pct: Math.round((100 * Math.max(0, z.hp)) / Math.max(1, z.maxHp)) })),
+      h('div', { class: 'small' }, t('ezone.output', { p: Math.round(out.p), m: Math.round(out.m) })),
+      h('div', { class: 'small' }, z.linked ? t('ezone.linked') : t('ezone.unlinked')),
     );
     if (action) this.el.append(h('div', { class: 'row' }, action));
   }

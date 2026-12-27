@@ -249,7 +249,7 @@ export interface EconZoneRules {
   readonly min_enemy_distance_m: number;
   /** Output share without a road link to an own town. */
   readonly unlinked_output: number;
-  /** A zone within this of a road counts as on it (fallback road test until roadnet lands). */
+  /** A zone within this of a road counts as on it. */
   readonly road_link_m: number;
   readonly captured_hp_ratio: number;
   readonly rebuild_cost_ratio: number;
@@ -498,11 +498,6 @@ export interface Rules {
     /** 6.0: share of the income put by for the unit that is furthest below its number and cannot be paid yet (0..1). */
     readonly saving_income_share: number;
     readonly cancel_started_refund_ratio: number;
-    readonly node_p_per_min: number;
-    readonly node_m_per_min: number;
-    readonly node_return_factors: number[];
-    readonly node_p_bonus_cap: number;
-    readonly node_m_bonus_cap: number;
     readonly node_activation_seconds: number;
     readonly initial_units: Record<string, number>;
   };

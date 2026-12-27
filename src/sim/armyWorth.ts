@@ -55,7 +55,7 @@ function meansPerMin(w: World, f: number): number {
   const terr = r.territory;
   const k = (r.proposed_defaults.army_scale ?? 1) * (r.proposed_defaults.army_scale_income_factor ?? 1);
   let n = (e.base_income_p_per_min + e.base_income_m_per_min + e.allocated_income_per_min * (e.allocation_default[0] + e.allocation_default[1])) * (terr?.capital_income_share ?? 1);
-  for (const o of w.objectives) if (o.owner === f) n += terr && o.kind ? ((terr.income_p_per_min[o.kind] ?? 0) + (terr.income_m_per_min[o.kind] ?? 0)) * k : e.node_p_per_min;
+  for (const o of w.objectives) if (o.owner === f) n += ((terr?.income_p_per_min[o.kind] ?? 0) + (terr?.income_m_per_min[o.kind] ?? 0)) * k;
   return n;
 }
 

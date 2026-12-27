@@ -231,54 +231,17 @@ export function zoneIncome(world: World, f: number): { p: number; m: number } {
 // ---------------------------------------------------------------- road link
 
 /**
- * With transport on, the road graph (`world.transport.roads`, which grows with engineer roads)
- * decides: a road within `road_link_m` of the zone that is graph-connected to a node at an own
- * settlement. Without it: the zone is within `road_link_m` of a map road (MapDef.roads
- * polylines) that reaches an own place, following a few junctions.
+ * Would a zone of `owner` at `p` be road-linked to an own town now? The road graph (`world.transport.roads`, which grows with
+ * engineer roads) decides: a road within `road_link_m` that is graph-connected to a node at an own settlement.
+ * A world without one (sim.createMatch always builds it) counts every zone as linked.
  */
-const roadsNear = new WeakMap<EconZone, number[]>();
-
-export function roadLinked(world: World, z: EconZone): boolean {
-  let near = roadsNear.get(z);
-  if (!near) roadsNear.set(z, (near = nearRoads(world, z.pos)));
-  return linkedAt(world, z.owner, z.pos, near);
-}
-
-function nearRoads(world: World, p: V2): number[] {
-  const r = zoneRules(world);
-  const roads = world.terrain.def.roads;
-  const near: number[] = [];
-  if (!r) return near;
-  for (let i = 0; i < roads.length; i++) {
-    const road = roads[i];
-    for (let k = 0; k + 1 < road.length; k++) {
-      if (segDist(p, road[k], road[k + 1]) <= r.road_link_m) {
-        near.push(i);
-        break;
-      }
-    }
-  }
-  return near;
-}
-
-/** Would a zone of `owner` at `p` be road-linked to an own town now? */
-export function linkedAt(world: World, owner: number, p: V2, near: readonly number[] = nearRoads(world, p)): boolean {
+export function linkedAt(world: World, owner: number, p: V2): boolean {
   const net = world.transport?.roads;
   const rules = zoneRules(world);
-  if (net && rules) return net.linkedToTown(p, rules.road_link_m, ownTownReaches(world, owner));
-  const roads = world.terrain.def.roads;
-  // Walk the road graph (polylines meeting at junctions / villages) up to ROAD_HOPS roads out.
-  const graph = roadGraph(world);
-  const seen = new Set<number>(near);
-  let frontier = [...near];
-  for (let hop = 0; hop <= ROAD_HOPS && frontier.length > 0; hop++) {
-    for (const i of frontier) if (roadReachesOwnPlace(world, roads[i], owner)) return true;
-    const next: number[] = [];
-    for (const i of frontier) for (const j of graph[i]) if (!seen.has(j)) { seen.add(j); next.push(j); }
-    frontier = next;
-  }
-  return false;
+  return !net || !rules || net.linkedToTown(p, rules.road_link_m, ownTownReaches(world, owner));
 }
+
+export const roadLinked = (world: World, z: EconZone): boolean => linkedAt(world, z.owner, z.pos);
 
 /** Own-held places with the distance from their centre at which a road node counts as theirs. */
 function ownTownReaches(world: World, owner: number): { pos: V2; reach: number }[] {
@@ -288,52 +251,6 @@ function ownTownReaches(world: World, owner: number): { pos: V2; reach: number }
     out.push({ pos: p.pos, reach: (p.objIdx >= 0 ? world.objectives[p.objIdx].radius : 140) + 80 });
   }
   return out;
-}
-
-/** Roads followed beyond the zone's own (fallback road graph). */
-const ROAD_HOPS = 3;
-/** Two polylines meet when an end of one is this close to the other. */
-const JUNCTION_M = 40;
-
-function roadReachesOwnPlace(world: World, road: readonly V2[], owner: number): boolean {
-  for (const p of world.places) {
-    if (placeOwner(world, p) !== owner) continue;
-    const reach = (p.objIdx >= 0 ? world.objectives[p.objIdx].radius : 140) + 80;
-    if (road.some((v) => dist(v, p.pos) <= reach)) return true;
-  }
-  return false;
-}
-
-const graphs = new WeakMap<World, number[][]>();
-
-/** Adjacency of the map's road polylines (computed once per world). */
-function roadGraph(world: World): number[][] {
-  let g = graphs.get(world);
-  if (g) return g;
-  const roads = world.terrain.def.roads;
-  g = roads.map(() => []);
-  const touches = (a: readonly V2[], b: readonly V2[]): boolean => {
-    for (const e of [a[0], a[a.length - 1]]) for (let k = 0; k + 1 < b.length; k++) if (segDist(e, b[k], b[k + 1]) <= JUNCTION_M) return true;
-    return false;
-  };
-  for (let i = 0; i < roads.length; i++) {
-    for (let j = i + 1; j < roads.length; j++) {
-      if (roads[i].length < 2 || roads[j].length < 2) continue;
-      if (touches(roads[i], roads[j]) || touches(roads[j], roads[i])) {
-        g[i].push(j);
-        g[j].push(i);
-      }
-    }
-  }
-  graphs.set(world, g);
-  return g;
-}
-
-/** Distance from p to the nearest map road (AI site search). */
-export function roadDistance(world: World, p: V2): number {
-  let best = Infinity;
-  for (const road of world.terrain.def.roads) for (let k = 0; k + 1 < road.length; k++) best = Math.min(best, segDist(p, road[k], road[k + 1]));
-  return best;
 }
 
 // ---------------------------------------------------------------- per second: capture, demolition, links
@@ -397,19 +314,3 @@ export function damageZonesAt(world: World, at: V3, radius: number, damage: numb
 export const zoneSitesWaiting = (world: World, f: Faction): number => world.econZones.filter((z) => z.owner === f.id && !z.ruined && z.progress < 1).length;
 
 const zoneWorker = (u: Unit): boolean => u.def.id === 'engineer' || u.def.id === 'infantry';
-
-/** Counts for UI / soak / labs. */
-export function zoneCounts(world: World, f: number): { zones: number; levels: number; sites: number; ruins: number; linked: number } {
-  const out = { zones: 0, levels: 0, sites: 0, ruins: 0, linked: 0 };
-  for (const z of world.econZones) {
-    if (z.owner !== f) continue;
-    out.zones++;
-    if (z.ruined) out.ruins++;
-    else if (z.level < 1) out.sites++;
-    else {
-      out.levels += z.level;
-      if (z.linked) out.linked++;
-    }
-  }
-  return out;
-}
