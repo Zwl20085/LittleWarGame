@@ -6,8 +6,7 @@ import { NameGen } from './names';
 import { ValueNoise } from './noise';
 import { shapeRoads } from './roadShape';
 import { Rng } from './rng';
-import { segDist } from './roadnet';
-import { raiseWonder, siteWonder, WONDER_BANK_M } from './wonder';
+import { levelWonder, siteWonder } from './wonder';
 import { generateRails, roadRiverCrossings, type RailApproachNote } from './railgen';
 import { arcOf, crossingsS, fordPoints, narrowed, waterClips, pointAtS, projectOnRiver, RIVER, riverLength, widthAtS, widthProfile, withFords } from './riverProfile';
 import { clamp, dist, type V2 } from './vec';
@@ -497,6 +496,12 @@ export function generateMap(opt: GenOptions): MapDef {
   };
   // Settlement tiers (user: "far more villages; some cities with high towers; towns with far more houses").
   type Kind = 'village' | 'town' | 'city';
+  // One wonder (wonder.ts), as near the middle as it finds room: it takes its ground first, and all that men build keeps off it.
+  const wonder = siteWonder({
+    width: W, depth: D, seed: opt.seed, heightM: (p) => hAt(p.x, p.z),
+    clearM: (p) => Math.min(nearRiver(p) - RIVER.wideM[1] / 2 - 20, shoreAt(p) - 40, ...capitals.map((c) => dist(c, p) - WONDER_CAPITAL_M)),
+  });
+  const offWonder = (p: V2): number => (wonder ? dist(wonder.pos, p) - wonder.radius : Infinity);
   const towns: { x: number; z: number; r: number; buildings: number; big: boolean; kind: Kind; name: { zh: string; en: string } }[] = [];
   // (as many places as before there was a sea: the wider coast is country, not more economy)
   const base = (inlandW * inlandD) / 110000;
@@ -522,7 +527,7 @@ export function generateMap(opt: GenOptions): MapDef {
     // Villages may sit closer together (hamlets along roads and rivers); towns keep room. (6.0: 36 m, 45 before: the capitals take
     // four times the ground they took, and the map keeps its number of places.)
     const gap = kind === 'village' ? 36 : 70;
-    if (shoreAt(p) < r + 12 || nearCapital(p, CAPITAL_GROUND.placeClearM + r) || towns.some((t) => dist(t, p) < t.r + r + (t.kind === 'village' ? gap : 70))) return false;
+    if (offWonder(p) < r + 40 || shoreAt(p) < r + 12 || nearCapital(p, CAPITAL_GROUND.placeClearM + r) || towns.some((t) => dist(t, p) < t.r + r + (t.kind === 'village' ? gap : 70))) return false;
     if (kind === 'village') villages++;
     const buildings = kind === 'city' ? 220 : kind === 'town' ? 90 : 18 + Math.floor(rng.next() * 18);
     towns.push({ x: p.x, z: p.z, r, buildings, big: kind !== 'village', kind, name: kind === 'city' ? names.city() : names.town(kind === 'town') });
@@ -622,7 +627,7 @@ export function generateMap(opt: GenOptions): MapDef {
     kind: t.kind, strategic: strategicSet.has(t), radius: Math.max(30, Math.min(70, t.r * 0.55)),
   }));
   const centralHill = [...hills].sort((a, b) => dist(a, { x: cx, z: cz }) - dist(b, { x: cx, z: cz }))[0];
-  if (centralHill && !objectives.some((o) => dist(o.pos, centralHill) < 250)) {
+  if (centralHill && offWonder(centralHill) > 60 && !objectives.some((o) => dist(o.pos, centralHill) < 250)) {
     const nm = names.hill();
     objectives.push({ id: `obj_${objectives.length}`, type: 'observation', pos: { x: centralHill.x, z: centralHill.z }, name: nm, kind: 'point', strategic: true, radius: 30 });
     features.push({ kind: 'hill', name: nm, pos: { x: centralHill.x, z: centralHill.z }, radius: centralHill.r });
@@ -671,7 +676,7 @@ export function generateMap(opt: GenOptions): MapDef {
       const x = i * RD;
       const z = j * RD;
       const sl = slopeAt(x, z);
-      if (sl > 22 || coast.at(x, z) < 14) return Infinity;
+      if (sl > 22 || coast.at(x, z) < 14 || offWonder({ x, z }) < 16) return Infinity;
       // 6.0 every cell of the channel costs: a road crosses square to the river and at a narrow place.
       const water = nearWater({ x, z }) < 8 ? RIVER.roadCrossCost * (RD / RIVER.roadCrossRefM) * 2 : 0;
       return 1 + sl * sl * 0.03 + water;
@@ -749,7 +754,7 @@ export function generateMap(opt: GenOptions): MapDef {
   }
 
   // One network instead of a path per pair of places (roadShape.ts), before the capitals cut their roads.
-  const shaped = shapeRoads(roads, towns, { ok: (p) => p.x > 24 && p.z > 24 && p.x < W - 24 && p.z < D - 24 && nearWater(p) > 14 && shoreAt(p) > 20 && slopeAt(p.x, p.z) < 18, water: nearWater });
+  const shaped = shapeRoads(roads, towns, { ok: (p) => p.x > 24 && p.z > 24 && p.x < W - 24 && p.z < D - 24 && nearWater(p) > 14 && shoreAt(p) > 20 && offWonder(p) > 12 && slopeAt(p.x, p.z) < 18, water: nearWater });
   roads.splice(0, roads.length, ...shaped.roads);
 
   // 6.0 the capitals' ring roads and avenues (capitalRoads.ts), before the rails: a station keeps off them.
@@ -759,18 +764,6 @@ export function generateMap(opt: GenOptions): MapDef {
     return plan.ring;
   });
 
-  // One wonder (wonder.ts), as near the middle as it finds room; the railways, woods and farms keep off it.
-  const wonder = siteWonder({
-    width: W, depth: D, seed: opt.seed, slopeDeg: (p) => slopeAt(p.x, p.z),
-    clearM: (p) => {
-      let d = Math.min(nearWater(p) - 20, shoreAt(p) - 40);
-      for (const c of capitals) d = Math.min(d, dist(c, p) - WONDER_CAPITAL_M);
-      for (const t of towns) d = Math.min(d, dist(t, p) - t.r - 25);
-      for (const o of objectives) d = Math.min(d, dist(o.pos, p) - (o.radius ?? 30) - 25);
-      for (const l of roads) for (let i = 1; i < l.length && d > 0; i++) d = Math.min(d, segDist(p, l[i - 1], l[i]) - 14);
-      return d;
-    },
-  });
   if (wonder) features.push(wonder);
 
   // 3.0 railways (railgen.ts): no RNG draws, so every other part of the map is unchanged.
@@ -778,7 +771,7 @@ export function generateMap(opt: GenOptions): MapDef {
   const weaves: V2[] = [];
   // `last`: the routing the map keeps (the rounds before it prepare the rivers, the same whatever opt.railApproach says).
   const rails = (last: boolean): ReturnType<typeof generateRails> => generateRails({
-    width: W, depth: D, capitals, towns, slopeAt: (x, z) => (coast.at(x, z) < 20 || (wonder && dist(wonder.pos, { x, z }) < wonder.radius + WONDER_BANK_M) ? 90 : slopeAt(x, z)), nearRiver: (p) => Math.max(0, nearWater(p)), riverCellCost: RIVER.railCellCost,
+    width: W, depth: D, capitals, towns, slopeAt: (x, z) => (coast.at(x, z) < 20 || offWonder({ x, z }) < 20 ? 90 : slopeAt(x, z)), nearRiver: (p) => Math.max(0, nearWater(p)), riverCellCost: RIVER.railCellCost,
     riverCostMul: (p) => (weaves.some((w) => dist(w, p) < RIVER.railWeaveM) ? RIVER.railWeaveMul : 1), gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M,
     roadCrossings: roadRiverCrossings(roads, rivers), rivers, roads, approach: last ? opt.railApproach : undefined, onApproach: last ? opt.onRailApproach : undefined,
   });
@@ -888,7 +881,7 @@ export function generateMap(opt: GenOptions): MapDef {
       if (v < 0.58) continue;
       const p = { x: x + rng.range(-10, 10), z: z + rng.range(-10, 10) };
       if (shoreAt(p) < 34 || nearCapital(p, CAPITAL_GROUND.forestM) || nearWater(p) < 18 || slopeAt(p.x, p.z) > 26) continue;
-      if (towns.some((t) => dist(t, p) < t.r + 25) || (wonder && dist(wonder.pos, p) < wonder.radius + 30)) continue;
+      if (towns.some((t) => dist(t, p) < t.r + 25) || offWonder(p) < 24) continue;
       if (roadMask[clamp(Math.round(p.z / RQ), 0, qnz - 1) * qnx + clamp(Math.round(p.x / RQ), 0, qnx - 1)]) continue;
       forests.push({ x: p.x, z: p.z, r: 24 });
     }
@@ -943,6 +936,6 @@ export function generateMap(opt: GenOptions): MapDef {
     mud, rivers, cities, objectives, features, rails: railNet.rails, stations: railNet.stations,
   };
   // (after the last valley is cut: a rail crossing near by would level it again)
-  if (wonder) raiseWonder(wonder, H, nx, nz, CELL);
+  if (wonder) levelWonder(wonder, H, nx, nz, CELL);
   return { ...shifted(land), heightfield: coast.frame(H), sea: coast.def(harbours) };
 }

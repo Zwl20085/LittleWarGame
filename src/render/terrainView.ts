@@ -29,7 +29,7 @@ import { VegetationArt } from './vegetation/vegetationArt';
 import { townTreeSink, type TownTreeSink } from './vegetation/townTrees';
 import { townField, townGrids, type TownGrid } from './townPlan';
 import { buildTownProps } from './townProps';
-import { buildWonder } from './wonder';
+import { buildWonder } from './wonder/wonder';
 import { WaterArt, approachRamps, planBridges, waterFromSearch } from './water/waterArt';
 import { applyApproachRamps } from './water/approach';
 import { pointBars } from './water/pointBars';

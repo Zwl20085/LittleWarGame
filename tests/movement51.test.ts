@@ -445,7 +445,7 @@ describe('5.1 march files: a group on the march keeps its intervals (seed 7 map,
   }, 180_000);
 
   it('the same on a road over a bridge: one file on the deck, nobody closer than 8 m there, all across', () => {
-    const br = straightBridge(world, { apartM: 100, capM: 450 });
+    const br = straightBridge(world, { apartM: 100, capM: 450, standM: 380 });
     const { units, slots } = group(br, br.angle, 350, 400);
     const r = march(units, slots, br, br.length / 2 + 4);
     process.stdout.write(`MARCH bridge closest on deck ${r.closest.toFixed(1)} m, NN median ${quantile(r.nn, 0.5).toFixed(1)} p10 ${quantile(r.nn, 0.1).toFixed(1)}, last arrival ${Math.max(...r.arrive).toFixed(1)} s\n`);
