@@ -1,3 +1,4 @@
+import { endSentBack } from './unitContext';
 import { isDry } from './groupAmmo';
 import { checkAxis } from '../drawnAxis';
 import { AXIS } from '../commandTable';
@@ -147,6 +148,7 @@ export function openArrow6(world: World, f: Faction, spec: { points: V2[]; unitI
   const board = f.command.tasks;
   const t = openTask(board, pts, world.time, spec.level);
   giveArrow(world, f, t, gs);
+  for (const id of spec.unitIds ?? []) { const u = world.unitAlive(id); if (u && u.owner === f.id && gs.some((g) => g.members.includes(id))) endSentBack(u); }
   countArrow(world, f, t);
   world.note(f.id, 'log.axisOrdered', { n: t.id, units: t.force.length }, 'info');
   return { ok: true, task: t, groups: gs.length, refused: want.length - gs.length };
@@ -258,6 +260,7 @@ export function nameEngineers6(world: World, f: Faction, lineId: number, ids: re
     playerTakes(u);
     u.manual = null;
     u.queue = [];
+    endSentBack(u);
     out.push(u.id);
   }
   if (out.length > 0) line.engineers = [...new Set([...line.engineers, ...out])];

@@ -179,7 +179,7 @@ export function sidesOut(st: PactState, alive: readonly boolean[], t: number): v
 
 const sum = (w: readonly number[], m: readonly number[]): number => m.reduce((a, s) => a + w[s], 0);
 
-/** What the armies are worth by what these sides know TOGETHER (pacts.worthBy): of themselves the truth, of the others the reckoning. */
+/** What the armies are worth by what these sides know TOGETHER (armyWorth.worthBy): of themselves the truth, of the others the reckoning. */
 export type See = (eyes: readonly number[]) => readonly number[];
 
 /** The strongest side (the lowest number of equals). */

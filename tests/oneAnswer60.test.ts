@@ -79,6 +79,41 @@ describe('the player\'s orders to a unit', () => {
   });
 });
 
+describe('a unit he sent back to be mended', () => {
+  const back = (def: string): { m: Match; u: Unit } => {
+    const m = make();
+    const u = m.world.unitsOf(0).find((x) => x.def.id === def)!;
+    u.pos = { ...m.world.hqPos(0) };
+    u.hp = u.def.maxHp * 0.6;
+    issue(m, { type: 'unitOrder', unitIds: [u.id], order: 'retreat' });
+    run(m, 2);
+    expect(u.act6?.sentBack).toBe(true);
+    return { m, u };
+  };
+  it('obeys the newer order that names it: a line for the engineer, an arrow for the squad', () => {
+    const h = (m: Match) => m.world.hqPos(0);
+    const mid = (m: Match, k: number) => { const a = h(m); const b = m.world.hqPos(1); return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }; };
+    const e = back('engineer');
+    const p = mid(e.m, 0.2);
+    issue(e.m, { type: 'drawDefenceLine', points: [{ x: p.x - 60, z: p.z + 60 }, { x: p.x + 60, z: p.z - 60 }], template: 'trench1', unitIds: [e.u.id] });
+    expect(e.m.world.factions[0].drawn?.lines).toHaveLength(1);
+    expect(e.u.act6?.sentBack ?? false).toBe(false);
+    run(e.m, 2);
+    expect(e.u.behavior).toBe('advance');
+    const s = back('infantry');
+    issue(s.m, { type: 'drawAttackArrow', points: [mid(s.m, 0.1), mid(s.m, 0.4)], unitIds: [s.u.id] });
+    expect(s.u.act6?.sentBack ?? false).toBe(false);
+    run(s.m, 2);
+    expect(s.u.behavior).toBe('advance');
+  });
+  it('takes its place again when the capital is besieged', () => {
+    const { m, u } = back('infantry');
+    for (let i = 0; i < 2 * m.world.tickHz; i++) { m.world.factions[0].besieged = true; step(m); }
+    expect(u.act6?.sentBack).toBe(false);
+    expect(u.behavior).toBe('advance');
+  });
+});
+
 describe('in fog', () => {
   it('an army that is not in sight is reckoned with, by a side without any pacts too', () => {
     const m = make('fog');

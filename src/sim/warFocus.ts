@@ -13,7 +13,7 @@ import type { World } from './world';
  *   front on the other's capital; the two armies met midway (siege fronts in form / dig with a median
  *   1.4-2.2 km from their target, storm mass 0 for 12 min on seed 7) and neither capital was ever reached.
  *   Now only the duel LEADER finishes (`duelLead`): the side with the larger population, kept until the
- *   other has `duelSwitchRatio` x its population (hysteresis; equal numbers: the side that led first; nobody
+ *   other has `duelSwitchRatio` x its population (hysteresis; since 6.0 the trailer goes by the worth of the armies as he knows it, armyWorth.ts; equal numbers: the side that led first; nobody
  *   leading yet: the match's dice decide, 6.0). The trailer CONTRACTS onto a ring `homeHoldM` round its own capital
  *   (`duelTrailer`, groups/doctrineInput.ts), so the
  *   leader's siege forms at the capital, the storm mass counts, and the siege stops the trailer's

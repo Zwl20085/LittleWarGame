@@ -38,7 +38,8 @@
 控制区 `frontline.ts:45`（按兵力影响）、最近的城镇 `pactGround.ts:6`（结盟用）、与敌方城镇的中分线 `infiltration.ts:199`（渗透报告用）。同一点可能三个答案。另有四个互不相干的函数都叫 `groundOf`（`pactGround.ts`、`standPoint.ts`、`forcePlan.ts`、`forcePlanInput.ts`）。
 结盟和渗透要的是稳定的边界，未必适合换成控制区。**先定**哪些该合并，至少把名字分开。
 迷雾模式下，各方指挥用的“离敌人多远”（`frontai.ts` `enemyDistance`，由 `sim.ts` 建立）来自真实控制区。实测同一局里，“300 米内有敌”的格子有 5% 到 25% 与该方自己看得到的结果不同，规格只允许补给阻截用真实控制。
-建议改成各方自己的视图，但要多算几张控制区图，先和性能线程商量。（玩家自己画的、下令建造的已经只看他看得到的地面：`frontline.ts` `groundSeenBy`。）
+建议改成各方自己的视图，但要多算几张控制区图，先和性能线程商量。玩家画线、布雷、浮桥、炸桥已经只看他看得到的地面（`frontline.ts` `groundSeenBy`）；**经济区还会泄露**：`econZones.ts` `zoneSiteFail` 用这个距离拒绝，看不见的敌人在 300 m 内也会被拒。
+不能只去掉距离检查：区建在真实的敌方地面上，一秒内就归了敌人（`econZonesSecond`），要一起定怎么处理。
 
 ### B4 “记得多久”有三种（已证实，小）
 `knownFoes` 按事件；`world.lastSeen` 记 15 秒（直射武器的短暂失去目标，合理）；渗透报告 `infiltration.ts` 自带 `report_forget_s`。**改法**：渗透报告改读 `knownFoes`。
