@@ -245,6 +245,7 @@ export class AudioEngine {
   /** A session ended (its Game was disposed). */
   end(s: AudioSession): void {
     if (this.current === s) this.current = null;
+    this.mixer?.duckMusic(0);
     if (this.paused) this.setPaused(false);
   }
 

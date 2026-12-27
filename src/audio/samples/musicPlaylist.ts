@@ -67,6 +67,7 @@ export class ShuffleBag {
     }
     if (!pool.length) pool = [...list];
     const t = pool[Math.floor(this.r() * pool.length) % pool.length];
+    this.heard.delete(t.file); // (the newest stands last)
     this.heard.add(t.file);
     this.store?.save([...this.heard]);
     return t;
@@ -79,6 +80,8 @@ export interface TrackPlayer {
   start(t: Track, fadeIn: number): boolean;
   /** Seconds left of the running track (0 once it ended or failed). */
   left(): number;
+  /** The running track broke off (missing or unreadable file). */
+  failed(): boolean;
   /** Fade the running track to silence and drop it. */
   fadeOut(seconds: number): void;
 }
@@ -98,6 +101,7 @@ export class Playlist {
 
   constructor(private readonly tracks: (m: Mood) => readonly Track[], private readonly player: TrackPlayer, private readonly r: () => number = Math.random, store?: HeardStore) {
     this.bag = new ShuffleBag(r, store);
+    this.last = store?.load().at(-1) ?? null;
   }
 
   get current(): Track | null {
@@ -119,6 +123,7 @@ export class Playlist {
     const war = inWar(m) && inWar(this.mood);
     this.mood = m;
     if (war) return; // (a running piece plays on; see `turn`)
+    this.turnedAt = -Infinity;
     const fade = this.track ? PLAYLIST.moodFade : 0;
     this.stop(fade);
     if (m) this.nextAt = now + fade + PLAYLIST.lead[m];
@@ -138,8 +143,9 @@ export class Playlist {
     if (this.mood === 'battle') this.turn(now);
     if (this.track) {
       if (this.player.left() > 0) return;
+      const failed = this.player.failed();
       this.stop(0);
-      this.nextAt = now + gapSeconds(this.r());
+      this.nextAt = now + (failed ? PLAYLIST.retry : gapSeconds(this.r()));
     } else if (now >= this.nextAt) this.begin(now, this.mood);
   }
 

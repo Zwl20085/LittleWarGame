@@ -42,6 +42,8 @@ export interface PlayReq {
   catMax: number;
   /** Length (s) of the part that must be heard; the tail after it may be cut (0 = all of it). */
   body: number;
+  /** Start this far into the take (s). */
+  from: number;
   /** Recorded take to prefer ('' = distant takes on the far bus, close ones elsewhere). */
   take: 'close' | 'distant' | '';
 }
@@ -58,7 +60,7 @@ export function musicDuckGain(load: number): number {
   return 1 - MUSIC_DUCK_MAX * t * t * (3 - 2 * t);
 }
 
-export const newReq = (): PlayReq => ({ id: 'click', variant: -1, gain: 1, pan: 0, cutoff: 20000, rate: 1, delay: 0, bus: 'near', prio: 1, cat: 0, catMax: 99, body: 0, take: '' });
+export const newReq = (): PlayReq => ({ id: 'click', variant: -1, gain: 1, pan: 0, cutoff: 20000, rate: 1, delay: 0, bus: 'near', prio: 1, cat: 0, catMax: 99, body: 0, from: 0, take: '' });
 
 /**
  * Owns the AudioContext graph: master chain with glue compressor + brick-wall limiter,
@@ -228,7 +230,8 @@ export class Mixer {
     src.buffer = rec.buf;
     src.playbackRate.value = q.rate;
     const g = c.createGain();
-    g.gain.value = Math.min(1.5, q.gain * rec.gain);
+    const level = Math.min(1.5, q.gain * rec.gain);
+    g.gain.value = level;
     let head: AudioNode = g;
     let last: AudioNode = g;
     if (q.cutoff < 16000) {
@@ -250,15 +253,19 @@ export class Mixer {
     }
     last.connect(out);
     const at = now + Math.max(0, q.delay);
-    src.start(at);
+    if (q.from > 0) {
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(level, at + 0.03);
+    }
+    src.start(at, q.from);
     if (duck < 1) {
       scheduleDuck(this.impactDuck.gain, at, duck);
       scheduleDuck(this.musicHit.gain, at, duck);
     }
-    if (q.body > 0) g.gain.setTargetAtTime(g.gain.value * LEVELS.tail, at + q.body, LEVELS.tailFadeS);
+    if (q.body > 0) g.gain.setTargetAtTime(level * LEVELS.tail, at + q.body, LEVELS.tailFadeS);
     this.vSrc[slot] = src;
     this.vGain[slot] = g;
-    const end = at + rec.buf.duration / Math.max(0.1, q.rate);
+    const end = at + Math.max(0, rec.buf.duration - q.from) / Math.max(0.1, q.rate);
     this.pool.commit(slot, end, q.prio, q.cat, q.body > 0 ? at + q.body : end);
     src.onended = () => {
       if (this.vSrc[slot] === src) {

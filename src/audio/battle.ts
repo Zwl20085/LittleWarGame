@@ -236,20 +236,24 @@ export class BattleListener {
       const h = p.pos.y - w.terrain.heightAt(p.pos.x, p.pos.z);
       const v = -p.vel.y;
       const tti = (-v + Math.sqrt(v * v + 2 * g * Math.max(0, h))) / g;
-      this.incoming(p.id, heavy ? C.Arrival : C.Whistle, p.pos.x, p.pos.z, tti / speed);
+      this.incoming(p.id, heavy ? C.Arrival : C.Whistle, p.pos.x, p.pos.z, tti, speed);
     }
   }
 
   /** Aircraft bombs whistle all the way down. */
   private scanBombs(w: World, speed: number): void {
     if (this.band === 'far') return;
-    for (const b of w.bombs) this.incoming(-1 - Math.round(b.at * 1000 + b.x), C.Whistle, b.x, b.z, (b.at - w.time) / speed);
+    for (const b of w.bombs) this.incoming(-1 - Math.round(b.at * 1000 + b.x), C.Whistle, b.x, b.z, b.at - w.time, speed);
   }
 
-  /** Voice something that lands at (x, z) in `tti` real seconds, once, so that its sound ends with the impact. */
-  private incoming(id: number, c: number, x: number, z: number, tti: number): void {
+  /**
+   * Voice something that lands at (x, z) in `fallS` game seconds, once, so that its sound ends with the impact.
+   * In fast play the fall is shorter than the take: the take then starts part-way in.
+   */
+  private incoming(id: number, c: number, x: number, z: number, fallS: number, speed: number): void {
+    const tti = fallS / speed;
     const dur = c === C.Arrival ? 1.6 : 1.5;
-    if (tti > dur * 1.05 || tti < dur * 0.6 || this.whistled.includes(id)) return;
+    if (tti > dur * 1.05 || tti < (speed > 1 ? 0.3 : dur * 0.6) || this.whistled.includes(id)) return;
     const def = CATS[c];
     if (this.cd[c] > 0 || this.mix.catCount(c) >= def.max) return;
     const heard = placeShot(this.ear, x, z, def.power, this.placed);
@@ -265,7 +269,8 @@ export class BattleListener {
     q.pan = heard.pan;
     q.cutoff = heard.cutoff;
     // Stretch so the cut-off lands on the impact (the burst is voiced by the explosion).
-    q.rate = Math.max(0.85, Math.min(1.5, dur / Math.max(0.3, tti)));
+    q.rate = Math.max(0.85, Math.min(1.5, dur / tti));
+    q.from = Math.max(0, dur - tti * q.rate);
     q.delay = 0;
     q.bus = 'near';
     q.prio = PRIO.own;
@@ -274,6 +279,7 @@ export class BattleListener {
     q.body = def.body;
     q.take = '';
     if (this.mix.play(q)) this.playAcc[c]++;
+    q.from = 0;
   }
 
   /** A bridge that went down since the last look is demolished, audibly. */

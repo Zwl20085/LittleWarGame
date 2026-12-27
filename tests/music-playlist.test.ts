@@ -20,6 +20,7 @@ class FakePlayer implements TrackPlayer {
     return true;
   }
   left(): number { return Math.max(0, this.end - this.now); }
+  failed(): boolean { return false; }
   fadeOut(seconds: number): void { this.fades.push({ at: this.now, seconds }); }
 }
 
@@ -162,7 +163,7 @@ describe('music playlist', () => {
     expect(new Set([...f.log, ...g.log.slice(0, 3)].map((x) => x.t)).size).toBe(5);
   });
 
-  it('waits for the manifest, and a track that cannot play is skipped after a gap', () => {
+  it('waits for the manifest, and a track that cannot play gives way to another soon', () => {
     const f = new FakePlayer();
     let list: Track[] = [];
     const p = new Playlist(() => list, f, lcg(7));
@@ -172,10 +173,16 @@ describe('music playlist', () => {
     list = LIST;
     play(p, f, 1);
     expect(f.log.length).toBe(1);
-    const broken = new Playlist(() => LIST, { start: () => false, left: () => 0, fadeOut: () => undefined }, lcg(7));
+    const broken = new Playlist(() => LIST, { start: () => false, left: () => 0, failed: () => true, fadeOut: () => undefined }, lcg(7));
     broken.setMood('match', 0);
     for (let t = 0; t < 100; t++) broken.update(t);
     expect(broken.playing).toBeNull();
+    // (a stream fails only after it was started)
+    let starts = 0;
+    const late = new Playlist(() => LIST, { start: () => !!++starts, left: () => 0, failed: () => true, fadeOut: () => undefined }, lcg(7));
+    late.setMood('match', 0);
+    for (let t = 0; t < 30; t++) late.update(t);
+    expect(starts).toBeGreaterThanOrEqual(3);
   });
 
   it('the shipped match playlist has 8 to 12 long pieces, at least 40 minutes, none of the old loops', () => {

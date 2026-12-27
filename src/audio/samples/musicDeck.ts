@@ -11,6 +11,7 @@ import { AUDIO_BASE, type SampleBank } from './sampleBank';
 interface Voice {
   readonly gain: GainNode;
   left(): number;
+  failed(): boolean;
   stop(at: number): void;
   /** Hold the piece (the window is hidden: the audio clock stands still). */
   hold(on: boolean): void;
@@ -96,6 +97,10 @@ export class MusicDeck implements TrackPlayer {
     return this.voice?.left() ?? 0;
   }
 
+  failed(): boolean {
+    return this.voice?.failed() ?? false;
+  }
+
   fadeOut(seconds: number): void {
     const v = this.voice;
     if (!v) return;
@@ -128,6 +133,7 @@ export class MusicDeck implements TrackPlayer {
     src.start(at);
     return {
       left: () => at + b.duration - this.ctx.currentTime,
+      failed: () => false,
       stop: (when) => { try { src.stop(when); } catch { /* already stopped */ } },
       hold: () => undefined,
     };
@@ -148,6 +154,7 @@ export class MusicDeck implements TrackPlayer {
     return {
       // The element's own clock: it stalls with a slow disk.
       left: () => (failed || el.ended ? 0 : Math.max(0, (Number.isFinite(el.duration) ? el.duration : t.seconds) - el.currentTime)),
+      failed: () => failed,
       hold: (on) => {
         if (on) el.pause();
         else if (!el.ended) void el.play().catch(fail);

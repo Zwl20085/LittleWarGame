@@ -5,6 +5,7 @@ import { newEar } from '../src/audio/distance';
 import type { Mixer, PlayReq } from '../src/audio/mixer';
 import { newPlaced, placeShot, ShotQueue, SHOTS, zoomLevel } from '../src/audio/shots';
 import { PRIO, VoicePool } from '../src/audio/voices';
+import { AIR } from '../src/sim/airTable';
 import type { CameraRig } from '../src/render/camera';
 import type { FxEvent } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -168,21 +169,21 @@ describe('battle listener', () => {
 
 describe('incoming shells and bombs', () => {
   it('whistle for as long as they still fly, at every game speed', () => {
-    for (const speed of [1, 3]) {
+    for (const [speed, fall] of [[1, 12], [3, 12], ...[AIR.bombFallS, AIR.bombFallS + 0.2].flatMap((s) => [[1, s], [2, s], [3, s]])]) {
       const { mix, ctx, played } = fakeMix();
       const l = new BattleListener(mix);
-      const w = { time: 0, fx: [], aliveUnits: [], projectiles: [], bombs: [{ x: 10, z: 0, at: 12 }], terrain: { buildingH: () => 0, heightAt: () => 0 }, data: { rules: { simulation: { gravity_mps2: 9.81 } } } };
+      const w = { time: 0, fx: [], aliveUnits: [], projectiles: [], bombs: [{ x: 10, z: 0, at: fall }], terrain: { buildingH: () => 0, heightAt: () => 0 }, data: { rules: { simulation: { gravity_mps2: 9.81 } } } };
       const rig = { target: { x: 0, y: 0, z: 0 }, yaw: Math.PI / 2, elevationDeg: 45, halfHeight: DEFAULT_H, aspect: 16 / 9 } as unknown as CameraRig;
       let began = -1;
-      for (let f = 0; w.time < 12; f++) {
+      for (let f = 0; w.time < fall; f++) {
         ctx.currentTime = f / 60;
         w.time = (f * speed) / 60;
         l.update(1 / 60, w as unknown as World, rig, false, true, speed);
         if (began < 0 && played.length) began = ctx.currentTime;
       }
       expect(played.map((q) => q.id), `speed ${speed}`).toEqual(['mortarWhistle']);
-      const flight = 12 / speed - began;
-      expect(1.5 / played[0].rate, `speed ${speed}`).toBeCloseTo(flight, 1);
+      const flight = fall / speed - began;
+      expect((1.5 - played[0].from) / played[0].rate, `speed ${speed}, fall ${fall}`).toBeCloseTo(flight, 1);
     }
   });
 });
