@@ -71,9 +71,11 @@ const browser = args.includes('--cut') ? null : await chromium.launch({
 
 async function open(war, lang) {
   const page = await browser.newPage({ viewport: war.view ?? VIEW, deviceScaleFactor: 1 });
+  page.setDefaultTimeout(180000); // (without a graphics card a picture can take long)
   page.on('pageerror', (e) => console.error(`[${war.name}] ${e.message}`));
   await page.addInitScript(CLOCK);
-  await page.addInitScript((l) => { localStorage.setItem('lwg.lang', l); localStorage.setItem('lwg.settings', JSON.stringify({ quality: 'high' })); }, lang);
+  await page.addInitScript((l) => localStorage.setItem('lwg.lang', l), lang);
+  if (war.title) await page.addInitScript(() => localStorage.setItem('lwg.settings', JSON.stringify({ quality: 'high' }))); // (a war turns to high once it has started: starting so takes minutes here)
   await page.goto(`${base}/?${war.query}`);
   if (war.title) { // the title screen: its battle warms up by itself
     await page.waitForTimeout(war.title * 1000);
