@@ -50,7 +50,6 @@ import { PlaneView } from './planes';
 import { GroundRings, type GroundRing } from './groundRings';
 import { isMissile, missileFall, MissileView } from './missiles';
 import { inTheAir, raidsShown } from '../sim/air';
-import { underMissile } from '../sim/missileNote';
 import { AIR } from '../sim/airTable';
 import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
@@ -830,16 +829,14 @@ export class GameRenderer {
     return this.front.diff;
   }
 
-  /** Where the missiles in the air will come down (red, an inner ring closing in as they fall), and what our recon aircraft see. */
+  /** Where our missiles in the air will come down (red, an inner ring closing in as they fall), and what our recon aircraft see. */
   private ringsUnder(ppm: number): GroundRing[] {
     const w = this.match.world;
     const out: GroundRing[] = [];
     const width = Math.max(1.6, 2.2 / Math.max(0.05, ppm));
     for (const p of w.projectiles) {
-      if (!isMissile(p) || p.done) continue;
+      if (!isMissile(p) || p.done || (!this.spectator && w.isHostile(this.playerId, p.owner))) continue; // (an enemy's is not given away)
       missileFall(p, (x, z) => w.terrain.heightAt(x, z), this.fall);
-      // (whose it is, and who is under it: the others only saw it go up)
-      if (!this.spectator && p.owner !== this.playerId && !underMissile(w, this.playerId, this.fall)) continue;
       const r = p.blastRadius;
       const beat = 0.55 + 0.35 * Math.sin(performance.now() / 160);
       out.push({ x: this.fall.x, z: this.fall.z, r, width: width * 1.6, color: RED, alpha: beat });

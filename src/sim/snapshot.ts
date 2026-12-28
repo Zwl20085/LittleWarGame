@@ -2,6 +2,7 @@ import { placeOwner } from './settlements';
 import { HEAVY_KINDS, heavyAt, type HeavyKind } from './heavyAmmo';
 import { razeBuilding, razedOf } from './buildings';
 import { knowsPlane, planeFor, type Bomb, type Plane } from './air';
+import { seesFx, seesRound } from './missileSight';
 import type { PactState } from './pactRules';
 import type { Level } from './orderPriority';
 import type { SupplyView } from './supplyView';
@@ -219,7 +220,8 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const from = cur.lastLog ? w.log.lastIndexOf(cur.lastLog) + 1 : 0;
   const log = w.log.slice(from);
   if (w.log.length) cur.lastLog = w.log[w.log.length - 1];
-  const fx = w.fx.splice(0, w.fx.length);
+  const allFx = w.fx.splice(0, w.fx.length);
+  const fx = w.config.spectate ? allFx : allFx.filter((e) => seesFx(w, observer, e));
   const front = match.front.version !== cur.frontVersion ? { owner: match.front.owner.slice(), version: match.front.version } : null;
   cur.frontVersion = match.front.version;
   const fv = match.frontView;
@@ -251,7 +253,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     factions: slow ? w.factions.map(factionRecord) : null,
     pacts: slow && w.pacts ? { state: w.pacts, hostile: w.hostile } : null,
     objectives: packObjectives(w.objectives),
-    projectiles: w.projectiles,
+    projectiles: w.config.spectate ? w.projectiles : w.projectiles.filter((p) => seesRound(w, observer, p)),
     planes: w.planes.filter((p) => w.config.spectate || knowsPlane(w, observer, p)).map((p) => (w.config.spectate ? p : planeFor(w, observer, p))),
     bombs: w.bombs,
     forts: sendForts ? w.forts : null,

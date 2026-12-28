@@ -1,13 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
+import { buyPlane } from '../src/sim/air';
+import { thinkAir } from '../src/sim/airPlan';
+import { createDefenceBoard } from '../src/sim/defenceTable';
+import { knownFoes } from '../src/sim/knownFoes';
 import { buildingsNear, isCollapsed } from '../src/sim/buildings';
 import { thinkGroups } from '../src/sim/groups/battleGroups';
-import { ARMS, beforeMain, orderSalvo, salvosBuilt, salvosOf, thinkSalvo } from '../src/sim/groups/salvoPlan';
+import { ARMS, beforeMain, missileLook, orderSalvo, salvosBuilt, salvosOf, thinkSalvo } from '../src/sim/groups/salvoPlan';
 import { HEAVY, heavyAt, heavySecond } from '../src/sim/heavyAmmo';
 import { fireAtPlace, hasIndirectSolution } from '../src/sim/combat';
-import { underMissile } from '../src/sim/missileNote';
 import { createMatch, step, type Match } from '../src/sim/sim';
+import { makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { Faction, Place, Unit } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 
@@ -42,9 +46,11 @@ describe('the missile', () => {
     expect(heavyAt(p, 'missile')).toBe(1);
     expect(paid).toBeCloseTo(HEAVY.missile.m, 5);
   });
-  it('is fired at a crowd by the staff; he who stands under it is told where, and it lays the place waste', () => {
+  it('is fired at a crowd by the staff; he who stands under it is told and shown nothing before it is upon him, and it lays the place waste', () => {
     const u = truck();
     const foes = crowd(2500, 1500);
+    const hp0 = foes.reduce((n, f) => n + f.hp, 0);
+    for (const f of foes) f.manual = { type: 'hold', pos: { ...f.pos } };
     settle();
     thinkSalvo(world, me);
     expect(u.fireOrder).toBeTruthy();
@@ -52,11 +58,20 @@ describe('the missile', () => {
     for (let i = 0; i < 10 * world.tickHz && world.projectiles.length === 0; i++) step(match);
     expect(world.projectiles.length).toBe(1);
     expect(told(0)).toContain('log.missileAway');
-    expect(told(1)).toContain('log.missileInbound');
-    expect([underMissile(world, 1, { x: 2500, z: 1500 }), underMissile(world, 1, { x: 2000, z: 700 })]).toEqual([true, false]);
-    const hp0 = foes.reduce((n, f) => n + f.hp, 0);
-    for (const f of foes) f.manual = { type: 'hold', pos: { ...f.pos } };
-    for (let i = 0; i < 60 * world.tickHz; i++) step(match);
+    // (what each side's screen is given, the launch and the way: its own side all of it)
+    (world.config as { spectate: boolean }).spectate = false; // (the lab's arena is a spectator's, who sees all)
+    const shown = (f: number) => { const keep = [...world.fx]; const s = makeSnapshot(match, newCursor(), f); world.fx.push(...keep); return [s.projectiles.length, s.fx.filter((e) => e.t === 'muzzle').length]; };
+    expect([shown(0), shown(1)]).toEqual([[1, 1], [0, 0]]);
+    expect(world.batteryReveals.length).toBe(0);
+    let early = 0;
+    while (world.projectiles.length && world.projectiles[0].vel.y > -100) { step(match); if (world.projectiles.length) early += shown(1)[0]; }
+    expect(early).toBe(0);
+    let seenS = 0;
+    while (world.projectiles.length) { seenS += shown(1)[0] / world.tickHz; step(match); }
+    expect(seenS).toBeGreaterThan(0);
+    expect(seenS).toBeLessThan(2.5);
+    expect(told(1).filter((k) => k.includes('issile'))).toEqual([]);
+    for (let i = 0; i < 30 * world.tickHz; i++) step(match);
     expect(u.ammo).toBeLessThan(0.1);
     expect(foes.reduce((n, f) => n + Math.max(0, f.hp), 0)).toBeLessThan(hp0 * 0.3);
   });
@@ -87,6 +102,45 @@ describe('the missile', () => {
     settle();
     thinkSalvo(world, me);
     expect(u.fireOrder).toBeUndefined();
+  });
+  it('is not spent on two tanks, whatever they cost, but on a crowd', () => {
+    const u = truck();
+    for (const x of [2490, 2510]) world.visibleTo[0].add(put(1, 'heavy_tank', x, 1500).id);
+    settle();
+    thinkSalvo(world, me);
+    expect(u.fireOrder).toBeUndefined();
+    crowd(2500, 1500, 4);
+    settle();
+    thinkSalvo(world, me);
+    expect(u.fireOrder).toBeTruthy();
+  });
+  it('has a recon aircraft look for a crowd when it is loaded and sees none', () => {
+    truck();
+    settle();
+    thinkSalvo(world, me);
+    expect(missileLook(world, me)).toEqual({ at: { x: 2900, z: 1500 }, sure: false }); // (nothing is known: a town of his in range)
+    const foes = crowd(2500, 2100);
+    settle();
+    expect(missileLook(world, me)).toBeNull(); // (it is seen: it is fired at)
+    knownFoes(world, me, (me.command.defence ??= createDefenceBoard()));
+    for (const f of foes) world.visibleTo[0].delete(f.id);
+    world.tick++;
+    const look = missileLook(world, me)!;
+    expect(look.sure).toBe(true);
+    expect(Math.hypot(look.at.x - 2500, look.at.z - 2100)).toBeLessThan(60);
+    expect(buyPlane(world, me, 'recon')).toBeNull();
+    const p = world.planes[0];
+    p.state = 'ready';
+    thinkAir(world, me);
+    expect([p.state, p.aim]).toEqual(['out', look.at]);
+    expect(missileLook(world, me)).toBeTruthy();
+    // (one that circles elsewhere for the staff goes on to it; not one the player has sent)
+    Object.assign(p, { state: 'over', aim: { x: 2000, z: 700 }, ordered: true });
+    thinkAir(world, me);
+    expect(p.aim).toEqual({ x: 2000, z: 700 });
+    p.ordered = false;
+    thinkAir(world, me);
+    expect(p.aim).toEqual(look.at);
   });
   it('breaks every house within its wide blast', () => {
     match = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
