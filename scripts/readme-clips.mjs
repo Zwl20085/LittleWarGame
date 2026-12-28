@@ -126,7 +126,7 @@ const POINTER = () => {
 };
 
 /** Film one shot into `dir`: the war stands at its time already. */
-async function film(page, war, shot, done) {
+async function film(page, war, shot, done, every) {
   const dir = `${done}.part`; // (a shot broken off does not count as filmed)
   rmSync(dir, { recursive: true, force: true });
   rmSync(done, { recursive: true, force: true });
@@ -211,9 +211,9 @@ async function film(page, war, shot, done) {
       // (a long lead, and for the stills the frames between, are simulated and not drawn; effects need a few drawn ones to build up)
       if (window.__game) window.__game.renderSuspended = !draw;
       window.__clock.step(ms);
-    }, [i >= 0 ? shot.move : null, 1000 / FPS, picks ? picks.some((p) => i <= p && i > p - 8) : i > -20]);
-    if (i < 0 || (picks && !picks.includes(i))) continue;
-    await page.screenshot({ path: `${dir}/${String(k++).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 94 });
+    }, [i >= 0 ? shot.move : null, 1000 / FPS, picks ? picks.some((p) => i <= p && i > p - 8) : i > -20 && i % every === 0]);
+    if (i < 0 || (picks ? !picks.includes(i) : i % every)) continue;
+    await page.screenshot({ path: `${dir}/${String(picks ? k++ : i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 94 });
   }
   await idle(page);
   if (!war.title) await page.evaluate(() => { window.__game.ctx.paused = true; });
@@ -225,6 +225,8 @@ const ffmpeg = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...
 const sheet = (from, to) => ffmpeg('-i', from, '-vf', 'scale=640:-1,tile=3x1', '-frames:v', '1', '-q:v', '3', to);
 const framesOf = (shot, lang) => `${TMP}/${stills ? 'peek' : 'frames'}/${shot}${lang === 'zh' ? '-zh' : ''}`;
 const SHOTS = new Map(WARS.flatMap((w) => Object.keys(w.shots).map((name) => [name, w])));
+/** Of the frames of a shot (one a tick) a clip shows every n-th. */
+const everyOf = (clip) => clip.every ?? 2;
 const inLang = (shot) => (typeof SHOTS.get(shot).shots[shot] === 'object' && SHOTS.get(shot).shots[shot].hud) || SHOTS.get(shot).title;
 
 /** WebP pictures (lossy, without alpha) as one endless WebP animation. */
@@ -259,7 +261,7 @@ function cut(clip) {
     let k = 0;
     for (const [shot, from = 0, secs = Infinity] of clip.parts) {
       const src = framesOf(shot, inLang(shot) ? lang : 'en');
-      const files = existsSync(src) ? readdirSync(src).sort().slice(Math.round(from * FPS), Math.round((from + secs) * FPS)) : [];
+      const files = (existsSync(src) ? readdirSync(src).sort() : []).filter((f) => { const n = parseInt(f, 10); return n % everyOf(clip) === 0 && n >= from * FPS && n < (from + secs) * FPS; });
       if (!files.length) { console.log(`${clip.name}: no frames of ${shot}`); return; }
       for (const f of files) copyFileSync(`${src}/${f}`, `${dir}/${String(k++).padStart(4, '0')}.jpg`);
     }
@@ -267,12 +269,10 @@ function cut(clip) {
     if (clip.still) ffmpeg('-i', `${dir}/${String(k - 1).padStart(4, '0')}.jpg`, '-q:v', '3', `${name}.jpg`);
     else {
       // Each picture is packed whole: the animation encoder of ffmpeg leaves blocks of the picture before standing on fine ground.
-      const every = clip.every ?? 2;
-      ffmpeg('-framerate', String(FPS), '-i', `${dir}/%04d.jpg`, '-vf', `select=not(mod(n\\,${every})),scale=${clip.width ?? 800}:-1:flags=lanczos`,
-        '-fps_mode', 'passthrough', '-c:v', 'libwebp', '-quality', String(clip.quality ?? 50), '-compression_level', '5', `${dir}/%04d.webp`);
+      ffmpeg('-framerate', String(FPS), '-i', `${dir}/%04d.jpg`, '-vf', `scale=${clip.width ?? 800}:-1:flags=lanczos`, '-c:v', 'libwebp', '-quality', String(clip.quality ?? 50), '-compression_level', '5', `${dir}/%04d.webp`);
       const pictures = readdirSync(dir).filter((f) => f.endsWith('.webp')).sort().map((f) => readFileSync(`${dir}/${f}`));
-      writeFileSync(`${name}.webp`, animation(pictures, (1000 / FPS) * every));
-      console.log(`${name}.webp ${(statSync(`${name}.webp`).size / 1048576).toFixed(2)} MB, ${(k / FPS).toFixed(1)} s`);
+      writeFileSync(`${name}.webp`, animation(pictures, (1000 / FPS) * everyOf(clip)));
+      console.log(`${name}.webp ${(statSync(`${name}.webp`).size / 1048576).toFixed(2)} MB, ${((k / FPS) * everyOf(clip)).toFixed(1)} s`);
     }
     rmSync(dir, { recursive: true });
   }
@@ -304,7 +304,7 @@ if (!args.includes('--cut')) {
         const t0 = Date.now();
         const at = war.title ? 0 : await page.evaluate(async (t) => { await window.__game.fastForwardTo(t); return window.__game.match.world.time; }, s.at - (s.lead ?? LEAD) * (s.speed ?? 1));
         const t1 = Date.now();
-        await film(page, war, s, framesOf(name, lang));
+        await film(page, war, s, framesOf(name, lang), Math.min(...CLIPS.filter((c) => c.parts.some(([p]) => p === name)).map(everyOf)));
         console.log(`[${war.name}] ${name} at ${at.toFixed(1)} s${at > s.at ? ' (LATE: overlaps the shot before)' : ''}: ${((t1 - t0) / 1000).toFixed(0)} s to get there, ${((Date.now() - t1) / 1000).toFixed(0)} s to film`);
       }
       await page.close();
