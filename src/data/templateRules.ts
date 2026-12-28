@@ -15,6 +15,8 @@ export interface TemplateParams {
   readonly stay_ratio: number;
   /** What the main effort gets more of; it is not kept in reserve. */
   readonly main_share: number;
+  /** The share of all that the line does not need which goes in with the main effort (0: only what the effort is priced at; 1: everything, no reserve). */
+  readonly mass: number;
   /** How much the body an envelopment would shut in counts for it (groups/forcePlanInput.ts): above 1 it is preferred to the straight blow. */
   readonly pincer: number;
   /** The HQ draws in below this army ratio (ours / the strongest known), and goes on again above `defend_exit`. */
@@ -62,6 +64,7 @@ export function validateTemplateRules(t: TemplateRules | undefined, units: Reado
     }
     for (const k of ['invest', 'attack_ratio', 'main_share', 'pincer'] as const) if (!(p[k] > 0)) throw new Error(`${at}.${k} must be > 0`);
     if (!(p.stay_ratio > 0 && p.stay_ratio <= 1)) throw new Error(`${at}.stay_ratio must be in (0, 1]`);
+    if (!(p.mass >= 0 && p.mass <= 1)) throw new Error(`${at}.mass must be in [0, 1]`);
     if (!(p.defend_below >= 0 && p.defend_exit >= p.defend_below)) throw new Error(`${at}: defend_exit must be >= defend_below >= 0`);
     if (p.defend_kind !== 'defend' && p.defend_kind !== 'fortify') throw new Error(`${at}.defend_kind must be defend | fortify`);
     if (!(p.contract_below >= 0 && p.contract_below <= p.defend_below)) throw new Error(`${at}.contract_below must be in [0, defend_below]`);

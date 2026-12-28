@@ -6,7 +6,7 @@ export const TEMPLATE_ZH: Dict = {
   'setup.templateMine': '我方', 'setup.aiSlot': '{roman} 方',
   'setup.templateMineTip': '自动统帅、自动研究和自动投资按这组参数行事；选定一组时，开局的出兵配比也用它。',
   'tpl.random': '随机', 'tpl.set': '配置 {n}',
-  'tpl.attack': '进攻所需优势 {n}', 'tpl.stay': '打进去后低于 {n} 才停手', 'tpl.reserve': '预备队 {n}%', 'tpl.pincer': '合围倾向 {n}%', 'tpl.raid': '袭扰 {n}%', 'tpl.invest': '投资 {n}%', 'tpl.retreat': '受损撤下 {n}%',
+  'tpl.attack': '进攻所需优势 {n}', 'tpl.stay': '打进去后低于 {n} 才停手', 'tpl.reserve': '预备队 {n}%', 'tpl.mass': '主攻集中 {n}%', 'tpl.pincer': '合围倾向 {n}%', 'tpl.raid': '袭扰 {n}%', 'tpl.invest': '投资 {n}%', 'tpl.retreat': '受损撤下 {n}%',
   'tpl.defend': '弱于敌军 {n}% 时防守', 'tpl.fortify': '弱于敌军 {n}% 时筑垒固守', 'tpl.sep': '；', 'tpl.mix': '出兵：{list}', 'tpl.comma': '、',
 };
 
@@ -15,6 +15,6 @@ export const TEMPLATE_EN: Dict = {
   'setup.templateMine': 'You', 'setup.aiSlot': 'Side {roman}',
   'setup.templateMineTip': 'Auto HQ, auto research and auto investment go by these parameters; if you pick one, your production starts from its mix too.',
   'tpl.random': 'Random', 'tpl.set': 'Setup {n}',
-  'tpl.attack': 'superiority wanted to attack {n}', 'tpl.stay': 'once in, breaks off below {n}', 'tpl.reserve': 'reserve {n}%', 'tpl.pincer': 'envelopment {n}%', 'tpl.raid': 'raids {n}%', 'tpl.invest': 'investment {n}%', 'tpl.retreat': 'damaged units withdraw at {n}%',
+  'tpl.attack': 'superiority wanted to attack {n}', 'tpl.stay': 'once in, breaks off below {n}', 'tpl.reserve': 'reserve {n}%', 'tpl.mass': 'massed at the main effort {n}%', 'tpl.pincer': 'envelopment {n}%', 'tpl.raid': 'raids {n}%', 'tpl.invest': 'investment {n}%', 'tpl.retreat': 'damaged units withdraw at {n}%',
   'tpl.defend': 'defends below {n}% of the enemy', 'tpl.fortify': 'digs in below {n}% of the enemy', 'tpl.sep': '; ', 'tpl.mix': 'production: {list}', 'tpl.comma': ', ',
 };

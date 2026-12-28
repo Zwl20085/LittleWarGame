@@ -57,7 +57,7 @@ describe('who commands by which parameters', () => {
     expect(planStyle(w, f).ratio).toBeLessThan(1);
     applySetDirective(m, f, { type: 'setDirective', kind: 'defend' });
     expect(steering(w, f)).toBe(rules.base);
-    expect(planStyle(w, f)).toEqual({ ratio: 1, reserve: 1, pincer: 1, stay: rules.base.stay_ratio });
+    expect(planStyle(w, f)).toEqual({ ratio: 1, reserve: 1, pincer: 1, stay: rules.base.stay_ratio, mass: rules.base.mass });
     expect(nextWanted(f, data.rules.upgrades!)).toBe(rules.sets[1].upgrades![0]);
     expect(steering(w, w.factions[1])).toBe(w.factions[1].template);
   });

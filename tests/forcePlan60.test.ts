@@ -1006,6 +1006,19 @@ describe('the force plan: the reserve and the general attack', () => {
     expect(going(all)).toBeGreaterThan(going(plain));
     expect(going(all)).toBeGreaterThanOrEqual(12);
   });
+  it('the template says how much of it goes with the effort of its own accord (mass), but not while he is in our ground', () => {
+    const groups = line(6, 1, 12);
+    const run = (mass: number, st = S()) => { const m = newPlanMemory(); const o = { style: { ratio: 1, reserve: 1, mass } }; step(input(groups, st, [single(1, 2, 2 * W)], o), m); return { p: step(input(groups, st, [single(1, 2, 2 * W)], { ...o, now: 1 }), m), m }; };
+    const first = (r: ReturnType<typeof run>): number => r.m.op!.first!.flat().length;
+    const [none, half, all] = [run(0), run(0.6), run(1)];
+    expect(none.p.reserve.length).toBeGreaterThan(0);
+    expect(half.p.reserve.length + all.p.reserve.length).toBe(0);
+    expect(first(half)).toBeGreaterThan(first(none));
+    expect(first(all)).toBeGreaterThan(first(half));
+    const hurt = run(1, S().map((s) => (s.id === 5 ? { ...s, threat: 3 as const, attacked: true, enemy: W / 2, hold: W / 2 } : s)));
+    if (hurt.m.op) expect(first(hurt)).toBeLessThan(first(all));
+    expect(hurt.m.op?.general).toBeUndefined();
+  });
   it('… and an effort under way there gets everybody by the order; repeated, taken back or repeated again, the order moves nobody', () => {
     const groups = line(6, 1, 12);
     const m = newPlanMemory();

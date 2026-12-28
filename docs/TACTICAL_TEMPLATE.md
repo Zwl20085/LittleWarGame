@@ -14,6 +14,7 @@
 | `attack_ratio` | 进攻要多大优势（除以 `base` 的值，乘在 `FORCE.ratio`、`minRatio` 上） | `template.planStyle` → 兵力计划 |
 | `stay_ratio` | 打进去之后，敌我之比差到这个数以下才停手（不大于 1；动手前仍按 1.0 放弃，动手的门槛不变） | 同上，`groups/groupExec.ts` |
 | `main_share` | 主攻多拿多少，少留多少预备队 | 同上 |
+| `mass` | 集中度：战线最低守军之外的兵有多大比例跟主攻一起压上去（0 只派够打赢的，1 全部；大于 0 时进攻期间不留预备队）。战线被攻入时不启动 | 同上 |
 | `pincer` | 合围圈住的敌军算多重，大于 1 更愿意钳形 | 同上，`forcePlanInput.ts` |
 | `defend_below`、`defend_exit`、`defend_kind`、`contract_below` | 弱到什么程度就守、筑垒、收缩，恢复到什么程度再打 | `groups/stance.ts` |
 | `retreat_hp` | 受损到多少撤下 | `behavior.ts` |
