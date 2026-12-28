@@ -19,6 +19,8 @@ import { BATTERY, HOME_PORT, TORPEDO, batteryAgainst, dived, harbourOf, hasTubes
 export const NAVAL_FIRE = {
   /** A gun is laid this well before it fires (degrees), and looks for a target this often (s). */
   laidDeg: 5, lookS: 0.6,
+  /** A ship that lies this near the quay of her home port (m) and has not fired for so long (s) is not shelled by a fleet. */
+  homeM: 450, peaceS: 20,
   /** A shell bursting this near a hull (m) has struck it. */
   hitM: 2.5,
   /** Ammunition a ship keeps for ships: it does not shell the land below this. */
@@ -93,6 +95,17 @@ interface Aim { readonly at: V2; readonly ship: Unit | null; readonly told: bool
 /** Places a ship had no line of fire to: left alone for a while. */
 interface Mute { readonly at: V2; readonly until: number }
 
+/** Does ship `t` lie in the port of her side that has the heavy guns? */
+function liesAtHome(world: World, t: Unit): boolean {
+  if (t.speedNow > 1) return false;
+  for (const h of world.map.sea?.harbours ?? []) {
+    if (dist(h.quay, t.pos) > NAVAL_FIRE.homeM) continue;
+    const p = world.places.find((q) => q.id === h.place);
+    if (p && homeWorks(p, t.owner)) return true;
+  }
+  return false;
+}
+
 /** A ship first (the one it was told to, then the most dangerous near), then the battery within reach, then the place on land it was given (the player's word: before the battery), then what of the enemy's lies in reach (shore.ts). */
 function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]): Aim | null {
   const s = u.ship!;
@@ -101,6 +114,8 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
   let bs = -Infinity;
   for (const t of world.ships) {
     if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.visibleTo[u.owner].has(t.id) || dived(world, t)) continue;
+    // (no fleet goes for a home port: who lies in it has peace while she does not fire, unless the player says otherwise)
+    if (!s.player && world.time - t.lastFiredAt > NAVAL_FIRE.peaceS && liesAtHome(world, t)) continue;
     const d = dist(u.pos, t.pos);
     if (d > seaRange(u) || d < w.minRange) continue;
     const v = (t.id === told ? 1000 : 0) + specOf(t).worth * 60 + (t.id === u.targetId ? 80 : 0) + (1 - t.hp / t.def.maxHp) * 60 - d * 0.15;

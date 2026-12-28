@@ -17,8 +17,8 @@ import { BATTERY, dived, forbidden, harbourOf, hullGap, loadsOf, navyOf, seaRang
  * lands, and when the task is over. It is the only one that gives a ship a way (seaNav.sail) and moves cargo and trucks.
  */
 export const NAVAL_EXEC = {
-  /** At a port: this near its berth it loads (m), this near its mouth a ship is repaired and fed (m), this near its berth it stands in the queue for it (m). */
-  berthM: 42, roadsM: 330, waitingM: 500,
+  /** At a port: this near its berth it loads (m), this near its mouth a ship is repaired and fed (m), this near its berth it stands in the queue for it (m); who waits lies so far to one side of the way in (m). */
+  berthM: 42, roadsM: 420, waitingM: 500, fairwayM: 85,
   repairShare: 0.01,
   /** A warship fights at this share of its range, and looks again where to after this long (s). */
   fightAt: 0.78, steerS: 3,
@@ -62,16 +62,16 @@ function gathersAt(world: World, t: ShipTask): string | null {
   return d?.stage === 'gather' ? d.from : null;
 }
 
-/** A place to lie off port `id` (its roads): the ships there side by side, clear of the berth. */
+/** A place to lie off port `id` (its roads): the ships there side by side, to either hand of the way into the channel and clear of the berth. */
 function roads(world: World, u: Unit, id: string): V2 | null {
   const h = harbourOf(world, id);
   if (!h) return null;
   let k = 0;
   for (const o of world.ships) if (o.id < u.id && o.owner === u.owner && o.hp > 0 && o.ship && (portOfTask(o.ship.task) ?? gathersAt(world, o.ship.task)) === id) k++;
   const a = headingTo(h.quay, h.exit);
-  const out = 70 + 75 * (k % 3);
-  const side = (k % 2 ? 1 : -1) * 80 * Math.ceil(k / 2);
-  return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24, (q) => dist(q, h.berth) > NAVAL_EXEC.berthM + 40);
+  const out = 90 + 75 * (k % 3);
+  const side = (k % 2 ? 1 : -1) * (NAVAL_EXEC.fairwayM + 25 + 80 * Math.floor(k / 2));
+  return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24, (q) => dist(q, h.berth) > NAVAL_EXEC.berthM + 40 && Math.abs((q.z - h.exit.z) * Math.cos(a) - (q.x - h.exit.x) * Math.sin(a)) >= NAVAL_EXEC.fairwayM);
 }
 
 /** The port at whose berth ship `u` wants to lie (null: at none). */
@@ -212,8 +212,14 @@ function keepWith(world: World, u: Unit, l: Unit, a: number, m: number, never: r
 /** In the squadron: astern of `l`, or at place `k` of the screen round her. */
 function keepStation(world: World, u: Unit, l: Unit, k: number): void {
   const never = forbidden(world, u.owner);
-  if (k < 0) keepWith(world, u, l, Math.PI, SQUAD.sternM, never);
-  else keepWith(world, u, l, SQUAD.screen[k % SQUAD.screen.length], SQUAD.screenM, never);
+  if (k < 0) {
+    // (in her wake: straight for her, till she is near enough. The lead ship turns to and fro off a coast, and a place astern of her would jump with it)
+    const d = dist(u.pos, l.pos);
+    const a = headingTo(u.pos, l.pos);
+    const go = Math.max(0, d - SQUAD.sternM * 0.5);
+    if (d > SQUAD.sternM * 0.8) follow(world, u, nearestWater(world, { x: u.pos.x + Math.cos(a) * go, z: u.pos.z + Math.sin(a) * go }, 240, 32) ?? l.pos, 40, never);
+    u.ship!.pace = Math.max(0.12, Math.min(1, (l.speedNow + (d - SQUAD.sternM) * 0.06) / topSpeed(world, u)));
+  } else keepWith(world, u, l, SQUAD.screen[k % SQUAD.screen.length], SQUAD.screenM, never);
 }
 
 /** One second of ship `u`: its task. Returns the word for its card. */

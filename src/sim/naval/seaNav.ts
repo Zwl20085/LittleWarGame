@@ -26,7 +26,9 @@ export const SEA_NAV = {
   brake: 1.6, slowTurn: 0.3, rudderM: 25,
   /** So far ahead she sees that she will be on another ship or on a shoal (s, in so many steps; no step is longer than two hulls that near each other make `meetM` in), and by how little water she passes a hull (m). */
   meetS: 25, meetSteps: 12, meetM: 60, passM: 14,
-  /** Of two that will meet the older holds on till this share of that time is left; then she gives way as well. */
+  /** Her way is laid round the guns of a home port; on it she may come so far within that line (m). */
+  edgeM: 40,
+  /** Of two that will meet the larger, or the older of two alike, holds on till this share of that time is left; then she gives way as well. */
   holdOn: 0.8,
   /** What she then thinks of: her way at these shares of her speed, courses (rad off it; + to starboard), or going astern. A radian off costs so many seconds, a step slower, astern (less when she does already), running on with her goal inside her turning circle where there is no room to. */
   paces: [1, 0.5, 0.2] as readonly number[], courses: [0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5] as readonly number[], offS: 5, slowS: 3, asternS: 11, stillS: 5, runsS: 14, astern: 0.22,
@@ -265,12 +267,19 @@ function runUp(world: World, u: Unit, way: V2[]): V2[] {
     if (clearWater(g, a, b, SEA_NAV.narrowM)) continue;
     const from = i > 0 ? way[i - 1] : u.pos;
     const line = headingTo(a, b);
-    if (!clearWater(g, from, a, SEA_NAV.narrowM / 2) || Math.abs(angleDiff(headingTo(from, a), line)) < 0.3) continue;
+    if (Math.abs(angleDiff(headingTo(from, a), line)) < 0.3) continue;
     const r = turnRadius(fullSpeed(world, u), u, fullSpeed(world, u) * SEA_NAV.channelPace);
-    for (const m of [2.2, 1.6, 1.1, 0.7]) {
+    let best: V2 | null = null;
+    let bs = Infinity;
+    for (const m of [0.8, 1.1, 1.4, 1.8, 2.3]) {
       const q = { x: a.x - Math.cos(line) * r * m, z: a.z - Math.sin(line) * r * m };
-      if (clearWater(g, q, a, SEA_NAV.narrowM / 2) && clearWater(g, from, q, 1)) return [...way.slice(0, i), q, ...way.slice(i)];
+      if (clearWater(g, q, a, SEA_NAV.narrowM / 2) && clearWater(g, from, q, 1)) {
+        // (what she can turn in one sweep, else the place from which the turn is least)
+        const v = Math.max(0, Math.abs(angleDiff(headingTo(from, q), line)) - 1.7) * 10 + Math.abs(m - 1.4);
+        if (v < bs) { bs = v; best = q; }
+      }
     }
+    if (best) return [...way.slice(0, i), best, ...way.slice(i)];
   }
   return way;
 }
@@ -385,6 +394,9 @@ function helm(g: SeaGrid, full: number, u: Unit, p: V2, heading: number, v: numb
 }
 
 
+/** Is `o` the one that gives way to `u`? */
+const second = (u: Unit, o: Unit): boolean => { const d = specOf(o).lengthM - specOf(u).lengthM; return d < 0 || (d === 0 && o.id > u.id); };
+
 /** How long ship `u` sails free of shoals, of the guns of a home port (`never`) and of the others in `by` when she makes `pace` along her way, or on the course `bearing` (s, `meetS`: as far as she looks): by where they will all be, each of the others holding on. */
 function freeFor(g: SeaGrid, full: number, u: Unit, by: readonly Unit[], never: readonly Danger[], bearing: number | null, pace: number, stern = false): number {
   let fast = 0;
@@ -430,8 +442,8 @@ function freeFor(g: SeaGrid, full: number, u: Unit, by: readonly Unit[], never: 
       const o = by[i];
       const t = k * dt;
       const h = hullGap(u, p, a, o, { x: o.pos.x + Math.cos(o.heading) * o.speedNow * t, z: o.pos.z + Math.sin(o.heading) * o.speedNow * t }, SEA_NAV.passM);
-      // (what takes her clear of one she lies close to is no danger; a younger one under way is the first to give way)
-      if (h && h.m <= last[i] && !(o.id > u.id && o.speedNow > 1 && k > n * SEA_NAV.holdOn)) return ((k - 1) * SEA_NAV.meetS) / n;
+      // (what takes her clear of one she lies close to is no danger; one under way that is smaller, or as large and younger, is the first to give way)
+      if (h && h.m <= last[i] && !(second(u, o) && o.speedNow > 1 && k > n * SEA_NAV.holdOn)) return ((k - 1) * SEA_NAV.meetS) / n;
       last[i] = h ? h.m : Infinity;
     }
   }
@@ -447,8 +459,8 @@ function clearCourse(world: World, g: SeaGrid, full: number, u: Unit, bearing: n
   const by = world.ships.filter((o) => o !== u && o.hp > 0 && level(u, o) && dist(o.pos, u.pos) < near(u, o) + SEA_NAV.passM + (Math.max(top, Math.abs(u.speedNow)) + Math.abs(o.speedNow)) * SEA_NAV.meetS);
   let best: Course = { off: 0, pace: 1, round: false };
   let bs = -Infinity;
-  const room = seaRoom(g, u.pos);
-  const never = u.ship!.player ? [] : forbidden(world, u.owner).filter((d) => dist(d.pos, u.pos) >= d.r);
+  const never = u.ship!.player ? [] : forbidden(world, u.owner).map((d) => ({ pos: d.pos, r: d.r - SEA_NAV.edgeM })).filter((d) => dist(d.pos, u.pos) >= d.r);
+  const room = never.reduce((a, d) => Math.min(a, dist(d.pos, u.pos) - d.r), seaRoom(g, u.pos));
   const tried = (c: Course, free: number, cost: number): void => {
     const v = free - cost + (c.off === now.off && c.pace === now.pace && c.round === now.round ? SEA_NAV.stayS : 0);
     if (v > bs) { bs = v; best = c; }

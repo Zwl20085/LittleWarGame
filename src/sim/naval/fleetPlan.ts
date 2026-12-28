@@ -36,6 +36,8 @@ export const FLEET = {
   secondLiftS: 1200,
   /** Destroyers that go with a troop ship; a squadron on the coast this near by sea to the beach of a landing goes there to shell it (m); one of the destroyers goes for no enemy farther from the troop ship than `wardM`. */
   landingEscorts: 3, joinM: 2500, wardM: 700,
+  /** So far outside the guns of a home port a chase ends (m). */
+  clearM: 250,
   /** Hostile warships this near the way of a troop ship count against those that go with her (m). */
   wayM: 900,
   blockadeWorth: 2,
@@ -319,7 +321,8 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   /** What stands against a ship that goes for `k`, and what goes with her: those near her, those already on their way to it, and the guns of the home port over it. */
   /** Is the way from `a` to `b` barred by the guns of a hostile home port? */
   const barred = (a: V2, b: V2): boolean => never.some((h) => segDist(h.pos, a, b) < h.r);
-  const against = (u: Unit, k: KnownShip): number => barred(u.pos, k.pos) ? Infinity : foesNear(k.pos, FLEET.fightM) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
+  // (nor is a ship chased to the edge of those guns: who has way on her does not stop there)
+  const against = (u: Unit, k: KnownShip): number => barred(u.pos, k.pos) || never.some((h) => dist(h.pos, k.pos) < h.r + FLEET.clearM) ? Infinity : foesNear(k.pos, FLEET.fightM) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
   const withHer = (u: Unit, k: KnownShip): number => ownWorth(world, f.id, u.pos, FLEET.mateM) + ships.reduce((a, o) => a + (o !== u && o.ship!.task.kind === 'attack' && o.ship!.task.target === k.u.id && dist(o.pos, u.pos) > FLEET.mateM ? shipWorth(o) : 0), 0)
     + (port && dist(port, k.pos) < reach ? FLEET.homeWorth : 0);
   const marks = landMarks(world, f.id, FLEET.batteryWorth);

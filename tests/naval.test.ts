@@ -362,7 +362,7 @@ describe('the home port', () => {
     const last = put(m, 0, 'destroyer', { ...h.exit });
     const foes = [0, 1, 2, 3].map((k) => put(m, 1, k < 2 ? 'battleship' : 'destroyer', nearestWater(w, { x: h.exit.x, z: h.exit.z }, 1900, 32, (q) => dist(q, h.quay) > 1150 + 60 * k)!));
     let nearest = Infinity;
-    run(m, 200, () => { if (w.tick % 400 === 0) console.log('HP', last.hp | 0, dist(last.pos, h.quay) | 0, foes.map((u) => (dist(u.pos, h.quay) | 0) + ':' + u.ship!.task.kind + (u.hp | 0)).join(' ')); nearest = Math.min(nearest, ...foes.map((u) => dist(u.pos, h.quay))); return false; });
+    run(m, 200, () => { nearest = Math.min(nearest, ...foes.map((u) => dist(u.pos, h.quay))); return false; });
     expect(navyOf(w.factions[0]).shelter).toBe(true);
     expect(last.hp).toBeGreaterThan(0);
     expect(dist(last.pos, h.quay)).toBeLessThan(400);
@@ -387,7 +387,7 @@ describe('squadrons', () => {
     expect(q[0].ships.slice(0, 2)).toEqual([all[0].id, all[1].id]);
     expect(q[0].ships.length).toBeGreaterThanOrEqual(5);
     expect(all[1].ship!.task).toMatchObject({ kind: 'form', after: all[0].id, screen: -1 });
-    for (let k = 0; k < 6; k++) { run(m, 30); console.log('SQ', k, all.map((u) => (dist(u.pos, all[0].pos) | 0) + ':' + u.ship!.task.kind + ':' + u.speedNow.toFixed(0)).join(' ')); }
+    run(m, 180);
     expect(dist(all[1].pos, all[0].pos)).toBeLessThan(520);
     order(m, { type: 'unitOrder', unitIds: [all[1].id], order: 'hold' });
     run(m, 4);
