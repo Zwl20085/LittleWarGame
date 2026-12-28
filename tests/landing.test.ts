@@ -89,6 +89,32 @@ describe('a landing', () => {
     expect(g().sea?.held ?? true).toBe(true);
   }, 120000);
 
+  it('is the newest order of who was told to hold, and leaves behind who does not come', () => {
+    const { m, men, g, beach } = scene();
+    const w = m.world;
+    for (const u of men) u.manual = { type: 'hold', pos: { ...u.pos } };
+    expect(order(m, { type: 'landing', pos: beach, unitIds: [men[0].id] }).ok).toBe(true);
+    expect(men.every((u) => u.manual === null)).toBe(true);
+    men[7].manual = { type: 'hold', pos: { ...men[7].pos } };
+    run(m, 250, () => g().sea?.stage === 'sail');
+    expect(g().sea?.stage).toBe('sail');
+    expect(g().members).not.toContain(men[7].id);
+    expect(g().members.every((id) => w.unitAlive(id)?.rail?.stage === 'aboard')).toBe(true);
+    run(m, 2);
+    expect(groupOf(w, men[7])).toBeDefined();
+  }, 90000);
+
+  it('is over when a pact is made with whoever holds the place', () => {
+    const { m, g, beach } = scene();
+    const w = m.world;
+    expect(order(m, { type: 'landing', pos: beach }).ok).toBe(true);
+    const goal = w.places.find((p) => p.id === g().sea!.goal)!;
+    w.objectives[goal.objIdx].owner = 1;
+    w.isHostile = () => false;
+    run(m, 2);
+    expect(g().sea).toBeUndefined();
+  }, 60000);
+
   it('goes down with its ship', () => {
     const { m, ship, men, g, beach } = scene();
     expect(order(m, { type: 'landing', pos: beach }).ok).toBe(true);

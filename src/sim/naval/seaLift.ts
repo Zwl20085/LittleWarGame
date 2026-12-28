@@ -1,4 +1,4 @@
-import { groupById } from '../groups/battleGroups';
+import { groupById, regroup } from '../groups/battleGroups';
 import type { SeaDuty } from '../groups/contracts';
 import { placeContested, placeOwner, stockCap } from '../settlements';
 import { dumpAt } from '../supplyDumps';
@@ -57,12 +57,18 @@ export function liftSecond(world: World, u: Unit, t: Extract<ShipTask, { kind: '
     let left = 0;
     for (const id of g.members) {
       const m = world.unitAlive(id);
-      if (!m || m.rail?.stage === 'aboard') continue;
-      if (room > 0 && !m.manual && !m.routing && m.ridingTankId == null && m.riderId == null && dist(m.pos, d.quay) <= SEA_LIFT.boardM) { embark(world, u, m); room--; } else left++;
+      if (!m || (m.rail?.stage === 'aboard' && m.rail.trainId === -u.id)) continue;
+      if (m.manual) continue; // (the player wants him elsewhere)
+      if (room > 0 && m.rail?.stage !== 'aboard' && !m.routing && m.ridingTankId == null && m.riderId == null && dist(m.pos, d.quay) <= SEA_LIFT.boardM) { embark(world, u, m); room--; } else left++;
     }
+    if (left === 0 && s.aboard.length === 0) { endTask(world, u); return; } // (nobody to take)
     const share = s.aboard.length / Math.max(1, s.aboard.length + left);
     if (left > 0 && !(share >= SEA_LIFT.sailShare && world.time - s.since > SEA_LIFT.waitS)) return;
-    if (s.aboard.length > 0) { d.stage = 'sail'; d.since = world.time; s.since = world.time; }
+    // (who is left behind is of another group from now on: this one is where the ship is)
+    const stay = g.members.map((id) => world.unitAlive(id)).filter((m): m is Unit => !!m && !s.aboard.includes(m.id));
+    if (stay.length > 0) regroup(world, world.factions[f], stay, g.kind);
+    d.stage = 'sail';
+    d.since = s.since = world.time;
     return;
   }
   if (d.stage === 'sail') {

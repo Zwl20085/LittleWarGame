@@ -390,9 +390,6 @@ export class InputController {
       case 'a':
         if (ids.length > 0 && !this.ctx.spectator) this.ctx.mode = { kind: 'attackMove' };
         break;
-      case 'k':
-        if (ids.length > 0 && !this.ctx.spectator && this.ctx.match.world.map.sea && !ids.some((id) => this.ctx.match.world.unitAlive(id)?.ship)) this.ctx.mode = { kind: 'landing' };
-        break;
       case 'h':
         if (ids.length) this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: 'hold' });
         break;

@@ -11,6 +11,7 @@ import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupsOf } from './battleGroups';
+import { endSentBack } from './unitContext';
 import type { BattleGroup, SeaDuty } from './contracts';
 
 /**
@@ -85,7 +86,7 @@ const worthOf = (world: World, g: BattleGroup): number => { let n = 0; for (cons
 /** What a landing for `at` has to beat: who stands there, and some of those who can soon be there, less what the side's own army keeps busy. */
 function foeAt(world: World, f: number, at: V2): number {
   let own = 0;
-  for (const u of world.spatial.queryOwners(at.x, at.z, LANDING.soonM, 1 << f)) if (u.hp > 0 && u.primary) own += unitValue(u);
+  for (const u of world.spatial.queryOwners(at.x, at.z, LANDING.soonM, 1 << f)) if (u.hp > 0 && u.primary && !u.rail) own += unitValue(u);
   const there = enemyNear(world, f, at, LANDING.goalM);
   const soon = enemyNear(world, f, at, LANDING.soonM);
   return Math.max(there * 0.4, there + (soon - there) * LANDING.soonShare - own * LANDING.tieShare);
@@ -101,7 +102,8 @@ export const landingsOf = (world: World, f: number): BattleGroup[] => groupsOf(w
 /** Once a look, after the register: landings go on, end, begin. */
 export function thinkLandings(world: World, f: Faction): void {
   if (!world.map.sea) return;
-  const own = !f.isPlayer || autoCommandActive(world, f);
+  const own = !f.isPlayer || (autoCommandActive(world, f) && navyOf(f).auto);
+  for (const u of shipsOf(world, f.id)) if (isTroopShip(u) && u.ship!.aboard.length > 0 && !u.ship!.player && u.ship!.task.kind === 'hold' && portsOf(world, f.id).length === 0) bringHome(world, f, u);
   for (const g of groupsOf(world, f.id)) if (g.sea) goOn(world, f, g, g.sea, own);
   if (!own || f.besieged || f.command.homeThreat.alert || (Math.floor(world.time) + f.id) % LANDING.everyS !== 0) return;
   callUp(world, f);
@@ -164,24 +166,28 @@ function end(world: World, g: BattleGroup): void {
 
 /** What has happened to a landing: its end, or the next place it goes for. (The ship writes the stage: seaLift.ts.) */
 function goOn(world: World, f: Faction, g: BattleGroup, d: SeaDuty, own: boolean): void {
+  const boarded = d.stage === 'gather' && (world.unitAlive(d.ship)?.ship?.aboard.length ?? 0) > 0;
   if (d.stage === 'port' || d.stage === 'gather') {
     // (not begun yet: the player wants the group elsewhere, or the capital is in danger, or there is nothing to board, or nowhere)
     const port = placeOf(world, d.from);
     const home = port !== undefined && placeOwner(world, port) === f.id;
-    if (g.task?.byPlayer || !home || (!d.byPlayer && (!own || f.besieged)) || (d.stage === 'port' && !shipsOf(world, f.id).some(isTroopShip) && !navyOf(f).orders.some((o) => o.unitId === 'troop_ship'))) { end(world, g); return; }
+    if (g.task?.byPlayer || !home || (!d.byPlayer && (!own || f.besieged || (f.command.homeThreat.alert && !boarded))) || (d.stage === 'port' && !shipsOf(world, f.id).some(isTroopShip) && !navyOf(f).orders.some((o) => o.unitId === 'troop_ship'))) { end(world, g); return; }
     if (d.stage === 'port') return;
   }
   const goal = placeOf(world, d.goal);
   if (!goal) { end(world, g); return; }
-  const mine = placeOwner(world, goal) === f.id;
+  const o = placeOwner(world, goal);
+  const mine = o === f.id;
+  const barred = !mine && o >= 0 && !world.isHostile(f.id, o); // (a pact was made with whoever holds it)
   if (d.stage === 'gather' || d.stage === 'sail') {
     const t = world.unitAlive(d.ship)?.ship?.task;
     if (t?.kind !== 'lift' || t.group !== g.id) { end(world, g); return; }
     // The place is taken, or no longer ours to put in at, or more has come to stand there than all who go for it can beat: another one, or back to the port.
     const all = landingsOf(world, f.id).reduce((n, o) => n + (o.sea!.goal === d.goal ? worthOf(world, o) : 0), 0);
-    const strong = !mine && !d.byPlayer && foeAt(world, f.id, d.to) > all * (d.stage === 'gather' ? LANDING.dropK : LANDING.turnK);
-    if ((!strong && (d.held ? mine : !mine || d.stage === 'sail')) || turnTo(world, f, g, d)) return;
+    const strong = barred || !mine && !d.byPlayer && foeAt(world, f.id, d.to) > all * (d.stage === 'gather' ? LANDING.dropK : LANDING.turnK);
+    if (!strong && (d.held ? mine : !mine || d.stage === 'sail')) return;
     if (d.byPlayer) { end(world, g); return; }
+    if (turnTo(world, f, g, d)) return;
     if (d.stage === 'sail') world.note(f.id, 'log.landingOff', {}, 'warn');
     d.stage = 'port'; d.since = world.time; d.ship = -1; d.goal = ''; d.held = false; d.port = false; // (the ship puts back: seaLift.ts)
     return;
@@ -197,29 +203,51 @@ function goOn(world: World, f: Faction, g: BattleGroup, d: SeaDuty, own: boolean
   }
   if (mine && !d.held) { d.held = true; delete navyOf(f).missed[d.goal]; world.note(f.id, 'log.landingTaken', { x: Math.round(d.to.x), z: Math.round(d.to.z) }, 'info'); }
   else if (!mine && d.held) d.held = false;
+  if (barred) { if (!own || !goOnTo(world, f, g, d)) end(world, g); return; }
   if (!d.held) return;
   if (byLand(world, f.id, d.to) && byLand(world, f.id, g.centre)) { end(world, g); return; }
   // (two of them at one place: the stronger goes on to the next)
   const mates = landingsOf(world, f.id).filter((o) => o.sea!.stage === 'ashore' && o.sea!.held && o.sea!.goal === d.goal);
-  if (mates.length < 2 || g.state === 'engaged' || mates.some((o) => o !== g && worthOf(world, o) > worthOf(world, g))) return;
+  if (own && mates.length > 1 && g.state !== 'engaged' && !mates.some((q) => q !== g && worthOf(world, q) > worthOf(world, g))) goOnTo(world, f, g, d);
+}
+
+/** On from where it stands to the next place it can take (false: there is none). */
+function goOnTo(world: World, f: Faction, g: BattleGroup, d: SeaDuty): boolean {
   const next = nextPlace(world, f, g, d);
-  if (!next) return;
+  if (!next) return false;
   d.beach = { ...g.centre };
   d.goal = next.id;
   d.to = { ...next.pos };
   d.held = false;
   d.since = world.time;
+  return true;
+}
+
+/** No port is left to a side whose ship has troops aboard: they go ashore on a beach by a place of its own. */
+function bringHome(world: World, f: Faction, ship: Unit): void {
+  const g = groupsOf(world, f.id).find((q) => q.members.includes(ship.ship!.aboard[0]));
+  if (!g || g.sea) return;
+  const near = world.places.filter((p) => p.objIdx >= 0 && placeOwner(world, p) === f.id).sort((a, b) => dist(a.pos, ship.pos) - dist(b.pos, ship.pos));
+  for (const p of near.slice(0, LANDING.tries)) {
+    const b = beachFor(world, f.id, p.pos);
+    if (!b || !seaWay(world, ship.pos, b.off, forbidden(world, f.id))) continue;
+    g.sea = { stage: 'sail', since: world.time, ship: ship.id, from: '', quay: { ...b.at }, beach: { ...b.at }, off: { ...b.off }, port: false, goal: p.id, to: { ...p.pos }, held: true, byPlayer: false };
+    setShipTask(world, ship, { kind: 'lift', group: g.id });
+    return;
+  }
 }
 
 /** The place near what a landing holds that it can take next (null: none). */
 function nextPlace(world: World, f: Faction, g: BattleGroup, d: SeaDuty): Place | null {
   const w = worthOf(world, g);
+  const nav = world.nav(true, 25);
+  const region = nav.regionFrom(g.centre);
   let best: Place | null = null;
   let bd: number = LANDING.onM;
   for (const p of world.places) {
     const o = placeOwner(world, p);
     const r = dist(p.pos, d.to);
-    if (p.objIdx < 0 || o === f.id || (o >= 0 && !world.isHostile(f.id, o)) || r >= bd) continue;
+    if (p.objIdx < 0 || o === f.id || (o >= 0 && !world.isHostile(f.id, o)) || r >= bd || nav.regionFrom(p.pos) !== region) continue;
     if (enemyNear(world, f.id, p.pos, LANDING.goalM) * LANDING.odds > w || landingsOf(world, f.id).some((q) => q.sea!.goal === p.id)) continue;
     bd = r;
     best = p;
@@ -283,14 +311,16 @@ function goalsOf(world: World, f: Faction): Goal[] {
       if (there.length > 0 && there.length < LANDING.through && there.some((g) => g.sea!.held) && !placeContested(world, p) && !byLand(world, f.id, p.pos)) out.push({ p, port: harbour, foe: 0, v: harbour ? 3 : 1 });
       continue;
     }
-    if ((o >= 0 && !world.isHostile(f.id, o)) || homeWorks(p, o) || there.length > 0) continue;
+    // (who fights ashore for a place gets help; else one landing at a time goes for it)
+    const help = there.length > 0 && there.length < LANDING.through && there.every((g) => g.sea!.stage === 'ashore');
+    if ((o >= 0 && !world.isHostile(f.id, o)) || homeWorks(p, o) || (there.length > 0 && !help)) continue;
     const mineM = dist(p.pos, hq);
     const hisM = Math.min(...his.map((q) => dist(p.pos, q)));
     if (mineM < LANDING.homeM || mineM < hisM * LANDING.sideK || !beaches.some((b) => dist(b.at, p.pos) <= LANDING.farM)) continue;
     // (the army is there already)
-    if (world.spatial.findOwner(p.pos.x, p.pos.z, LANDING.hereM, 1 << f.id, (u) => u.hp > 0 && u.primary !== null) !== null) continue;
+    if (!help && world.spatial.findOwner(p.pos.x, p.pos.z, LANDING.hereM, 1 << f.id, (u) => u.hp > 0 && u.primary !== null) !== null) continue;
     const foe = Math.max(foeAt(world, f.id, p.pos), (n.missed[p.id] ?? 0) * LANDING.lessonShare);
-    out.push({ p, port: false, foe, v: (o >= 0 ? 1 : 0.6) + (harbour ? 0.8 : 0) - hisM / 6000 - foe / 1500 });
+    out.push({ p, port: false, foe, v: (help ? 1 : 0) + (o >= 0 ? 1 : 0.6) + (harbour ? 0.8 : 0) - hisM / 6000 - foe / 1500 });
   }
   return out.sort((a, b) => b.v - a.v);
 }
@@ -352,19 +382,23 @@ export function orderLanding(world: World, f: Faction, at: V2, unitIds: readonly
   let beach: Beach | null = null;
   for (const b of beachesOf(world)) if (dist(b.at, at) <= LANDING.clickM && !never.some((q) => dist(q.pos, b.off) < q.r) && (!beach || dist(b.at, at) < dist(beach.at, at))) beach = b;
   let goal: Place | null = null;
-  if (beach) for (const p of world.places) { const o = placeOwner(world, p); if (p.objIdx >= 0 && o !== f.id && (o < 0 || world.isHostile(f.id, o)) && (!goal || dist(p.pos, beach.at) < dist(goal.pos, beach.at))) goal = p; }
+  const nav = world.nav(true, 25);
+  if (beach) for (const p of world.places) { const o = placeOwner(world, p); if (p.objIdx >= 0 && o !== f.id && nav.regionFrom(p.pos) === nav.regionFrom(beach.at) && (o < 0 || world.isHostile(f.id, o)) && (!goal || dist(p.pos, beach.at) < dist(goal.pos, beach.at))) goal = p; }
   if (!beach || !goal) return 'NO_BEACH';
-  const from = boardingPort(world, f.id, at) ?? portsOf(world, f.id)[0] ?? null;
-  if (!from) return 'NO_PORT';
-  const quay = harbourOf(world, from.id)!.quay;
   const loaded = by && by.ship!.aboard.length > 0 ? by : null;
+  const from = boardingPort(world, f.id, at) ?? portsOf(world, f.id)[0] ?? null;
+  if (!from && !loaded) return 'NO_PORT';
+  const h = from ? harbourOf(world, from.id)! : null;
+  const quay = h?.quay ?? beach.at;
   const g = loaded ? groupsOf(world, f.id).find((q) => q.members.includes(loaded.ship!.aboard[0])) ?? null : chosen(world, f, quay, unitIds);
   if (!g) return 'NO_FORCE';
   const ship = by ?? freeShip(world, f.id, quay);
   if (!ship || (!loaded && ship.ship!.task.kind === 'lift')) return 'NO_SHIP';
-  if (!seaWay(world, loaded ? loaded.pos : harbourOf(world, from.id)!.berth, beach.off, never)) return 'NO_WAY';
+  if (!seaWay(world, loaded ? loaded.pos : h!.berth, beach.off, never)) return 'NO_WAY';
+  // (his newest order: what he had told them before is over)
+  for (const id of g.members) { const u = world.unitAlive(id); if (u) { u.manual = null; u.queue = []; endSentBack(u); } }
   g.task = null;
-  open(world, f, ship, g, { from: from.id, quay: { ...quay }, beach: { ...beach.at }, off: { ...beach.off }, port: false, goal: goal.id, to: { ...goal.pos }, held: false }, true);
+  open(world, f, ship, g, { from: from?.id ?? '', quay: { ...quay }, beach: { ...beach.at }, off: { ...beach.off }, port: false, goal: goal.id, to: { ...goal.pos }, held: false }, true);
   if (loaded) g.sea!.stage = 'sail';
   return null;
 }

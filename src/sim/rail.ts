@@ -253,7 +253,7 @@ export function railLeg(world: World, u: Unit, dest: V2): RailLeg {
 function abandon(world: World, u: Unit, resume = true): void {
   const st = world.transport!;
   const ride = u.rail;
-  if (!ride || ride.stage === 'aboard') return;
+  if (!ride || ride.stage === 'aboard' || ride.stage === 'craft') return;
   u.rail = null;
   const i = st.riders.indexOf(u.id);
   if (i >= 0) st.riders.splice(i, 1);

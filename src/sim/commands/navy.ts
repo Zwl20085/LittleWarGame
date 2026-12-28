@@ -40,7 +40,7 @@ export function orderShips(match: Match, ships: readonly Unit[], c: UnitOrder): 
       case 'hold': case 'face': tell(w, u, { kind: 'hold' }); return;
       case 'retreat': {
         const p = havenFor(w, u.owner, u.pos);
-        if (p) tell(w, u, { kind: 'port', place: p.id }, c.queue); else left++;
+        if (p) tell(w, u, { kind: isTroopShip(u) && u.ship!.aboard.length > 0 ? 'unload' : 'port', place: p.id }, c.queue); else left++;
         return;
       }
       default: if (!c.pos || !goTo(match, u, c.pos, k, c.queue)) left++;

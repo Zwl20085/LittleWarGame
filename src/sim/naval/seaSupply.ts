@@ -153,6 +153,9 @@ export function board(world: World, ship: Unit, u: Unit): void {
   const s = ship.ship!;
   s.called = s.called.filter((id) => id !== u.id);
   s.aboard.push(u.id);
+  // (a trip by rail it had begun is over)
+  const riders = world.transport?.riders;
+  if (riders?.includes(u.id)) riders.splice(riders.indexOf(u.id), 1);
   u.rail = { stage: 'aboard', from: -1, to: -1, dest: { ...u.pos }, trainId: -ship.id, since: world.time };
   u.path = [];
   u.dest = null;

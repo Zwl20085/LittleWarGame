@@ -2,6 +2,7 @@ import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { placeOwner } from '../settlements';
+import { placeSeen } from '../fireMission';
 import { dumpsOf } from '../supplyDumps';
 import { gunReach, harbourOf, homeWorks, isSupplyShip, knownShips, ownWorth, shipWorth } from './ships';
 
@@ -88,7 +89,7 @@ export function fedBySea(world: World, subject: number, viewer: number, home: nu
     if (c >= 0 && c !== home && !out.has(c) && seaLink(world, subject, viewer, h.place) < 2) out.add(c);
   }
   for (const d of dumpsOf(world)) {
-    if (d.owner !== subject || d.stock < 1 || !d.key.startsWith('sea:')) continue;
+    if (d.owner !== subject || d.stock < 1 || !d.key.startsWith('sea:') || (viewer !== subject && !placeSeen(world, viewer, d.pos))) continue;
     const c = compAt(d.pos);
     if (c >= 0 && c !== home) out.add(c);
   }

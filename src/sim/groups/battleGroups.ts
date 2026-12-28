@@ -299,7 +299,7 @@ export function groupFor(list: readonly BattleGroup[], id: string, kind: GroupKi
   return r ?? neediest(list, kind, slot, at);
 }
 
-/** Take `units` of side `f` out of their groups into `to`, or into a new group of `kind` (raiders.ts: nobody else moves units between groups that live). */
+/** Take `units` of side `f` out of their groups into `to`, or into a new group of `kind` (raiders.ts, and seaLift.ts for those a ship leaves behind: nobody else moves units between groups that live). */
 export function regroup(world: World, f: Faction, units: readonly Unit[], kind: GroupKind, to?: BattleGroup): BattleGroup {
   const reg = registerOf(f);
   const ids = new Set(units.map((u) => u.id));

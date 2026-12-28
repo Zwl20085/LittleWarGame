@@ -2,7 +2,7 @@
 export const NAVY_ZH: Record<string, string> = {
   'status.shipEmbark': '在港等部队上船', 'status.shipTroops': '载着部队驶向滩头', 'status.shipLanding': '放下登陆艇', 'status.inCraft': '在登陆艇上，抢滩中', 'status.inShip': '在运兵船上',
   'log.landingPlan': '一支战斗群到港口集结，准备登陆', 'log.landingMore': '后续部队上船，增援滩头', 'log.landingGo': '登陆艇冲向滩头', 'log.landingTaken': '登陆部队站稳了脚跟', 'log.landingBack': '海上敌舰太多，运兵船返航', 'log.landingOff': '登陆地点敌军太多，运兵船返航',
-  'ship.men': '船上部队', 'ship.hintTroops': '右键岸上：最近的空闲步兵群从那里登陆 · 右键海面：驶往', 'cmd.land': '海上登陆 (K)', 'cmd.pickLand': '点选登陆的海岸 · Esc 取消', 'sel.landing': '登陆',
+  'ship.men': '船上部队', 'ship.hintTroops': '右键岸上：最近的空闲步兵群从那里登陆 · 右键海面：驶往', 'cmd.land': '海上登陆', 'cmd.pickLand': '点选登陆的海岸 · Esc 取消', 'sel.landing': '登陆',
   'landing.port': '在港口补员，等登陆机会', 'landing.gather': '去码头上船', 'landing.sail': '海上航行', 'landing.assault': '抢滩', 'landing.ashore': '岸上作战', 'landing.held': '守住登陆场', 'landing.cancel': '取消登陆',
   'fail.NO_SHIP': '没有空闲的运兵船', 'fail.NO_PORT': '没有能上船的己方港口', 'fail.NO_FORCE': '没有能派去登陆的战斗群', 'fail.NO_BEACH': '那里没有能登陆的海滩', 'fail.NO_WAY': '海路不通，或被敌舰封住',
   'status.shipHold': '停泊待命', 'status.shipSailing': '航行中', 'status.shipPort': '在港', 'status.shipRefit': '在港修理补弹', 'status.shipHome': '返港',
@@ -17,13 +17,13 @@ export const NAVY_ZH: Record<string, string> = {
   'port.title': '港口', 'port.battery': '岸炮', 'port.homeGuns': '母港重炮：只打船，不可摧毁', 'port.batteryOut': '已打哑，修理中', 'port.yard': '船台', 'port.saving': '攒钱中', 'port.idle': '空闲', 'port.build': '在此造船（一座港口一次一艘）',
   'port.lane': '海上补给线', 'port.lane.auto': '自动', 'port.lane.on': '保持', 'port.lane.off': '停航', 'port.laneTip': '自动：由统帅部决定；保持：一直往这里运；停航：不派补给船',
   'port.link.0': '畅通', 'port.link.1': '受威胁', 'port.link.2': '中断', 'port.link.none': '无', 'port.from': '{state}（自{place}）', 'port.cancel': '取消，退还未用的部分',
-  'fleet.auto': '舰队：自动（{n} 艘）', 'fleet.manual': '舰队：手动（{n} 艘）', 'fleet.next': '下一艘船', 'fleet.tip': '自动时由舰队司令部造舰、护航、封锁和炮击；手动时军舰只听你的，补给船照常运输。点港口城镇可以造船',
+  'fleet.auto': '舰队：自动（{n} 艘）', 'fleet.manual': '舰队：手动（{n} 艘）', 'fleet.next': '下一艘船', 'fleet.tip': '自动时由舰队司令部造舰、护航、封锁和炮击；手动时军舰和运兵船只听你的，补给船照常运输。点港口城镇可以造船',
   'rep.sea': '海上', 'rep.shipped': '海运补给', 'rep.seaTrucks': '海运卡车', 'rep.shipsLost': '损失舰船', 'rep.shipsSunk': '击沉', 'rep.sunkSp': '沉没的补给', 'rep.trade': '贸易收入', 'rep.tradeLost': '损失商船',
 };
 export const NAVY_EN: Record<string, string> = {
   'status.shipEmbark': 'in port, troops boarding', 'status.shipTroops': 'troops aboard, bound for the beach', 'status.shipLanding': 'putting off her landing craft', 'status.inCraft': 'in a landing craft, making for the beach', 'status.inShip': 'aboard a troop ship',
   'log.landingPlan': 'A battle group gathers at a port for a landing', 'log.landingMore': 'More troops embark for the beachhead', 'log.landingGo': 'Landing craft are making for the beach', 'log.landingTaken': 'The landing force holds its ground', 'log.landingBack': 'Too many enemy warships: the troop ship turns back', 'log.landingOff': 'Too many defenders at the landing place: the troop ship turns back',
-  'ship.men': 'Units aboard', 'ship.hintTroops': 'Right-click the coast: the nearest free infantry group lands there · sea: go there', 'cmd.land': 'Land from the sea (K)', 'cmd.pickLand': 'Click the coast to land on · Esc cancels', 'sel.landing': 'Landing',
+  'ship.men': 'Units aboard', 'ship.hintTroops': 'Right-click the coast: the nearest free infantry group lands there · sea: go there', 'cmd.land': 'Land from the sea', 'cmd.pickLand': 'Click the coast to land on · Esc cancels', 'sel.landing': 'Landing',
   'landing.port': 'filling up at the port, waiting for a landing', 'landing.gather': 'going aboard', 'landing.sail': 'at sea', 'landing.assault': 'storming the beach', 'landing.ashore': 'fighting ashore', 'landing.held': 'holding the beachhead', 'landing.cancel': 'Call off the landing',
   'fail.NO_SHIP': 'No troop ship is free', 'fail.NO_PORT': 'No own port to embark at', 'fail.NO_FORCE': 'No battle group can be sent', 'fail.NO_BEACH': 'No beach to land on there', 'fail.NO_WAY': 'No way by sea, or enemy ships bar it',
   'status.shipHold': 'lying to', 'status.shipSailing': 'under way', 'status.shipPort': 'in port', 'status.shipRefit': 'in port: repairs and shells', 'status.shipHome': 'returning to port',
@@ -38,6 +38,6 @@ export const NAVY_EN: Record<string, string> = {
   'port.title': 'Port', 'port.battery': 'Coastal battery', 'port.homeGuns': 'Home port guns: fire at ships only, cannot be destroyed', 'port.batteryOut': 'silenced, under repair', 'port.yard': 'Slip', 'port.saving': 'saving up', 'port.idle': 'empty', 'port.build': 'Build here (one ship at a time in a port)',
   'port.lane': 'Sea lane', 'port.lane.auto': 'Auto', 'port.lane.on': 'Keep', 'port.lane.off': 'Stop', 'port.laneTip': 'Auto: the HQ decides; Keep: always ship here; Stop: no supply ships',
   'port.link.0': 'open', 'port.link.1': 'threatened', 'port.link.2': 'shut', 'port.link.none': 'none', 'port.from': '{state} (from {place})', 'port.cancel': 'Cancel; what is not used is paid back',
-  'fleet.auto': 'Fleet: auto ({n})', 'fleet.manual': 'Fleet: manual ({n})', 'fleet.next': 'Next ship', 'fleet.tip': 'On auto the fleet command builds, escorts, blockades and shells by itself; on manual the warships obey only you, supply ships keep running. Click a port town to build ships',
+  'fleet.auto': 'Fleet: auto ({n})', 'fleet.manual': 'Fleet: manual ({n})', 'fleet.next': 'Next ship', 'fleet.tip': 'On auto the fleet command builds, escorts, blockades and shells by itself; on manual the warships and troop ships obey only you, supply ships keep running. Click a port town to build ships',
   'rep.sea': 'At sea', 'rep.shipped': 'Supplies shipped', 'rep.seaTrucks': 'Trucks shipped', 'rep.shipsLost': 'Ships lost', 'rep.shipsSunk': 'Ships sunk', 'rep.sunkSp': 'Supplies sunk', 'rep.trade': 'Trade income', 'rep.tradeLost': 'Merchant ships lost',
 };
