@@ -28,7 +28,7 @@ export function player(seed: number): (w: World) => Command {
       ...Array.from({ length: 6 }, () => (): Command => ({ type: 'unitOrder', unitIds: some(), order: one(['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'face', 'resume'] as const), ...(yes(0.9) ? { pos: p } : {}), ...(yes(0.3) ? { queue: true } : {}) })),
       () => ({ type: 'focus', unitIds: some(), targetId: foe.length ? one(foe).id : 1 }), () => ({ type: 'holdRockets', unitIds: some('rocket'), on }), () => ({ type: 'holdTow', unitIds: some('gun'), on }),
       () => ({ type: 'research', upgradeId: one(Object.keys(w.data.rules.upgrades.items)) }), () => ({ type: 'cancelResearch' }), () => ({ type: 'buildRoad', a: p, b: near(p, 200) }), () => ({ type: 'repairRail', lineId: Math.floor(r() * 6) }),
-      () => ({ type: 'extendRail', stationIdx: 0, to: Math.floor(r() * w.objectives.length) }),
+      () => ({ type: 'extendRail', stationIdx: 0, to: Math.floor(r() * w.objectives.length) }), () => ({ type: 'extendRail', stationIdx: w.transport?.stations.find((s) => s.placeIdx === -1)?.id ?? 0, to: -1, at: near(p, 300) }),
       () => ({ type: 'drawDefenceLine', points: [p, near(p, 200), near(p, 300)], ...(yes(0.3) ? { flip: true } : {}) }), () => ({ type: 'cancelDefenceLine', lineId: 1 }),
       () => ({ type: 'drawAttackArrow', points: [near(p, 400), p], ...(yes() ? { unitIds: some() } : {}), level }), () => ({ type: 'cancelAttackArrow', taskId: 1 }),
       ...Array.from({ length: 3 }, () => (): Command => ({ type: 'groupTask', groupId: groups.length ? one(groups).id : 1, task: one(['hold', 'attack', 'reserve', 'withdraw', 'none'] as const), pos: p, level })),

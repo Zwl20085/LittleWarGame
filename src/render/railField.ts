@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain';
-import type { TransportState } from '../sim/transportstate';
+import type { TransportJobView, TransportState } from '../sim/transportstate';
 import type { V2 } from '../sim/vec';
 import { DIET, tileOf } from './diet';
 import { tintedMaterial } from './instancing';
@@ -84,6 +84,9 @@ export class RailField {
   private version = -1;
   private cutKey = -1;
   private statics: THREE.InstancedMesh[] = [];
+  /** The player's tracks under construction: the levelled bed ahead, sleepers and rails behind the crew (rebuilt as they get on). */
+  private works: THREE.InstancedMesh[] = [];
+  private worksKey = '';
   /** Rails and sleepers (sub-pixel at the overview; Phase 1a hides them there and tiles them). */
   private detail: THREE.InstancedMesh[] = [];
   /** The 4.x ballast bed (hidden while the 5.0 track is shown). */
@@ -268,6 +271,38 @@ export class RailField {
     this.applyVisibility();
   }
 
+  private rebuildWorks(jobs: readonly TransportJobView[]): void {
+    for (const m of this.works) {
+      this.group.remove(m);
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      m.dispose();
+    }
+    this.works = [];
+    for (const j of jobs) {
+      const w = j.way;
+      if (!w) continue;
+      const pts = Array.from({ length: w.length / 2 }, (_, k): V2 => ({ x: w[2 * k], z: w[2 * k + 1] }));
+      const bed = this.pieces(pts, PIECE, false);
+      const n = Math.round(bed.length * (j.progress ?? 0));
+      const laid = bed.slice(0, n);
+      const ties = laid.flatMap((p) => [-0.33, 0, 0.33].map((o) => ({ ...p, x: p.x + Math.cos(p.h) * o * p.len, z: p.z + Math.sin(p.h) * o * p.len })));
+      const rails = laid.flatMap((p) => [-1, 1].map((side) => ({ ...p, side })));
+      const plain = (): THREE.Material => new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+      const box = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
+      this.works.push(...[
+        this.instanced(box(), plain(), bed, (p) => [p.len + 0.3, 0.16, 4.4, 0.06], (p) => (bed.indexOf(p) < n ? BALLAST : DIRT)),
+        this.instanced(box(), plain(), ties, () => [0.26, 0.14, 2.5, 0.2], () => SLEEPER),
+        this.instanced(box(), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.6, color: RAIL }), rails, (p) => [p.len + 0.05, 0.14, 0.08, 0.32], null, (p) => p.side * GAUGE * 0.5),
+      ].filter((m): m is THREE.InstancedMesh => m !== null));
+    }
+    for (const m of this.works) {
+      m.name = 'rails:works';
+      m.computeBoundingSphere();
+      this.group.add(m);
+    }
+  }
+
   /** One mesh for the whole list, or (Phase 1a) one per rail tile so frustum culling works. */
   private tiled<T extends Piece>(list: T[], make: (l: T[]) => THREE.InstancedMesh | null): THREE.InstancedMesh[] {
     const groups = new Map<string, T[]>();
@@ -411,6 +446,13 @@ export class RailField {
       this.cutKey = cutKey;
       this.rebuild(st);
     }
+    const jobs = st.jobView ?? [];
+    let works = '';
+    for (const j of jobs) if (j.way) works += `${j.way[0]},${j.way[1]},${j.way.length}:${Math.floor((j.progress ?? 0) * 40)};`;
+    if (works !== this.worksKey) {
+      this.worksKey = works;
+      this.rebuildWorks(jobs);
+    }
     const art = this.art;
     if (art && art.loaded && this.artOn) {
       if (this.trains.count !== 0) this.trains.count = 0;
@@ -449,6 +491,7 @@ export class RailField {
 
   dispose(): void {
     for (const m of this.statics) m.dispose();
+    this.rebuildWorks([]);
     this.trains.dispose();
     this.art?.dispose();
     this.track?.dispose();

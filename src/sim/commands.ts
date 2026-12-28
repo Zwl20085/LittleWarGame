@@ -80,8 +80,8 @@ export type Command =
   | { type: 'buildRoad'; a: V2; b: V2 }
   /** 3.0 engineers: rebuild a cut rail line the faction holds at both ends. */
   | { type: 'repairRail'; lineId: number }
-  /** 3.0 engineers: extend the rail from own station `stationIdx` to own town / city `to` (objective index). */
-  | { type: 'extendRail'; stationIdx: number; to: number }
+  /** 3.0 engineers: extend the rail from own station `stationIdx` to own town / city `to` (objective index), or to the place `at` in the open. */
+  | { type: 'extendRail'; stationIdx: number; to: number; at?: V2 }
   /**
    * 6.0 drawn orders (drawnOrders.ts). A defence line the infantry groups near it hold (`flip`: the enemy is on the
    * other side).

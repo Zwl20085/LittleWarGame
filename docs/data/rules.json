@@ -371,7 +371,7 @@
       "check_seconds": 2,
       "frontline_sample_m": 100,
       "repair": {"cost_p_k": 2, "cost_m_k": 12, "work_seconds": 150},
-      "extend": {"max_len_m": 1200, "cost_m_k_per_100m": 4, "seconds_per_100m": 60}
+      "extend": {"max_len_m": 1500, "cost_m_k_per_100m": 3, "seconds_per_100m": 60}
     },
     "ai": {"enabled": true, "think_seconds": 30, "link_max_m": 600, "max_open_jobs": 1}
   },
