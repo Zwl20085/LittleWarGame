@@ -1,3 +1,4 @@
+import { dived } from '../sim/naval/ships';
 import { drawShipGlyph } from '../render/ships/shipGlyph';
 import { drawPlanes } from './airPanel';
 import { LINE_COLOR } from '../render/drawnInk';
@@ -290,8 +291,8 @@ export class MinimapPanel {
     }
     // Ships: their sign, a little larger than a unit's dot.
     for (const u of w.ships) {
-      if (u.hp <= 0 || (fog && !w.shown(this.ctx.playerId, u))) continue;
-      drawShipGlyph(g, u.def.id, u.pos.x * this.scale, u.pos.z * this.scale + 2, u.def.id === 'battleship' ? 13 : 10, w.factions[u.owner].color, '#12181c');
+      if (u.hp <= 0 || ((fog || (dived(w, u) && !this.ctx.spectator)) && !w.shown(this.ctx.playerId, u))) continue;
+      drawShipGlyph(g, u.def.id, u.pos.x * this.scale, u.pos.z * this.scale + 2, u.def.id === 'battleship' || u.def.id === 'carrier' ? 13 : 10, w.factions[u.owner].color, '#12181c');
     }
     drawPlanes(g, w, this.scale, this.ctx.spectator ? null : this.ctx.playerId);
     this.drawInfiltrators(g);

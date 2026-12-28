@@ -24,6 +24,9 @@
 | 岸上什么值得舰炮打 | `naval/shore.ts` `shoreMarks` | |
 | 海路通不通（港口被封锁没有） | `naval/seaLink.ts` `seaLink`；补给网只经 `supplyField.buildField` 读它 | |
 | 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |
+| 哪些船编成一队、去哪片海岸外炮击；登陆前海上安不安全、滩头打过没有 | `naval/squads.ts` `formSquads`、`bestStation`；`seaHeld`、`shelled` | |
+| 潜艇看不看得见 | `naval/ships.ts` `dived`，经 `world.knows` 和 `navy.seaSight` | |
+| 船上的飞机去哪里 | `naval/shipAir.ts`；攻击机的目标仍由 `airPlan.strikeTarget` 选 | |
 | 打不打登陆、哪个群去、打哪里 | `groups/landing.ts`；舰队用 `landingsOf` 读 | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
 | 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |

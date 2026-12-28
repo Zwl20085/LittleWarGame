@@ -4,6 +4,7 @@ import type { FxEvent, Projectile } from '../../sim/types';
 import type { Terrain } from '../../sim/terrain';
 import type { FireLights } from '../fireLights';
 import { bandRamp } from '../post/postSettings';
+import { isTorpedo } from '../../sim/naval/navalFire';
 import { isMissile, missileAt } from '../missiles';
 import { muzzleShift } from '../unitModels';
 import type { ScarSink } from './decals';
@@ -55,6 +56,8 @@ const TRAIL_ROCKET: TrailLook = { width: 1.7, grow: 2, life: 3.2, alpha: 0.9, sp
 /** ... and one of a salvo: its motor burns for the first SALVO_BURN_S of the flight, then only a thread is left (a battery has up to 108 of them in the air at once; their way is nearly straight: long segments). */
 const TRAIL_SALVO: TrailLook = { width: 1.3, grow: 2.2, life: 5, alpha: 0.7, spacing: 8, maxGap: 0.08, rise: 0.3, wind: 0.6 };
 const TRAIL_COAST: TrailLook = { width: 0.6, grow: 1.2, life: 2.4, alpha: 0.28, spacing: 17, maxGap: 0.15, rise: 0.25, wind: 0.6 };
+/** A torpedo just under the water: a white line of bubbles that spreads and fades. */
+const TRAIL_TORPEDO: TrailLook = { width: 1.1, grow: 0.5, life: 7, alpha: 0.85, spacing: 5, maxGap: 0.3, rise: 0, wind: 0 };
 const SALVO_BURN_S = 2.2;
 /** The ballistic missile: a thick white column as long as its motor burns, that stands over the field for a while. */
 const TRAIL_MISSILE: TrailLook = { width: 4.2, grow: 3.2, life: 16, alpha: 0.95, spacing: 9, maxGap: 0.08, rise: 0.2, wind: 0.5 };
@@ -386,6 +389,7 @@ export class FxRouter {
     const life = Math.max(1 / 240, dt * 1.02);
     for (const p of list) {
       if (isMissile(p)) { this.missile(p, alpha, dt, life); continue; }
+      if (isTorpedo(p)) { trails.track(p.id, p.prev.x + (p.pos.x - p.prev.x) * alpha, p.pos.y + 0.35, p.prev.z + (p.pos.z - p.prev.z) * alpha, TRAIL_TORPEDO, p.id); continue; }
       const x = p.prev.x + (p.pos.x - p.prev.x) * alpha;
       const y = p.prev.y + (p.pos.y - p.prev.y) * alpha;
       const z = p.prev.z + (p.pos.z - p.prev.z) * alpha;

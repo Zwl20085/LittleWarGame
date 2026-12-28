@@ -1,7 +1,7 @@
 import { LEVELS } from '../sim/orderPriority';
 import { shipCapacity } from '../sim/naval/seaSupply';
 import { groupOf } from '../sim/groups/battleGroups';
-import { isMerchant, isSupplyShip, isTroopShip, isWarship } from '../sim/naval/ships';
+import { isMerchant, isSupplyShip, isTroopShip, isWarship, hasTubes, loadsOf } from '../sim/naval/ships';
 import { aliveMembers } from '../sim/formulas';
 import { packRounds, roundsMax, type RoundKind } from '../sim/rounds';
 import { tows } from '../sim/tow';
@@ -121,6 +121,7 @@ export class SelectionPanel {
     const s = u.ship!;
     const kv = (label: string, v: string, cls = ''): HTMLElement => h('div', { class: 'kv' }, h('span', {}, label), h('b', { class: cls }, v));
     if (isSupplyShip(u)) this.el.append(this.meter(t('ship.cargo'), s.sp, shipCapacity(w)), kv(t('ship.trucks'), String(s.aboard.length)));
+    if (hasTubes(u)) this.el.append(kv(t('ship.fish'), `${s.fish} / ${loadsOf(u)}`));
     if (isTroopShip(u)) this.el.append(kv(t('ship.men'), String(s.aboard.length)));
     if (s.task.kind === 'trade') this.el.append(this.meter(t('ship.goods'), s.task.left * 100, 100));
     const to = s.task.kind === 'haul' ? s.task.dest : s.task.kind === 'port' || s.task.kind === 'unload' || s.task.kind === 'blockade' || s.task.kind === 'trade' ? s.task.place : s.task.kind === 'load' ? s.task.dest : null;

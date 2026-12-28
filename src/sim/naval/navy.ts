@@ -8,10 +8,11 @@ import type { World } from '../world';
 import { fleetSecond } from './fleetPlan';
 import { batteryGuns, shipGuns } from './navalFire';
 import { craftTick } from './seaLift';
-import { batterySecond, carryTrucks, shipSecond } from './navalExec';
+import { batterySecond, carryTrucks, launch, shipSecond } from './navalExec';
+import { shipAirSecond } from './shipAir';
 import { sailTick } from './seaNav';
 import { merchantGone, tradeSecond } from './seaTrade';
-import { BATTERY, HOME_PORT, isMerchant, isWarship, navyOf } from './ships';
+import { BATTERY, DIVE, HOME_PORT, dived, isMerchant, isWarship, navyOf } from './ships';
 
 /** The sea's part of a tick (sim.step): motion and orders before the weapons, guns with them, sight with everybody's. */
 export const SEA_SIGHT = {
@@ -41,7 +42,7 @@ function homeGuns(world: World, h: HarbourDef): V3[] {
   return out;
 }
 
-/** The roster at the start of a match: a battery at every port, the heavy guns at every side's home port. */
+/** The roster at the start of a match: a battery at every port, the heavy guns and the first ships at every side's home port. */
 export function initNavy(world: World): void {
   const all = world.map.sea?.harbours ?? [];
   const ownerOf = (h: HarbourDef): number => world.objectives.find((o) => o.id === h.place)?.owner ?? -1;
@@ -54,6 +55,15 @@ export function initNavy(world: World): void {
     const home = homes.indexOf(h);
     if (p) p.battery = { hp: BATTERY.hp, cooldown: 0, hitAt: -1e9, dir: Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x), home, guns: home >= 0 ? homeGuns(world, h) : [], next: 0 };
   }
+  firstShips(world);
+}
+
+/** The fleet a side has when the war begins: a battleship, and one destroyer to so much of the size of the armies (at the size of the game: 3). */
+const FIRST_PER_SCALE = 12;
+/** ... and who holds no home port has none; in a war too small for destroyers there is no battleship either. */
+function firstShips(world: World): void {
+  const n = Math.floor((world.data.rules.proposed_defaults.army_scale ?? 1) / FIRST_PER_SCALE);
+  for (const p of world.places) if (p.battery && p.battery.home >= 0) for (let k = 0; k < (n > 0 ? n + 1 : 0); k++) launch(world, world.factions[p.battery.home], k === 0 ? 'battleship' : 'destroyer', p.id, true);
 }
 
 export function seaTick(world: World): void {
@@ -62,6 +72,7 @@ export function seaTick(world: World): void {
   if (world.tick % hz === 0) {
     for (const f of world.factions) if (f.alive) {
       fleetSecond(world, f);
+      shipAirSecond(world, f);
       if ((Math.floor(world.tick / hz) + f.id) % 2 !== 0) tradeSecond(world, f);
     }
     for (const p of world.places) batterySecond(world, p);
@@ -115,6 +126,12 @@ export function seaSight(world: World, f: number, vis: Set<number>): void {
     if (t.hp <= 0 || !world.isHostile(f, t.owner) || vis.has(t.id)) continue;
     // (gun flashes carry)
     const loud = world.time - t.lastFiredAt < 4 ? 1.25 : 1;
+    if (dived(world, t)) {
+      // (her periscope; the listening gear of the destroyers; the tracks of her torpedoes give her away for a while)
+      const far = world.time - t.lastFiredAt < DIVE.loudS ? DIVE.loudM : 0;
+      if (world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= Math.max(far, u.def.id === 'destroyer' ? DIVE.hunterM : DIVE.seenM))) vis.add(t.id);
+      continue;
+    }
     let seen = false;
     for (const u of world.ships) if (u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= SEA_SIGHT.shipM * loud * (isWarship(u) ? 1 : 0.7)) { seen = true; break; }
     if (!seen) for (const h of world.map.sea!.harbours) {

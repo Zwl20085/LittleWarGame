@@ -1,5 +1,5 @@
 import { AIR } from '../airTable';
-import { airfield, buyPlane, planesOf, sendPlane } from '../air';
+import { airfield, buyPlane, nearestReady, planesFor, planesOf, sendPlane } from '../air';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import { allyGround } from '../pactGround';
@@ -29,7 +29,7 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
   if (!c.at || !Number.isFinite(c.at.x) || !Number.isFinite(c.at.z) || !w.terrain.inBounds(c.at.x, c.at.z)) return fail('OUT_OF_BOUNDS');
   const at = { x: c.at.x, z: c.at.z };
   if (c.type === 'flyRecon') {
-    const all = planesOf(w, f.id, 'recon');
+    const all = planesFor(w, f.id, 'recon');
     if (!all.length) return fail('NO_PLANE');
     // (the one that is at his place, or any in the air; else the next that is ready goes: airPlan.thinkAir)
     const up = all.filter((x) => x.state === 'out' || x.state === 'over');
@@ -47,10 +47,10 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
     f.air = { ...f.air, raid: at }; // (they go together, as soon as they are ready: airPlan.raid)
     return OK;
   }
-  const mine = planesOf(w, f.id, 'attack');
+  const mine = planesFor(w, f.id, 'attack');
   if (!mine.length) return fail('NO_PLANE');
   // one that stands ready, or one on its way for the staff; else the next to be ready goes there
-  const p = mine.find((x) => x.state === 'ready');
+  const p = nearestReady(w, mine, at);
   const on = p ? null : mine.find((x) => x.state === 'out' && !x.ordered);
   if (p) sendPlane(p, at, null, true);
   else if (on) { on.aim = at; on.targetId = null; on.dump = null; on.ordered = true; }

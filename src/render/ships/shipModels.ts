@@ -332,6 +332,62 @@ function battleship(): Omit<ShipModel, 'far'> {
   };
 }
 
+/** A submarine: a slim pressure hull with a flat casing, the tower amidships, one gun; at sea only the tower and a line of the casing show. */
+function submarine(): Omit<ShipModel, 'far'> {
+  const f: Form = { L: 62, B: 6, bow: 2.6, mid: 1.7, stern: 1.2, fine: 0.42, full: 0.42, transom: 0.12 };
+  const k = new Kit();
+  hull(k, f);
+  const d = sheer(f, 0.5);
+  k.box(48, 0.35, 2.4, 0, d + 0.1, 0, C.steel);
+  // The tower with its open bridge, periscopes, wireless mast.
+  house(k, 8.5, 2.6, 2.8, 2, d + 1.4, C.house);
+  house(k, 5, 1.8, 2.3, 2.6, d + 3.5, C.house);
+  k.box(0.15, 0.6, 1.8, 5.15, d + 3.7, 0, C.glass);
+  k.cyl(0.14, 0.18, 3.6, 6, 1.6, d + 6, 0, C.dark); k.cyl(0.1, 0.12, 4.6, 6, 0.6, d + 6.4, 0, C.dark);
+  for (const s of [1, -1]) {
+    k.box(3.4, 0.2, 2, 22, d - 0.5, s * 2.9, C.steel); // planes at the bow
+    for (let i = 0; i < 9; i++) if (fine) k.box(1.1, 0.12, 0.3, -20 + i * 2.1, d + 0.02, s * 1.5, C.dark);
+  }
+  k.rod(0.12, 5, 6, 13.5, d + 1.7, 0, C.steel, 0); k.box(1.4, 1, 1, 11.4, d + 1, 0, C.house);
+  aaGun(k, -3.4, d + 0.6, 0);
+  rails(k, f, 0.3, 0.72);
+  const b = new Kit();
+  b.box(4.9, 0.5, 2.5, 2.6, d + 4.2, 0, C.white);
+  b.box(3, 0.1, 2.2, 20, d + 0.36, 0, C.white);
+  return { hull: k.build(), turret: null, mounts: [], band: b.build(), funnels: [], lengthM: f.L, beamM: f.B };
+}
+
+/** A carrier: a long flat deck over the hull, the island to starboard, light guns in galleries along the sides. */
+function carrier(): Omit<ShipModel, 'far'> {
+  const f: Form = { L: 130, B: 17, bow: 5.6, mid: 4.6, stern: 4.6, fine: 0.34, full: 0.28, transom: 0.6 };
+  const k = new Kit();
+  hull(k, f);
+  const d = 6.2;
+  // The hangar, and the deck laid over it: planked, with its lines, lifts and arrester wires.
+  k.box(104, 2.2, 14.4, -5, 4.9, 0, C.hull);
+  if (fine) for (let i = 0; i < 9; i++) for (const s of [1, -1]) k.box(6.4, 1.3, 0.12, -47 + i * 10.6, 4.9, s * 7.26, C.dark);
+  k.box(132, 0.5, 20, 0, d, 0, C.deck);
+  for (const s of [1, -1]) k.box(131, 0.55, 0.35, 0, d - 0.02, s * 10, C.steel);
+  for (let i = 0; i < 12; i++) k.box(5.4, 0.04, 0.45, -58 + i * 10.4, d + 0.27, 0, C.white);
+  for (const s of [1, -1]) k.box(118, 0.04, 0.22, -2, d + 0.27, s * 7.8, C.white);
+  for (const x of [33, -14]) { k.box(11, 0.06, 10.4, x, d + 0.26, 0, C.steel); k.box(10.4, 0.07, 9.8, x, d + 0.27, 0, C.wood); }
+  if (fine) for (let i = 0; i < 6; i++) k.box(0.12, 0.1, 17, -56 + i * 3.6, d + 0.32, 0, C.dark);
+  // The island to starboard: bridge, funnel, mast with its aerials.
+  const q = k.child(trs(8, d, 8.2));
+  house(q, 20, 3.4, 3.6, 0, 1.9, C.house);
+  house(q, 9, 2.8, 3.4, 4.4, 5, C.light);
+  house(q, 5, 2.2, 3, 5.2, 7.5, C.house);
+  q.box(0.2, 0.8, 2.6, 7.75, 7.8, 0, C.glass);
+  funnel(q, -4, 3.4, 6.6, 1.7, 0.1);
+  mast(q, 1.4, 6, 11);
+  q.box(0.3, 2.2, 4.2, 1.4, 15.4, 0, C.dark);
+  for (const s of [1, -1]) for (const x of [44, 26, -26, -44]) { k.box(6, 0.3, 2.2, x, d - 1.1, s * 10.6, C.steel); aaGun(k, x + 1.4, d - 1, s * 10.7); aaGun(k, x - 1.4, d - 1, s * 10.7); }
+  for (const s of [1, -1]) boat(k, -58, 4, s * 7.4, 6);
+  const b = new Kit();
+  b.box(8, 0.06, 8, 55, d + 0.29, 0, C.white);
+  return { hull: k.build(), turret: null, mounts: [], band: b.build(), funnels: [{ x: 3.4, y: d + 9.4 }], lengthM: f.L, beamM: 20 };
+}
+
 /** A troop ship: a tall slab of cabins amidships, landing craft slung in davits all along both sides and more of them on the hatches. */
 function troopShip(): Omit<ShipModel, 'far'> {
   const f: Form = { L: 84, B: 13, bow: 8, mid: 5, stern: 5.6, fine: 0.26, full: 0.22, transom: 0.5 };
@@ -421,7 +477,7 @@ export function homeGun(): { base: THREE.BufferGeometry; gun: THREE.BufferGeomet
   return { base: b.build(), gun: gunHouse(9.4, 7.4, 3.8, 1, 0.46, 14) };
 }
 
-const BUILD: Readonly<Record<string, () => Omit<ShipModel, 'far'>>> = { battleship, destroyer, merchant_ship: merchantShip, supply_ship: supplyShip, troop_ship: troopShip };
+const BUILD: Readonly<Record<string, () => Omit<ShipModel, 'far'>>> = { battleship, carrier, submarine, destroyer, merchant_ship: merchantShip, supply_ship: supplyShip, troop_ship: troopShip };
 const cache = new Map<string, ShipModel>();
 export function shipModel(id: string): ShipModel {
   let m = cache.get(id);

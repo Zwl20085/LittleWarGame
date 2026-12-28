@@ -2,7 +2,7 @@ import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from '../
 import type { Unit } from '../types';
 import type { World } from '../world';
 import { SEA } from './coast';
-import { forbidden, specOf } from './ships';
+import { DIVE, forbidden, harbourOf, isSubmarine, specOf } from './ships';
 
 /**
  * WHERE A SHIP CAN SAIL AND HOW IT GETS THERE. A 16 m grid of the navigable water (`SeaDef.open`) with the room round every cell; ways are
@@ -70,6 +70,31 @@ const cellAt = (g: SeaGrid, p: V2): number => clamp(Math.floor(p.z / SEA_NAV.cel
 const mid = (g: SeaGrid, k: number): V2 => ({ x: ((k % g.nx) + 0.5) * SEA_NAV.cellM, z: (Math.floor(k / g.nx) + 0.5) * SEA_NAV.cellM });
 /** Room (m) for a ship at `p`; 0: no ship can be there. */
 export const seaRoom = (g: SeaGrid, p: V2): number => (p.x < 0 || p.z < 0 || p.x >= g.nx * SEA_NAV.cellM || p.z >= g.nz * SEA_NAV.cellM ? 0 : g.room[cellAt(g, p)]);
+
+/** Can a ship sail from the water at `a` to that at `b` at all? */
+export function sameSea(world: World, a: V2, b: V2): boolean {
+  const g = seaGrid(world);
+  const s = g && nearestWater(world, a, 200);
+  const e = g && nearestWater(world, b, 400);
+  return !!g && !!s && !!e && g.comp[cellAt(g, s)] === g.comp[cellAt(g, e)];
+}
+
+/** About how far it is by sea from `a` to `b` (m): round the land, the shorter way. */
+export function seaMiles(world: World, a: V2, b: V2): number {
+  const l = world.map.sea!.land;
+  const w = l.x1 - l.x0;
+  const h = l.z1 - l.z0;
+  // (where a point lies along the coast, from the corner x0 z0 on)
+  const along = (p: V2): number => {
+    const x = clamp(p.x - l.x0, 0, w);
+    const z = clamp(p.z - l.z0, 0, h);
+    const off = [p.z - l.z0, l.x1 - p.x, l.z1 - p.z, p.x - l.x0];
+    const side = off.indexOf(Math.min(...off));
+    return side === 0 ? x : side === 1 ? w + z : side === 2 ? w + h + (w - x) : 2 * w + h + (h - z);
+  };
+  const d = Math.abs(along(a) - along(b));
+  return Math.max(dist(a, b), Math.min(d, 2 * (w + h) - d));
+}
 
 /** The navigable water nearest `p` with `roomM` round it, within `r` (m); null: none. */
 export function nearestWater(world: World, p: V2, r: number, roomM = 1, ok?: (q: V2) => boolean): V2 | null {
@@ -240,6 +265,16 @@ export function halt(u: Unit): void {
 /** Is `u` where its way led? */
 export const arrived = (u: Unit): boolean => u.ship!.pathIdx >= u.ship!.path.length;
 
+/** The most a ship makes now (m/s): less with every hit. */
+export const topSpeed = (world: World, u: Unit): number => u.def.speed * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * (0.55 + (0.45 * u.hp) / u.def.maxHp);
+
+/** Is `u` at the port she was sent to (on the way there she is still at sea)? */
+function inPort(world: World, u: Unit): boolean {
+  const t = u.ship!.task;
+  const h = t.kind === 'port' ? harbourOf(world, t.place) : null;
+  return !!h && (dist(h.exit, u.pos) < DIVE.portM || dist(h.berth, u.pos) < DIVE.portM);
+}
+
 /** One tick of the ship's motion: helm, engines, the water ahead, the other ships. */
 export function sailTick(world: World, u: Unit): void {
   const s = u.ship!;
@@ -247,9 +282,10 @@ export function sailTick(world: World, u: Unit): void {
   if (!g) return;
   const dt = world.dt;
   const spec = specOf(u);
-  const top = u.def.speed * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * (0.55 + (0.45 * u.hp) / u.def.maxHp);
+  const top = topSpeed(world, u) * s.pace;
   u.prev.x = u.pos.x; u.prev.z = u.pos.z;
-  u.y = world.map.sea!.level;
+  const down = world.map.sea!.level - (isSubmarine(u) && !inPort(world, u) ? DIVE.depthM : 0);
+  u.y = u.y < world.map.sea!.level - 40 || !isSubmarine(u) ? down : u.y + Math.max(-DIVE.sinkMps * dt, Math.min(DIVE.sinkMps * dt, down - u.y));
   let want = 0;
   if (s.pathIdx < s.path.length) {
     const look = SEA_NAV.lookM + u.speedNow * SEA_NAV.lookS;

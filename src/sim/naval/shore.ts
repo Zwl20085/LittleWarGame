@@ -5,21 +5,26 @@ import type { World } from '../world';
 import { SEA_SIGHT } from './navy';
 
 /**
- * WHAT ON LAND IS WORTH THE GUNS OF A SHIP: enemies in sight that stand close together, and the enemy's works. One list for each side, looked
+ * WHAT ON LAND IS WORTH THE GUNS OF A SHIP: enemies that stand close together, and the enemy's works. One list for each side, looked
  * up every other second: fleetPlan.ts sends ships to it, navalFire.ts fires at what of it lies within reach of a ship on any other task.
  */
 export const SHORE = {
   /** Nothing farther than this from the side of the land is asked about (m); the guns' own reach decides. */
-  reachM: 900,
-  /** Troops within a square of this size are one mark (m); the fewest of them, and their least worth (population; moving ones count `moving`). */
-  clumpM: 45, least: 2, worth: 6, moving: 0.6, dugIn: 1.3,
+  reachM: 1300,
+  /** No ship lays its guns nearer than this to a hostile headquarters (m): a capital falls to the army. */
+  hqClearM: 260,
+  /** Troops within a square of this size are one mark (m); the fewest of them, and their least worth (population; moving ones count `moving`, those not in sight now `hidden`). */
+  clumpM: 90, least: 2, worth: 6, moving: 0.6, dugIn: 1.3, hidden: 0.6,
   /** A factory, recruiting office or depot, in the same measure. */
   works: 18,
   lookS: 2, most: 40,
 } as const;
 
-/** `fixed`: it will still be there when a ship has come. */
-export interface Mark { readonly at: V2; readonly worth: number; readonly fixed: boolean }
+/** `fixed`: it will still be there when a ship has come; `seen`: in sight now (only that is fired at), else known to have been there. */
+export interface Mark { readonly at: V2; readonly worth: number; readonly fixed: boolean; readonly seen: boolean }
+
+/** Is `p` too near a headquarters hostile to `f` for the guns of a ship? */
+export const nearHq = (world: World, f: number, p: V2): boolean => world.factions.some((o) => o.alive && world.isHostile(f, o.id) && dist(world.hqPos(o.id), p) < SHORE.hqClearM);
 
 const seen = new WeakMap<World, { at: number; marks: readonly Mark[] }[]>();
 
@@ -41,17 +46,22 @@ function look(world: World, f: number): Mark[] {
   // (a work is seen by the troops and from the ships of the side, as a unit is)
   const inSight = (p: V2): boolean => pointSeen(world, f, p) || world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, p) <= u.def.vision && world.terrain.los(u.pos.x, u.y + SEA_SIGHT.mastM, u.pos.z, p.x, world.terrain.heightAt(p.x, p.z) + 8, p.z));
   const c = SHORE.clumpM;
-  const cells = new Map<number, { x: number; z: number; v: number; n: number }>();
+  const cells = new Map<number, { x: number; z: number; v: number; n: number; seen: boolean }>();
   for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.rail || !world.isHostile(f, u.owner) || inland(u.pos) || !shellable(world, f, u)) continue;
-    const v = Math.max(1, u.def.population) * (u.fixed || u.fortId !== null ? SHORE.dugIn : u.moving ? SHORE.moving : 1);
-    const k = Math.floor(u.pos.z / c) * 4096 + Math.floor(u.pos.x / c);
+    if (u.hp <= 0 || u.rail || !world.isHostile(f, u.owner) || inland(u.pos)) continue;
+    const sees = shellable(world, f, u);
+    const p = sees || world.knows(f, u) ? u.pos : world.lastSeen[f]?.get(u.id)?.pos;
+    if (!p) continue;
+    const v = Math.max(1, u.def.population) * (u.fixed || u.fortId !== null ? SHORE.dugIn : u.moving ? SHORE.moving : 1) * (sees ? 1 : SHORE.hidden);
+    const k = (Math.floor(p.z / c) * 4096 + Math.floor(p.x / c)) * 2 + (sees ? 1 : 0);
     const e = cells.get(k);
-    if (e) { e.x += u.pos.x * v; e.z += u.pos.z * v; e.v += v; e.n++; } else cells.set(k, { x: u.pos.x * v, z: u.pos.z * v, v, n: 1 });
+    if (e) { e.x += p.x * v; e.z += p.z * v; e.v += v; e.n++; } else cells.set(k, { x: p.x * v, z: p.z * v, v, n: 1, seen: sees });
   }
   const out: Mark[] = [];
-  for (const e of cells.values()) if (e.n >= SHORE.least && e.v >= SHORE.worth) out.push({ at: { x: e.x / e.v, z: e.z / e.v }, worth: e.v, fixed: false });
-  for (const b of world.econ) if (!b.ruined && b.hp > 0 && b.owner >= 0 && world.isHostile(f, b.owner) && !inland(b.pos) && inSight(b.pos)) out.push({ at: { x: b.pos.x, z: b.pos.z }, worth: SHORE.works, fixed: true });
+  const free = (p: V2): boolean => !nearHq(world, f, p);
+  for (const e of cells.values()) if (e.n >= SHORE.least && e.v >= SHORE.worth && free({ x: e.x / e.v, z: e.z / e.v })) out.push({ at: { x: e.x / e.v, z: e.z / e.v }, worth: e.v, fixed: false, seen: e.seen });
+  for (const b of world.econ) if (!b.ruined && b.hp > 0 && b.owner >= 0 && world.isHostile(f, b.owner) && !inland(b.pos) && free(b.pos) && inSight(b.pos)) out.push({ at: { x: b.pos.x, z: b.pos.z }, worth: SHORE.works, fixed: true, seen: true });
   out.sort((a, b) => b.worth - a.worth);
-  return out.slice(0, SHORE.most);
+  // (what nobody sees now does not crowd out what can be fired at)
+  return [...out.filter((k) => k.seen).slice(0, SHORE.most), ...out.filter((k) => !k.seen).slice(0, SHORE.most)];
 }
