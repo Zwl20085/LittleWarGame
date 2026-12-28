@@ -1,5 +1,5 @@
 """
-Rifle-squad soldier (6.2 model): lofted, skinned figure and rigid kit (soldier_body.py), three levels of
+Rifle-squad soldier (6.2 model): lofted, skinned figure and rigid kit (soldier_body.py), four levels of
 detail, one painted and baked texture atlas, every clip of soldier_rig.py sampled into quantized
 vertex-animation textures. Run from the repo root with Blender's Python (`pip install bpy`), then
 make the compressed textures:
@@ -8,7 +8,7 @@ make the compressed textures:
     python assets-src/textures/make_ktx2.py --only units/rifleman
 
 Writes under public/assets/units/ (or $UNIT_OUT):
-  rifleman.glb      meshes lod0 / lod1 / lod2 in the rest pose; UVs into the atlas; custom
+  rifleman.glb      meshes lod0 .. lod3 in the rest pose; UVs into the atlas; custom
                     attributes _vid (VAT column) and _var (kit bits)
   rifleman.png      1024 atlas: sRGB albedo x baked AO in RGB, faction mask in A (cloth = 1)
   rifleman_dirt.png 512: where mud gathers
@@ -26,7 +26,7 @@ import sys
 import bpy
 import bmesh
 import numpy as np
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import unitkit as K  # noqa: E402
@@ -38,7 +38,7 @@ import tankpaint as TP  # noqa: E402
 REPO = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = os.environ.get('UNIT_OUT') or os.path.join(REPO, 'public', 'assets', 'units')
 ATLAS = B.ATLAS
-LOD_PPM = [9.0, 3.0]
+LOD_PPM = [9.0, 3.0, 1.5]
 # The kit is decimated per level (the figure is not: it is lofted anew).
 KIT_RATIO = (1.0, 0.45, 0.22)
 # Ambient occlusion: how dark a fully covered texel gets.
@@ -303,8 +303,34 @@ def kit_level(kit0, d, ratio):
     return o
 
 
+def far_kit(kit):
+    """Level 3's kit: boxes that take their colour from one well lit texel of the same paint in the baked atlas."""
+    me = kit.data
+    uv = me.uv_layers[0].data
+    best = {}
+    for p in me.polygons:
+        name = me.materials[p.material_index].name
+        score = p.area * (1.5 + p.normal.z)
+        if score > best.get(name, (0, None))[0]:
+            best[name] = (score, sum((uv[i].uv for i in p.loop_indices), Vector((0, 0))) / len(p.loop_indices))
+    out = B.far_parts()
+    for o in out:
+        layer = o.data.uv_layers.active or o.data.uv_layers.new(name='UVMap')
+        layer.name = 'UVMap'
+        for d in layer.data:
+            d.uv = best[o.data.materials[0].name][1]
+    far = K.join(out, 'far')
+    bm = bmesh.new()
+    bm.from_mesh(far.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+    bm.to_mesh(far.data)
+    bm.free()
+    return far
+
+
 def build_levels(kit):
-    return [K.join([*B.build_lofts(d), kit_level(kit, d, ratio)], f'lod{d}') for d, ratio in enumerate(KIT_RATIO)]
+    near = [K.join([*B.build_lofts(d), kit_level(kit, d, ratio)], f'lod{d}') for d, ratio in enumerate(KIT_RATIO)]
+    return near + [K.join([*B.build_lofts(3), far_kit(kit)], 'lod3')]
 
 
 def main():

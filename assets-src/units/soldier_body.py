@@ -164,9 +164,9 @@ def _bump(at, width, h):
 
 def jacket_rings():
     # (z, x centre, half depth, half width, coarsest level, squareness)
-    rows = [(0.955, 0.0, 0.10, 0.13, 0, 2.2), (0.80, 0.0, 0.14, 0.18, 0, 2.3), (0.805, 0.0, 0.156, 0.196, 2, 2.3), (0.90, 0.0, 0.146, 0.182, 0, 2.3), (0.985, 0.002, 0.131, 0.16, 2, 2.3),
-            (1.04, 0.003, 0.131, 0.16, 0, 2.3), (1.10, 0.006, 0.147, 0.186, 1, 2.4), (1.20, 0.012, 0.158, 0.203, 0, 2.5), (1.30, 0.008, 0.156, 0.214, 2, 2.5), (1.375, -0.002, 0.135, 0.208, 0, 2.4),
-            (1.425, -0.008, 0.112, 0.16, 1, 2.2), (1.45, -0.004, 0.086, 0.098, 2, 2.0), (1.495, 0.004, 0.078, 0.084, 0, 2.0), (1.49, 0.004, 0.062, 0.066, 0, 2.0)]
+    rows = [(0.955, 0.0, 0.10, 0.13, 0, 2.2), (0.80, 0.0, 0.14, 0.18, 0, 2.3), (0.805, 0.0, 0.156, 0.196, 3, 2.3), (0.90, 0.0, 0.146, 0.182, 0, 2.3), (0.985, 0.002, 0.131, 0.16, 2, 2.3),
+            (1.04, 0.003, 0.131, 0.16, 0, 2.3), (1.10, 0.006, 0.147, 0.186, 1, 2.4), (1.20, 0.012, 0.158, 0.203, 0, 2.5), (1.30, 0.008, 0.156, 0.214, 3, 2.5), (1.375, -0.002, 0.135, 0.208, 0, 2.4),
+            (1.425, -0.008, 0.112, 0.16, 1, 2.2), (1.45, -0.004, 0.086, 0.098, 3, 2.0), (1.495, 0.004, 0.078, 0.084, 0, 2.0), (1.49, 0.004, 0.062, 0.066, 0, 2.0)]
     return [Ring((x, 0, z), rx * BULK, ry * (BULK if z < 1.25 else 1.0), lod, sq=sq) for z, x, rx, ry, lod, sq in rows]
 
 
@@ -190,48 +190,48 @@ def _limb(pts, rows, u, v):
 
 def lofts():
     """[(Loft, mirrored)]: a mirrored part shares its twin's rectangle and is not baked."""
-    out = [(Loft('jacket', jacket_rings(), (16, 8, 5), (0, 0, 420, 340), _weigh_jacket, P.jacket), False)]
+    out = [(Loft('jacket', jacket_rings(), (16, 8, 5, 4), (0, 0, 420, 340), _weigh_jacket, P.jacket), False)]
     for side, sgn in (('L', 1), ('R', -1)):
         y = sgn * R.HIP_W
-        leg = [(0.955, 0.0, 0.088, 0.076, 0, 2.2), (0.86, 0.0, 0.108, 0.095, 2, 2.2), (0.70, 0.004, 0.103, 0.095, 0, 2.1), (0.575, 0.008, 0.09, 0.086, 0, 2.1), (KNEE, 0.012, 0.086, 0.082, 2, 2.1),
-               (0.43, 0.004, 0.086, 0.083, 0, 2.1), (0.355, -0.006, 0.092, 0.088, 1, 2.1), (0.315, -0.004, 0.077, 0.073, 2, 2.0)]
+        leg = [(0.955, 0.0, 0.088, 0.076, 0, 2.2), (0.86, 0.0, 0.108, 0.095, 3, 2.2), (0.70, 0.004, 0.103, 0.095, 0, 2.1), (0.575, 0.008, 0.09, 0.086, 0, 2.1), (KNEE, 0.012, 0.086, 0.082, 3, 2.1),
+               (0.43, 0.004, 0.086, 0.083, 0, 2.1), (0.355, -0.006, 0.092, 0.088, 1, 2.1), (0.315, -0.004, 0.077, 0.073, 3, 2.0)]
         # From the bottom up, like every part: the paint's light comes from above.
         rings = [Ring((x, y * (1.03 if z > 0.6 else 1.0), z), rx * BULK, ry * BULK, lod, sq=sq) for z, x, rx, ry, lod, sq in reversed(leg)]
-        out.append((Loft('trousers' + side, rings, (10, 6, 4), (420, 0, 200, 340), _weigh_leg(side), P.trousers((0.09, R.HIP_W, KNEE), (0.05, R.HIP_W, 0.88)), cap=(False, False)), sgn < 0))
-        shaft = [(0.07, 0.004, 0.056, 0.05, 2), (0.12, 0.002, 0.06, 0.054, 0), (0.2, -0.002, 0.064, 0.06, 0), (0.28, -0.006, 0.072, 0.067, 0), (0.335, -0.004, 0.07, 0.066, 2)]
-        out.append((Loft('gaiter' + side, [Ring((x, y, z), rx * BULK, ry * BULK, lod) for z, x, rx, ry, lod in shaft], (8, 5, 3), (780, 0, 130, 110), _weigh_gaiter(side), P.gaiter, cap=(False, False)), sgn < 0))
+        out.append((Loft('trousers' + side, rings, (10, 6, 4, 3), (420, 0, 200, 340), _weigh_leg(side), P.trousers((0.09, R.HIP_W, KNEE), (0.05, R.HIP_W, 0.88)), cap=(False, False)), sgn < 0))
+        shaft = [(0.07, 0.004, 0.056, 0.05, 3), (0.12, 0.002, 0.06, 0.054, 0), (0.2, -0.002, 0.064, 0.06, 0), (0.28, -0.006, 0.072, 0.067, 0), (0.335, -0.004, 0.07, 0.066, 3)]
+        out.append((Loft('gaiter' + side, [Ring((x, y, z), rx * BULK, ry * BULK, lod) for z, x, rx, ry, lod in shaft], (8, 5, 3, 3), (780, 0, 130, 110), _weigh_gaiter(side), P.gaiter, cap=(False, False)), sgn < 0))
         # The boot runs from heel to toe: (x, half width, half height, level); flat soles.
-        foot = [(-0.085, 0.03, 0.036, 0), (-0.07, 0.044, 0.054, 2), (0.0, 0.05, 0.062, 0), (0.055, 0.053, 0.05, 0), (0.12, 0.059, 0.04, 2), (0.175, 0.052, 0.034, 0), (0.205, 0.03, 0.024, 2)]
+        foot = [(-0.085, 0.03, 0.036, 0), (-0.07, 0.044, 0.054, 3), (0.0, 0.05, 0.062, 0), (0.055, 0.053, 0.05, 0), (0.12, 0.059, 0.04, 2), (0.175, 0.052, 0.034, 0), (0.205, 0.03, 0.024, 3)]
         turn = Matrix.Rotation(sgn * 0.12, 3, 'Z')
         rings = [Ring(Vector((0, y, h)) + turn @ Vector((x, 0, 0)), h, w * BULK, lod, u=Vector((0, 0, 1)), v=turn @ Vector((0, -1, 0)), sq=2.9) for x, w, h, lod in foot]
-        out.append((Loft('boot' + side, rings, (8, 4, 3), (780, 110, 190, 120), _rigid('foot' + side), P.boot), sgn < 0))
+        out.append((Loft('boot' + side, rings, (8, 4, 3, 3), (780, 110, 190, 120), _rigid('foot' + side), P.boot, far_cap=True), sgn < 0))
         o = R.arm_point(sgn, 0.0)
         d = R.arm_point(sgn, 1.0) - o
         side_v = d.cross(X)
-        arm = [(-0.075, 0.056, 0.045, 0), (-0.03, 0.074, 0.066, 2), (0.05, 0.079, 0.073, 1), (0.15, 0.072, 0.068, 0), (0.245, 0.066, 0.065, 0), (R.UPPER, 0.066, 0.065, 2), (0.34, 0.066, 0.064, 0),
-               (0.44, 0.06, 0.057, 0), (0.475, 0.054, 0.05, 0), (0.478, 0.061, 0.057, 0), (0.525, 0.054, 0.049, 2), (0.525, 0.04, 0.035, 0)]
+        arm = [(-0.075, 0.056, 0.045, 0), (-0.03, 0.074, 0.066, 3), (0.05, 0.079, 0.073, 1), (0.15, 0.072, 0.068, 0), (0.245, 0.066, 0.065, 0), (R.UPPER, 0.066, 0.065, 3), (0.34, 0.066, 0.064, 0),
+               (0.44, 0.06, 0.057, 0), (0.475, 0.054, 0.05, 0), (0.478, 0.061, 0.057, 0), (0.525, 0.054, 0.049, 3), (0.525, 0.04, 0.035, 0)]
         elbow = tuple(R.arm_point(1, R.UPPER))
-        out.append((Loft('sleeve' + side, _limb((o, d), [(*r, 2.0) for r in arm], X, side_v), (10, 5, 3), (620, 0, 160, 300), _weigh_sleeve(side, sgn), P.sleeve(elbow, tuple(R.arm_point(1, 0.03)))), sgn < 0))
+        out.append((Loft('sleeve' + side, _limb((o, d), [(*r, 2.0) for r in arm], X, side_v), (10, 5, 3, 3), (620, 0, 160, 300), _weigh_sleeve(side, sgn), P.sleeve(elbow, tuple(R.arm_point(1, 0.03)))), sgn < 0))
         palm = [(0.5, 0.034, 0.03, 2, 2.2), (0.545, 0.041, 0.031, 0, 2.4), (0.59, 0.052, 0.036, 0, 2.6), (0.635, 0.05, 0.037, 0, 2.6), (0.668, 0.034, 0.025, 2, 2.4)]
         out.append((Loft('hand' + side, _limb((o, d), palm, X, side_v), (7, 4, 3), (780, 230, 110, 100), _rigid('fore' + side), P.hand, cap=(False, True), lod=1), sgn < 0))
     s, h0 = HEAD_SCALE, Vector((0, 0, NECK - HEAD_DROP))
     nose = _bump(0.0, 0.2, 0.021)
-    skull = [(-0.03, 0.002, 0.056, 0.056, 2), (0.05, 0.004, 0.053, 0.053, 0), (0.088, 0.012, 0.062, 0.056, 0), (0.106, 0.022, 0.08, 0.06, 0), (0.135, 0.018, 0.085, 0.068, 2), (0.158, 0.012, 0.089, 0.074, 0),
-             (0.185, 0.008, 0.091, 0.077, 1), (0.215, 0.006, 0.094, 0.079, 0), (0.262, 0.0, 0.092, 0.077, 2), (0.29, -0.004, 0.066, 0.056, 0), (0.304, -0.004, 0.03, 0.026, 0)]
+    skull = [(-0.03, 0.002, 0.056, 0.056, 3), (0.05, 0.004, 0.053, 0.053, 0), (0.088, 0.012, 0.062, 0.056, 0), (0.106, 0.022, 0.08, 0.06, 0), (0.135, 0.018, 0.085, 0.068, 3), (0.158, 0.012, 0.089, 0.074, 0),
+             (0.185, 0.008, 0.091, 0.077, 1), (0.215, 0.006, 0.094, 0.079, 0), (0.262, 0.0, 0.092, 0.077, 3), (0.29, -0.004, 0.066, 0.056, 0), (0.304, -0.004, 0.03, 0.026, 0)]
     rings = [Ring(h0 + Vector((x, 0, z)) * s, rx * s, ry * s, lod, sq=2.15, push=nose if 0.15 < z < 0.17 else _bump(0.0, 0.22, 0.01) if 0.17 < z < 0.2 else None) for z, x, rx, ry, lod in skull]
-    out.append((Loft('head', rings, (12, 6, 5), (0, 340, 250, 250), _weigh_head, P.head(s, h0), cap=(False, True)), False))
+    out.append((Loft('head', rings, (12, 6, 5, 4), (0, 340, 250, 250), _weigh_head, P.head(s, h0), cap=(False, True)), False))
     # Helmet: a deep steel shell, lower at the back and sides, with a flared worn rim.
-    shell = [(0.225, 0.092, 0.080, 0, 0.022), (0.192, 0.112, 0.097, 0, 0.03), (0.186, 0.142, 0.126, 2, 0.032), (0.198, 0.143, 0.127, 0, 0.032), (0.222, 0.122, 0.108, 1, 0.02), (0.258, 0.117, 0.104, 1, 0.008), (0.29, 0.097, 0.087, 2, 0.0),
+    shell = [(0.225, 0.092, 0.080, 0, 0.022), (0.192, 0.112, 0.097, 0, 0.03), (0.186, 0.142, 0.126, 3, 0.032), (0.198, 0.143, 0.127, 0, 0.032), (0.222, 0.122, 0.108, 1, 0.02), (0.258, 0.117, 0.104, 1, 0.008), (0.29, 0.097, 0.087, 3, 0.0),
              (0.313, 0.064, 0.058, 0, 0.0), (0.325, 0.027, 0.025, 2, 0.0)]
     rings = [Ring(h0 + Vector((-0.002, 0, z)) * s, rx * s, ry * s, lod, sq=2.05, tilt=tl * s) for z, rx, ry, lod, tl in shell]
-    out.append((Loft('helmet', rings, (14, 8, 6), (0, 590, 380, 200), _rigid('head'), P.helmet, var=HELMET), False))
+    out.append((Loft('helmet', rings, (14, 8, 6, 5), (0, 590, 380, 200), _rigid('head'), P.helmet, var=HELMET, far_cap=True), False))
     # The launcher man's tube, on the weapon frame.
     gun = R.rest_frames()['gun']
     x, y, z = (gun.to_3x3().col[i].copy() for i in range(3))
     tube = [(-0.33, 0.07, 1), (-0.23, 0.05, 0), (0.56, 0.05, 1), (0.58, 0.068, 0), (0.68, 0.068, 1), (0.82, 0.012, 1)]
     rings = [Ring(gun @ Vector((at, 0, 0.05)), rad, rad, lod, u=y, v=z) for at, rad, lod in tube]
     rings[0].lod = rings[-1].lod = 2
-    out.append((Loft('launcher', rings, (8, 4, 3), (254, 344, 126, 120), _rigid('gun'), P.steel, var=LAUNCHER, fill=False), False))
+    out.append((Loft('launcher', rings, (8, 4, 3), (254, 344, 126, 120), _rigid('gun'), P.steel, var=LAUNCHER, lod=2, fill=False), False))
     return out
 
 
@@ -395,6 +395,16 @@ def gun_parts():
     for s in (1, -1):
         out.append(bx('gun', 'steel', (0.36, 0.012, 0.012), (0.6, s * 0.022, -0.005), var=GUNNER, lod=0))
     return out
+
+
+def far_parts():
+    """The far figure's kit (level 3): a box for the pack, one for the weapon, one for a cap, painted in one tone."""
+    s = HEAD_SCALE
+    return [
+        bx('torso', 'pack', (0.17, 0.33, 0.36), (-0.215, 0, 0.29), var=RIFLE | LAUNCHER | GUNNER | ENGINEER),
+        bx('gun', 'wood', (0.94, 0.045, 0.06), (0.14, 0, 0.0), var=RIFLED | GUNNER | LAUNCHER),
+        bx('head', 'cap', (0.22 * s, 0.215 * s, 0.085 * s), (0, 0, 0.268 * s - HEAD_DROP), var=LEADER | OFFICER | RECON, taper=(1.08, 1.12)),
+    ]
 
 
 def build_kit():
