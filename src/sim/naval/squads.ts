@@ -26,6 +26,8 @@ export const SQUAD = {
   lagM: 480, lagPace: 0.5,
   /** Off the coast she shells, a squadron goes to and fro this far each way (m), at this pace. */
   beatM: 260, beatPace: 0.5,
+  /** What stands this near a beach or the goal of a landing of ours (m) is worth so much more to shell. */
+  beachM: 450, beachMul: 4,
 } as const;
 
 /** Forms the squadrons anew after what has happened: who is gone, sunk, sent home (`fit`: not) or under the player's orders leaves; who is free joins. */
@@ -62,9 +64,8 @@ export function formSquads(world: World, f: Faction, ships: readonly Unit[], fit
   // Destroyers: some for the trade and to raid, the others round the big ships; without any of those, a flotilla of their own.
   // (those that escort a ship stay with her, and are of those that sail alone)
   const escorts = (id: number): boolean => world.unitAlive(id)!.ship!.task.kind === 'escort';
-  const small = ships.filter((u) => u.def.id === 'destroyer');
   const loose = [...free].filter((id) => typeOf(id) === 'destroyer' && !escorts(id));
-  let over = loose.length - Math.max(0, Math.ceil(small.length * SQUAD.alone) - small.filter((u) => escorts(u.id)).length);
+  let over = loose.length - Math.max(0, Math.ceil(ships.filter((u) => u.def.id === 'destroyer').length * SQUAD.alone) - [...free].filter((id) => typeOf(id) === 'destroyer' && escorts(id)).length);
   for (const id of loose) {
     if (over <= 0) break;
     if (put(id, (q) => q.ships.filter((k) => typeOf(k) === 'destroyer').length < SQUAD.small)) over--;
@@ -96,11 +97,11 @@ const STATION_FAR_M = 1500;
 export interface Station { readonly from: V2; readonly at: V2; readonly worth: number }
 
 /** Where ship `u` (with her squadron) lies best to shell the coast: the water from which the most lies in reach, fighting troops of our own near it above all; null: nothing worth it. */
-export function bestStation(world: World, u: Unit, marks: readonly Mark[], hot: readonly Danger[], o: { least: number; frontMul: number; frontM: number; far: number; barred: (a: V2, b: V2) => boolean; taken: readonly V2[] }): Station | null {
+export function bestStation(world: World, u: Unit, marks: readonly Mark[], hot: readonly Danger[], o: { least: number; beaches: readonly V2[]; frontMul: number; frontM: number; far: number; barred: (a: V2, b: V2) => boolean; taken: readonly V2[] }): Station | null {
   const w = u.primary!;
   const flies = spotterOf(world, u) !== null;
   const clear = marks.filter((k) => (k.seen || flies) && !ownNear(world, u.owner, k.at, w.blastRadius + 40));
-  const worth = clear.map((k) => k.worth * (world.spatial.findOwner(k.at.x, k.at.z, o.frontM, 1 << u.owner, (q) => q.hp > 0 && q.primary !== null) !== null ? o.frontMul : 1));
+  const worth = clear.map((k) => k.worth * (o.beaches.some((b) => dist(b, k.at) < SQUAD.beachM) ? SQUAD.beachMul : 1) * (world.spatial.findOwner(k.at.x, k.at.z, o.frontM, 1 << u.owner, (q) => q.hp > 0 && q.primary !== null) !== null ? o.frontMul : 1));
   const call = clear.map((k, i) => worth[i] / (1 + seaMiles(world, k.at, u.pos) / STATION_FAR_M));
   const order = clear.map((_, i) => i).filter((i) => clear[i].fixed || dist(clear[i].at, u.pos) < o.far).sort((a, b) => call[b] - call[a]);
   let best: Station | null = null;

@@ -4,11 +4,11 @@ import type { Faction, Place, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import { segDist } from '../vec';
 import type { World } from '../world';
-import { hasTroops } from '../groups/landing';
+import { hasTroops, landingsOf } from '../groups/landing';
 import { launch, placeOf, setTask } from './navalExec';
 import { approach } from './seaLink';
 import { SQUAD, bestStation, formSquads, landMarks, reachable, squadOf, squadWorth } from './squads';
-import { nearestWater, sameSea, type Danger } from './seaNav';
+import { nearestWater, sameSea, seaMiles, type Danger } from './seaNav';
 import { byLand, dangersFor, planLanes, portsOf } from './seaSupply';
 import { NAVAL_FIRE } from './navalFire';
 import { forbidden, gunReach, harbourOf, homeWorks, isMerchant, isSubmarine, isSupplyShip, isTroopShip, isWarship, knownShips, loadsOf, navyOf, ownWorth, seaRange, shipWorth, shipsOf, specOf, type KnownShip, type ShipOrder, type ShipType, type Squad } from './ships';
@@ -33,6 +33,8 @@ export const FLEET = {
   shellWorth: 7, frontMul: 1.7, frontM: 320, shoreM: 1600, squadShoreM: 9000, blindS: 90,
   /** From this game second on it keeps two troop ships. */
   secondLiftS: 1200,
+  /** A squadron this far by sea from a troop ship counts for half when one is chosen to go with her (m). */
+  joinM: 2500,
   blockadeWorth: 2,
   /** A port's working battery in a fight at sea, in destroyers; what silencing one gains (as `shellWorth`). */
   batteryShips: 1.2, batteryWorth: 24,
@@ -302,8 +304,11 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   const haven = base ? harbourOf(world, base.id)! : null;
   const port = haven?.quay ?? null;
   const reach = base ? gunReach(world, base, f.id) : 0;
-  const wards = shipsOf(world, f.id).filter((u) => isSupplyShip(u) || isMerchant(u));
-  const escortable = (u: Unit): boolean => u.ship!.task.kind === 'haul' || (u.ship!.task.kind === 'trade' && u.ship!.cameAt === null);
+  const wards = shipsOf(world, f.id).filter((u) => isSupplyShip(u) || isMerchant(u) || isTroopShip(u));
+  /** Has she a landing to bring over? */
+  const lifts = (u: Unit): boolean => u.ship!.task.kind === 'lift' && landings.some((g) => g.sea!.ship === u.id && (g.sea!.stage === 'gather' || g.sea!.stage === 'sail'));
+  const landings = landingsOf(world, f.id).filter((g) => g.sea!.stage !== 'port');
+  const escortable = (u: Unit): boolean => u.ship!.task.kind === 'haul' || lifts(u) || (u.ship!.task.kind === 'trade' && u.ship!.cameAt === null);
   const taskOf = (u: Unit): string => u.ship!.task.kind;
   const foesNear = (p: V2, r: number): number => foesAt(known, p, r);
   /** What stands against a ship that goes for `k`, and what goes with her: those near her, those already on their way to it, and the guns of the home port over it. */
@@ -315,6 +320,16 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   const marks = landMarks(world, f.id, FLEET.batteryWorth);
   const tired = (u: Unit): boolean => u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (u.ship!.task.kind === 'port' && (u.hp < u.def.maxHp * FLEET.fit || u.ammo < FLEET.fit));
   if (n.shelter) n.squads = []; else formSquads(world, f, ships, (u) => !tired(u));
+  // A landing sails with the strongest squadron that is free for it (without one with a lone destroyer, below), and that squadron then shells its beach (3.).
+  for (const g of landings) {
+    const ship = world.unitAlive(g.sea!.ship);
+    if (!ship?.ship || !lifts(ship) || ships.some((u) => u.ship!.task.kind === 'escort' && u.ship!.task.ship === ship.id && squadOf(f, u.id))) continue;
+    const free = n.squads.map((q) => world.unitAlive(q.ships[0])!).filter((l) => (RANK[l.ship!.task.kind] ?? 0) < 4 && !barred(l.pos, ship.pos));
+    const value = (l: Unit): number => squadWorth(world, f, l) / (1 + seaMiles(world, l.pos, ship.pos) / FLEET.joinM);
+    const best = free.sort((a, b) => value(b) - value(a) || a.id - b.id)[0];
+    if (best) setTask(world, best, { kind: 'escort', ship: ship.id });
+  }
+  const beaches = landings.filter((g) => g.sea!.stage !== 'gather').map((g) => (g.sea!.stage === 'ashore' ? g.sea!.to : g.sea!.beach));
   for (const q of n.squads) followers(world, q, known, never);
   for (const u of ships) {
     const s = u.ship!;
@@ -385,7 +400,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     if (rank < 3 && u.ammo > 0.5) {
       const strong = squadWorth(world, f, u) >= SQUAD.bold;
       const st = bestStation(world, u, marks, strong ? never : hot, {
-        least: FLEET.shellWorth, frontMul: FLEET.frontMul, frontM: FLEET.frontM, far: squad ? FLEET.squadShoreM : FLEET.shoreM, barred,
+        least: FLEET.shellWorth, beaches, frontMul: FLEET.frontMul, frontM: FLEET.frontM, far: squad ? FLEET.squadShoreM : FLEET.shoreM, barred,
         taken: ships.filter((o) => o !== u).flatMap((o) => (o.ship!.task.kind === 'support' ? [o.ship!.task.from] : [])),
       });
       if (st) { s.noShot = null; setTask(world, u, { kind: 'support', at: st.at, from: st.from, shots: 0 }); continue; }

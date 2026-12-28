@@ -292,8 +292,10 @@ export function shipSecond(world: World, u: Unit): void {
       if (!w) { endTask(world, u); return; }
       u.status = 'status.shipEscort';
       const ahead = { x: w.pos.x + Math.cos(w.heading) * 90 - Math.sin(w.heading) * 45, z: w.pos.z + Math.sin(w.heading) * 90 + Math.cos(w.heading) * 45 };
-      const to = nearestWater(world, ahead, 160, 16) ?? w.pos;
-      if (dist(u.pos, w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90, s.player ? [] : forbidden(world, f));
+      // (while a troop ship takes her men aboard: in the roads, clear of the quay)
+      const quay = w.ship!.task.kind === 'lift' ? groupById(world, w.ship!.task.group)?.sea : null;
+      const to = (quay?.stage === 'gather' ? roads(world, u, quay.from) : nearestWater(world, ahead, 160, 16)) ?? w.pos;
+      if (dist(u.pos, quay?.stage === 'gather' ? to : w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90, s.player ? [] : forbidden(world, f));
       return;
     }
     case 'attack': {
