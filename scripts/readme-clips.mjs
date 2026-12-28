@@ -68,7 +68,7 @@ const browser = await chromium.launch({
 });
 
 async function open(war, lang) {
-  const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: war.view ?? VIEW, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => console.error(`[${war.name}] ${e.message}`));
   await page.addInitScript(CLOCK);
   await page.addInitScript((l) => localStorage.setItem('lwg.lang', l), lang);
@@ -135,14 +135,18 @@ async function film(page, war, shot, dir) {
     g.ctx.hudHidden = !s.hud;
     g.hud.hiddenHint.style.visibility = 'hidden';
     g.renderer.setDiorama(!s.ink);
+    const r = g.renderer; // (the game shows some of its ink again on the next frame: hold it)
+    for (const o of [r.front.lines.mesh, r.opArrows.mesh, r.orderLines.group, r.sectorInk.group, r.routeInk.mesh, r.rings.mesh]) {
+      const shown = s.ink || (s.rings && o === r.rings.mesh);
+      Object.defineProperty(o, 'visible', { configurable: true, enumerable: true, ...(shown ? { value: true, writable: true } : { get: () => false, set: () => undefined }) });
+    }
     g.renderer.day.hold = s.day ?? 0.8;
     rig.minElevation = 12;
     rig.lookAt(at.x, at.z);
     rig.setZoom(s.zoom);
     rig.setElevation(s.elev ?? 38);
     rig.setYawGoal(s.yaw ?? at.yaw ?? rig.yaw);
-    const of = s.follow;
-    rig.follow = of ? () => { const p = of.plane ? w.planes.find((o) => o.id === of.plane) : w.units.get(of.unit); return p ? { x: p.pos?.x ?? p.x, z: p.pos?.z ?? p.z } : null; } : null;
+    rig.follow = s.follow ? () => { const u = w.units.get(s.follow); return u ? { x: u.pos.x, z: u.pos.z } : null; } : null;
     rig.zoom = rig.zoomTarget;
     rig.elevationDeg = rig.elevationGoal;
     rig.yaw = rig.yawTarget;
@@ -157,7 +161,8 @@ async function film(page, war, shot, dir) {
   const lead = Math.round((shot.lead ?? LEAD) * FPS);
   const n = Math.round(shot.secs * FPS);
   const picks = stills ? [0, Math.floor(n / 2), n - 1] : null;
-  let mouse = { x: VIEW.width * 0.5, y: VIEW.height * 0.6 };
+  const view = page.viewportSize();
+  let mouse = { x: view.width * 0.5, y: view.height * 0.6 };
   let k = 0;
   for (let i = -lead; i < n; i++) {
     await idle(page);

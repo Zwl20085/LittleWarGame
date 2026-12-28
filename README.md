@@ -57,7 +57,7 @@
 ## Features
 
 <div align="center">
-<img src="docs/media/war-room.webp" width="100%" alt="The war room: a player presses Offensive, picks a place on the map, and the attack is drawn while telegrams from the front arrive on the right" />
+<img src="docs/media/war-room.webp" width="100%" alt="The war room: a player presses Attack and points at a place; the order comes into force while guns fire along the front and telegrams from the troops arrive on the right" />
 <br/><sub><b>One directive for the whole army.</b> Pick a directive and, if you like, click its direction on the map; the battle groups on the left take their tasks from it, each with its state and reason. On the right the troops wire home what happens to them. Do nothing at all, and your staff runs the war.</sub>
 </div>
 <br/>
@@ -72,8 +72,8 @@
     <td><b>Ballistic missiles.</b> The truck stops, raises its missile and fires. About half a minute later everything within 85 m of the aim is flat. All sides see the launch, and those under it are warned: they have that long to get out.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/bombers.webp" width="100%" alt="A formation of heavy bombers flies in, then its bombs fall in a long line across the ground" /></td>
-    <td width="50%"><img src="docs/media/battleships.webp" width="100%" alt="A battleship fires its main guns, then the shells land ashore" /></td>
+    <td width="50%"><img src="docs/media/bombers.webp" width="100%" alt="A formation of heavy bombers flies over a town and its bombs fall all across it" /></td>
+    <td width="50%"><img src="docs/media/battleships.webp" width="100%" alt="Battleships at sea fire their main guns, then the shells land" /></td>
   </tr>
   <tr>
     <td><b>Aircraft of the HQ.</b> Reconnaissance aircraft circle over a place so that the guns can see it, attack aircraft go for troops and supply dumps, and six bombers in formation bomb two or three towns on one way. Anti-aircraft guns bring them down.</td>
@@ -81,7 +81,7 @@
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/assault.webp" width="100%" alt="Infantry squads and enemy defenders exchange fire at close range" /></td>
-    <td width="50%"><img src="docs/media/armour.webp" width="100%" alt="A column of tanks advances across open country" /></td>
+    <td width="50%"><img src="docs/media/armour.webp" width="100%" alt="Tanks and infantry advance along a river while shells land around them" /></td>
   </tr>
   <tr>
     <td><b>Infantry takes the ground.</b> Squads halt to fire, go forward by bounds, shelter behind houses and shoot from their windows. Grenades and rocket launchers decide the last metres. Walls stop bullets, shells and sight until high explosive brings them down.</td>
@@ -96,7 +96,7 @@
     <td><b>Every map is new.</b> A seed makes an island with ranges, rivers, forests, fields, villages, cities, ports and a capital for each side, and one giant landmark. Landmarks give no bonus, but they stop shells and sight.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/overview.webp" width="100%" alt="A whole two-sided war from above: front lines, attack arrows and the coast around the land" /></td>
+    <td width="50%"><img src="docs/media/overview.webp" width="100%" alt="A whole two-sided war from above: the units of both sides, attack arrows, cities and the coast around the land" /></td>
     <td width="50%"><img src="docs/media/howitzers.webp" width="100%" alt="A howitzer battery fires, then its shells land around the target" /></td>
   </tr>
   <tr>

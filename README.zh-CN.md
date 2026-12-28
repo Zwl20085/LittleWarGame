@@ -57,7 +57,7 @@
 ## 特色
 
 <div align="center">
-<img src="docs/media/war-room-zh.webp" width="100%" alt="作战界面：玩家点“进攻”，在地图上选一处，进攻箭头随即画出，右侧不断有前线电报" />
+<img src="docs/media/war-room-zh.webp" width="100%" alt="作战界面：玩家点“进攻”并在地图上指一处，命令生效；战线上炮火不断，右侧不断有部队发来的电报" />
 <br/><sub><b>全军一道总方针。</b>选一道总方针，需要时在地图上点出方向；左侧的战斗群据此领受任务，各自写明状态和原因。右侧是部队发回的电报。什么都不做也可以，参谋部会替你打完这场战争。</sub>
 </div>
 <br/>
@@ -72,8 +72,8 @@
     <td><b>弹道导弹。</b>卡车停稳，竖起导弹，点火。大约半分钟后，落点周围 85 米夷为平地。各方都看得到发射，落点上的一方会收到警报，这半分钟就是撤离的时间。</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/bombers.webp" width="100%" alt="重型轰炸机编队飞来，随后炸弹成一长串落下" /></td>
-    <td width="50%"><img src="docs/media/battleships.webp" width="100%" alt="战列舰主炮开火，随后炮弹落在岸上" /></td>
+    <td width="50%"><img src="docs/media/bombers.webp" width="100%" alt="重型轰炸机编队飞过一座城镇，炸弹落满全城" /></td>
+    <td width="50%"><img src="docs/media/battleships.webp" width="100%" alt="海上的战列舰主炮开火，随后炮弹落下" /></td>
   </tr>
   <tr>
     <td><b>统帅部的飞机。</b>侦察机在目标上空盘旋，让火炮看得见；攻击机打部队和补给堆；六架轰炸机编队，沿一条航线轰炸两三个城镇。高射炮能把它们打下来。</td>
@@ -81,7 +81,7 @@
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/assault.webp" width="100%" alt="步兵班和守军近距离交火" /></td>
-    <td width="50%"><img src="docs/media/armour.webp" width="100%" alt="坦克纵队在开阔地上推进" /></td>
+    <td width="50%"><img src="docs/media/armour.webp" width="100%" alt="坦克和步兵沿河推进，炮弹落在四周" /></td>
   </tr>
   <tr>
     <td><b>步兵夺取阵地。</b>步兵班停下射击，交替跃进，躲在房屋背后，从窗口开火；最后几米靠手榴弹和火箭筒解决。墙体挡住子弹、炮弹和视线，直到被高爆弹炸塌。</td>
@@ -96,7 +96,7 @@
     <td><b>每张地图都是新的。</b>每个种子生成一座岛：山脉、河流、森林、田野、村庄、城市、港口、各方的首都，还有一座巨型奇观。奇观没有加成，但能挡住炮弹和视线。</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/overview.webp" width="100%" alt="俯瞰一整局两方战争：战线、进攻箭头和四周的海岸" /></td>
+    <td width="50%"><img src="docs/media/overview.webp" width="100%" alt="俯瞰一整局两方战争：双方部队、进攻箭头、城市和四周的海岸" /></td>
     <td width="50%"><img src="docs/media/howitzers.webp" width="100%" alt="榴弹炮连开火，随后炮弹落在目标周围" /></td>
   </tr>
   <tr>

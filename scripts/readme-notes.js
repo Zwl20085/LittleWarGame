@@ -5,6 +5,8 @@
   const seen = new Set();
   const r = Math.round;
   let nextFight = 0;
+  /** No woods and no houses between the camera and what stands here (ground 2 and 3). */
+  const inOpen = (w, x, z) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([dx, dz]) => ![2, 3].includes(w.terrain.groundAt(x + dx, z + dz)));
   const landing = (w, p) => {
     const gy = w.terrain.heightAt(p.pos.x, p.pos.z);
     const s = (p.vel.y + Math.sqrt(Math.max(0, p.vel.y * p.vel.y + 2 * 9.81 * (p.pos.y - gy)))) / 9.81;
@@ -21,10 +23,10 @@
       const src = w.units.get(p.sourceId);
       if (!src) continue;
       const to = landing(w, p);
-      const last = events.findLast((e) => e.k === id && e.owner === p.owner && Math.hypot(e.x - src.pos.x, e.z - src.pos.z) < 150 && t - e.last < 4);
+      const last = events.findLast((e) => e.k === id && e.owner === p.owner && Math.hypot(e.x - src.pos.x, e.z - src.pos.z) < 150 && Math.hypot(e.tx - to.x, e.tz - to.z) < 160 && t - e.last < 4);
       if (last) { last.n++; last.last = t; last.end = Math.max(last.end, t + to.s); last.tx += (to.x - last.tx) / last.n; last.tz += (to.z - last.tz) / last.n; continue; }
       const near = w.spatial.query(to.x, to.z, 90).filter((u) => u.hp > 0 && w.isHostile(p.owner, u.owner)).length;
-      events.push({ k: id, t, last: t, owner: p.owner, unit: p.sourceId, x: src.pos.x, z: src.pos.z, tx: to.x, tz: to.z, land: t + to.s, end: t + to.s, n: 1, foes: near });
+      events.push({ k: id, t, last: t, owner: p.owner, unit: p.sourceId, x: src.pos.x, z: src.pos.z, tx: to.x, tz: to.z, land: t + to.s, end: t + to.s, n: 1, foes: near, open: inOpen(w, src.pos.x, src.pos.z) });
     }
     // Bombs: one event a raid over one place.
     for (const b of w.bombs) {
@@ -43,7 +45,7 @@
       const key = `r${p.owner}:${p.raid.leg}:${stop && r(stop.x)}:${stop && r(stop.z)}`;
       if (!stop || seen.has(key) || Math.hypot(stop.x - p.x, stop.z - p.z) > 420) continue;
       seen.add(key);
-      events.push({ k: 'raid', t, owner: p.owner, x: stop.x, z: stop.z, px: p.x, pz: p.z, heading: p.heading, plane: p.id, n: w.planes.filter((o) => o.owner === p.owner && o.kind === 'bomber' && o.state === 'out').length });
+      events.push({ k: 'raid', t, owner: p.owner, x: stop.x, z: stop.z, heading: p.heading, n: w.planes.filter((o) => o.owner === p.owner && o.kind === 'bomber' && o.state === 'out').length });
     }
     if (t < nextFight) return;
     nextFight = t + 5;
