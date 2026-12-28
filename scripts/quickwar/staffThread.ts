@@ -1,48 +1,64 @@
 import { parentPort, Worker } from 'node:worker_threads';
+import { Core } from '../../src/core/core';
+import { unpack } from '../../src/core/wire';
 import type { GameData } from '../../src/data/types';
-import { deskThere, openCopy, type FromStaff, type StaffCopy, type StaffDesk, type ToStaff } from '../../src/sim/staff';
+import type { MapDef } from '../../src/sim/mapdef';
+import type { StaffAsk } from '../../src/sim/staff';
 import type { MatchConfig } from '../../src/sim/types';
-import type { World } from '../../src/sim/world';
+import { judge, openStaff } from '../../src/sim/war';
 
 /**
  * The staff of a war without a screen in a thread of its own (src/sim/staff.ts), as in the game: the force plan is more than a quarter of
  * all the work, and a war run alone leaves the other cores idle. The war is the same with and without it.
  */
-export interface StaffThread { desk(world: World): StaffDesk; /** Ends the thread; throws when it failed on the way: the rest of that war was judged by a fresh copy and may not be the same. */ close(): void }
+export interface Opening { readonly core: WebAssembly.Module | null; readonly data: GameData; readonly config: MatchConfig; readonly map: MapDef }
+/** What a core asks and is answered, as it goes from thread to thread: packed (src/core/wire.ts) by the Rust core, else as it is. */
+export type Asks = Uint8Array | StaffAsk[];
+type FromStaff = { readonly answer: unknown } | { readonly error: string };
+export interface StaffThread {
+  send(asks: Asks): void;
+  /** Waits for the next answers and gives them on. Throws when the thread has failed. */
+  next(answer: (a: unknown) => void): Promise<void>;
+  close(): void;
+}
 
-/** Started before the match is made, so that both make their map at the same time. */
-export function startStaff(file: string, workerData: unknown, config: MatchConfig): StaffThread {
+export function startStaff(file: string, workerData: unknown, open: Opening): StaffThread {
   const thread = new Worker(file, { workerData, execArgv: ['--enable-source-maps'] });
+  const came: unknown[] = [];
   let failed: string | null = null;
-  // (deskThere speaks to a browser's worker)
-  const port = {
-    onmessage: null as ((e: { data: FromStaff }) => void) | null,
-    onerror: null as ((e: { message: string }) => void) | null,
-    postMessage: (m: ToStaff): void => thread.postMessage(m),
-    terminate: (): void => { void thread.terminate(); },
-  };
-  thread.on('message', (data: FromStaff) => port.onmessage?.({ data }));
-  thread.on('error', (e: Error) => { failed ??= e.message; port.onerror?.({ message: e.message }); });
-  port.postMessage({ t: 'open', config });
+  let wake: (() => void) | null = null;
+  thread.on('message', (m: FromStaff) => { if ('error' in m) failed ??= m.error; else came.push(m.answer); wake?.(); });
+  thread.on('error', (e: Error) => { failed ??= e.message; wake?.(); });
+  thread.postMessage(open);
   return {
-    desk: (world) => deskThere(port as unknown as globalThis.Worker, world, (why) => { failed = why; }),
-    close: () => {
-      void thread.terminate();
+    send: (asks) => thread.postMessage(asks),
+    next: async (answer) => {
+      if (!came.length && failed === null) await new Promise<void>((done) => { wake = done; });
+      wake = null;
       if (failed !== null) throw new Error(`the staff's thread failed: ${failed}`);
+      for (const a of came.splice(0)) answer(a);
     },
+    close: () => { void thread.terminate(); },
   };
 }
 
-/** The other side: answers every ask on its own copy of the war. */
-export function serveStaff(data: GameData): void {
+/** The other side: opens the copy with the first message, then answers every ask on it. */
+export function serveStaff(): void {
   const post = (m: FromStaff): void => parentPort!.postMessage(m);
-  let copy: StaffCopy | null = null;
-  parentPort!.on('message', (m: ToStaff) => {
-    try {
-      if (m.t === 'open') copy = openCopy(data, m.config);
-      else post({ t: 'answer', answer: copy!.judge(m.ask) });
-    } catch (e: unknown) {
-      post({ t: 'error', message: e instanceof Error ? (e.stack ?? e.message) : String(e) });
+  const open = async ({ core, data, config, map }: Opening): Promise<(asks: Asks) => void> => {
+    if (!core) {
+      const copy = openStaff(data, config, map);
+      return (asks) => { for (const ask of asks as StaffAsk[]) post({ answer: judge(copy, ask) }); };
     }
+    const c = await Core.load(core);
+    c.call('openStaff', data, config, map);
+    return (asks) => { for (const ask of unpack(asks as Uint8Array) as unknown[]) post({ answer: c.call('judge', ask) }); };
+  };
+  let ready: Promise<(asks: Asks) => void> | null = null;
+  parentPort!.on('message', (m: Opening | Asks) => {
+    void (async () => {
+      if (!ready) await (ready = open(m as Opening));
+      else (await ready)(m as Asks);
+    })().catch((e: unknown) => post({ error: e instanceof Error ? (e.stack ?? e.message) : String(e) }));
   });
 }

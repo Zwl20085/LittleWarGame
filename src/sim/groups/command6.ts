@@ -6,7 +6,7 @@ import type { World } from '../world';
 import { groupsOf, thinkGroups } from './battleGroups';
 import type { BattleGroup } from './contracts';
 import { thinkStance } from './stance';
-import { askStaff, staffMissing, staffWait, takeStaff } from '../staff';
+import { askStaff, staffMissing, takeStaff } from '../staff';
 import { lookForce, orderForce, takeForce } from './forcePlanInput';
 import { opNews } from './opNews';
 import { thinkPlayerOrders } from './playerOrders';
@@ -40,7 +40,7 @@ import { stormsCapital } from './storms';
  * The unit layer (unitAction.ts) then reads Unit.order6 at the unit's own think.
  *
  * The delay is a number of ticks and never "when it is ready", so that a war is the same at every speed and on every machine: in the game the
- * staff is a thread of its own, and a war that comes to the order before its answer waits for it (`staffWait`). The player's own
+ * staff is a thread of its own, and a war that comes to the order before its answer waits for it (`commandWaits`). The player's own
  * commands do not wait for a look: they are tasks the moment he gives them (playerOrders.ts), carried out at the next order tick.
  *
  * sim.step calls these. What was there before it, and where each behaviour went: docs/CUTOVER_6.md.
@@ -85,11 +85,7 @@ export function orderCommand(world: World, f: Faction): void {
  */
 export const COMMAND_TICKS = { info: 1, look: 2, order: 9, apart: 5 } as const;
 
-/** What the coming tick waits for: the staff's answer for the side that orders at it, when it is not there yet; null: nothing. */
-export function commandWait(world: World): Promise<void> | null {
-  return world.result ? null : staffWait(world, (f) => commandPart(world.tick, world.tickHz, f) === 'order');
-}
-/** Does it wait? */
+/** Does the coming tick wait for the staff's answer for the side that orders at it? */
 export function commandWaits(world: World): boolean {
   return !world.result && staffMissing(world, (f) => commandPart(world.tick, world.tickHz, f) === 'order');
 }

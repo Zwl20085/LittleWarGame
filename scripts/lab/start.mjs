@@ -25,7 +25,7 @@ const ENTRY = {
   run: [LAB, ['run']], sweep: [LAB, ['sweep']], list: [LAB, ['list']],
   production: ['scripts/lab/production/main.ts', []],
   quickwar: [QUICKWAR, []],
-  'release-check': [QUICKWAR, ['full']],
+  'release-check': [QUICKWAR, ['full', '--core', 'rust']],
 };
 const TABLE_RE = /^export const ([A-Z][A-Z0-9_]*)\b[^=\n]*= (?:Object\.freeze\()?\{/gm;
 
