@@ -145,7 +145,7 @@ fn jet(n: usize, out: Out) {
         let d = (-drag * t).exp();
         (q, [c[0].cos() * c[2] * sx * d, (vy + g / drag) * d - g / drag, c[0].sin() * c[2] * sx * d])
     };
-    let shot = Shot { cx: 0.0, cy: 0.0, half: 1.0, sigma: 30.0, light: 13.0 };
+    let shot = Shot { cx: 0.0, cy: 0.0, half: 1.0, sigma: 38.0, light: 30.0 };
     play(&mut s, FRAMES, 2.4, 0.05, &|t| Drive { dt: 0.012 + 0.008 * t.min(1.0), buoy: 0.5, weight: 0.12, conf: 4.5, turb: 6.0, turb_f: 5.0, expand: 5.0 * (-t * 14.0).exp(), cool: 4.0, thin: 0.35 + 0.35 * t, drag: 1.2, floor, ..CALM }, &mut |s, t, dt| {
         let give = (1.0 - t / 1.1).max(0.0);
         if give <= 0.0 { return; }

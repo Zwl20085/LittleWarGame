@@ -170,13 +170,13 @@ export function blastLooks(g: Soil): Readonly<Record<BlastId, BlastLook>> {
     // A bomb goes deep before it bursts: a huge column of earth, very little fire, a ring of dust that runs out over the fields.
     bomb: {
       flash: 13, flashS: 0.1, sparks: { n: 10, speed: 40 }, fire: { n: 6, size: 8, life: 0.3, out: 14 },
-      jet: { high: 56, life: 5.6, n: 4, tone: [PAL.earthDark, PAL.clod], tip: [g.deep[1], PAL.burstBrown] }, smoke: { n: 8, size: 22, life: 6, heat: 1.2, heatS: 0.5, up: 14, rise: 0.6, tone: [PAL.earthDark, PAL.burstBrown, PAL.soot] },
+      jet: { high: 56, life: 5.6, n: 2, tone: [PAL.earthDark, PAL.clod], tip: [g.deep[1], PAL.burstBrown] }, smoke: { n: 8, size: 22, life: 6, heat: 1.2, heatS: 0.5, up: 14, rise: 0.6, tone: [PAL.earthDark, PAL.burstBrown, PAL.soot] },
       skirt: { n: 22, out: 30, size: 19, life: 5, tone: g.dust }, clods: { n: 30, speed: 24, size: 0.9 }, grit: { n: 46, speed: 38, tone: [PAL.earthDark, PAL.clod, PAL.earthBrown], life: 2.2 },
       hang: { n: 4, size: 19, life: 10, alpha: 0.2, tone: [PAL.burstBrown, PAL.smokeDark] },
     },
     // A missile's warhead: a great ball of fire that lifts off and hangs as a dark head on its stem, over a wall of dust.
     missile: {
-      flash: 26, flashS: 0.3, sparks: { n: 60, speed: 66, life: 1, size: 0.3 }, fire: { n: 14, size: 13, life: 0.8, out: 22 },
+      flash: 26, flashS: 0.3, sparks: { n: 60, speed: 66, life: 1, size: 0.3 }, fire: { n: 12, size: 13, life: 0.4, out: 22 },
       smoke: { n: 18, size: 27, life: 10, over: true, heat: 8, heatS: 3.6, up: 16, rise: 2.6, at: 7, delay: 0.5, tone: [PAL.soot, PAL.burstBrown, PAL.oilGrey], to: [PAL.oilGrey, PAL.smokeDark] },
       jet: { high: 23, life: 3.6, n: 2, tone: [PAL.earthDark, PAL.soot], tip: g.tip },
       skirt: { n: 28, out: 40, size: 20, life: 6.5, tone: g.dust, alpha: 0.88 }, clods: { n: 24, speed: 28, size: 0.8 }, grit: { n: 34, speed: 42, tone: [PAL.earthDark, PAL.clod], life: 2.4 },
@@ -203,7 +203,7 @@ export function blastLooks(g: Soil): Readonly<Record<BlastId, BlastLook>> {
     },
     // Stores going up: fire on fire, burning rounds flung in arcs, and thick black smoke.
     ammo: {
-      flash: 26, flashS: 0.2, sparks: { n: 90, speed: 42, life: 1.7, size: 0.3 }, fire: { n: 18, size: 14, life: 0.8, out: 20 },
+      flash: 26, flashS: 0.2, sparks: { n: 90, speed: 42, life: 1.7, size: 0.3 }, fire: { n: 14, size: 14, life: 0.45, out: 20 },
       smoke: { n: 15, size: 26, over: true, life: 9, heat: 6, heatS: 1.4, up: 13, rise: 3, delay: 0.7, tone: [PAL.oilBlack, PAL.soot], to: [PAL.oilGrey] },
       skirt: { n: 15, out: 24, size: 17, life: 4, tone: g.dust, alpha: 0.7 }, clods: { n: 22, speed: 22, size: 0.6, tone: [PAL.wood, PAL.metal, PAL.metalHot] },
       hang: { n: 4, size: 18, life: 12, alpha: 0.4, tone: [PAL.smokeDark] },
