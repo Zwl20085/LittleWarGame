@@ -41,6 +41,7 @@
 | 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城）：`roadShape.ts` `shapeRoads` | |
 | 地图是哪种地形（平原、群山） | `MatchConfig.land`；群山的山、谷、隘口、主峰：`highland.ts` | |
 | 地图奇观是什么、在哪里 | `wonder.ts` `siteWonder`（群山：`obeliskAt`）；模型 `render/wonder/wonder.ts` | |
+| 哪些敌舰值得用战术导弹打、舰上能拦下几枚；几辆车一起打 | `naval/coastMissile.ts` `menaces`、`stops`；`groups/salvoPlan.ts` `seaMark` | |
 | 谁看得见一枚导弹和它的发射 | `missileSight.ts` | |
 | 飞机和打它的炮火在画面上画多高（真实高度在 `air.ts`） | `render/airHeight.ts` | |
 | 一件武器的炮口、飞行尾迹和爆炸长什么样 | `render/fx/arsenal.ts`，一件武器一行，只选样式和大小；样式是模板里的一行数字：爆炸 `recipes/blast.ts`，炮口 `recipes/guns.ts`。加武器就加一行，不另写效果。烟和火的贴图由 `assets-src/fx/bake` 算出来 | |

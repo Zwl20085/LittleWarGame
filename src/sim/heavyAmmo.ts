@@ -29,8 +29,8 @@ export interface HeavyRow {
 export const HEAVY: Readonly<Record<HeavyKind, HeavyRow>> = {
   /** One launcher, thirty-six rockets. */
   salvo: { sp: 12, p: 0, m: 80, makeS: 15, loadS: 12, cap: { capital: 12, city: 9 } },
-  /** One truck, two tactical missiles. They are bought with P above all: late in a war every side is out of M while its factories have P to spare, and an arm that is to be many must not wait for M. */
-  tactical: { sp: 14, p: 160, m: 10, makeS: 20, loadS: 20, cap: { capital: 12, city: 6 } },
+  /** One truck, two tactical missiles. They are bought with P alone, as the truck is: late in a war every side is out of M while its factories have P to spare, and an arm that is to be many must not wait for M. */
+  tactical: { sp: 14, p: 170, m: 0, makeS: 20, loadS: 20, cap: { capital: 12, city: 6 } },
   /** One ballistic missile. */
   missile: { sp: 40, p: 0, m: 300, makeS: 90, loadS: 30, cap: { capital: 2, city: 1 } },
 };

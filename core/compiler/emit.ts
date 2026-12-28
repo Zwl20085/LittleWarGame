@@ -1114,6 +1114,8 @@ export class Fn {
           const has = (f: ts.TypeFlags): boolean => { const t = this.c.getTypeAtLocation(x!); return !!(t.flags & f) || (t.isUnion() && t.types.some((y) => y.flags & f)); };
           // (both are None here: ask `.has(key)`, or give the two meanings two names)
           if (x && has(ts.TypeFlags.Null) && has(ts.TypeFlags.Undefined)) this.g.err(e, 'null and undefined told apart');
+          // (asked for the one that it never is: always the same answer in TypeScript, the other one here)
+          else if (x && has((x === e.right ? e.left : e.right).kind === K.NullKeyword ? ts.TypeFlags.Undefined : ts.TypeFlags.Null)) this.g.err(e, 'asked for undefined where it is null, or the other way round');
         }
         if (this.isInt(e.left) && this.isInt(e.right)) return { c: `(${this.int(e.left)} ${o === K.EqualsEqualsEqualsToken || o === K.EqualsEqualsToken ? '==' : '!='} ${this.int(e.right)})`, t: BOOL };
         const a = this.exRaw(e.left, true), b = this.exRaw(e.right, true);

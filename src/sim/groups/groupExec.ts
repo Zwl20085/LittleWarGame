@@ -1606,7 +1606,7 @@ function standsNow(u: Unit): boolean {
   if (!a) return false;
   // (given up, each a state it reads, no timer: no place with a view found (`lost`), driven to ground, out of ammunition. Broken and off to
   // mend are left out of the base before this is asked: `fit`, `away`.)
-  if (a.lost.length > 2 || u.moraleState === 'pinned' || (u.primary !== undefined && u.primary !== null && u.ammo <= 0)) return true;
+  if (a.lost.length > 2 || u.moraleState === 'pinned' || (u.primary !== null && u.ammo <= 0)) return true;
   return a.settled && (u.setup === undefined || u.setup === 'set');
 }
 

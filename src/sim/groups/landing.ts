@@ -320,7 +320,7 @@ function goalsOf(world: World, f: Faction): Goal[] {
   for (const p of world.places) {
     if (p.objIdx < 0) continue;
     const o = placeOwner(world, p);
-    const harbour = harbourOf(world, p.id) !== undefined;
+    const harbour = harbourOf(world, p.id) !== null;
     const there = at.filter((g) => g.sea!.goal === p.id);
     if (o === f.id) {
       if (there.length > 0 && there.length < LANDING.through && there.some((g) => g.sea!.held) && !placeContested(world, p) && !byLand(world, f.id, p.pos)) out.push({ p, port: harbour, foe: 0, v: harbour ? 3 : 1 });
