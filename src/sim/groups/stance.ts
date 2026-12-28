@@ -33,9 +33,13 @@ export function thinkStance(world: World, f: Faction): void {
     delete f.stance;
     return;
   }
-  const cur = (f.stance ??= initialDirective(false));
+  let cur = (f.stance ??= initialDirective(false));
+  // (against the strongest it knows of; when it knows of nobody there is nobody to press)
+  const r = armyRatio(world, f);
+  const press = r !== Infinity && r >= steering(world, f).press_above;
+  if (press !== !!cur.press) f.stance = cur = { ...cur, press };
   const kind = stanceNow(world, f, cur.kind);
   // (it stands a while, however the odds go up and down; to draw in as the weaker of a duel is at once)
   if (kind === cur.kind || (cur.issuedAt > 0 && world.time - cur.issuedAt < DIRECTIVE_KEEP_S && !(kind === 'contract' && duelTrailer(world, f)))) return;
-  f.stance = { kind, axis: null, line: null, issuedAt: world.time, manual: false };
+  f.stance = { kind, axis: null, line: null, issuedAt: world.time, manual: false, ...(cur.press ? { press: true } : {}) };
 }

@@ -1,7 +1,7 @@
 /**
  * Title-screen update notice and version stamp (V22_SPEC §9). The network logic lives in
  * updateCheck.ts; this module runs it at most once per launch and draws the result. In the
- * desktop app the Electron shell does the checking and downloading (docs/UPDATER.md) and this
+ * desktop app the shell does the checking and downloading (docs/UPDATER.md) and this
  * notice shows its progress; the web build keeps the plain "new version" card.
  */
 import { h, setText } from './dom';
@@ -51,7 +51,7 @@ export function latestUpdate(): Promise<ReleaseInfo | null> {
 }
 
 function openRelease(url: string): void {
-  // Re-checked at the point of use; Electron routes this through setWindowOpenHandler.
+  // Re-checked at the point of use; the desktop shell opens it in the browser (src-tauri/src/main.rs).
   if (!isTrustedReleaseUrl(url)) return;
   window.open(url, '_blank', 'noopener,noreferrer');
 }
@@ -69,13 +69,12 @@ export function updateWidgets(): { version: HTMLElement; notice: HTMLElement; re
   const bridge = devMock() ? null : shellBridge();
   let release: ReleaseInfo | null = null;
   let view: NoticeView = { kind: 'hidden' };
-  let webStarted = false;
   let fadeTimer = 0;
 
   const render = (): void => {
     version.title = t('update.version');
     notice.innerHTML = '';
-    if (release && (!bridge || view.kind === 'web')) {
+    if (release) {
       notice.hidden = false;
       notice.append(...releaseCard(release.tag.replace(/^v/, ''), release.name, release.url));
       return;
@@ -85,24 +84,15 @@ export function updateWidgets(): { version: HTMLElement; notice: HTMLElement; re
     notice.append(...parts);
   };
 
-  const startWeb = (): void => {
-    if (webStarted) return;
-    webStarted = true;
+  let off = (): void => undefined;
+  if (!bridge) {
     void latestUpdate().then((r) => {
       release = r;
       render();
     });
-  };
-
-  let off = (): void => undefined;
-  if (!bridge) {
-    startWeb();
   } else {
-    // Reaching the title screen proves the served game bundle works (crash/blank-page guard).
-    bridge.ready();
     off = watchShell(bridge, (s) => {
       view = noticeView(s, isTrustedReleaseUrl);
-      if (view.kind === 'web') startWeb();
       clearTimeout(fadeTimer);
       if (view.kind === 'up-to-date') {
         fadeTimer = window.setTimeout(() => {
@@ -151,12 +141,6 @@ function shellCard(view: NoticeView, bridge: ShellBridge): HTMLElement[] {
     case 'ready': return [
       kicker(t('update.ready', { v: view.version })),
       h('button', { class: 'btn primary ts-update-btn', onclick: () => bridge.restartToUpdate() }, t('update.restart')),
-    ];
-    case 'installer-downloading': return [kicker(t('update.installerDownloading', { v: view.version, p: view.pct })), progressBar(view.pct)];
-    case 'installer-ready': return [
-      kicker(t('update.installerReady', { v: view.version })),
-      h('div', { class: 'ts-update-name small' }, t('update.installerHint')),
-      h('button', { class: 'btn primary ts-update-btn', onclick: () => bridge.openDownloads() }, t('update.openFolder')),
     ];
     case 'release': return releaseCard(view.version, `Little War ${view.version}`, view.url);
     default: return [];

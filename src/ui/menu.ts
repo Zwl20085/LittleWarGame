@@ -112,7 +112,7 @@ class StartScreen {
       case 'spectate': this.start(spectateConfig(this.state)); return;
       case 'setup': case 'labs': case 'settings': this.openPanel(this.open === id ? null : id); return;
       case 'language': this.toggleLang(); return;
-      case 'quit': window.close(); return;
+      case 'quit': shellBridge()?.quit(); return;
     }
   }
 

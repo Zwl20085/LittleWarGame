@@ -1,6 +1,6 @@
 # Little War：给 Claude 的工作说明
 
-二战沙盘即时战斗游戏：TypeScript + Three.js，Electron 打包。`src/sim` 是确定性模拟（20 Hz），构建时由 `core/` 自动转成 Rust，游戏在 worker 里跑的是转出来的核心（`docs/CORE.md`），`src/render` 画面，`src/ui` 界面，数值在 `docs/data/`（游戏直接读取）。
+二战沙盘即时战斗游戏：TypeScript + Three.js，Tauri 打包。`src/sim` 是确定性模拟（20 Hz），构建时由 `core/` 自动转成 Rust，游戏在 worker 里跑的是转出来的核心（`docs/CORE.md`），`src/render` 画面，`src/ui` 界面，数值在 `docs/data/`（游戏直接读取）。
 
 **这一页是唯一的规则页。** 其他文档说明设计和历史，里面写的流程、门槛、步骤与本页冲突时以本页为准。所有者最新说的话高于一切文档。
 
