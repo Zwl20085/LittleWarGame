@@ -14,7 +14,8 @@
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-r169-000000?logo=threedotjs&logoColor=white)
-![Electron](https://img.shields.io/badge/Electron-33-47848f?logo=electron&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-WebAssembly%20core-b7410e?logo=rust&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri-2-24c8d8?logo=tauri&logoColor=white)
 ![模拟](https://img.shields.io/badge/模拟-确定性%2020%20Hz-6b7a3a)
 ![许可](https://img.shields.io/badge/许可-MIT-blue)
 
@@ -33,14 +34,14 @@
 - **火箭炮**每门一次把 36 枚火箭弹砸向一处。**弹道导弹**（第 16 分钟起）在卡车上竖起发射，85 米内没有掩护的部队难以幸存，约 60 米内的房屋夷为平地；落点上的一方大约提前半分钟收到警报。
 - **轰炸机**（第 20 分钟起）六架编队，沿一条航线连续轰炸两三个敌方城镇。攻击机第 15 分钟、侦察机第 10 分钟出场，高射炮负责对付它们。
 - **榴弹炮**单发威力翻倍，射程从 560 米增加到 840 米，数量也更多。
-- **进攻有了惯性：**打进去之后不会一受挫就放弃；步兵长途行军和穿过突破口时乘卡车；被切断的部队会突围；守线部队占优时主动出击。前进补给堆可以被摧毁。
+- **进攻有了惯性：**打进去之后不会一受挫就放弃；步兵长途行军和穿过突破口时乘卡车；被切断的部队会突围；守线部队占优时主动出击；兵力压过最强对手的一方会全线压上。前进补给堆可以被摧毁。
 - **一套战术模板**取代四种作战风格。各方都按同一套参数指挥，四组配置加上少量随机差异，让每一方打法不同。
 - **海军能影响陆战：**战列舰一轮九发、射程 880 米，两艘驱逐舰就能打哑一座岸炮，商船给每个港口带来收入。母港有八门重炮保护，输掉制海权的一方也保得住舰队。
 - **地图：**新增群山地图，一条盘山路通向主峰上的通天碑；平原地图上都有一座巨型奇观：巨龙遗骨、环绕黑洞的断天环、沉眠神殿，以及两座巨构建筑。公路接进城镇街道，远景也看得到履带印。
 - **前线电报**在右侧滚动：部队自己报告正在发生的事。
 - **战报：**六张曲线图，战争中和结束后都能看到各方的数据。**结盟**改为用卡片询问，而且只针对明显更强的一方。
 - **全新的步兵模型，**音乐跟随战局。取消了野外经济区，工厂的军需产出相应提高。
-- **更快的核心。**模拟改为以 Rust 运行，由同一份规则自动转换；四方战局每一步的耗时约为原来的 0.6 倍。
+- **更快的核心。**模拟改为以 Rust 运行，由同一份规则自动转换；四方战局每一步的耗时约为原来的 0.6 倍。桌面版外壳从 Electron 换成 Tauri，安装包约小一半（239 降到 130 MiB）。
 
 **6.2 —— 海战。**每张地图都是一座有港口的岛。补给船把物资和卡车送到陆路被切断的港口，驱逐舰护航和拦截，战列舰炮击岸上。舰队默认自动行动，也可以由你指挥。
 
@@ -149,7 +150,7 @@
 > [!NOTE]
 > Windows 版尚未进行代码签名，首次启动时 SmartScreen 可能会拦截，请选择**更多信息 → 仍要运行**。需要支持 WebGL2 的显卡（近 8 年内的显卡基本都可以）。按 **F11** 切换全屏。
 
-**更新。**从 3.0 起，桌面版会自己更新：每个版本都附带一个签名游戏包，程序下载后用内置公钥校验，从下次启动起运行新版本；如果新版本无法启动，程序会退回随安装包附带的版本。需要新桌面外壳的版本，会把新安装包保存到你的"下载"文件夹，由你自己运行。**从 2.2.x 升级？**2.2 只能提示你去发布页，所以需要手动下载安装一次当前版本。3.0 到 5.0 的桌面版同样无法自动加载更大的 5.1 更新，也需要手动安装一次；从 5.1 起，更新会自动到来。原理与安全设计见 [docs/UPDATER.md](docs/UPDATER.md)（英文）。
+**更新。**安装版会自己更新：下载新安装包，用程序内置的公钥校验，你点**立即重启更新**后安装。单文件版只提示有新版本。5.1 到 6.3.1 的桌面版会把新安装包存到“下载”文件夹，由你自己运行一次。**从 2.2.x 升级？**2.2 只能提示你去发布页，所以需要手动下载安装一次当前版本。3.0 到 5.0 的桌面版同样装不下这么大的更新，也需要手动安装一次。原理与安全设计见 [docs/UPDATER.md](docs/UPDATER.md)（英文）。
 
 ## 一场战争怎么打
 
@@ -255,11 +256,11 @@ flowchart LR
     R[Three.js 沙盘<br/>实例化 · 士兵动作 · 特效 · 命令墨线 · 镜头模式 · 昼夜推移] --- UI[作战室界面 · 电报 · 中英文]
     AU[录音音效与音乐 · 混音]
   end
-  subgraph Shell[Electron 外壳]
-    UP[更新器：签名游戏包 · 回退]
+  subgraph Shell[Tauri 外壳]
+    UP[更新器：签名的版本]
   end
   UI -- 指令 --> Worker
-  UP -- app://game/ --> Main
+  Shell -- 内置页面 --> Main
 ```
 
 - **确定性模拟。**固定 20 Hz 步进与带种子的随机数：同一种子加同样的指令，会得到同一场战争，有测试专门检查。模拟运行在 Web Worker 中，主线程只负责绘制。
@@ -287,7 +288,7 @@ flowchart LR
 | 6.4 | 群岛地图、钢制跨海大桥、海上运兵 | 计划中 |
 | 6.5 | 登陆战与岸防 | 计划中 |
 | 6.6 | 鱼雷、潜艇、航空母舰 | 计划中 |
-| 以后 | 更大的战役、更小的安装包、保存与回放 | 计划中 |
+| 以后 | 更大的战役、保存与回放 | 计划中 |
 
 6.4 到 6.6 的设计见 [ARCHIPELAGO_DESIGN](docs/ARCHIPELAGO_DESIGN.md)。
 
@@ -298,23 +299,19 @@ flowchart LR
 ```bash
 npm install
 npm run dev          # 浏览器：http://localhost:5173
-npm run app          # 桌面窗口（Electron）
-npm run dist:win     # 构建 Windows 单文件版 + 安装版 → release/
-npm run pack:game    # 为更新器生成签名游戏包：game-<版本>.zip + .json + .json.sig → release/
+npm run app          # 桌面窗口（Tauri）
+npm run dist:win     # 构建 Windows 安装版和单文件版 → release/（还需要 NSIS；在 Linux 上另需 mingw-w64）
 ```
 
 <details>
 <summary><b>带更新器的发布流程</b></summary>
 
 ```bash
-npm run release:keygen   # 只需一次：生成 Ed25519 密钥对，私钥存到 %USERPROFILE%\.littlewar\（绝不进仓库）
-                         # 把打印出的 UPDATE_PUBLIC_KEY 一行粘贴到 electron/updater.cjs，并备份私钥
-npm run dist:win         # 构建 dist/ 与两种安装包
-npm run pack:game        # 打包 dist/，写入并签名清单（会检查 updater.cjs 中的公钥是否匹配）
-npm run updater:e2e      # 用真实 Electron 外壳和本地更新源做端到端测试：安装、篡改、回退、安装包路径
+npm run dist:win         # 两种安装包
+npm run pack:update      # 用签名私钥生成 game-<版本>.json（文件名、大小、哈希）及其签名 → release/
 ```
 
-把 `game-<版本>.zip`、`game-<版本>.json`、`game-<版本>.json.sig` 和两种安装包上传到标签为 `v<版本>` 的 GitHub Release。如果 `electron/` 下有游戏依赖的改动，就提高 `scripts/release/release.config.json` 中的 `minShell`，较旧的外壳会改为下载安装包。在粘贴公钥之前，外壳使用占位公钥，不会安装任何游戏包（[docs/UPDATER.md](docs/UPDATER.md)，英文）。
+把两种安装包、`game-<版本>.json` 和 `game-<版本>.json.sig` 上传到标签为 `v<版本>` 的 GitHub Release。密钥只用 `npm run release:keygen` 生成过一次，绝不进仓库（[docs/UPDATER.md](docs/UPDATER.md)，英文）。
 </details>
 
 <details>
@@ -367,8 +364,9 @@ src/ui/       作战室界面、标题界面、最高统帅部卡片与战斗群
 src/update/   更新器的渲染进程部分（状态、提示）
 src/audio/    录音音效、跟随战局的播放列表、混音
 scripts/      实验室（lab/、lab30/）、无画面对局（quickwar/）、挑战实验室、长时测试、性能与剖析工具、录制脚本、
-              发布工具（release/：生成密钥、打包、更新器端到端测试）
-electron/     桌面版外壳（通过 app:// 加载构建产物）与签名游戏包更新器
+              发布工具（release/：生成密钥、打包）
+core/         把 src/sim 转成 Rust 并编译成 WebAssembly
+src-tauri/    桌面版外壳（Tauri）、更新器和安装包脚本
 docs/         策划文档与 docs/data/*.csv|json（兵种、武器与规则数据）
 tests/        规则、地形、地图生成、确定性、防御建筑与 AI 冒烟测试
 trailer/      宣传片的 Remotion 工程
@@ -379,7 +377,7 @@ trailer/      宣传片的 Remotion 工程
 
 ## 状态
 
-**6.3.1，试玩版。**最新的正式版是 [5.1.0](https://github.com/Zwl20085/LittleWarGame/releases/latest)。只有单人模式；Windows 版没有代码签名。
+**6.3.2，试玩版。**最新的正式版是 [5.1.0](https://github.com/Zwl20085/LittleWarGame/releases/latest)。只有单人模式；Windows 版没有代码签名。
 
 ## 许可
 

@@ -5,8 +5,8 @@
   const seen = new Set();
   const r = Math.round;
   let nextFight = 0;
-  /** Not in the woods (ground 2). */
-  const inOpen = (w, x, z) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([dx, dz]) => w.terrain.groundAt(x + dx, z + dz) !== 2);
+  /** Not in the woods and not at sea or on a bridge (ground 2, 5 and up). */
+  const inOpen = (w, x, z) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([dx, dz]) => ![2, 5, 6].includes(w.terrain.groundAt(x + dx, z + dz)));
   const landing = (w, p) => {
     const gy = w.terrain.heightAt(p.pos.x, p.pos.z);
     const s = (p.vel.y + Math.sqrt(Math.max(0, p.vel.y * p.vel.y + 2 * 9.81 * (p.pos.y - gy)))) / 9.81;
@@ -26,7 +26,7 @@
       const last = events.findLast((e) => e.k === id && e.owner === p.owner && Math.hypot(e.x - src.pos.x, e.z - src.pos.z) < 150 && Math.hypot(e.tx - to.x, e.tz - to.z) < 160 && t - e.last < 4);
       if (last) { last.n++; last.last = t; last.end = Math.max(last.end, t + to.s); last.tx += (to.x - last.tx) / last.n; last.tz += (to.z - last.tz) / last.n; continue; }
       const near = w.spatial.query(to.x, to.z, 90).filter((u) => u.hp > 0 && w.isHostile(p.owner, u.owner)).length;
-      events.push({ k: id, t, last: t, owner: p.owner, unit: p.sourceId, x: src.pos.x, z: src.pos.z, tx: to.x, tz: to.z, land: t + to.s, end: t + to.s, n: 1, foes: near, open: inOpen(w, src.pos.x, src.pos.z) });
+      events.push({ k: id, t, last: t, owner: p.owner, unit: p.sourceId, x: src.pos.x, z: src.pos.z, tx: to.x, tz: to.z, land: t + to.s, end: t + to.s, n: 1, foes: near, open: inOpen(w, src.pos.x, src.pos.z) && inOpen(w, to.x, to.z) });
     }
     // Bombs: one event a raid over one place.
     for (const b of w.bombs) {

@@ -14,7 +14,8 @@
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6?logo=typescript&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-r169-000000?logo=threedotjs&logoColor=white)
-![Electron](https://img.shields.io/badge/Electron-33-47848f?logo=electron&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-WebAssembly%20core-b7410e?logo=rust&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri-2-24c8d8?logo=tauri&logoColor=white)
 ![Simulation](https://img.shields.io/badge/sim-deterministic%2020%20Hz-6b7a3a)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -33,14 +34,14 @@
 - **Rocket artillery** puts 36 rockets from each launcher on one place. **Ballistic missiles** (from minute 16) rise from their truck and kill troops in the open within 85 m and flatten the houses within about 60 m; whoever stands there is warned about half a minute before.
 - **Bombers** (from minute 20) fly six in formation and bomb two or three enemy towns on one way. Attack aircraft come at minute 15, reconnaissance aircraft at minute 10. Anti-aircraft guns answer them.
 - **Howitzers** hit twice as hard, reach 840 m instead of 560 m, and there are more of them.
-- **Attacks keep their momentum:** an attack that has broken in is not called off at the first setback, infantry rides trucks on long marches and through the gap, a cut-off group fights its way out, and troops holding the line attack when they are stronger. Forward supply dumps can be destroyed.
+- **Attacks keep their momentum:** an attack that has broken in is not called off at the first setback, infantry rides trucks on long marches and through the gap, a cut-off group fights its way out, and troops holding the line attack when they are stronger. A side that outweighs its strongest enemy presses along the whole front. Forward supply dumps can be destroyed.
 - **One tactical template** replaces the four doctrines. Every side commands by the same parameters; four setups and small random differences give each its own way of fighting.
 - **The navy matters on land:** battleships fire nine shells a salvo over 880 m, two destroyers can silence a coastal battery, and merchant ships bring income to every port. Eight heavy guns protect the home port, so the side that loses the sea keeps a fleet.
 - **Maps:** a mountain map with a road up to an obelisk on the main peak, and one giant landmark on the plains maps: a dragon's bones, a broken ring round a black hole, a temple and two colossal buildings. Roads run into the streets of the towns, and tank tracks show from far away.
 - **Telegrams from the front** scroll by on the right: the troops report what is happening to them.
 - **War report:** six curves for all sides, during the war and after it. **Pacts** are asked for on a card, and only against a side that is clearly stronger.
 - **New infantry models,** and music that follows the war. Economic zones are gone; factories make more munitions instead.
-- **A faster core.** The simulation runs as Rust, compiled from the same rules; a tick of a four-sided war takes about 0.6 times as long as before.
+- **A faster core.** The simulation runs as Rust, compiled from the same rules; a tick of a four-sided war takes about 0.6 times as long as before. The desktop app is built with Tauri instead of Electron, which makes the installer about half as large (130 instead of 239 MiB).
 
 **6.2 — the sea.** Every map is an island with ports. Supply ships carry stocks and trucks to ports that are cut off by land, destroyers escort and intercept, battleships shell the coast. The fleet runs by itself, or you command it.
 
@@ -149,7 +150,7 @@ An attack is an **operation**: it is drawn on the map, announced in the log with
 > [!NOTE]
 > The Windows build is not code-signed, so SmartScreen may warn on first launch. Choose **More info → Run anyway**. You need a GPU with WebGL2 (any graphics card from the last ~8 years). Press **F11** for fullscreen.
 
-**Updating.** From 3.0 the desktop app updates itself: each release carries a signed game bundle that the app downloads, verifies against the public key built into it, and plays from the next start. If the bundle cannot start, the app falls back to the game it shipped with. A release that needs a newer desktop shell saves the new installer to your Downloads folder for you to run. **Coming from 2.2.x?** That version can only point you at the release page, so download and install the current release by hand once. Desktop apps from 3.0 to 5.0 cannot load the larger 5.1 update either and also need one install by hand; from 5.1 on, updates arrive by themselves. How it works and how it is secured: [docs/UPDATER.md](docs/UPDATER.md).
+**Updating.** The installed app updates itself: it downloads the new installer, checks it against the public key built into the app, and runs it when you choose **Restart now**. A portable copy only tells you that there is a new release. Desktop apps from 5.1 up to 6.3.1 save the new installer to your Downloads folder instead, for you to run once. **Coming from 2.2.x?** That version can only point you at the release page, so download and install the current release by hand once. Desktop apps from 3.0 to 5.0 cannot load an update of this size either and also need one install by hand. How it works and how it is secured: [docs/UPDATER.md](docs/UPDATER.md).
 
 ## How a war plays
 
@@ -255,11 +256,11 @@ flowchart LR
     R[Three.js diorama<br/>instancing · soldier motion · effects · order lines · camera modes · time of day] --- UI[War-room HUD · telegrams · i18n]
     AU[Recorded sound and music · mixer]
   end
-  subgraph Shell[Electron shell]
-    UP[Updater: signed bundles · fallback]
+  subgraph Shell[Tauri shell]
+    UP[Updater: signed releases]
   end
   UI -- commands --> Worker
-  UP -- app://game/ --> Main
+  Shell -- built-in page --> Main
 ```
 
 - **Deterministic simulation.** Fixed 20 Hz ticks with seeded random numbers: the same seed and the same commands give the same war, and a test checks it. The simulation runs in a Web Worker; the main thread only draws.
@@ -287,7 +288,7 @@ flowchart LR
 | 6.4 | Archipelago map, long steel bridges, troops by sea | planned |
 | 6.5 | Landings and coast defence | planned |
 | 6.6 | Torpedoes, submarines and aircraft carriers | planned |
-| later | Larger battles, a smaller download, save and replay | planned |
+| later | Larger battles, save and replay | planned |
 
 Design of 6.4 to 6.6: [ARCHIPELAGO_DESIGN](docs/ARCHIPELAGO_DESIGN.md) (Chinese).
 
@@ -298,23 +299,19 @@ Requires Node.js 18+ and Rust with cargo ([rustup](https://rustup.rs)).
 ```bash
 npm install
 npm run dev          # browser: http://localhost:5173
-npm run app          # desktop window (Electron)
-npm run dist:win     # Windows portable .exe + installer → release/
-npm run pack:game    # signed game bundle for the updater: game-<ver>.zip + .json + .json.sig → release/
+npm run app          # desktop window (Tauri)
+npm run dist:win     # Windows installer and portable .exe → release/ (also needs NSIS; on Linux mingw-w64 too)
 ```
 
 <details>
 <summary><b>Releasing with the updater</b></summary>
 
 ```bash
-npm run release:keygen   # once: Ed25519 key pair; the private key goes to %USERPROFILE%\.littlewar\ (never into the repo)
-                         # paste the printed UPDATE_PUBLIC_KEY line into electron/updater.cjs and back the key up
-npm run dist:win         # build dist/ and both installers
-npm run pack:game        # zip dist/, write and sign the manifest (checks the key in updater.cjs matches)
-npm run updater:e2e      # real Electron shell against a localhost feed: install, tamper, fallback, installer path
+npm run dist:win         # both packages
+npm run pack:update      # with the signing key: game-<ver>.json (names, sizes, hashes) and its signature → release/
 ```
 
-Upload `game-<ver>.zip`, `game-<ver>.json`, `game-<ver>.json.sig` and both installers to the GitHub release tagged `v<ver>`. Bump `scripts/release/release.config.json` → `minShell` when a change under `electron/` is one the game depends on; older shells then fetch the installer instead of the bundle. Until the public key is pasted in, the shell ships a placeholder key and never installs bundles ([docs/UPDATER.md](docs/UPDATER.md)).
+Upload both packages, `game-<ver>.json` and `game-<ver>.json.sig` to the GitHub release tagged `v<ver>`. The key was made once with `npm run release:keygen` and never goes into the repository ([docs/UPDATER.md](docs/UPDATER.md)).
 </details>
 
 <details>
@@ -370,8 +367,9 @@ src/ui/       war-room HUD, title screen, supreme-HQ card and battle group list,
 src/update/   renderer side of the updater (status, notice states)
 src/audio/    recorded sounds, playlist that follows the war, mixer
 scripts/      labs (lab/, lab30/), headless wars (quickwar/), challenge lab, soak test, perf and
-              profiling tools, capture scripts, release tools (release/: keygen, pack, updater e2e)
-electron/     standalone desktop shell (serves the built game over app://) and the signed-bundle updater
+              profiling tools, capture scripts, release tools (release/: key, packages, signed manifest)
+core/         turns src/sim into Rust and compiles it to WebAssembly
+src-tauri/    desktop shell (Tauri), its updater and the installer script
 docs/         design documents (mostly Chinese) and docs/data/*.csv|json: unit, weapon and rule data
 tests/        rule, terrain, map-generation, determinism, structure and AI smoke tests
 trailer/      Remotion project for the promo trailer
@@ -382,7 +380,7 @@ Design docs: [docs/README.md](docs/README.md). Implementation-time decisions are
 
 ## Status
 
-**6.3.1, playtest.** The latest release is [5.1.0](https://github.com/Zwl20085/LittleWarGame/releases/latest). Single player only; the Windows build is not code-signed.
+**6.3.2, playtest.** The latest release is [5.1.0](https://github.com/Zwl20085/LittleWarGame/releases/latest). Single player only; the Windows build is not code-signed.
 
 ## License
 
