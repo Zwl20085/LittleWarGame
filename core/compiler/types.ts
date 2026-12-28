@@ -338,7 +338,9 @@ const RESERVED = new Set(['P', 'J', 'Arr', 'Map', 'Set', 'Dict', 'Str', 'Any', '
 /** The repository, and its sources (TypeScript names files with `/` on every system). */
 export const root = process.cwd().replaceAll('\\', '/');
 export const SRC = `${root}/src/`;
-export const short = (f: string): string => f.replace(SRC, '').replace(/\.ts$/, '');
+/** What is translated: the rules, and those who watch a war without a screen (scripts/quickwar/watched.ts). */
+export const ours = (f: string | undefined): boolean => !!f && (f.startsWith(SRC) || f.startsWith(`${root}/scripts/`));
+export const short = (f: string): string => f.replace(SRC, '').replace(`${root}/scripts/`, 'scripts/').replace(/\.ts$/, '');
 const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
 
 /** The value type of a Record whose keys are a type parameter (no property is known then). */

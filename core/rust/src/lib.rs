@@ -7,6 +7,7 @@ use rt::*;
 /// What lives from call to call: the war, or (in the thread of the staff) its copy, and a map that was asked for alone.
 static mut WAR: Option<P<gen::shapes::War>> = None;
 static mut COPY: Option<P<gen::shapes::StaffCopy>> = None;
+static mut WATCHED: Option<P<gen::shapes::Watched>> = None;
 static mut MAP: Option<P<gen::shapes::MapDef>> = None;
 static mut OUT: Vec<u8> = Vec::new();
 /// What the last error said.
@@ -28,6 +29,7 @@ unsafe fn collect() {
             gen::mark_globals();
             WAR.mark();
             COPY.mark();
+            WATCHED.mark();
             MAP.mark();
         },
         &gen::weak(),
@@ -117,6 +119,11 @@ fn run(j: &J, out: &mut String) {
             "asks" => ask!(takeAsks, war()),
             "answer" => ask!(answerStaff, war(), arg!(1)),
             "staffHere" => ask!(staffHere, war()),
+            // a war without a screen (scripts/quickwar)
+            "asked" => ask!(warAsked, war()),
+            "watch" => WATCHED = Some(entry::watchWar(war(), arg!(1), arg!(2), arg!(3))),
+            "watchSecond" => ask!(watchSecond, WATCHED.expect("nobody watches"), arg!(1)),
+            "watchResult" => ask!(watchResult, WATCHED.expect("nobody watches"), arg!(1)),
             // for the checks (core/)
             "state" => state(out),
             "map" => {

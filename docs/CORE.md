@@ -1,10 +1,10 @@
 # Rust 核心
 
-规则只写在 `src/sim`（TypeScript）。`core/compiler` 把它整个转成 Rust，再编译成 WebAssembly，游戏的两个 worker（`src/core/sim.worker.ts`、`staff.worker.ts`）跑的就是它。测试、实验室和画面线程的镜像仍直接用 TypeScript，两边逐位相同。四方战局每个 tick 的时间约为原来的 0.6 倍。
+规则只写在 `src/sim`（TypeScript）。`core/compiler` 把它整个转成 Rust，再编译成 WebAssembly，游戏的两个 worker（`src/core/sim.worker.ts`、`staff.worker.ts`）跑的就是它。不带画面的整局测试 `npm run quickwar` 也跑它（观察者 `scripts/quickwar/watched.ts` 一起转成 Rust；`--set`／`--ab` 改到规则里的表、`--fires`、`--profile` 时用 TypeScript）。测试、其他实验室和画面线程的镜像仍直接用 TypeScript，两边逐位相同。四方战局每个 tick 的时间约为原来的 0.6 倍。
 
 - `npm run dev`、`npm run build` 会在规则变了之后自动重新编译（约两分钟，结果存在 `node_modules/.cache/core`）。构建的机器要有 Rust（rustup）；玩家不需要。
 - `npm run core:check`：转换、编译，再开两局边随机下命令边逐 tick 比较。更长的比较：`core/run.sh checkwar 秒 方数 种子 medium|large open|fog`，环境变量见文件开头。
-- 与外面的边界只有 `src/sim/war.ts` 里的函数；新的入口加在那里、`core/compiler/main.ts` 的 `ENTRIES` 和 `core/rust/src/lib.rs` 的 `run`。
+- 与外面的边界是 `src/sim/war.ts` 里的函数，加上不带画面时的观察者 `scripts/quickwar/watched.ts`。观察者连同 `scripts/quickwar/probe.ts`、`scripts/lab/record/record.ts`、`recorder.ts` 也编进游戏用的核心：改这四个文件同样要跑 `npm run core:check`，转换不了游戏就构建不出来。新的入口加在那里、`core/compiler/main.ts` 的 `ENTRIES` 和 `core/rust/src/lib.rs` 的 `run`。
 
 ## 写规则时要避开的写法
 

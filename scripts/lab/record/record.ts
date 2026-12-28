@@ -1,3 +1,4 @@
+// Part of the Rust core (scripts/quickwar/watched.ts): after a change run `npm run core:check` (docs/CORE.md).
 /**
  * What the war recorder keeps of one run (recorder.ts writes it, tables.ts reads it). Plain JSON: sparse tables of sums,
  * their keys joined with "|". A side is a faction number; -1 is nobody. A class is a unit type of units.csv, or WORKS for

@@ -1,3 +1,4 @@
+// Part of the Rust core (scripts/quickwar/watched.ts): after a change run `npm run core:check` (docs/CORE.md).
 import type { Unit } from '../../src/sim/types';
 import { dist, type V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
@@ -101,12 +102,12 @@ export class WarProbe {
     };
   }
 
-  result(seed: number, wallS: number): WarResult {
+  result(seed: number): WarResult {
     const w = this.w;
     const kills: Record<string, [number, number]> = {};
     for (const side of w.stats.byType) for (const [id, r] of Object.entries(side)) { const k = (kills[id] ??= [0, 0]); k[0] += r.kills; k[1] += r.lost; }
     return {
-      seed, endS: Math.round(w.time), wallS, winner: w.result ? w.result.winners : null, eliminatedAt: w.factions.map((f) => (f.eliminatedAt === null ? null : Math.round(f.eliminatedAt))),
+      seed, endS: Math.round(w.time), wallS: 0, winner: w.result ? w.result.winners : null, eliminatedAt: w.factions.map((f) => (f.eliminatedAt === null ? null : Math.round(f.eliminatedAt))),
       captures300: this.captures300, captures: this.captures, kills, disc: this.disc, foot: this.foot, homeOf: this.lands.map((l) => ({ home: l.home.size, rear: l.rear.size })), samples: this.samples, hash: worldHash(w),
     };
   }
