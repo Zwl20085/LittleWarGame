@@ -602,6 +602,8 @@ function areaFor(seat: Seat, task: GroupTask, x: GroupExec, reach: number, aim?:
     if (seat.role === 'assault' && x.baseUp === false && x.assembly) return { area: x.assembly, role: seat.role, purpose: 'standBy' };
     // (the foot is behind: it stands across its way where it is and fires from there)
     if (seat.role === 'assault' && x.waits) return { area: laneArea(place(x.waits, GROUP_EXEC.areaMaxM), x.dir ?? task.facing, seat.lane, seat.of, 0, GROUP_EXEC.areaMinM), ...same };
+    // (the place itself is free: it is taken while the rest of the ground is still fought for)
+    if (seat.role === 'assault' && x.prize && seat.kind === 'squad' && seat.lane < 2) return { area: place(x.prize.pos, x.prize.r), role: 'line', purpose: 'take' };
     // (through: its lane of the ground it goes for, the second of a lane one ground behind the first)
     if (seat.role === 'assault' && x.front) return { area: laneArea(x.front, x.dir ?? task.facing, seat.lane, seat.of, (seat.rank ?? 0) * 2 * GROUP_EXEC.areaMinM, GROUP_EXEC.areaMinM), ...same };
     if (seat.role === 'assault') return { area: aim ? place(aim, GROUP_EXEC.areaMinM) : laneArea(x.sweep ? task.area : targetOf(x, task), task.facing, seat.lane, seat.of, 0, task.area.depthM), ...same };
@@ -1135,6 +1137,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     const v = [bodyOdds(view, g, x, withIds, at), ...(x.odds === undefined ? [] : [stripOdds(view, g, task, x, assaultIds, x.from ? mid(x.from) : at)])].reduce((p, q) => (q.own * p.foe < p.own * q.foe ? q : p));
     x.own = v.own; x.foe = v.foe;
   }
+  let onGround = false;
   if (x.phase === 'assault') {
     if (assaultIds.length > x.assault0) x.assault0 = assaultIds.length; // (recruits that reached it)
     const lost = (x.assault0 > 0 && assaultIds.length * 2 < x.assault0) || ((x.seats0 ?? 0) > 0 && allIds.length * 2 < x.seats0!);
@@ -1228,6 +1231,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     }
     const tgt = through ? x.front! : targetOf(x, task);
     const there = through ? reached : (x.sweep || !x.ground) && bodyIn(view, body, (m) => inArea(m.pos, task.area));
+    onGround = (through || x.sweep || !x.ground) && bodyIn(view, body, (m) => inArea(m.pos, task.area));
     // lane clear: a seat that stands in its lane with no enemy left there helps where the enemy still fights; its aim falls when that ground is clear
     if (x.sweep && view.enemiesOn) {
       // the sweep: every known enemy on the area is an objective, the nearest first, one lane each, then the others join the nearest
@@ -1335,9 +1339,12 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   if (x.phase === 'boundA' && bodyIn(view, ids.filter((id) => { const s = x!.seats[id]; return s.half === 0 || s.role !== 'line'; }), (m) => inArea(m.pos, areaOf(m)))) x.phase = 'boundB';
   else if (x.phase === 'boundB' && bodyIn(view, ids, (m) => inArea(m.pos, areaOf(m)))) x.phase = 'over';
 
-  // (ground taken is not yet the place taken: who took it stands on the command post or in the town until it has changed hands)
+  // (ground taken is not yet the place taken: who took it stands on the command post or in the town until it has changed hands. AND THE PLACE DOES NOT WAIT FOR THE GROUND ROUND IT:
+  // the group stands on its ground and nobody is known at the place itself. A dozen squads lay within 50 to 200 m of an empty town for as long as two of his stood 250 m behind it)
   if (GOING.has(task.kind) || task.kind === 'take') {
-    const p = x.phase === 'over' || (x.phase === 'stand' && task.kind === 'take') ? view.prize?.(g.owner, task.area) ?? null : null;
+    const early = x.phase === 'assault' && (onGround || !!x.prize);
+    let p = x.phase === 'over' || (x.phase === 'stand' && task.kind === 'take') || early ? view.prize?.(g.owner, task.area) ?? null : null;
+    if (p && early && view.enemyOn(g.owner, place(p.pos, p.r), 0) > 0) p = null;
     if ((p === null) !== (x.prize == null) || (p && x.prize && dist(p.pos, x.prize.pos) > 1)) { x.prize = p; fresh = true; }
   }
   // (a SECTOR THAT SLIDES: the plan moves a holding group's area along the line under the same task and revision; the seats keep their
