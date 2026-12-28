@@ -70,7 +70,7 @@ describe('a landing', () => {
     expect(g().sea!.stage).toBe('assault');
     // The picture knows who sits in a craft; who does cannot be spared a hit.
     const there = match();
-    applySnapshot(there, structuredClone(makeSnapshot(m, newCursor(), 0)));
+    applySnapshot(there, structuredClone(makeSnapshot(m, newCursor(), 0, true)), 0);
     const boat = men.find((u) => u.rail?.stage === 'craft')!;
     expect(there.world.units.get(boat.id)?.rail?.stage).toBe('craft');
 
