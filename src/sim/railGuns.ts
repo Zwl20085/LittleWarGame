@@ -475,12 +475,14 @@ function shoot(world: World, f: Faction, u: Unit, book: RailBook | null, target:
     const wait = book.from === undefined || world.time < book.from;
     const can = (p: V2): boolean => bears(world, u, p) && safe(world, f, u, p);
     if (wait) {
-      if (canFace(world, u, book.at)) g.aim = { ...book.at };
-      u.status = 'status.rail.booked';
-      return false;
-    }
-    // (the place in the circle it is swinging to, else another)
-    if (was && dist(was, book.at) <= book.spread && can(was)) at = was;
+      // (not opened yet, and nobody has said when: meanwhile it fires for itself from where it stands)
+      if (book.from === undefined) at = bestAim(world, f, u, row, marks(u));
+      if (!at) {
+        if (canFace(world, u, book.at)) g.aim = { ...book.at };
+        u.status = 'status.rail.booked';
+        return false;
+      }
+    } else if (was && dist(was, book.at) <= book.spread && can(was)) at = was;
     else {
       const a = world.rngScatter.range(0, Math.PI * 2);
       const d = book.spread * Math.sqrt(world.rngScatter.range(0, 1));

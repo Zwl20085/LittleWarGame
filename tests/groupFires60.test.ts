@@ -2,15 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vit
 import { loadGameData } from '../src/data';
 import type { WeaponDef } from '../src/data/types';
 import { updateProjectiles, updateWeapons } from '../src/sim/combat';
+import { applyDrawn } from '../src/sim/commands/drawn';
 import { cancelMission, fireBoard, openMission } from '../src/sim/fireMission';
 import { createFireBoard, FIRE, FIRE_AB, FIRE_COUNT, missionLive, resetFireCount, type FireMission } from '../src/sim/fireTable';
 import { type Area, type BattleGroup, type GroupKind, type GroupTask, type GroupTaskKind } from '../src/sim/groups/contracts';
 import { inArea } from '../src/sim/groups/groupExec';
-import { thinkPrep } from '../src/sim/groups/prepPlan';
+import { PREP, thinkPrep } from '../src/sim/groups/prepPlan';
 import { firingArea, firingGround, gunsWay, preparationOf, proposeGun, thinkGroupFires } from '../src/sim/groups/groupFires';
 import { enemyDistance } from '../src/sim/frontai';
 import { OPS } from '../src/sim/operations';
-import { updateVisibility } from '../src/sim/sim';
+import { updateVisibility, type Match } from '../src/sim/sim';
 import { noteShellBurst } from '../src/sim/shelter';
 import { TACTICS } from '../src/sim/tacticsTable';
 import type { Unit } from '../src/sim/types';
@@ -400,9 +401,51 @@ describe('fires for the supported group', () => {
     s.state = 'ready';
     run(4);
     const ms = fireBoard(me).missions.filter((m) => m.kind === 'preparation' && missionLive(m));
-    expect(me.prep!.circles.length).toBe(2);
+    expect(me.prep![0].circles.length).toBe(2);
     expect(new Set(ms.map((m) => m.battery)).size).toBe(2);
     expect(dist(ms[0].spots![0], ms[1].spots![0])).toBeGreaterThan(60);
+  });
+  it('covering fire the player has called off does not come again for that attack; the next attack has its own', () => {
+    enemies();
+    const s = attack({ area: strip(110, 100) });
+    guns(s);
+    s.state = 'ready';
+    run(4);
+    const m = live('preparation')!;
+    expect(m).toBeDefined();
+    expect(applyDrawn({ world: w } as Match, me, { type: 'cancelBarrage', player: 0, missionId: m.id } as Parameters<typeof applyDrawn>[2]).ok).toBe(true);
+    run(12);
+    expect(live('preparation')).toBeUndefined();
+    expect(preparationOf(w, s.id)).toBe('over'); // (nobody waits for it either)
+    s.task = { ...s.task!, id: seq++ };
+    enemies();
+    for (const u of w.unitsOf(0)) u.ammo = 1;
+    run(4);
+    expect(live('preparation')).toBeDefined();
+  });
+  it('an attack of the player that is stopped takes nothing from the others: every attack has its circles, a battery fires for its own first', () => {
+    enemies();
+    put('infantry', 110, 500, 1);
+    put('infantry', 60, 500);
+    const his = attack({ byPlayer: true, area: { a: at(f, 110, 490), b: at(f, 110, 510), depthM: 80 }, axis: [at(f, 0, 500), at(f, 110, 500)] });
+    his.state = 'blocked';
+    const s = attack();
+    s.state = 'ready';
+    guns(s);
+    run(4);
+    expect(me.prep!.map((p) => p.groups)).toEqual([[his.id], [s.id]]);
+    expect(dist(live('preparation')!.spots![0], me.prep![1].circles[0].at)).toBeLessThan(PREP.circleM);
+    expect(preparationOf(w, s.id)).toBe('over');
+  });
+  it('the waiting ends with the first mission that got no round away', () => {
+    enemies();
+    const s = attack({ area: strip(110, 100) });
+    guns(s);
+    s.state = 'ready';
+    run(2);
+    for (let i = 0; i < 3; i++) { for (const m of fireBoard(me).missions) if (m.fired === 0) m.until = w.time; run(2); }
+    expect(me.prep![0].begun).toBe(true);
+    expect(preparationOf(w, s.id)).toBe('over');
   });
   it('the HQ never waits for guns that cannot fire: none with the kind off, over without shells', () => {
     enemies();

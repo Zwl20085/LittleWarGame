@@ -621,6 +621,21 @@ describe('the force plan: the line strikes too', () => {
       expect(one(0)).toEqual([6]);
       expect(one(2 * W)).toEqual([]);
     });
+    it('two rows of one group side by side do not empty together, in one look or the next: who watches stays while the other is gone', () => {
+      const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => stretch(i, { floor: 0.1 * W, hold: 0.1 * W, enemy: 0 }));
+      const m = newPlanMemory();
+      const groups = line(10);
+      const o = { style: { ratio: 1, reserve: 0 }, stands: () => 0, hisPlace: () => true, before: [at5, at4] };
+      step(input(groups, rows, op, { style: o.style }), m);
+      delete m.own;
+      m.given[5] = 'hold:4';
+      m.given[6] = 'hold:5';
+      for (const g of groups) if (g.id !== 5 && g.id !== 6) g.state = 'blocked';
+      const one = sent(step(input(groups, rows, op, { now: 5, ...o }), m));
+      expect(one.length).toBe(1);
+      expect(Object.values(m.sallies!).flatMap((s) => s.watch ?? []).length).toBe(1);
+      expect(sent(step(input(groups, rows, op, { now: 10, ...o }), m))).toEqual(one);
+    });
     it('leaves the line its floors: no more go than stand above them', () => {
       const few = run(line(6, 1, 1));
       const held = line(6, 1, 1).length - sent(few.p).length - [...few.p.tasks.values()].filter((t) => t.kind === 'attack' && t.opId !== undefined).length;

@@ -18,7 +18,7 @@ import type { World } from '../world';
 import { groupById, groupOf, groupsOf } from './battleGroups';
 import { HOLDING, type Area, type BattleGroup, type GroupTask, type Proposal } from './contracts';
 import { inArea, unitTaskOf } from './groupExec';
-import { openCircles, PREP, upFor } from './prepPlan';
+import { PREP, upFor } from './prepPlan';
 
 /**
  * 6.0 HOW AN ARTILLERY GROUP CARRIES OUT A `support` TASK (docs/ARCHITECTURE_6.md, contracts.ts).
@@ -303,17 +303,17 @@ const liveFor = (b: FireBoard, kind: FireMission['kind'], group: number): FireMi
 const stop = (world: World, m: FireMission | undefined): void => { if (m) m.until = Math.min(m.until, world.time); };
 
 /**
- * THE COVERING FIRE OF THE ATTACK (prepPlan.ts says where and how much): every battery that has nothing better to fire at takes the circle that
- * still lacks most of what it needs, of those it reaches and somebody of ours sees; what the others have under way there is counted. It is laid
+ * THE COVERING FIRE OF THE ATTACKS (prepPlan.ts says where and how much): every battery that has nothing better to fire at takes the circle that
+ * still lacks most of what it needs, of those it reaches and somebody of ours sees, for the attack it supports first and then for the others in their order; what the others have under way there is counted. It is laid
  * again as long as the attack goes on and something stands there; clear of our own troops as every mission (fireMission.orderFor).
  */
 function planPreparation(world: World, f: Faction, b: FireBoard): void {
-  const p = f.prep;
+  const open = (f.prep ?? []).filter((p) => p.from !== undefined);
   const mine = b.missions.filter((m) => m.kind === 'preparation' && missionLive(m));
-  for (const m of mine) if (m.ref !== p?.id) stop(world, m);
-  const circles = openCircles(f);
-  if (!p || circles.length === 0) return;
-  const lacks = circles.map((c) => c.need - mine.reduce((n, m) => n + (m.ref === p.id && dist(m.spots![0], c.at) <= c.r ? Math.max(0, (m.rounds || m.perGun * FIRE.playerGuns) - m.fired) * PREP.roundWorth : 0), 0));
+  for (const m of mine) if (!open.some((p) => p.id === m.ref)) stop(world, m);
+  const circles = open.flatMap((p, rank) => p.circles.map((c) => ({ ...c, p, rank })));
+  if (circles.length === 0) return;
+  const lacks = circles.map((c) => c.need - mine.reduce((n, m) => n + (dist(m.spots![0], c.at) <= c.r ? Math.max(0, (m.rounds || m.perGun * FIRE.playerGuns) - m.fired) * PREP.roundWorth : 0), 0));
   const shells = FIRE.kinds.preparation.rounds + FIRE.kinds.preparation.reserve;
   for (const t of b.batteries) {
     const cur = missionOf(b, t.mission);
@@ -321,12 +321,13 @@ function planPreparation(world: World, f: Faction, b: FireBoard): void {
     // (half a battery with rounds to spare is enough: one gun that has fired itself out does not silence the others)
     const us = t.guns.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u);
     if (us.length === 0 || us.filter((u) => u.setup === 'set' && shellsOf(u) >= shells).length * 2 < us.length) continue;
-    for (const k of circles.map((_, i) => i).filter((i) => lacks[i] > 0).sort((x, y) => lacks[y] - lacks[x] || x - y)) {
+    const first = (c: (typeof circles)[number]): number => (t.supports !== undefined && c.p.groups.includes(t.supports) ? -1 : c.rank);
+    for (const k of circles.map((_, i) => i).filter((i) => lacks[i] > 0 && !circles[i].p.quiet.includes(t.id)).sort((x, y) => first(circles[x]) - first(circles[y]) || lacks[y] - lacks[x] || x - y)) {
       const c = circles[k];
       if (us.filter((u) => reaches(world, u, c.at)).length * 2 < us.length) continue;
       const spots = circleSpots(world, f, { batteries: [t] }, c.at, c.r);
       if (spots.length === 0) continue;
-      if (!openMission(world, f, { kind: 'preparation', shape: { a: spots[0], b: spots[0], halfW: FIRE.defHalfM }, spots, ref: p.id, battery: t.id }).ok) continue;
+      if (!openMission(world, f, { kind: 'preparation', shape: { a: spots[0], b: spots[0], halfW: FIRE.defHalfM }, spots, ref: c.p.id, battery: t.id }).ok) continue;
       lacks[k] -= us.length * FIRE.kinds.preparation.rounds * PREP.roundWorth;
       break;
     }
@@ -365,17 +366,17 @@ export function thinkGroupFires(world: World, f: Faction): void {
 
 /**
  * May the attack of group `id` go, as far as its guns are concerned? The HQ asks before it sets `go`:
- *   none     it is not the attack that is covered, or it is on its way still
+ *   none     its attack is not covered, or it is on its way still
  *   firing   wait: it stands and its guns look at the circles within FIRE.stepS, or they have not opened yet
  *   over     go: the first round is away, or none can be fired: nobody known there, nothing in sight or in range, no shells to spare
- * `firing` always ends: a mission whose guns get no round away for FIRE.liftS is over.
+ * `firing` always ends: a mission whose guns get no round away for FIRE.liftS is over, and with it the waiting.
  */
 export function preparationOf(world: World, id: number): 'none' | 'firing' | 'over' {
   const g = groupById(world, id);
   const f = g ? world.factions[g.owner] : undefined;
   const b = f?.command.fire;
-  const p = f?.prep;
-  if (!g?.task || !b || !p?.groups.includes(id)) return 'none';
+  const p = f?.prep?.find((x) => x.groups.includes(id));
+  if (!g?.task || !b || !p) return 'none';
   if (p.from === undefined) return upFor(g) && p.circles.length > 0 && b.batteries.some((t) => t.supports === id && t.guns.length > 0) ? 'firing' : 'none';
   return p.begun || !b.missions.some((m) => m.ref === p.id && missionLive(m) && m.fired === 0) ? 'over' : 'firing';
 }

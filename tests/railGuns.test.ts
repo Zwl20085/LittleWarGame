@@ -3,10 +3,10 @@ import { loadGameData } from '../src/data';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
 import { onBridgeDestroyed } from '../src/sim/bridgeCut';
 import { ledger } from '../src/sim/bridgeLedger';
-import { ownOrders } from '../src/sim/production';
+import { ownOrders, scheduleProduction } from '../src/sim/production';
 import { cutLine, pathS, pointAlong } from '../src/sim/rail';
 import { bookRail, cancelRail, orderRailFire, railCan, railDangerM, railGunSecond, railGunTick, railGunsOf, railGunsWanted, railYard } from '../src/sim/railGuns';
-import { bookRails, PREP, type FirePrep } from '../src/sim/groups/prepPlan';
+import { bookRails, calledOff, PREP, type FirePrep } from '../src/sim/groups/prepPlan';
 import { RAIL_GUN, RAIL_GUN_IDS, RAIL_GUNS } from '../src/sim/railGunTable';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
@@ -207,6 +207,30 @@ describe('railway guns', () => {
     own(w);
   });
 
+  it('nobody saves for the next gun: it has a fund of its own, and is ordered when its price is there', () => {
+    clear();
+    const f = w.factions[0];
+    const tick = w.tick;
+    w.tick = Math.max(tick, (data.units.get('rail_gun_light')!.unlockSeconds + 1) * w.tickHz);
+    f.p = f.m = 0;
+    f.incomeP = 1800; f.incomeM = 720;
+    let others = 0;
+    let n = 0;
+    for (; n < 1200 && !f.orders.some((o) => o.unitId === 'rail_gun_light'); n++) {
+      w.tick += w.tickHz;
+      f.p += 30; f.m += 12;
+      scheduleProduction(w, f);
+      expect(RAIL_GUN_IDS).not.toContain(f.saving!.for);
+      others += f.orders.filter((o) => !RAIL_GUN_IDS.includes(o.unitId)).length;
+      f.orders = f.orders.filter((o) => RAIL_GUN_IDS.includes(o.unitId));
+    }
+    expect(f.orders.some((o) => o.unitId === 'rail_gun_light')).toBe(true);
+    expect(n).toBeGreaterThan(60);
+    expect(others).toBeGreaterThan(20); // (the army is made up meanwhile)
+    f.orders = [];
+    w.tick = tick;
+    f.m = 1e6;
+  });
   it('what the player names is shelled only while one of ours sees it, and the order waits meanwhile', () => {
     clear();
     const u = gun();
@@ -229,7 +253,7 @@ describe('railway guns', () => {
     const u = gun();
     const f = w.factions[0];
     const at = target(u);
-    const p: FirePrep = { id: 7, of: 'x', groups: [], circles: [{ at, r: PREP.circleM, there: 100, need: 60 }] };
+    const p: FirePrep = { id: 7, of: 'x', groups: [], circles: [{ at, r: PREP.circleM, there: 100, need: 60 }], off: [], quiet: [] };
     bookRails(w, f, p);
     expect(f.railBooks).toHaveLength(1);
     expect(f.railBooks![0]).toMatchObject({ id: 7, at, from: undefined });
@@ -240,6 +264,14 @@ describe('railway guns', () => {
     w.spatial.rebuild(w.aliveUnits);
     bookRails(w, f, p);
     expect(f.railBooks![0].from).toBe(p.from);
+    // (what the player calls off stays off for this attack)
+    f.prep = [p];
+    calledOff(f, 7);
+    bookRails(w, f, p);
+    expect(f.railBooks ?? []).toHaveLength(0);
+    p.railOff = false;
+    expect(bookRails(w, f, p)).toBe(true);
+    f.prep = undefined;
     p.circles = [];
     bookRails(w, f, p);
     expect(f.railBooks ?? []).toHaveLength(0);

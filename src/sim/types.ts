@@ -312,6 +312,8 @@ export interface Faction {
   airMet?: boolean;
   /** Set aside for the next aircraft or refit (airPlan.ts); `want`: there is one to pay for. */
   airFund: { p: number; m: number; want: boolean };
+  /** Set aside for the next railway gun of the automatic (production.railSecond). */
+  railFund: { p: number; m: number; want: string | null };
   readonly color: string;
   readonly roman: string;
   readonly isPlayer: boolean;
@@ -348,8 +350,8 @@ export interface Faction {
   tacticalGroups?: number;
   /** 6.1: what the rocket batteries are doing and the player's salvos (groups/salvoPlan.ts), and the loads being made (heavyAmmo.ts). Plain data. */
   salvo?: import('./groups/salvoPlan').SalvoBoard;
-  /** The covering fire of its attack (groups/prepPlan.ts). */
-  prep?: import('./groups/prepPlan').FirePrep;
+  /** The covering fire of its attacks (groups/prepPlan.ts). */
+  prep?: import('./groups/prepPlan').FirePrep[];
   heavyOrders?: import('./heavyAmmo').HeavyOrder[];
   /** 3.0.1: why the engineers' last HQ think started no job (i18n key `eng.why.*`; '' = not thought yet). */
   autoEngReason: string;

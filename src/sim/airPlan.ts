@@ -8,7 +8,7 @@ import { isMissile, isSalvo } from './indirectTable';
 import { spares } from './pactRules';
 import { backToStock, freeM, freeP, setAside } from './purse';
 import { unitValue } from './strength';
-import { openCircles } from './groups/prepPlan';
+import { allCircles, openCircles } from './groups/prepPlan';
 import { beforeMain, lookSent, missileLook } from './groups/salvoPlan';
 import { placeSeen } from './fireMission';
 import { dumpTargets } from './dumpTargets';
@@ -68,7 +68,7 @@ export function thinkAir(world: World, f: Faction): void {
  */
 function lookFor(world: World, f: Faction): void {
   // (one over the ground our attack goes into stays there)
-  const covers = (p: Plane): boolean => !!p.aim && (f.prep?.circles ?? []).some((c) => dist(p.aim!, c.at) < AIR.sightM);
+  const covers = (p: Plane): boolean => !!p.aim && allCircles(f).some((c) => dist(p.aim!, c.at) < AIR.sightM);
   const mine = planesOf(world, f.id, 'recon').filter((p) => p.state === 'ready' || (!p.ordered && !covers(p)));
   const at = mine.find((p) => p.id === f.salvo?.look?.plane && (p.state === 'out' || p.state === 'over'));
   if (at?.state === 'out') return;
@@ -210,7 +210,7 @@ function payFor(world: World, f: Faction): void {
  */
 export function coverPlace(world: World, f: Faction): V2 | null {
   const gone = planesOf(world, f.id, 'recon').filter((p) => p.aim && (p.state === 'out' || p.state === 'over'));
-  const c = (f.prep?.circles ?? []).find((x) => !placeSeen(world, f.id, x.at) && !gone.some((p) => dist(p.aim!, x.at) < AIR.sightM) && aaOver(world, f.id, x.at) < AIR.plan.coverAa);
+  const c = allCircles(f).find((x) => !placeSeen(world, f.id, x.at) && !gone.some((p) => dist(p.aim!, x.at) < AIR.sightM) && aaOver(world, f.id, x.at) < AIR.plan.coverAa);
   return c?.at ?? null;
 }
 

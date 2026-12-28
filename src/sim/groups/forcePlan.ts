@@ -198,7 +198,7 @@ export interface PlanMemory {
   /** THE GROUND HE HAS ENTERED (enteredGround.ts), each under the number of the stretch he came in at: open until it is ours again or the line is drawn back behind it. */
   entered?: Record<number, Entered>;
   /** THE SALLIES UNDER WAY, by the stretch they left from: who, from where, to which ground. */
-  sallies?: Record<number, { by: number[]; from: V2; to: V2; at: number; place?: number }>;
+  sallies?: Record<number, { by: number[]; from: V2; to: V2; at: number; place?: number; /** Who holds beside the stretches they left empty and watches them: he stays while they are gone. */ watch?: number[] }>;
   /** A sally that was stopped: ours and his then. Not again at that stretch before the scale has moved. */
   repelled?: Record<number, { own: number; foe: number; /** The place that was not reached, with nobody known before it. */ place?: number }>;
   /** The last look left no operation under way: none could be had. */
@@ -518,7 +518,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   }
   const guns = free.filter((g) => g.kind === 'artillery');
   // THE BATTERIES THAT MASS FOR THE MAIN EFFORT ARE PART OF ITS WEIGHT, and of its alone: each of them (half its guns at least) takes something off the
-  // superiority it asks for. Without it two equal sides waited for a superiority neither ever had. Who strikes elsewhere has no such guns, and asks for `minRatio`.
+  // superiority it asks for. (Of how many: as many as FORCE.gunsEaseMost. Fewer are dealt where fewer are enough to take the same share of who stands there: batteriesFor.) Without it two equal sides waited for a superiority neither ever had. Who strikes elsewhere has no such guns, and asks for `minRatio`.
   const effortRatio = Math.max(FORCE.loseRatio, minRatio * (1 - FORCE.gunsEase * Math.min(FORCE.gunsEaseMost, gunMass(guns.filter((g) => (g.strength ?? 1) >= 0.5).length, inp.style?.reserve))));
   const fighting = free.filter((g) => g.kind !== 'artillery');
   // (refit ends on strength, not on standing somewhere)
@@ -859,6 +859,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (WHO STRIKES: the reserve, and of the holders beside the break-in, the soonest first, as many as leave somebody in each row and the floors of the line
   // covered. AND WHO HOLDS THE ENTERED STRETCH ITSELF, be it the only one there: he is nearest, and the ground he strikes on is his own, so nothing is
   // uncovered. Only what holds against those who stand before it stays: they must outweigh it as an attack does, `front` / minRatio)
+  const watcherOf = new Map<number, number>();
   const besideIt = (pos: V2, but: ReadonlySet<number>, own: Stretch | null = null, front = 0, all = false): BattleGroup[] => {
     const s0 = own ?? (all ? undefined : at(pos));
     if (!s0 && !all) return [];
@@ -869,11 +870,11 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const res: BattleGroup[] = [];
     // (NOBODY STANDS BEFORE HIS STRETCH and one who holds beside it watches it: he may go though he is the only one there. Most rows of a war of sides alike are one group,
     // so without this the whole line went forward but for nearly half of the army)
-    const watch = new Set<number>();
+    const watch = new Set<number>(Object.values(m.sallies ?? {}).flatMap((x) => x.watch ?? []));
     const free = (g: BattleGroup, s: Stretch): boolean => {
       if (!all || s.enemy > slack || watch.has(g.id) || g.state === 'engaged') return false;
       const by = on.find((x) => { const q = x === g || res.includes(x) ? null : at(m.own?.mids[x.id] ?? x.centre); return !!q && q !== s && beside(q.area, s.area); });
-      if (by) watch.add(by.id);
+      if (by) { watch.add(by.id); watcherOf.set(g.id, by.id); }
       return !!by;
     };
     let stay = on.reduce((n, g) => n + (own && at(m.own?.mids[g.id] ?? g.centre) === own ? w(g) : 0), 0);
@@ -1051,7 +1052,10 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     // (who is soonest there, and nobody from farther than a reserve stands behind the corridor of an effort: called from anywhere, two thirds of those who struck were on the march)
     // (who leaves for a place of his no longer stands before his own stretch: only what the line does not need goes there, foot first)
     const foot = (h: Hand): number => (b.place !== undefined && fit.find((x) => x.id === h.id)!.kind !== 'infantry' ? 1 : 0);
-    for (const h of poolAt(b.pos, b.place !== undefined ? null : st, 0, press || b.place !== undefined).sort((p, q) => foot(p) - foot(q) || p.t - q.t || p.id - q.id)) {
+    watcherOf.clear();
+    // (nor who is in hand, but for who is the stronger by far: what stands behind the main effort would have to fill his place)
+    const pool = b.place !== undefined && !press ? handOf(besideIt(b.pos, strikes, null, 0, true), b.pos) : poolAt(b.pos, b.place !== undefined ? null : st, 0, press || b.place !== undefined);
+    for (const h of pool.sort((p, q) => foot(p) - foot(q) || p.t - q.t || p.id - q.id)) {
       if (own >= least) break;
       if (h.t > inTime(press || b.place !== undefined ? FORCE.pressReachM : FORCE.corridorM + FORCE.reserveM)) continue;
       const g = fit.find((x) => x.id === h.id)!;
@@ -1061,7 +1065,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     }
     if ((foe <= 0 && b.place === undefined) || own < least || (b.place !== undefined && !by.some((id) => fit.find((x) => x.id === id)!.kind === 'infantry'))) continue;
     delete repelled[b.stretch];
-    sallies[b.stretch] = { by, from: { ...b.from }, to: { ...b.pos }, at: inp.now, ...(b.place !== undefined ? { place: b.place } : {}) };
+    sallies[b.stretch] = { by, from: { ...b.from }, to: { ...b.pos }, at: inp.now, ...(b.place !== undefined ? { place: b.place } : {}), watch: by.map((id) => watcherOf.get(id)).filter((id): id is number => id !== undefined) };
     send(`sally:${b.stretch}`, by);
   }
   /** What those of the line who strike on their own ground hold there meanwhile: its floor and its hold are met by them as far as they go. */
