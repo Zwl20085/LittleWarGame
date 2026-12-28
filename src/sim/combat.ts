@@ -36,7 +36,7 @@ import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
 import { shellable } from './observation';
 import { beltShellBonus } from './beltWorks';
-import { blastAtSea, shipInRange } from './naval/navalFire';
+import { blastAtSea, isTorpedo, runTorpedo, shipInRange } from './naval/navalFire';
 import { hullDist } from './naval/ships';
 import type { FireOrder } from './fireTable';
 import { isMissile, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
@@ -612,6 +612,7 @@ export function updateProjectiles(world: World): void {
   const dt = world.dt;
   for (const pr of world.projectiles) {
     if (pr.done) continue;
+    if (isTorpedo(pr)) { runTorpedo(world, pr); continue; }
     // In place: no two object allocations per projectile per tick.
     pr.prev.x = pr.pos.x; pr.prev.y = pr.pos.y; pr.prev.z = pr.pos.z;
     pr.vel.y -= g * dt;

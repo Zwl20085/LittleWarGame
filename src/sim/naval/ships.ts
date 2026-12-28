@@ -25,16 +25,26 @@ export const SHIPS: Readonly<Record<string, ShipSpec>> = {
   supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0 },
   merchant_ship: { lengthM: 66, beamM: 11, accel: 1.5, worth: 0, salvo: 0 },
   destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 4 },
+  submarine: { lengthM: 62, beamM: 6, accel: 1.6, worth: 1, salvo: 0 },
+  carrier: { lengthM: 134, beamM: 21, accel: 0.9, worth: 2.5, salvo: 2 },
   battleship: { lengthM: 112, beamM: 17, accel: 0.9, worth: 5, salvo: 9 },
 };
 /** What a yard builds (merchant ships come over the sea: seaTrade.ts). */
-export type ShipType = 'supply_ship' | 'destroyer' | 'battleship';
-export const SHIP_TYPES: readonly ShipType[] = ['supply_ship', 'destroyer', 'battleship'];
+export type ShipType = 'supply_ship' | 'destroyer' | 'submarine' | 'battleship' | 'carrier';
+export const SHIP_TYPES: readonly ShipType[] = ['supply_ship', 'destroyer', 'submarine', 'battleship', 'carrier'];
 export const isShip = (d: UnitDef): boolean => d.role === 'ship';
 export const isWarship = (u: Unit): boolean => isShip(u.def) && u.primary !== null;
 export const isSupplyShip = (u: Unit): boolean => u.def.id === 'supply_ship';
 /** A merchant ship: nobody commands it, neither the player nor the fleet (seaTrade.ts). */
 export const isMerchant = (u: Unit): boolean => u.def.id === 'merchant_ship';
+export const isSubmarine = (u: Unit): boolean => u.def.id === 'submarine';
+/** Has torpedo tubes. */
+export const hasTubes = (u: Unit): boolean => loadsOf(u) > 0;
+/** Spreads of torpedoes ship `u` has when she leaves port. */
+export const loadsOf = (u: Unit): number => TORPEDO.loads[u.def.id] ?? 0;
+/** A submarine at sea is under water: no shell harms her, and she is seen only from near by (navy.seaSight). In port she lies on the surface. */
+export const DIVE = { depthM: 4.6, sinkMps: 0.8, seenM: 150, hunterM: 330, loudS: 12, loudM: 420 } as const;
+export const dived = (world: World, u: Unit): boolean => isSubmarine(u) && u.y < world.map.sea!.level - DIVE.depthM / 2;
 export const specOf = (u: Unit): ShipSpec => SHIPS[u.def.id];
 
 /** What a ship is doing. `player`: on his order, the fleet command leaves it alone until he hands it back. */
@@ -48,11 +58,16 @@ export type ShipTask =
   /** Merchant ships: bring what is `left` (0..1) of a cargo to `place`; sail off over the edge of the map (`gone`: she has). */
   | { kind: 'trade'; place: string; left: number }
   | { kind: 'leave'; at: V2; gone: boolean }
-  /** Warships: go with a supply or merchant ship; fight a ship; stand off an enemy port; shell a place on land. */
+  /** Warships: go with a supply or merchant ship; fight a ship; stand off an enemy port. */
   | { kind: 'escort'; ship: number }
   | { kind: 'attack'; target: number }
   | { kind: 'blockade'; place: string; at: V2 }
+  /** (the player's order: that place and no other) */
   | { kind: 'bombard'; at: V2; from: V2; shots: number }
+  /** Support of the land war: goes to and fro off the coast at `from` and shells what lies in reach, `at` first seen there (squads.bestStation). */
+  | { kind: 'support'; at: V2; from: V2; shots: number }
+  /** In a squadron: astern of the ship `after`, or in the screen round it (`screen`: which place there; -1: astern). */
+  | { kind: 'form'; after: number; screen: number }
   /** The player's: go there, stay there. */
   | { kind: 'move'; at: V2 }
   | { kind: 'hold' };
@@ -76,8 +91,19 @@ export interface ShipState {
   cameAt: number | null;
   /** What the player has told it to do after this. */
   queue: ShipTask[];
-  /** The place it was to shell last and had no line of fire to. */
+  /** The place it was to shell last and had no line of fire to (`support`: where it lay then). */
   noShot: V2 | null;
+  /** The share of its speed it makes now (navalExec.ts: ships that sail together). */
+  pace: number;
+  /** Spreads of torpedoes left, and when the tubes are laid again (navalFire.ts). */
+  fish: number;
+  fishAt: number;
+  /** ... and the depth charges. */
+  chargeAt: number;
+  /** Salvos fired one after the other at the same target: the fall of shot is seen and the aim put right (navalFire.ts). */
+  ranged: number;
+  /** Where on land they were laid last. */
+  laid: V2;
 }
 
 /** Order of one ship in the yard of a port. Not `paid` yet: the player's, which has the slip and waits for its money (`Navy.fund`). */
@@ -85,6 +111,9 @@ export interface ShipOrder { readonly id: number; readonly unitId: ShipType; rea
 
 /** A sea lane of a side. `link`: 0 open, 1 threatened, 2 shut. */
 export interface Lane { readonly dest: string; source: string; link: 0 | 1 | 2; path: V2[] }
+
+/** Ships that sail and fight as one (squads.ts): the first leads, her battleships astern of her, the destroyers round them. */
+export interface Squad { readonly id: number; ships: number[] }
 
 /** The navy of a side. Plain data: it travels in the snapshot with the faction record. */
 export interface Navy {
@@ -105,13 +134,20 @@ export interface Navy {
   /** Hostile warships it has seen and that are not known to be sunk (ids); the fleet stays at its home port because one enemy's are so much stronger (both: fleetPlan.ts). */
   foes: number[];
   shelter: boolean;
+  squads: Squad[];
   tally: { shipped: number; trucks: number; sunkSp: number; sunk: number; lost: number; trade: number; tradeLost: number };
 }
-export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto: true, fund: { p: 0, m: 0 }, want: null, seq: 1, goods: { p: 0, m: 0 }, nextTrade: {}, foes: [], shelter: false, tally: { shipped: 0, trucks: 0, sunkSp: 0, sunk: 0, lost: 0, trade: 0, tradeLost: 0 } });
+export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto: true, fund: { p: 0, m: 0 }, want: null, seq: 1, goods: { p: 0, m: 0 }, nextTrade: {}, foes: [], shelter: false, squads: [], tally: { shipped: 0, trucks: 0, sunkSp: 0, sunk: 0, lost: 0, trade: 0, tradeLost: 0 } });
 
 export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
 
-export const newShipState = (now: number): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null });
+/**
+ * TORPEDOES: a destroyer and a submarine have `loads` spreads of `spread` and take new ones on in port. They run straight at `speed` just under the water, strike the first hull in
+ * their way, and leave a track that can be seen. She lets them go within `launchM` when no friend is in the way (navalFire.ts).
+ */
+export const TORPEDO = { weapon: 'torpedo', loads: { destroyer: 2, submarine: 5 } as Readonly<Record<string, number | undefined>>, spread: 4, fanDeg: 3.2, launchM: 480, minM: 110, speed: 58, runM: 900, gapS: 45, armM: 60 } as const;
+
+export const newShipState = (now: number, type: string): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null, pace: 1, fish: TORPEDO.loads[type] ?? 0, fishAt: 0, chargeAt: 0, ranged: 0, laid: { x: 0, z: 0 } });
 
 /**
  * The gun battery at the quay of every port: it belongs to whoever holds the town. It delays warships and makes them pay, it does not close the
@@ -155,6 +191,10 @@ export function forbidden(world: World, f: number): Danger[] {
   }
   return out;
 }
+
+/** The farthest a ship fires at another (m): a mark that moves is not hit from as far as a place on land. */
+export const seaRange = (u: Unit): number => Math.min(SEA_FIGHT_M, u.primary?.range ?? 0);
+const SEA_FIGHT_M = 880;
 
 /** Distance (m) from `p` to the hull of ship `u` (0: on it): the hull is a line as long as the ship, as thick as its beam. */
 export function hullDist(u: Unit, p: V2): number {

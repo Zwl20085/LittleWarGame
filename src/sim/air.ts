@@ -3,6 +3,8 @@ import { thinkAir } from './airPlan';
 import { addSuppression, applyDamage, resolveBlast } from './damage';
 import { trySpend } from './economy';
 import { bombAtSea, ownHullNear, seaAaOver, seenHull, shipsUnder } from './naval/airSea';
+import { DECK_M, deckFeeds, deckOf } from './naval/shipAir';
+import { dived } from './naval/ships';
 import { spares } from './pactRules';
 import { allyGround } from './pactGround';
 import { placeOwner } from './settlements';
@@ -39,6 +41,8 @@ export interface Plane {
   readonly id: number;
   readonly owner: number;
   readonly kind: PlaneKind;
+  /** The ship it flies from (naval/shipAir.ts); null: it is the headquarters'. */
+  readonly ship: number | null;
   /** A bomber on its raid. */
   raid: Raid | null;
   state: PlaneState;
@@ -83,12 +87,18 @@ const airborne = (p: Plane): boolean => p.state === 'out' || p.state === 'over' 
 export const inTheAir = airborne;
 
 /** Where an aircraft stands and comes back to. */
-export const airfield = (world: World, p: Pick<Plane, 'owner'>): V2 => world.cityOf(p.owner).exit;
+export function airfield(world: World, p: Pick<Plane, 'id' | 'owner' | 'ship'>): V2 {
+  const s = world.unitAlive(p.ship);
+  return s ? deckOf(s, p.id) : world.cityOf(p.owner).exit;
+}
+/** ... and how high that lies. */
+const fieldY = (world: World, p: Pick<Plane, 'id' | 'owner' | 'ship'>, at: V2): number => { const s = world.unitAlive(p.ship); return s ? s.y + DECK_M : world.terrain.heightAt(at.x, at.z); };
 
 /** How many of a kind a side may have. */
 export const mostPlanes = (_world: World, _f: number, kind: PlaneKind): number => AIR.rows[kind].most;
 
-export const planesOf = (world: World, f: number, kind?: PlaneKind): Plane[] => world.planes.filter((p) => p.owner === f && (!kind || p.kind === kind));
+/** The aircraft of the headquarters. */
+export const planesOf = (world: World, f: number, kind?: PlaneKind): Plane[] => world.planes.filter((p) => p.owner === f && p.ship === null && (!kind || p.kind === kind));
 
 export type AirFail = 'LOCKED' | 'MAX_LEVEL' | 'INSUFFICIENT_P' | 'INSUFFICIENT_M';
 
@@ -108,10 +118,10 @@ export function buyPlane(world: World, f: Faction, kind: PlaneKind, purse?: { p:
     const paid = trySpend(f, p, m);
     if (!paid.ok) return paid.reason;
   }
-  const at = airfield(world, { owner: f.id });
+  const at = airfield(world, { id: 0, owner: f.id, ship: null });
   const y = world.terrain.heightAt(at.x, at.z);
   for (let i = 0; i < n; i++) world.planes.push({
-    id: world.planeSeq++, owner: f.id, kind, raid: null, state: 'refit', x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, heading: 0, hp: r.hp, left: r.refitS, paid: true,
+    id: world.planeSeq++, owner: f.id, kind, ship: null, raid: null, state: 'refit', x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, heading: 0, hp: r.hp, left: r.refitS, paid: true,
     aim: null, targetId: null, dump: null, bombs: 0, killed: 0, ordered: false,
   });
   return null;
@@ -161,6 +171,7 @@ export function airTick(world: World): void {
     p.pz = p.z;
     p.py = p.y;
     if (airborne(p)) fly(world, p);
+    else if (p.ship !== null) { const at = airfield(world, p); p.x = at.x; p.z = at.z; p.y = fieldY(world, p, at); p.heading = world.unitAlive(p.ship)?.heading ?? p.heading; }
   }
   burst(world);
 }
@@ -171,22 +182,23 @@ export function airSecond(world: World): void {
   for (const p of world.planes) if (airborne(p)) shotAt(world, p, busy);
   for (let i = world.planes.length - 1; i >= 0; i--) {
     const p = world.planes[i];
-    if (p.hp > 0 && world.factions[p.owner].alive) continue;
+    if (p.hp > 0 && world.factions[p.owner].alive && (p.ship === null || world.unitAlive(p.ship) !== null)) continue; // (a ship that sinks takes hers with her)
     world.planes.splice(i, 1);
   }
   for (const f of world.factions) {
     if (!f.alive) continue;
     if (!f.airMet && world.planes.some((p) => airborne(p) && world.isHostile(f.id, p.owner) && knowsPlane(world, f.id, p))) f.airMet = true;
-    for (const p of world.planes) if (p.owner === f.id && p.state === 'refit') refit(f, p);
+    for (const p of world.planes) if (p.owner === f.id && p.state === 'refit') refit(world, f, p);
     thinkAir(world, f);
   }
 }
 
-function refit(f: Faction, p: Plane): void {
+function refit(world: World, f: Faction, p: Plane): void {
   const r = AIR.rows[p.kind];
   if (!p.paid) {
     // (the staff's aircraft are paid out of what it sets aside for them, the player's out of the stock)
-    if (!f.air.auto) p.paid = trySpend(f, 0, r.refitM).ok;
+    if (p.ship !== null) p.paid = deckFeeds(world, p);
+    else if (!f.air.auto) p.paid = trySpend(f, 0, r.refitM).ok;
     else if (f.airFund.m + 1e-6 >= r.refitM) { f.airFund.m -= r.refitM; f.spentTotalM += r.refitM; p.paid = true; }
     if (!p.paid) return;
   }
@@ -235,7 +247,7 @@ function fly(world: World, p: Plane): void {
   let want = ground(0) + r.altM * near;
   const reach = p.state === 'home' ? dist(p, base) : Infinity;
   // (home from high ground it sinks in time to be down at its field)
-  if (p.state === 'home') want = Math.min(want, world.terrain.heightAt(base.x, base.z) + r.altM * 0.04 + reach * rise * 0.8);
+  if (p.state === 'home') want = Math.min(want, fieldY(world, p, base) + r.altM * 0.04 + reach * rise * 0.8);
   for (let d = AHEAD_M; d <= Math.min(reach, AHEAD_M * 14); d += AHEAD_M) want = Math.max(want, ground(d) + r.altM * 0.5 - d * rise);
   if (wonder && !flownRound(wonder)) want = Math.max(want, world.terrain.heightAt(wonder.pos.x, wonder.pos.z) + clearanceM(wonder, p.x, p.z, rise));
   p.y += clamp(want - p.y, -CLIMB_MPS * world.dt, CLIMB_MPS * world.dt);
@@ -247,7 +259,7 @@ function fly(world: World, p: Plane): void {
 function land(world: World, p: Plane, base: V2): void {
   p.x = p.px = base.x;
   p.z = p.pz = base.z;
-  p.y = p.py = world.terrain.heightAt(base.x, base.z);
+  p.y = p.py = fieldY(world, p, base);
   p.aim = null;
   p.raid = null;
   p.targetId = null;
@@ -495,7 +507,7 @@ export function observePlanes(world: World, f: number, vis: Set<number>): void {
   for (const p of world.planes) {
     if (p.owner !== f || p.kind !== 'recon' || !inTheAir(p)) continue;
     for (const u of world.spatial.query(p.x, p.z, AIR.sightM, SC)) if (u.hp > 0 && !vis.has(u.id) && world.isHostile(f, u.owner) && planeSees(world, f, u.pos)) vis.add(u.id);
-    for (const u of world.ships) if (u.hp > 0 && !vis.has(u.id) && world.isHostile(f, u.owner) && dist(p, u.pos) <= AIR.sightM) vis.add(u.id);
+    for (const u of world.ships) if (u.hp > 0 && !vis.has(u.id) && world.isHostile(f, u.owner) && !dived(world, u) && dist(p, u.pos) <= AIR.sightM) vis.add(u.id);
   }
 }
 

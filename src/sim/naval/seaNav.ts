@@ -2,7 +2,7 @@ import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from '../
 import type { Unit } from '../types';
 import type { World } from '../world';
 import { SEA } from './coast';
-import { forbidden, specOf } from './ships';
+import { DIVE, forbidden, isSubmarine, specOf } from './ships';
 
 /**
  * WHERE A SHIP CAN SAIL AND HOW IT GETS THERE. A 16 m grid of the navigable water (`SeaDef.open`) with the room round every cell; ways are
@@ -240,6 +240,9 @@ export function halt(u: Unit): void {
 /** Is `u` where its way led? */
 export const arrived = (u: Unit): boolean => u.ship!.pathIdx >= u.ship!.path.length;
 
+/** The most a ship makes now (m/s): less with every hit. */
+export const topSpeed = (world: World, u: Unit): number => u.def.speed * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * (0.55 + (0.45 * u.hp) / u.def.maxHp);
+
 /** One tick of the ship's motion: helm, engines, the water ahead, the other ships. */
 export function sailTick(world: World, u: Unit): void {
   const s = u.ship!;
@@ -247,9 +250,10 @@ export function sailTick(world: World, u: Unit): void {
   if (!g) return;
   const dt = world.dt;
   const spec = specOf(u);
-  const top = u.def.speed * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * (0.55 + (0.45 * u.hp) / u.def.maxHp);
+  const top = topSpeed(world, u) * s.pace;
   u.prev.x = u.pos.x; u.prev.z = u.pos.z;
-  u.y = world.map.sea!.level;
+  const down = world.map.sea!.level - (isSubmarine(u) && s.task.kind !== 'port' ? DIVE.depthM : 0);
+  u.y = u.y < world.map.sea!.level - 40 || !isSubmarine(u) ? down : u.y + Math.max(-DIVE.sinkMps * dt, Math.min(DIVE.sinkMps * dt, down - u.y));
   let want = 0;
   if (s.pathIdx < s.path.length) {
     const look = SEA_NAV.lookM + u.speedNow * SEA_NAV.lookS;

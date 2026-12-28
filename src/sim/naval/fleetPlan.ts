@@ -1,4 +1,3 @@
-import { shellable } from '../observation';
 import { backToStock, freeM, freeP, setAside } from '../purse';
 import { placeContested, placeOwner } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
@@ -7,11 +6,11 @@ import { segDist } from '../works';
 import type { World } from '../world';
 import { launch, placeOf, setTask } from './navalExec';
 import { approach } from './seaLink';
-import { SHORE, shoreMarks, type Mark } from './shore';
-import { nearestWater } from './seaNav';
+import { SQUAD, bestStation, formSquads, landMarks, reachable, squadOf, squadWorth } from './squads';
+import { nearestWater, type Danger } from './seaNav';
 import { byLand, dangersFor, planLanes, portsOf } from './seaSupply';
-import { NAVAL_FIRE, ownNear } from './navalFire';
-import { batteryAgainst, forbidden, gunReach, harbourOf, homeWorks, isMerchant, isSupplyShip, isWarship, knownShips, navyOf, ownWorth, shipWorth, shipsOf, specOf, type KnownShip, type ShipOrder, type ShipType } from './ships';
+import { NAVAL_FIRE } from './navalFire';
+import { forbidden, gunReach, harbourOf, homeWorks, isMerchant, isSubmarine, isSupplyShip, isWarship, knownShips, loadsOf, navyOf, ownWorth, seaRange, shipWorth, shipsOf, specOf, type KnownShip, type ShipOrder, type ShipType, type Squad } from './ships';
 
 /**
  * THE FLEET COMMAND of a side (docs/NAVAL_DESIGN.md 2.5): which ships are built, and what each does. A ship keeps its task until the task is
@@ -19,25 +18,27 @@ import { batteryAgainst, forbidden, gunReach, harbourOf, homeWorks, isMerchant, 
  */
 export const FLEET = {
   /** Supply ships at most, destroyers and battleships at most. */
-  most: { supply_ship: 4, destroyer: 8, battleship: 4 } as Readonly<Record<ShipType, number>>,
+  most: { supply_ship: 4, destroyer: 12, submarine: 4, battleship: 6, carrier: 2 } as Readonly<Record<ShipType, number>>,
   /** A ship goes home at this share of its strength or load, and stays until it is back at `fit`. */
   tired: 0.42, dryAmmo: 0.12, fit: 0.9,
   /** It gives battle when its side is worth this much of the enemy there, and breaks off below `flee`. */
   dare: 0.85, flee: 0.45,
-  huntM: 2600, bigHuntM: 1500, mateM: 700,
+  huntM: 2600, bigHuntM: 1800, mateM: 700,
   /** Not more than this share of the destroyers goes with supply and merchant ships. */
   escorts: 0.5,
-  /** Shelling the land: the least worth of a mark (shore.ts) a ship is sent for, x `frontMul` where own troops are near; salvos at one place; how far a ship goes for troops (m). */
-  shellWorth: { destroyer: 14, battleship: 14 } as Readonly<Record<string, number>>, frontMul: 1.7, frontM: 320, salvos: 14, shoreM: 1600,
+  /** Shelling the land (squads.bestStation): the least worth of all that lies in reach a ship goes there for, a mark x `frontMul` where own troops are near; how far a ship alone and a squadron go for troops (m); off the coast without a shot for this long: another place (s). */
+  shellWorth: 14, frontMul: 1.7, frontM: 320, shoreM: 1600, squadShoreM: 4000, blindS: 90,
   blockadeWorth: 2,
-  /** A port's working battery in a fight at sea, in destroyers; what a battleship gains by silencing one (as `shellWorth`). */
+  /** A port's working battery in a fight at sea, in destroyers; what silencing one gains (as `shellWorth`). */
   batteryShips: 1.2, batteryWorth: 24,
-  /** Warships together worth this much go in under the guns of a battery and silence it. */
-  bold: 1.7,
+  /** The destroyers of a squadron go in against an enemy within this distance (m). */
+  chargeM: 1300,
   /** A fleet worth less than `below` of the strongest enemy fleet it knows of stays at its home port and goes only for what comes within `roamM` of it; at `above` it puts to sea again. The heavy guns there count as `homeWorth` destroyers in a fight under them. */
   shelter: { below: 0.5, above: 0.75, roamM: 1500 }, homeWorth: 8,
 } as const;
-const RANK: Readonly<Record<string, number>> = { hold: 0, move: 0, port: 0, blockade: 2, bombard: 3, escort: 4, attack: 5 };
+/** What stands within this of the place a ship is shelling belongs to it (m). */
+const SPOT_M = 260;
+const RANK: Readonly<Record<string, number>> = { hold: 0, move: 0, port: 0, blockade: 2, support: 3, form: 3, escort: 4, attack: 5 };
 
 const count = (world: World, f: Faction, type: ShipType): number => world.ships.reduce((n, u) => n + (u.owner === f.id && u.hp > 0 && u.def.id === type ? 1 : 0), 0) + navyOf(f).orders.filter((o) => o.unitId === type).length;
 
@@ -54,6 +55,9 @@ export function nextShip(world: World, f: Faction): ShipType | null {
   // Two destroyers for the trade, then the battle fleet: a battleship to every two or three of them.
   const big = count(world, f, 'battleship');
   if (may('destroyer', Math.min(2 + 2 * big + (foes > own ? 1 : 0), FLEET.most.destroyer))) return 'destroyer';
+  // (a pair of submarines when the destroyers are out, a carrier when there are battleships for her to sail with)
+  if (may('submarine', Math.min(FLEET.most.submarine, count(world, f, 'destroyer') >= 4 ? 2 + big : 0))) return 'submarine';
+  if (may('carrier', Math.min(FLEET.most.carrier, Math.floor(big / 2)))) return 'carrier';
   if (may('battleship', FLEET.most.battleship)) return 'battleship';
   if (may('destroyer', world.time < (world.data.units.get('battleship')?.unlockSeconds ?? 0) ? 4 : FLEET.most.destroyer)) return 'destroyer';
   return null;
@@ -192,11 +196,68 @@ function supplyShips(world: World, f: Faction, ships: readonly Unit[]): void {
   }
 }
 
-/** Where a ship lies to shell `at`: the water nearest it from which its guns reach; out of the shot of batteries, unless there are ships enough to silence them; never under the guns of a home port, unless it is `his` order. */
-export function firingWater(world: World, u: Unit, at: V2, his = false): V2 | null {
+/** Where a ship lies to shell `at` on the player's order: the water nearest it from which its guns reach; out of the shot of batteries, unless there are ships enough to silence them. */
+export function firingWater(world: World, u: Unit, at: V2): V2 | null {
   const r = (u.primary?.range ?? 0) * 0.88;
-  const hot = ownWorth(world, u.owner, u.pos, FLEET.mateM) >= FLEET.bold ? (his ? [] : forbidden(world, u.owner)) : dangersFor(world, u.owner, false);
+  const hot = ownWorth(world, u.owner, u.pos, FLEET.mateM) >= SQUAD.bold ? [] : dangersFor(world, u.owner, false);
   return nearestWater(world, u.pos, 6000, 32, (q) => dist(q, at) <= r && dist(q, at) > r * 0.45 && !hot.some((d) => dist(d.pos, q) < d.r));
+}
+
+/** What the ships of a squadron do behind their leader: in line and screen; in a fight the destroyers go in with their torpedoes. */
+function followers(world: World, q: Squad, known: readonly KnownShip[]): void {
+  const l = world.unitAlive(q.ships[0])!;
+  const lt = l.ship!.task;
+  let line = l.id;
+  let k = 0;
+  for (const id of q.ships.slice(1)) {
+    const u = world.unitAlive(id)!;
+    const t = u.ship!.task;
+    const small = u.def.id === 'destroyer';
+    const after = small ? l.id : line;
+    const screen = small ? k++ : -1;
+    if (!small) line = id;
+    if (small) {
+      const foe = lt.kind === 'attack' ? known.find((e) => e.u.id === lt.target) : known.find((e) => e.u.primary && dist(e.pos, l.pos) < FLEET.chargeM);
+      if (foe && dist(foe.pos, u.pos) < FLEET.chargeM) { if (t.kind !== 'attack' || !known.some((e) => e.u.id === t.target)) setTask(world, u, { kind: 'attack', target: foe.u.id }); continue; }
+    }
+    if (lt.kind === 'port' || lt.kind === 'hold') { if (t.kind !== lt.kind || (t.kind === 'port' && lt.kind === 'port' && t.place !== lt.place)) setTask(world, u, lt.kind === 'port' ? { kind: 'port', place: lt.place } : { kind: 'hold' }); continue; }
+    if (t.kind !== 'form' || t.after !== after || t.screen !== screen) setTask(world, u, { kind: 'form', after, screen });
+  }
+}
+
+/** A submarine: merchant and supply ships, then the big warships, whatever covers them; hunted, or with no torpedoes left, she goes home; without a target she lies in wait on a hostile port. */
+function prowl(world: World, f: Faction, u: Unit, ships: readonly Unit[], known: readonly KnownShip[], never: readonly Danger[]): void {
+  const s = u.ship!;
+  const t = s.task;
+  const p = havenFor(world, f.id, u.pos);
+  if (t.kind === 'port' && (s.fish < loadsOf(u) || u.hp < u.def.maxHp * FLEET.fit)) return;
+  if (s.fish === 0 || u.hp < u.def.maxHp * FLEET.tired) { if (p && (t.kind !== 'port' || t.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id }); return; }
+  const open = (a: V2): boolean => !never.some((h) => dist(h.pos, a) < h.r || segDist(h.pos, u.pos, a) < h.r);
+  let best: KnownShip | null = null;
+  let bs = 0;
+  for (const k of known) {
+    if (isSubmarine(k.u) || !open(k.pos)) continue;
+    const d = dist(k.pos, u.pos);
+    if (d > FLEET.huntM) continue;
+    const v = (k.u.primary === null ? 1.3 : k.u.def.id === 'destroyer' ? 0.35 : 1.5) * (k.seen ? 1 : 0.6) * (2 - d / FLEET.huntM) * (t.kind === 'attack' && t.target === k.u.id ? 1.3 : 1);
+    if (v > bs) { bs = v; best = k; }
+  }
+  if (best) { if (t.kind !== 'attack' || t.target !== best.u.id) setTask(world, u, { kind: 'attack', target: best.u.id }); return; }
+  if (t.kind === 'blockade') { const q = placeOf(world, t.place); if (q && world.isHostile(f.id, placeOwner(world, q)) && open(t.at)) return; }
+  let at: { place: string; at: V2 } | null = null;
+  let bd = Infinity;
+  for (const h of world.map.sea?.harbours ?? []) {
+    const q = placeOf(world, h.place)!;
+    const o = placeOwner(world, q);
+    if (o < 0 || !world.isHostile(f.id, o)) continue;
+    const v = dist(h.exit, u.pos) + (ships.some((k) => k !== u && isSubmarine(k) && k.ship!.task.kind === 'blockade' && k.ship!.task.place === h.place) ? 2000 : 0);
+    if (v >= bd) continue;
+    const r = Math.max(260, gunReach(world, q, o) + 60);
+    const w = nearestWater(world, h.exit, r + 500, 40, (a) => dist(a, h.quay) > r && open(a));
+    if (w) { bd = v; at = { place: h.place, at: w }; }
+  }
+  if (at) setTask(world, u, { kind: 'blockade', place: at.place, at: at.at });
+  else if (p && t.kind !== 'port') setTask(world, u, { kind: 'port', place: p.id });
 }
 
 function warships(world: World, f: Faction, ships: readonly Unit[]): void {
@@ -219,10 +280,18 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   const against = (u: Unit, k: KnownShip): number => barred(u.pos, k.pos) ? Infinity : foesNear(k.pos, 520) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
   const withHer = (u: Unit, k: KnownShip): number => ownWorth(world, f.id, u.pos, FLEET.mateM) + ships.reduce((a, o) => a + (o !== u && o.ship!.task.kind === 'attack' && o.ship!.task.target === k.u.id && dist(o.pos, u.pos) > FLEET.mateM ? shipWorth(o) : 0), 0)
     + (port && dist(port, k.pos) < reach ? FLEET.homeWorth : 0);
-  const batteries = (world.map.sea?.harbours ?? []).filter((h) => { const p = placeOf(world, h.place)!; return batteryAgainst(world, f.id, p, placeOwner(world, p)); });
+  const marks = landMarks(world, f.id, FLEET.batteryWorth);
+  const tired = (u: Unit): boolean => u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (u.ship!.task.kind === 'port' && (u.hp < u.def.maxHp * FLEET.fit || u.ammo < FLEET.fit));
+  if (n.shelter) n.squads = []; else formSquads(world, f, ships, (u) => !tired(u));
+  for (const q of n.squads) followers(world, q, known);
   for (const u of ships) {
     const s = u.ship!;
     if (s.player) continue;
+    if (isSubmarine(u)) { prowl(world, f, u, ships, known, never); continue; }
+    const squad = squadOf(f, u.id);
+    if (squad && squad.ships[0] !== u.id) continue; // (followers)
+    if (u.def.id === 'carrier') { const p = havenFor(world, f.id, u.pos); if (p && (s.task.kind !== 'port' || s.task.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id }); continue; } // (she waits for battleships to go with)
+    if (s.task.kind === 'form') setTask(world, u, { kind: 'hold' });
     const t = s.task;
     let rank = RANK[t.kind] ?? 0;
     const home = (): void => {
@@ -232,7 +301,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
       if (p && (s.task.kind !== 'port' || s.task.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id });
     };
     // Tired, dry, or outmatched: home, until it is fit again.
-    if (u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (rank < 3 && t.kind !== 'port' && u.ammo < NAVAL_FIRE.keepAmmo)) { home(); continue; }
+    if (u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (rank < 3 && t.kind !== 'port' && u.ammo < NAVAL_FIRE.keepAmmo + 0.02)) { home(); continue; }
     if (t.kind === 'port' && (u.hp < u.def.maxHp * FLEET.fit || u.ammo < FLEET.fit) && (placeOf(world, t.place)!.stock > 5 || u.ammo < NAVAL_FIRE.keepAmmo)) continue;
     const near = foesNear(u.pos, 620);
     const mine = ownWorth(world, f.id, u.pos, FLEET.mateM);
@@ -242,9 +311,17 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     // Over: the enemy that was fought is gone (navalExec), the ward is in port, the place has had its salvos, nobody stands there now.
     if (t.kind === 'escort') { const w = world.unitAlive(t.ship); if (!w?.ship || !escortable(w)) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
     if (t.kind === 'attack') { const k = known.find((q) => q.u.id === t.target); if (k && ((n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM * 1.15) || withHer(u, k) < against(u, k) * FLEET.flee)) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
-    if (t.kind === 'bombard') {
-      const there = batteries.some((h) => dist(h.quay, t.at) < 1) || shoreMarks(world, f.id).some((b) => b.fixed && dist(b.at, t.at) < 1) || world.spatial.queryOwners(t.at.x, t.at.z, SHORE.clumpM * 1.5, 0xff).some((o) => o.hp > 0 && world.isHostile(f.id, o.owner) && shellable(world, f.id, o));
-      if (t.shots >= FLEET.salvos || !there || u.ammo < 0.35) { setTask(world, u, { kind: 'hold' }); rank = 0; }
+    if (t.kind === 'support') {
+      // (nothing is left in reach, or nothing of it can be hit from here: another station, or something else to do)
+      if (u.ammo <= NAVAL_FIRE.keepAmmo) { home(); continue; }
+      const blind = world.time - Math.max(u.lastFiredAt, s.since) > FLEET.blindS && dist(u.pos, t.from) < SQUAD.beatM * 1.5;
+      if (blind) s.noShot = { ...t.from };
+      if (blind || reachable(world, u, t.from, marks).length === 0) { setTask(world, u, { kind: 'hold' }); rank = 0; }
+      else {
+        // (those it came for have gone or are done with: the next in reach, and the spotter goes there)
+        const near = reachable(world, u, t.from, marks);
+        if (!near.some((k) => dist(k.at, t.at) < SPOT_M)) t.at = { ...near.reduce((a, k) => (k.worth > a.worth ? k : a)).at };
+      }
     }
     if (t.kind === 'blockade') { const p = placeOf(world, t.place); if (!p || !world.isHostile(f.id, placeOwner(world, p)) || barred(t.at, t.at)) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
     // 1. an enemy at sea
@@ -254,7 +331,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
       const big = u.def.id === 'battleship';
       for (const k of known) {
         const d = dist(k.pos, u.pos);
-        if (d > (big ? FLEET.bigHuntM : FLEET.huntM)) continue;
+        if (d > (big ? FLEET.bigHuntM : FLEET.huntM) || (big && isSubmarine(k.u))) continue;
         if (n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM) continue;
         if (withHer(u, k) < against(u, k) * FLEET.dare) continue;
         const v = (k.u.primary ? 1 : big ? 0.4 : 1.4) * (k.seen ? 1 : 0.4) * (2 - d / FLEET.huntM);
@@ -270,31 +347,14 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
         .sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0];
       if (w && (known.some((k) => k.u.primary) || n.lanes.some((l) => l.link === 1)) && dist(w.pos, u.pos) < 2600) { setTask(world, u, { kind: 'escort', ship: w.id }); continue; }
     }
-    // 3. the land
+    // 3. the land: off the coast where the most of the enemy lies in reach (batteries too: from beyond their range, or with ships enough to silence them)
     if (rank < 3 && u.ammo > 0.5) {
-      const least = FLEET.shellWorth[u.def.id];
-      const w = u.primary!;
-      // (batteries are silenced first of all, by a battleship from beyond their range or by ships enough: then the coast lies open)
-      const shore = shoreMarks(world, f.id);
-      const marks: readonly Mark[] = u.def.id === 'battleship' || mine >= FLEET.bold ? [...batteries.map((h) => ({ at: h.quay, worth: FLEET.batteryWorth, fixed: true })), ...shore].sort((a, b) => b.worth - a.worth) : shore;
-      let best: { at: V2; from: V2 } | null = null;
-      let bs = 0;
-      let tried = 0;
-      for (const c of marks) {
-        if (tried >= 5) break;
-        const front = world.spatial.findOwner(c.at.x, c.at.z, FLEET.frontM, 1 << f.id, (o) => o.hp > 0 && o.primary !== null) !== null;
-        const v = (c.worth * (front ? FLEET.frontMul : 1)) / (1 + dist(c.at, u.pos) / 1500);
-        // (troops will have gone before a ship from far away is there)
-        if (!c.fixed && dist(c.at, u.pos) > FLEET.shoreM) continue;
-        if (v < least || v <= bs || ownNear(world, f.id, c.at, w.blastRadius + 40) || (s.noShot && dist(s.noShot, c.at) < 60)) continue;
-        // (one ship to a mark; to a battery as many as it takes)
-        const there = ships.reduce((a, o) => a + (o !== u && o.ship!.task.kind === 'bombard' && dist(o.ship!.task.at, c.at) < 60 ? shipWorth(o) : 0), 0);
-        if (there >= (batteries.some((h) => h.quay === c.at) ? FLEET.bold : 0.01)) continue;
-        tried++;
-        const from = firingWater(world, u, c.at);
-        if (from && !barred(u.pos, from)) { bs = v; best = { at: c.at, from }; }
-      }
-      if (best) { setTask(world, u, { kind: 'bombard', at: best.at, from: best.from, shots: 0 }); continue; }
+      const strong = squadWorth(world, f, u) >= SQUAD.bold;
+      const st = bestStation(world, u, marks, strong ? never : hot, {
+        least: FLEET.shellWorth, frontMul: FLEET.frontMul, frontM: FLEET.frontM, far: squad ? FLEET.squadShoreM : FLEET.shoreM, barred,
+        taken: ships.filter((o) => o !== u).flatMap((o) => (o.ship!.task.kind === 'support' ? [o.ship!.task.from] : [])),
+      });
+      if (st) { s.noShot = null; setTask(world, u, { kind: 'support', at: st.at, from: st.from, shots: 0 }); continue; }
     }
     // 4. a hostile port: nothing goes in or out
     if (rank < 2 && ships.reduce((a, o) => a + shipWorth(o), 0) >= FLEET.blockadeWorth) {
@@ -310,7 +370,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
         const v = dist(h.exit, u.pos) - (busy ? 1200 : 0) - (joined ? 1500 : 0) + (homeWorks(p, o) ? 800 : 0);
         if (v >= bs) continue;
         // (before a home port they lie in wait outside its guns and too far off to shell the ships in it, for what comes and goes)
-        const r = homeWorks(p, o) ? Math.max(gunReach(world, p, o), u.primary!.range + dist(h.exit, h.quay)) + 100 : Math.max(150, gunReach(world, p, o) + 50);
+        const r = homeWorks(p, o) ? Math.max(gunReach(world, p, o), seaRange(u) + dist(h.exit, h.quay)) + 100 : Math.max(150, gunReach(world, p, o) + 50);
         const at = nearestWater(world, homeWorks(p, o) ? u.pos : h.exit, homeWorks(p, o) ? 6000 : 690, 32, (q) => dist(q, h.quay) >= r && !barred(u.pos, q) && dist(q, h.quay) <= r + 400 && !hot.some((d) => d.pos !== h.quay && dist(d.pos, q) < d.r) && !ships.some((o2) => o2 !== u && o2.ship!.task.kind === 'blockade' && dist((o2.ship!.task as { at: V2 }).at, q) < 130));
         if (at) { bs = v; best = { place: h.place, at }; }
       }

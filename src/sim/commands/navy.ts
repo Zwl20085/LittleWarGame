@@ -2,8 +2,9 @@ import type { Command, CommandOutcome } from '../commands';
 import { firingWater, havenFor, orderShip } from '../naval/fleetPlan';
 import { placeOf, setTask } from '../naval/navalExec';
 import { nearestWater } from '../naval/seaNav';
+import { nearHq } from '../naval/shore';
 import { portsOf } from '../naval/seaSupply';
-import { harbourOf, isMerchant, isSupplyShip, navyOf, SHIP_TYPES, type ShipTask, type ShipType } from '../naval/ships';
+import { harbourOf, isMerchant, isSubmarine, isSupplyShip, navyOf, SHIP_TYPES, type ShipTask, type ShipType } from '../naval/ships';
 import { placeContested, placeOwner } from '../settlements';
 import type { Match } from '../sim';
 import type { Faction, Unit } from '../types';
@@ -69,11 +70,12 @@ function goTo(match: Match, u: Unit, pos: V2, k: number, queue = false): boolean
 }
 
 function bombard(match: Match, u: Unit, at: V2, queue = false): boolean {
-  if (!u.primary) return false;
+  if (!u.primary || isSubmarine(u)) return false;
   const w = match.world;
-  const from = !queue && dist(u.pos, at) <= u.primary.range * 0.9 ? { ...u.pos } : firingWater(w, u, at, true);
+  if (nearHq(w, u.owner, at)) return false;
+  const from = !queue && dist(u.pos, at) <= u.primary.range * 0.9 ? { ...u.pos } : firingWater(w, u, at);
   if (!from) return false;
-  setTask(w, u, { kind: 'bombard', at: { ...at }, from, shots: 0 }, queue);
+  tell(w, u, { kind: 'bombard', at: { ...at }, from, shots: 0 }, queue);
   return true;
 }
 

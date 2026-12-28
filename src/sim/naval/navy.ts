@@ -8,9 +8,10 @@ import type { World } from '../world';
 import { fleetSecond } from './fleetPlan';
 import { batteryGuns, shipGuns } from './navalFire';
 import { batterySecond, carryTrucks, shipSecond } from './navalExec';
+import { shipAirSecond } from './shipAir';
 import { sailTick } from './seaNav';
 import { merchantGone, tradeSecond } from './seaTrade';
-import { BATTERY, HOME_PORT, isMerchant, isWarship, navyOf } from './ships';
+import { BATTERY, DIVE, HOME_PORT, dived, isMerchant, isWarship, navyOf } from './ships';
 
 /** The sea's part of a tick (sim.step): motion and orders before the weapons, guns with them, sight with everybody's. */
 export const SEA_SIGHT = {
@@ -58,6 +59,7 @@ export function seaTick(world: World): void {
   if (world.tick % hz === 0) {
     for (const f of world.factions) if (f.alive) {
       fleetSecond(world, f);
+      shipAirSecond(world, f);
       if ((Math.floor(world.tick / hz) + f.id) % 2 !== 0) tradeSecond(world, f);
     }
     for (const p of world.places) batterySecond(world, p);
@@ -110,6 +112,12 @@ export function seaSight(world: World, f: number, vis: Set<number>): void {
     if (t.hp <= 0 || !world.isHostile(f, t.owner) || vis.has(t.id)) continue;
     // (gun flashes carry)
     const loud = world.time - t.lastFiredAt < 4 ? 1.25 : 1;
+    if (dived(world, t)) {
+      // (her periscope; the listening gear of the destroyers; the tracks of her torpedoes give her away for a while)
+      const far = world.time - t.lastFiredAt < DIVE.loudS ? DIVE.loudM : 0;
+      if (world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= Math.max(far, u.def.id === 'destroyer' ? DIVE.hunterM : DIVE.seenM))) vis.add(t.id);
+      continue;
+    }
     let seen = false;
     for (const u of world.ships) if (u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= SEA_SIGHT.shipM * loud * (isWarship(u) ? 1 : 0.7)) { seen = true; break; }
     if (!seen) for (const h of world.map.sea!.harbours) {

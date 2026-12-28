@@ -1,4 +1,5 @@
 import { AIR, type PlaneKind } from './airTable';
+import { dived } from './naval/ships';
 import { aaOver, buyPlane, friendsNear, mostPlanes, planesOf, sendPlane, sendRaid, wingOf, type Plane } from './air';
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
@@ -48,8 +49,8 @@ export function thinkAir(world: World, f: Faction): void {
 }
 
 /** The attackers that stand ready go in together, each at a target of its own near the first one's, the last ones at his. */
-function strikeTogether(world: World, f: Faction, pack: readonly Plane[]): void {
-  if (pack.length === 0 || pack.length < Math.min(AIR.plan.packN, planesOf(world, f.id, 'attack').length)) return;
+export function strikeTogether(world: World, f: Faction, pack: readonly Plane[], has = planesOf(world, f.id, 'attack').length): void {
+  if (pack.length === 0 || pack.length < Math.min(AIR.plan.packN, has)) return;
   const first = strikeTarget(world, f, pack[0]);
   if (!first) return;
   sendAt(pack[0], first);
@@ -218,7 +219,7 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
   const cells = new Map<number, { key: number; v: number; units: Unit[] }>();
   for (const id of world.visibleTo[f.id]) {
     const u = world.unitAlive(id);
-    if (!u || u.fixed || (near && dist(near, u.pos) > P.packM) || !world.isHostile(f.id, u.owner) || spares(world, f.id, u.owner)) continue;
+    if (!u || u.fixed || (u.ship && dived(world, u)) || (near && dist(near, u.pos) > P.packM) || !world.isHostile(f.id, u.owner) || spares(world, f.id, u.owner)) continue;
     const key = Math.floor(u.pos.x / P.strikeCellM) * 4096 + Math.floor(u.pos.z / P.strikeCellM);
     let c = cells.get(key);
     if (!c) cells.set(key, (c = { key, v: 0, units: [] }));

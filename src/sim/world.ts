@@ -27,7 +27,7 @@ import { refitOnSpawn } from './upgradestats';
 import { fillRounds } from './rounds';
 import { MARCH, TRENCH_NAV } from './formationTable';
 import { isSupplyTruck } from './formulas';
-import { isShip, newShipState } from './naval/ships';
+import { dived, isShip, newShipState } from './naval/ships';
 
 /** Shallow equality of two flat note-parameter records (no JSON round trip). */
 function sameParams(a: Record<string, string | number>, b: Record<string, string | number>): boolean {
@@ -275,9 +275,9 @@ export class World {
     return this.map.cities[this.factions[f].cityIdx];
   }
 
-  /** Does faction `f` currently know about enemy unit `u` (open mode: always). */
+  /** Does faction `f` currently know about enemy unit `u` (open mode: always, but for a submarine under water). */
   knows(f: number, u: Unit): boolean {
-    if (u.owner === f || this.config.infoMode === 'open') return true;
+    if (u.owner === f || (this.config.infoMode === 'open' && !(u.ship && dived(this, u)))) return true;
     return this.visibleTo[f].has(u.id);
   }
 
@@ -386,7 +386,7 @@ export class World {
       movePosture: undefined, columnMul: undefined, faceHeading: undefined, combat: undefined, combatAt: undefined,
       coverKind: undefined, face: undefined, frontageM: undefined, frontDir: undefined, liftRide: undefined,
       groundUntil: undefined, fireHalt: undefined, fireMove: undefined, goal: undefined, order6: undefined, act6: undefined,
-      ship: isShip(def) ? newShipState(this.time) : undefined,
+      ship: isShip(def) ? newShipState(this.time, def.id) : undefined,
     } satisfies Unit & Record<keyof Unit, unknown>;
     fillRounds(u); // 6.0 stage E: a full load of grenades (production.spawnOrder empties it with the magazine)
     // 3.0: a new unit rolls out with its faction's upgrades (upgradestats.ts).

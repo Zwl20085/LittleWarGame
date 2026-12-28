@@ -14,7 +14,7 @@ export const AIR_ZH: Record<string, string> = {
   'log.raidAway': '我方 {n} 架轰炸机出发', 'log.raidInbound': '空袭警报！敌方 {n} 架轰炸机正飞向我方城镇',
   'log.bombsHeld': '攻击机没有投弹：目标旁有我方或盟友部队', 'log.planeLost': '我方{plane}被击落', 'log.planeDowned': '击落敌方{plane}',
   'fail.NO_PLANE': '没有这种飞机',
-  'rep.cause.air': '飞机轰炸', 'rep.cause.aaGun': '高射炮平射',
+  'rep.cause.air': '飞机轰炸', 'rep.cause.naval': '舰炮、岸炮和鱼雷', 'rep.cause.aaGun': '高射炮平射',
 };
 
 export const AIR_EN: Record<string, string> = {
@@ -32,5 +32,5 @@ export const AIR_EN: Record<string, string> = {
   'log.raidAway': 'Our {n} bombers are on their way', 'log.raidInbound': 'Air raid! {n} enemy bombers are heading for our towns',
   'log.bombsHeld': 'The attack aircraft held its bombs: friendly troops at the target', 'log.planeLost': 'We lost a {plane}', 'log.planeDowned': 'Enemy {plane} shot down',
   'fail.NO_PLANE': 'You have no such aircraft',
-  'rep.cause.air': 'Air attack', 'rep.cause.aaGun': 'AA guns (ground fire)',
+  'rep.cause.air': 'Air attack', 'rep.cause.naval': 'Ship and coastal guns, torpedoes', 'rep.cause.aaGun': 'AA guns (ground fire)',
 };
