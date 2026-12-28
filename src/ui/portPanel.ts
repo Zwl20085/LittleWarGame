@@ -1,8 +1,8 @@
 import { shipFunded } from '../sim/naval/fleetPlan';
 import { approach } from '../sim/naval/seaLink';
 import { cargoWorth } from '../sim/naval/seaTrade';
-import { BATTERY, harbourOf, navyOf, SHIP_TYPES } from '../sim/naval/ships';
-import { placeContested } from '../sim/settlements';
+import { BATTERY, harbourOf, homeWorks, navyOf, SHIP_TYPES } from '../sim/naval/ships';
+import { placeContested, placeOwner } from '../sim/settlements';
 import type { Place } from '../sim/types';
 import type { GameContext } from './context';
 import { h } from './dom';
@@ -34,7 +34,7 @@ export function portSection(ctx: GameContext, p: Place, mine: boolean, span: (re
   if (!harbourOf(w, p.id)) return null;
   const now = (): Place => ctx.match.world.places.find((q) => q.id === p.id) ?? p;
   const sec = h('div', { class: 'tsec port' }, h('div', { class: 'tsec-h' }, `⚓ ${t('port.title')}`,
-    span(() => { const b = now().battery; return b ? `${t('port.battery')} ${b.hp > 0 ? `${Math.round((100 * b.hp) / BATTERY.hp)}%` : t('port.batteryOut')}` : ''; }, 'small')));
+    span(() => { const q = now(); const b = q.battery; return b && homeWorks(q, placeOwner(ctx.match.world, q)) ? t('port.homeGuns') : b ? `${t('port.battery')} ${b.hp > 0 ? `${Math.round((100 * b.hp) / BATTERY.hp)}%` : t('port.batteryOut')}` : ''; }, 'small')));
   if (!mine) return sec;
   // Trade: what is on its way to this port, and what a cargo is worth.
   const cargo = cargoWorth(w);

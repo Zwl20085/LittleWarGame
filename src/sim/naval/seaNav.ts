@@ -2,7 +2,7 @@ import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from '../
 import type { Unit } from '../types';
 import type { World } from '../world';
 import { SEA } from './coast';
-import { specOf } from './ships';
+import { forbidden, specOf } from './ships';
 
 /**
  * WHERE A SHIP CAN SAIL AND HOW IT GETS THERE. A 16 m grid of the navigable water (`SeaDef.open`) with the room round every cell; ways are
@@ -320,6 +320,6 @@ export function sailTick(world: World, u: Unit): void {
   if ((off || s.stuckS > SEA_NAV.stuckS) && s.goal) {
     const to = s.goal;
     s.goal = null;
-    sail(world, u, to);
+    sail(world, u, to, s.player ? [] : forbidden(world, u.owner));
   }
 }

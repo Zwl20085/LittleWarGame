@@ -2,13 +2,13 @@ import { placeContested, placeOwner, stockCap } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
-import { SEA_NAV, arrived, halt, nearestWater, sail } from './seaNav';
+import { SEA_NAV, arrived, halt, nearestWater, sail, type Danger } from './seaNav';
 import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
 import { indirectRow } from '../indirectTable';
 import { ownNear } from './navalFire';
 import { approach } from './seaLink';
 import { SEA_TRADE, leaveMap, unloadTrade } from './seaTrade';
-import { BATTERY, harbourOf, navyOf, type ShipTask } from './ships';
+import { BATTERY, forbidden, harbourOf, navyOf, type ShipTask } from './ships';
 
 /**
  * CARRYING OUT WHAT A SHIP WAS TOLD: fleetPlan.ts (or the player: commands/navy.ts) says what, this file where it sails, when it loads and
@@ -120,10 +120,10 @@ function service(world: World, u: Unit): void {
 }
 
 /** Sail to a point that moves: a new way only when it has moved a good deal, or the old one is done. */
-function follow(world: World, u: Unit, to: V2, slackM: number): void {
+function follow(world: World, u: Unit, to: V2, slackM: number, dangers: readonly Danger[] = []): void {
   const s = u.ship!;
   if (s.goal && !arrived(u) && dist(s.goal, to) < slackM) return;
-  sail(world, u, to);
+  sail(world, u, to, dangers);
 }
 
 /** One second of ship `u`: its task. Returns the word for its card. */
@@ -218,7 +218,7 @@ export function shipSecond(world: World, u: Unit): void {
       u.status = 'status.shipEscort';
       const ahead = { x: w.pos.x + Math.cos(w.heading) * 90 - Math.sin(w.heading) * 45, z: w.pos.z + Math.sin(w.heading) * 90 + Math.cos(w.heading) * 45 };
       const to = nearestWater(world, ahead, 160, 16) ?? w.pos;
-      if (dist(u.pos, w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90);
+      if (dist(u.pos, w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90, s.player ? [] : forbidden(world, f));
       return;
     }
     case 'attack': {
@@ -230,13 +230,14 @@ export function shipSecond(world: World, u: Unit): void {
       if (world.time < u.repathAt) return;
       u.repathAt = world.time + NAVAL_EXEC.steerS;
       const d = dist(u.pos, at);
-      if (d > r) follow(world, u, nearestWater(world, at, 400, 16) ?? at, 70);
+      const never = s.player ? [] : forbidden(world, f);
+      if (d > r) follow(world, u, nearestWater(world, at, 400, 16) ?? at, 70, never);
       else {
         // Broadside: along the circle round the enemy, not at him.
         const a = headingTo(at, u.pos) + (u.id % 2 ? 0.6 : -0.6);
-        const q = nearestWater(world, { x: at.x + Math.cos(a) * r * 0.9, z: at.z + Math.sin(a) * r * 0.9 }, 200, 24);
-        if (q && arrived(u)) sail(world, u, q);
-        else if (q && s.goal && dist(s.goal, at) < r * 0.5) sail(world, u, q);
+        const q = nearestWater(world, { x: at.x + Math.cos(a) * r * 0.9, z: at.z + Math.sin(a) * r * 0.9 }, 200, 24, (p) => !never.some((h) => dist(h.pos, p) < h.r));
+        if (q && arrived(u)) sail(world, u, q, never);
+        else if (q && s.goal && dist(s.goal, at) < r * 0.5) sail(world, u, q, never);
       }
       return;
     }
