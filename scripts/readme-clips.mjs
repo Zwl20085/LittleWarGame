@@ -182,6 +182,9 @@ async function film(page, war, shot, done, every) {
       rig.setYawGoal(rig.yaw + best.a);
       rig.yaw = rig.yawTarget;
     }
+    // The camera looks at the bottom of the sea: aim behind a ship, so that the ray to there meets the water at the ship.
+    const deep = (w.terrain.surfaceAt(at.x, at.z) - w.terrain.heightAt(at.x, at.z)) / Math.tan((rig.elevationDeg * Math.PI) / 180);
+    if (deep > 0) rig.lookAt(at.x - Math.cos(rig.yaw) * deep, at.z - Math.sin(rig.yaw) * deep);
     // (standing still: shadows, art and ground of the new place arrive)
     for (let i = 0; i < 6; i++) window.__clock.step(50);
     g.host.unranTicks = 0;
@@ -308,13 +311,18 @@ if (!args.includes('--cut')) {
       }
       if (!queue.length) continue;
       queue.sort((a, b) => a[1].at - b[1].at);
-      const page = await open(war, lang);
+      let page = await open(war, lang);
       for (const [name, s] of queue) {
         const t0 = Date.now();
-        const at = war.title ? 0 : await page.evaluate(async (t) => { await window.__game.fastForwardTo(t); return window.__game.match.world.time; }, s.at - (s.lead ?? LEAD) * (s.speed ?? 1));
+        const start = s.at - (s.lead ?? LEAD) * (s.speed ?? 1);
+        if (!war.title && (await page.evaluate(() => window.__game.match.world.time)) > start + 0.1) { // (the shot before ran into this one: the war from its start again)
+          await page.close();
+          page = await open(war, lang);
+        }
+        const at = war.title ? 0 : await page.evaluate(async (t) => { await window.__game.fastForwardTo(t); return window.__game.match.world.time; }, start);
         const t1 = Date.now();
         await film(page, war, s, framesOf(name, lang), Math.min(...CLIPS.filter((c) => c.parts.some(([p]) => p === name)).map(everyOf)));
-        console.log(`[${war.name}] ${name} at ${at.toFixed(1)} s${at > s.at ? ' (LATE: overlaps the shot before)' : ''}: ${((t1 - t0) / 1000).toFixed(0)} s to get there, ${((Date.now() - t1) / 1000).toFixed(0)} s to film`);
+        console.log(`[${war.name}] ${name} at ${at.toFixed(1)} s: ${((t1 - t0) / 1000).toFixed(0)} s to get there, ${((Date.now() - t1) / 1000).toFixed(0)} s to film`);
       }
       await page.close();
     }
