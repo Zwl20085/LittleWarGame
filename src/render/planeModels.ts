@@ -39,7 +39,7 @@ function skin(k: Kit, rows: readonly (readonly number[])[][], [c, tint]: Hue, fl
   g.dispose();
 }
 
-function body(k: Kit, rings: readonly RingRow[], hue: Hue, seg = 16, z = 0): void {
+export function body(k: Kit, rings: readonly RingRow[], hue: Hue, seg = 16, z = 0): void {
   skin(k, rings.map((r) => Array.from({ length: seg }, (_, i) => {
     const a = (i / seg) * Math.PI * 2;
     return [r[0], r[3] + Math.cos(a) * r[1], z + Math.sin(a) * r[2]];

@@ -263,7 +263,10 @@ function slice(r: readonly V2[], cum: readonly number[], s0: number, s1: number)
 }
 
 function nearestOn(r: readonly V2[], cum: readonly number[], p: V2): { d: number; s: number; p: V2 } {
-  let best = { d: Infinity, s: 0, p: r[0] };
+  let best = Infinity;
+  let s = 0;
+  let bx = 0;
+  let bz = 0;
   for (let k = 0; k < r.length - 1; k++) {
     const a = r[k];
     const b = r[k + 1];
@@ -271,11 +274,12 @@ function nearestOn(r: readonly V2[], cum: readonly number[], p: V2): { d: number
     const dz = b.z - a.z;
     const l2 = dx * dx + dz * dz;
     const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
-    const q = { x: a.x + dx * t, z: a.z + dz * t };
-    const d = dist(p, q);
-    if (d < best.d) best = { d, s: cum[k] + t * Math.sqrt(l2), p: q };
+    const x = a.x + dx * t;
+    const z = a.z + dz * t;
+    const d = Math.sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z));
+    if (d < best) { best = d; s = cum[k] + t * Math.sqrt(l2); bx = x; bz = z; }
   }
-  return best;
+  return { d: best, s, p: best < Infinity ? { x: bx, z: bz } : r[0] };
 }
 
 export function segDist(p: V2, a: V2, b: V2): number {

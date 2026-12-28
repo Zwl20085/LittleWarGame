@@ -300,8 +300,7 @@ export function rectsClear(a: Building, b: Building, gap: number): boolean {
     // Local axes of the raster convention: lx = dx cos − dz sin, lz = dx sin + dz cos.
     const cs = Math.cos(r);
     const sn = Math.sin(r);
-    const axes: ReadonlyArray<readonly [number, number]> = [[cs, -sn], [sn, cs]];
-    for (const [ax, az] of axes) {
+    for (const [ax, az] of [[cs, -sn], [sn, cs]]) {
       if (Math.abs(dx * ax + dz * az) >= extentAlong(a, ax, az) + extentAlong(b, ax, az) + gap) return true;
     }
   }
@@ -310,7 +309,7 @@ export function rectsClear(a: Building, b: Building, gap: number): boolean {
 
 /** Footprint sample points of `b` grown by `margin` (≈2 m grid), raster rotation convention. */
 export function footprintPoints(b: Building, margin: number, out: V2[] = []): V2[] {
-  out.length = 0;
+  let n = 0;
   const cs = Math.cos(b.rot);
   const sn = Math.sin(b.rot);
   const hw = b.w / 2 + margin;
@@ -320,7 +319,11 @@ export function footprintPoints(b: Building, margin: number, out: V2[] = []): V2
   for (let a = 0; a <= nx; a++) for (let c = 0; c <= nz; c++) {
     const lx = -hw + (2 * hw * a) / nx;
     const lz = -hd + (2 * hd * c) / nz;
-    out.push({ x: b.x + lx * cs + lz * sn, z: b.z - lx * sn + lz * cs });
+    const x = b.x + lx * cs + lz * sn;
+    const z = b.z - lx * sn + lz * cs;
+    if (n < out.length) { out[n].x = x; out[n].z = z; } else out.push({ x, z });
+    n++;
   }
+  out.length = n;
   return out;
 }

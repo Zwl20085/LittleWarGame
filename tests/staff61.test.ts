@@ -11,6 +11,8 @@ import { liftDeck, layDeck } from '../src/sim/pontoonDeck';
 import { createMatch, openMatch, step, type Match } from '../src/sim/sim';
 import { deskThere, openCopy, setStaff, type StaffAnswer, type StaffAsk, type StaffDesk, type ToStaff } from '../src/sim/staff';
 import type { MatchConfig } from '../src/sim/types';
+import { openWar, warOpened } from '../src/sim/war';
+import { makeMap } from '../src/sim/world';
 
 /** 6.1 THE STAFF (staff.ts): the force plans are judged on a copy of the war, on its thread or beside it, and the war is the same. */
 const data = loadGameData();
@@ -144,4 +146,15 @@ describe('the staff', () => {
     expect(silent.told).toEqual(['silent', 'ended']);
     expect(silent.m.world.tick).toBe(200);
   }, 60_000); // (it plays three war stretches and waits on timers in them: nearly 5 s on an idle machine)
+
+  it('is asked about the war as it was at the look, however late the question is fetched', () => {
+    const c = config('open', 2, 5);
+    const war = openWar(data, c, true, makeMap(c));
+    warOpened(war);
+    const w = war.match.world;
+    const [ask] = war.asks;
+    for (const k of ['planes', 'econ', 'hostile', 'dumps'] as const) expect(ask[k], k).not.toBe((w as unknown as Record<string, unknown>)[k]);
+    expect(ask.own.groups).not.toBe(w.factions[ask.side].groups);
+    expect(ask.factions[ask.side].trucksUnderFire).not.toBe(w.factions[ask.side].trucksUnderFire);
+  });
 });

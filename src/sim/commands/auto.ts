@@ -38,7 +38,7 @@ export function applySetSalvoGroups(f: Faction, c: C<'setSalvoGroups'>): Command
   if (!(arm in ARMS) || (c.n !== null && (!Number.isInteger(c.n) || c.n < 0 || c.n > ARMS[arm].playerMost))) return fail('BAD_VALUE');
   if (arm === 'salvo') f.salvoGroups = c.n ?? undefined; else f.missileGroups = c.n ?? undefined;
   const type = ARMS[arm].type;
-  if (c.n !== null && f.declined?.[type] !== undefined) { const { [type]: _gone, ...rest } = f.declined; f.declined = rest; } // (he wants them after all)
+  if (c.n !== null && f.declined?.[type] !== undefined) { f.declined = { ...f.declined }; delete f.declined[type]; } // (he wants them after all)
   return OK;
 }
 
