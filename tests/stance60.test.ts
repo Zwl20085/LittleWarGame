@@ -45,6 +45,23 @@ describe('the stance of the HQ', () => {
     }
   });
 
+  it('from the ratio its template names on its whole line goes forward, and no longer when that is gone', () => {
+    const w = make(3);
+    const f = w.factions[1];
+    Object.assign(f, { template: { ...data.rules.templates.base, set: 1 } });
+    at(w, 300);
+    think(w, f);
+    expect(forceInput(w, f).style?.press).toBe(false);
+    army(w, 1, 60);
+    at(w, 310);
+    think(w, f);
+    expect([f.stance?.kind, forceInput(w, f).style?.press]).toEqual(['advance', true]);
+    army(w, 0, 60);
+    at(w, 320);
+    think(w, f);
+    expect(forceInput(w, f).style?.press).toBe(false);
+  });
+
   it('gives ground only where the template says so, and names no target however superior it is', () => {
     for (const [n, kind] of [[1, 'contract'], [2, 'defend']] as const) {
       const w = make(3);
