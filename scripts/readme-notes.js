@@ -17,17 +17,27 @@
     const t = w.time;
     // Heavy weapons, by the shells in the air: one event a volley.
     for (const p of w.projectiles) {
+      const id = p.weapon?.id;
+      if (id === 'torpedo') { // (it runs on the water: its event notes the enemy ship it came nearest to)
+        const run = seen.has(p.id) && events.findLast((e) => e.k === id && e.ids.includes(p.id));
+        if (run) {
+          run.end = t;
+          for (const o of w.ships) {
+            const d = o.hp > 0 && w.isHostile(p.owner, o.owner) ? Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z) : Infinity;
+            if (d < 60 && d < (run.near ?? Infinity)) Object.assign(run, { near: d, hit: o.id, at: t, ex: o.pos.x, ez: o.pos.z });
+          }
+        }
+      }
       if (seen.has(p.id)) continue;
       seen.add(p.id);
-      const id = p.weapon?.id;
       if (!HEAVY.has(id)) continue;
       const src = w.units.get(p.sourceId);
       if (!src) continue;
       const to = landing(w, p);
       const last = events.findLast((e) => e.k === id && e.owner === p.owner && Math.hypot(e.x - src.pos.x, e.z - src.pos.z) < 150 && Math.hypot(e.tx - to.x, e.tz - to.z) < 160 && t - e.last < 4);
-      if (last) { last.n++; last.last = t; last.end = Math.max(last.end, t + to.s); last.tx += (to.x - last.tx) / last.n; last.tz += (to.z - last.tz) / last.n; continue; }
+      if (last) { last.n++; last.last = t; last.ids.push(p.id); last.end = Math.max(last.end, t + to.s); last.tx += (to.x - last.tx) / last.n; last.tz += (to.z - last.tz) / last.n; continue; }
       const near = w.spatial.query(to.x, to.z, 90).filter((u) => u.hp > 0 && w.isHostile(p.owner, u.owner)).length;
-      events.push({ k: id, t, last: t, owner: p.owner, unit: p.sourceId, x: src.pos.x, z: src.pos.z, tx: to.x, tz: to.z, land: t + to.s, end: t + to.s, n: 1, foes: near, open: inOpen(w, src.pos.x, src.pos.z) && inOpen(w, to.x, to.z) });
+      events.push({ k: id, t, last: t, owner: p.owner, unit: p.sourceId, x: src.pos.x, z: src.pos.z, tx: to.x, tz: to.z, land: t + to.s, end: t + to.s, n: 1, foes: near, ids: [p.id], open: inOpen(w, src.pos.x, src.pos.z) && inOpen(w, to.x, to.z) });
     }
     // Bombs: one event a raid over one place.
     for (const b of w.bombs) {
@@ -63,14 +73,18 @@
       const key = `${j.owner}:${r(j.way[0])}:${r(j.way[1])}:${j.way.length}:${r(j.way.at(-1))}`;
       let e = events.findLast((o) => o.k === 'track' && o.key === key);
       if (!e) {
-        const half = j.way.length >> 2;
+        // (filmed where the fewest houses stand by it: `part` of the way along)
+        const pts = [];
         let long = 0;
-        for (let i = 2; i < j.way.length; i += 2) long += Math.hypot(j.way[i] - j.way[i - 2], j.way[i + 1] - j.way[i - 1]);
-        events.push((e = { k: 'track', key, t, owner: j.owner, x: j.way[half * 2], z: j.way[half * 2 + 1], ax: j.way[0], az: j.way[1], bx: j.way.at(-2), bz: j.way.at(-1), n: long, at: [] }));
+        for (let i = 0; i < j.way.length; i += 2) { if (i) long += Math.hypot(j.way[i] - j.way[i - 2], j.way[i + 1] - j.way[i - 1]); pts.push({ x: j.way[i], z: j.way[i + 1], s: long, i }); }
+        const houses = (p) => { let n = 0; for (let dx = -60; dx <= 60; dx += 12) for (let dz = -60; dz <= 60; dz += 12) if (w.terrain.buildingH(p.x + dx, p.z + dz) > 0) n++; return n; };
+        const spot = pts.filter((p) => p.s > long * 0.3 && p.s < long * 0.8).map((p) => ({ ...p, houses: houses(p) })).sort((a, b) => a.houses - b.houses)[0] ?? pts[pts.length >> 1];
+        const next = pts[Math.min(pts.length - 1, spot.i / 2 + 1)];
+        events.push((e = { k: 'track', key, t, owner: j.owner, x: spot.x, z: spot.z, part: spot.s / long, houses: spot.houses, heading: Math.atan2(next.z - spot.z, next.x - spot.x), n: long, at: [] }));
       }
       e.last = t;
       e.done = j.progress;
-      if (j.progress - (e.at.at(-1)?.[1] ?? -1) > 0.05) e.at.push([t, j.progress]);
+      if (j.progress - (e.at.at(-1)?.[1] ?? -1) > 0.02) e.at.push([t, j.progress]);
     }
     if (t < nextFight) return;
     nextFight = t + 5;

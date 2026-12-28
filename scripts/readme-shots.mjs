@@ -19,8 +19,14 @@ const guns = (n) => best(n, 'howitzer_shell', (e) => (e.t > 500 && e.open ? e.n 
 const railGun = (k) => (n) => best(n, k, (e) => (e.open ? 2 : 1) * (1 + Math.min(e.foes, 8)));
 const [giant, heavy, light] = ['rail_super', 'rail_heavy', 'rail_light'].map(railGun);
 const beach = (n) => best(n, 'landing', (e) => e.n);
-/** The longest new track, and the time a third of it lay. */
-const track = (n) => { const e = best(n, 'track', (o) => (o.done > 0.8 ? o.n : 0)); return e && { ...e, from: e.at.find(([, done]) => done > 0.2)[0], dur: e.last - e.at.find(([, done]) => done > 0.2)[0] }; };
+/** The new track in the most open ground, from the time its end comes near to the time it has gone by. */
+const track = (n) => {
+  const e = best(n, 'track', (o) => (o.done > 0.9 ? o.n / (3 + o.houses) : 0));
+  if (!e) return null;
+  const when = (part) => (e.at.find(([, done]) => done >= part) ?? e.at.at(-1))[0];
+  const near = 80 / e.n;
+  return { ...e, from: when(e.part - near), dur: when(e.part + near) - when(e.part - near) };
+};
 const gunFires = (pick, zoom) => (n) => { const e = pick(n); return e && { at: e.t - 1, x: e.x, z: e.z, zoom, elev: 20, yaw: behind(toward(e), 1), clear: true, secs: 3.5 }; };
 
 export const WARS = [
@@ -42,9 +48,10 @@ export const WARS = [
       'giant-land': (n) => { const e = giant(n); return e && { at: e.land - 1, x: e.tx, z: e.tz, zoom: 1.1, elev: 30, secs: 6 }; },
       'heavy-fire': gunFires(heavy, 4),
       'light-fire': gunFires(light, 4.8),
-      track: (n) => { const e = track(n); return e && { at: e.from, x: e.x, z: e.z, zoom: 1.1, elev: 36, yaw: behind(Math.atan2(e.bz - e.az, e.bx - e.ax), 0.7), speed: Math.min(30, e.dur / 8), secs: 9 }; },
+      track: (n) => { const e = track(n); return e && { at: e.from, x: e.x, z: e.z, zoom: 2.2, elev: 32, yaw: behind(e.heading, 0.7), speed: Math.max(1, Math.min(30, e.dur / 8)), secs: 8 }; },
       landing: (n) => { const e = beach(n); return e && { at: e.last - 11, x: e.ex, z: e.ez, follow: e.ids.at(-1), zoom: 2.6, elev: 26, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.7), secs: 11 }; },
-      torpedoes: (n) => { const e = best(n, 'torpedo', (o) => o.n * (1 + o.foes)); return e && { at: e.t - 0.5, x: (e.x + e.tx) / 2, z: (e.z + e.tz) / 2, zoom: 1.6, elev: 34, yaw: behind(toward(e), 0.8), secs: 7 }; },
+      torpedoes: (n) => { const e = best(n, 'torpedo', (o) => (o.near && o.ex > 250 && o.ez > 250 && o.ex < n.map.w - 250 && o.ez < n.map.d - 250 ? 60 - o.near + o.n : 0)); return e && { at: e.at - 3.5, x: e.ex, z: e.ez, zoom: 2.6, elev: 28, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.6), secs: 6 }; },
+      squadron: (n) => { const e = best(n, 'fleet', (o) => (o.id === 'battleship' || o.id === 'carrier' ? o.n : 0)); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 1.5, elev: 26, yaw: behind(e.heading, 0.7), secs: 6 }; },
       overview: (n) => ({ at: 900, x: n.map.w / 2, z: n.map.d / 2, zoom: 0.11, elev: 56, yaw: Math.PI / 2, ink: true, secs: 7, move: { zoom: 1.09 } }),
     },
   },
@@ -81,7 +88,7 @@ export const CLIPS = [
   { name: 'railway-guns', parts: [['light-fire', 0.6, 2], ['heavy-fire', 0.6, 2.4], ['giant-fire', 0.5, 3], ['giant-land']] },
   { name: 'railway', parts: [['track']] },
   { name: 'landing', parts: [['landing']] },
-  { name: 'torpedoes', parts: [['torpedoes']] },
+  { name: 'squadron', parts: [['squadron', 0, 5], ['torpedoes']] },
   { name: 'assault', parts: [['assault']] },
   { name: 'armour', parts: [['armour']] },
   { name: 'mountains', parts: [['peaks']] },
