@@ -17,7 +17,7 @@ describe('town trees go to the vegetation, with the 4.x ones kept apart', () => 
       expect(Number.isFinite(p.x) && Number.isFinite(p.z)).toBe(true);
       expect(p.scale).toBeGreaterThanOrEqual(0.3);
       expect(p.scale).toBeLessThan(1.8);
-      expect(['fruit', 'street', 'yard']).toContain(p.kind);
+      expect(['fruit', 'street', 'yard', 'hedge']).toContain(p.kind);
       expect(p.x).toBeGreaterThanOrEqual(0);
       expect(p.x).toBeLessThanOrEqual(t.width);
     }

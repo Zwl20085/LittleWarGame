@@ -76,3 +76,19 @@ export function buildWaterArrays(g: WaterGrid, heights: ArrayLike<number>, river
   if (idx.length === 0) return null;
   return { position: new Float32Array(pos), flow: new Float32Array(flow), info: new Float32Array(info), index: new Uint32Array(idx), vertexCount: pos.length / 3 };
 }
+
+/** Side of a drawn water tile (m). */
+export const WATER_TILE = 256;
+
+/** The sheet's triangles split by map tile (each quad goes whole to the tile of its first corner). */
+export function waterTiles(a: Pick<WaterArrays, 'position' | 'index'>, size = WATER_TILE): Uint32Array[] {
+  const tiles = new Map<string, number[]>();
+  for (let k = 0; k < a.index.length; k += 6) {
+    const v = a.index[k] * 3;
+    const key = `${Math.floor(a.position[v] / size)},${Math.floor(a.position[v + 2] / size)}`;
+    let t = tiles.get(key);
+    if (!t) tiles.set(key, (t = []));
+    for (let n = 0; n < 6; n++) t.push(a.index[k + n]);
+  }
+  return [...tiles.values()].map((t) => new Uint32Array(t));
+}

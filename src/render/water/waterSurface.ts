@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeRipplePixels, RIPPLE_SIZE } from './rippleTexture';
 import type { PierSpot, RiverLine, WaterGrid } from './waterField';
-import { buildWaterArrays } from './waterMesh';
+import { buildWaterArrays, waterTiles } from './waterMesh';
 import { ScreenCopy } from './screenCopy';
 import { WaterClock } from './waterClock';
 import { WATER_FRAG, WATER_VERT } from './waterShader';
@@ -62,12 +62,24 @@ export function nearestSpots<T extends DebrisSpotLike>(spots: readonly T[], x: n
   return [...spots].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, n);
 }
 
+/** Bounding sphere of the indexed vertices only (the tiles share one vertex buffer). */
+function indexedSphere(position: Float32Array, index: Uint32Array): THREE.Sphere {
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (const i of index) box.expandByPoint(v.fromArray(position, i * 3));
+  return box.getBoundingSphere(new THREE.Sphere());
+}
+
 /**
- * The 5.0 river sheet (waterShader.ts): one mesh, one draw call, drawn after the opaque scene.
+ * The 5.0 river sheet (waterShader.ts): one mesh per map tile (culled by three), drawn after the opaque scene.
  * Same per-frame interface as the 4.x `WaterView` (water.ts), which `?water=old` keeps.
  */
 export class WaterSurface {
-  readonly mesh: THREE.Mesh | null;
+  readonly mesh: THREE.Group | null;
+  /** All tiles share these vertices (position, aFlow, aInfo) and one material. */
+  private tiles: THREE.Mesh[] = [];
+  /** renderer.info.render.frame of the last screen copy: the tiles of one frame share it. */
+  private copiedAt = -1;
   /** Drives uTime: ripples, flow, foam, shoreline and the winter ice (waterClock.ts). */
   private readonly clock = new WaterClock();
   readonly uniforms = {
@@ -134,8 +146,8 @@ export class WaterSurface {
   /** Winter: the ground's snow cover (terrainView.snowAt) sets how much the bank dusts the ice. */
   setBankSnow(snowAt: (x: number, z: number) => number): void {
     if (this.uniforms.uIce.value < 0.5 || !this.mesh) return;
-    const pos = this.mesh.geometry.getAttribute('position');
-    const info = this.mesh.geometry.getAttribute('aInfo');
+    const pos = this.tiles[0].geometry.getAttribute('position');
+    const info = this.tiles[0].geometry.getAttribute('aInfo');
     const depths = new Float32Array(info.count);
     for (let i = 0; i < info.count; i++) depths[i] = info.getX(i);
     this.uniforms.uBankSnow.value = bankSnowFrom(depths, (i) => pos.getX(i), (i) => pos.getZ(i), snowAt, 5);
@@ -148,16 +160,13 @@ export class WaterSurface {
     this.features = t.screen;
   }
 
-  private build(grid: WaterGrid, heights: ArrayLike<number>, rivers: readonly RiverLine[], piers: readonly PierSpot[]): THREE.Mesh | null {
+  private build(grid: WaterGrid, heights: ArrayLike<number>, rivers: readonly RiverLine[], piers: readonly PierSpot[]): THREE.Group | null {
     const a = buildWaterArrays(grid, heights, rivers, piers);
     if (!a) return null;
     this.uniforms.uRipple.value = rippleTexture();
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(a.position, 3));
-    g.setAttribute('aFlow', new THREE.BufferAttribute(a.flow, 2));
-    g.setAttribute('aInfo', new THREE.BufferAttribute(a.info, 4));
-    g.setIndex(new THREE.BufferAttribute(a.index, 1));
-    g.computeBoundingSphere();
+    const position = new THREE.BufferAttribute(a.position, 3);
+    const flow = new THREE.BufferAttribute(a.flow, 2);
+    const info = new THREE.BufferAttribute(a.info, 4);
     const mat = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.lights, THREE.UniformsLib.fog]),
       vertexShader: WATER_VERT,
@@ -170,13 +179,10 @@ export class WaterSurface {
     });
     // Our uniforms by reference (merge would clone them).
     Object.assign(mat.uniforms, this.uniforms);
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.name = 'water';
-    mesh.renderOrder = 1;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = true;
     // After the opaque scene, before the water: copy it for the screen path, or fall back.
-    mesh.onBeforeRender = (renderer, _scene, camera) => {
+    const beforeRender: THREE.Mesh['onBeforeRender'] = (renderer, _scene, camera) => {
+      if (renderer.info.render.frame === this.copiedAt) return;
+      this.copiedAt = renderer.info.render.frame;
       const u = this.uniforms;
       let mode = screenMode(this.features, this.ppm, true, this.mapMode || u.uIce.value > 0.5);
       if (mode > 0 && !this.copy.capture(renderer)) mode = 0;
@@ -190,7 +196,24 @@ export class WaterSurface {
       u.uCamNear.value = cam.near;
       u.uCamFar.value = cam.far;
     };
-    return mesh;
+    const group = new THREE.Group();
+    group.name = 'water';
+    for (const index of waterTiles(a)) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', position);
+      g.setAttribute('aFlow', flow);
+      g.setAttribute('aInfo', info);
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      g.boundingSphere = indexedSphere(a.position, index);
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.name = 'water';
+      mesh.renderOrder = 1;
+      mesh.receiveShadow = true;
+      mesh.onBeforeRender = beforeRender;
+      this.tiles.push(mesh);
+      group.add(mesh);
+    }
+    return group;
   }
 
   /** `ppm`: screen pixels per metre (the screen path is off at the overview). */
@@ -206,8 +229,7 @@ export class WaterSurface {
 
   dispose(): void {
     this.copy.dispose();
-    if (!this.mesh) return;
-    this.mesh.geometry.dispose();
-    (this.mesh.material as THREE.Material).dispose();
+    for (const t of this.tiles) t.geometry.dispose();
+    (this.tiles[0]?.material as THREE.Material | undefined)?.dispose();
   }
 }

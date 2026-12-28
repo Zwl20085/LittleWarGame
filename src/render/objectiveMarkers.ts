@@ -4,12 +4,17 @@ import type { Faction, Objective } from '../sim/types';
 import { WIND } from './effects';
 import { FLAG_TIME } from './flags';
 
+/** Radius (m) about a marker's mast foot that must miss the view before it is left out: its ring, mast and long evening shadow. */
+const CULL_R = 70;
+
 /**
  * Settlement markers (pole, cloth flag, owner ring, capture-progress arc) for every objective,
  * drawn as four instanced meshes instead of four meshes per settlement: on a 150-settlement map
- * that is 4 scene objects and 2 shadow casters instead of ~600 and ~300, and the per-frame sync
- * uploads instance colours only when an owner, contest state or capture progress changed.
+ * that is 4 scene objects and 2 shadow casters instead of ~600 and ~300. Only the markers near the
+ * view are instances (cull): their list and buffers are rewritten when it changes, or when an owner,
+ * contest state or capture progress in it does; an arc is drawn only while a capture is under way.
  */
+
 export class ObjectiveMarkers {
   readonly group = new THREE.Group();
   private readonly poles: THREE.InstancedMesh;
@@ -23,13 +28,27 @@ export class ObjectiveMarkers {
   private readonly lastContested: Uint8Array;
   private readonly lastLeader: Int16Array;
   private readonly lastFrac: Float32Array;
+  /** Per objective: ground point, ring and flag colours, arc colour (what the instances are written from). */
+  private readonly at: Float32Array;
+  private readonly flagCol: Float32Array;
+  private readonly ringCol: Float32Array;
+  private readonly arcCol: Float32Array;
+  /** Objectives drawn now, in order; `next` is this frame's. */
+  private shown: Int32Array;
+  private next: Int32Array;
+  private nShown = -1;
+  private dirty = true;
+  private readonly frustum = new THREE.Frustum();
+  private readonly pv = new THREE.Matrix4();
+  private readonly ball = new THREE.Sphere(new THREE.Vector3(), CULL_R);
+  private readonly flagQ = new THREE.Quaternion();
+  private readonly m = new THREE.Matrix4();
   private readonly color = new THREE.Color();
   private readonly neutral = new THREE.Color('#d8cfb8');
   private readonly contestedColor = new THREE.Color('#e0b050');
 
   constructor(objectives: readonly Objective[], terrain: Terrain) {
     const n = objectives.length;
-    const m = new THREE.Matrix4();
     const windYaw = -Math.atan2(WIND.z, WIND.x);
     const poleGeo = new THREE.CylinderGeometry(0.25, 0.25, 14, 6);
     this.poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshStandardMaterial({ color: '#4a4236' }), n);
@@ -49,37 +68,31 @@ export class ObjectiveMarkers {
     this.lastContested = new Uint8Array(n).fill(9);
     this.lastLeader = new Int16Array(n).fill(-9);
     this.lastFrac = new Float32Array(n).fill(-1);
-    const q = new THREE.Quaternion();
-    const one = new THREE.Vector3(1, 1, 1);
-    const p = new THREE.Vector3();
+    this.flagQ.setFromAxisAngle(UP, windYaw);
+    this.at = new Float32Array(n * 3);
+    this.flagCol = new Float32Array(n * 3);
+    this.ringCol = new Float32Array(n * 3);
+    this.arcCol = new Float32Array(n * 3);
+    this.shown = new Int32Array(n);
+    this.next = new Int32Array(n);
     objectives.forEach((o, i) => {
       this.index.set(o.id, i);
-      const y = terrain.heightAt(o.pos.x, o.pos.z);
-      q.identity();
-      this.poles.setMatrixAt(i, m.compose(p.set(o.pos.x, y + 7, o.pos.z), q, one));
-      q.setFromAxisAngle(UP, windYaw);
-      this.flags.setMatrixAt(i, m.compose(p.set(o.pos.x, y + 12, o.pos.z), q, one));
-      q.identity();
-      this.rings.setMatrixAt(i, m.compose(p.set(o.pos.x, y + 1.2, o.pos.z), q, one));
-      this.arcs.setMatrixAt(i, m);
-      this.flags.setColorAt(i, this.neutral);
-      this.rings.setColorAt(i, this.neutral);
-      this.arcs.setColorAt(i, this.neutral);
+      this.at.set([o.pos.x, terrain.heightAt(o.pos.x, o.pos.z), o.pos.z], i * 3);
+      for (const c of [this.flagCol, this.ringCol, this.arcCol]) this.neutral.toArray(c, i * 3);
     });
+    // Instance colours exist from the start: the program variant does not change when the first is set.
+    for (const im of [this.flags, this.rings, this.arcs]) if (n) im.setColorAt(0, this.neutral);
     for (const im of [this.poles, this.flags, this.rings, this.arcs]) {
-      im.computeBoundingSphere();
-      im.frustumCulled = false; // one object spanning the whole map: culling it as a whole never helps
+      im.frustumCulled = false; // cull() picks the instances
+      im.count = 0;
       im.matrixAutoUpdate = false;
       this.group.add(im);
     }
     this.group.matrixAutoUpdate = false;
   }
 
-  /** Reflect owners, contests and capture progress; uploads only what changed. */
+  /** Reflect owners, contests and capture progress (drawn by the next cull). */
   sync(objectives: readonly Objective[], factions: readonly Faction[], captureSecondsOf: (o: Objective) => number): void {
-    let colorsDirty = false;
-    let arcsDirty = false;
-    let fracDirty = false;
     for (const o of objectives) {
       const i = this.index.get(o.id);
       if (i === undefined) continue;
@@ -88,9 +101,9 @@ export class ObjectiveMarkers {
         this.lastOwner[i] = o.owner;
         this.lastContested[i] = contested;
         const own = o.owner >= 0 ? this.color.set(factions[o.owner].color) : this.neutral;
-        this.flags.setColorAt(i, own);
-        this.rings.setColorAt(i, o.contested ? this.contestedColor : own);
-        colorsDirty = true;
+        own.toArray(this.flagCol, i * 3);
+        (o.contested ? this.contestedColor : own).toArray(this.ringCol, i * 3);
+        this.dirty = true;
       }
       let leader = -1;
       let best = 0;
@@ -101,21 +114,51 @@ export class ObjectiveMarkers {
       const frac = leader >= 0 ? Math.min(1, best / captureSecondsOf(o)) : 0;
       if (frac !== this.lastFrac[i]) {
         this.lastFrac[i] = frac;
-        this.arcFrac.setX(i, frac);
-        fracDirty = true;
+        this.dirty = true;
       }
       if (leader !== this.lastLeader[i]) {
         this.lastLeader[i] = leader;
-        if (leader >= 0) this.arcs.setColorAt(i, this.color.set(factions[leader].color));
-        arcsDirty = true;
+        if (leader >= 0) this.color.set(factions[leader].color).toArray(this.arcCol, i * 3);
+        this.dirty = true;
       }
     }
-    if (colorsDirty) {
-      this.flags.instanceColor!.needsUpdate = true;
-      this.rings.instanceColor!.needsUpdate = true;
+  }
+
+  /** Write the instances of the markers in this view (nothing is written while neither view nor state change them). */
+  cull(camera: THREE.Camera): void {
+    this.frustum.setFromProjectionMatrix(this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let n = 0;
+    let same = true;
+    for (let i = 0; i < this.next.length; i++) {
+      this.ball.center.fromArray(this.at, i * 3);
+      if (!this.frustum.intersectsSphere(this.ball)) continue;
+      if (this.shown[n] !== i) same = false;
+      this.next[n++] = i;
     }
-    if (arcsDirty) this.arcs.instanceColor!.needsUpdate = true;
-    if (fracDirty) this.arcFrac.needsUpdate = true;
+    if (same && n === this.nShown && !this.dirty) return;
+    this.dirty = false;
+    this.nShown = n;
+    [this.shown, this.next] = [this.next, this.shown];
+    let arcs = 0;
+    for (let k = 0; k < n; k++) {
+      const i = this.shown[k];
+      const x = this.at[i * 3], y = this.at[i * 3 + 1], z = this.at[i * 3 + 2];
+      this.poles.setMatrixAt(k, this.m.makeTranslation(x, y + 7, z));
+      this.flags.setMatrixAt(k, this.m.makeRotationFromQuaternion(this.flagQ).setPosition(x, y + 12, z));
+      this.flags.setColorAt(k, this.color.fromArray(this.flagCol, i * 3));
+      this.rings.setMatrixAt(k, this.m.makeTranslation(x, y + 1.2, z));
+      this.rings.setColorAt(k, this.color.fromArray(this.ringCol, i * 3));
+      if (this.lastFrac[i] <= 0) continue;
+      this.arcs.setMatrixAt(arcs, this.m);
+      this.arcs.setColorAt(arcs, this.color.fromArray(this.arcCol, i * 3));
+      this.arcFrac.setX(arcs++, this.lastFrac[i]);
+    }
+    for (const [im, count] of [[this.poles, n], [this.flags, n], [this.rings, n], [this.arcs, arcs]] as const) {
+      im.count = count;
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    }
+    this.arcFrac.needsUpdate = true;
   }
 
   dispose(): void {
@@ -131,7 +174,7 @@ const FLAG_W = 6;
 const FLAG_H = 3.6;
 
 function flagGeometry(): THREE.BufferGeometry {
-  return new THREE.PlaneGeometry(FLAG_W, FLAG_H, 12, 2).translate(FLAG_W / 2, 0, 0);
+  return new THREE.PlaneGeometry(FLAG_W, FLAG_H, 10, 1).translate(FLAG_W / 2, 0, 0);
 }
 
 /** Same travelling-wave cloth as flags.ts, phased by the instance position (instanced variant). */

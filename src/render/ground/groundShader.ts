@@ -151,7 +151,7 @@ float wGrass = 0.0, wStub = 0.0, wPlough = 0.0, wRoad = 0.0, wForest = 0.0, wGra
 float cover = 1.0;
 vec2 extraGrad = vec2(0.0);
 float extraDark = 1.0;
-// Toward the far path churned and worn ground goes over to that path's soft tint (BLEND's last lines): ruts go on as lines, and no
+// Toward the far path churned and worn ground goes over to that path's soft tint (blend's last lines): ruts go on as lines, and no
 // clump of them stands out where a slope still takes this path.
 float farK = smoothstep(0.2, 0.4, mpp);
 if (gScar.b + gScar.a > 0.004) {
@@ -181,16 +181,17 @@ if (gScar.b + gScar.a > 0.004) {
   extraDark *= 1.0 - 0.24 * gScar.a;
 }
 float close = 1.0 - smoothstep(0.08, 0.25, mpp);
+float roadCalm = 0.0;
 if (rd < 12.0) {
   // 6.0: close in the road edge is a soft, ragged 0.5-1.5 m transition (the height blend breaks it
-  // into grass and dirt), a faint grass strip grows down the middle, and the wheel ruts wander and
+  // into grass and dirt), a grass strip grows down the middle, and the wheel ruts wander and
   // come and go along the road. Faded in from ~2.5 to ~6 px/m; the overview keeps the crisp band.
   float roadK = 1.0 - smoothstep(0.16, 0.4, mpp);
   float rEdge = 3.75 + edgeN + (nB - 0.5) * 0.8 * roadK;
   float rSoft = max(rdAa, (0.25 + 0.5 * nA) * roadK);
   float roadW = mix(onRoad, 1.0 - smoothstep(rEdge - rSoft, rEdge + rSoft, rd), roadK);
   float rAlong = rnoise(wp * 0.083 + 11.7);
-  float strip = (1.0 - smoothstep(0.35, 1.25, rd + (nB - 0.5) * 0.9)) * smoothstep(0.3, 0.6, rAlong) * 0.5 * roadK;
+  float strip = (1.0 - smoothstep(0.45, 1.3, rd + (nB - 0.5) * 0.9)) * smoothstep(0.2, 0.55, rAlong) * 0.85 * roadK;
   roadW *= 1.0 - strip;
   wRoad += roadW * cover; cover *= 1.0 - roadW;
   float det = sdx.x * sdy.y - sdx.y * sdy.x;
@@ -202,7 +203,9 @@ if (rd < 12.0) {
   float drut = 0.09 * 2.0 * e / 0.16 * exp(-e * e / 0.16) * rutK;
   // Ruts only: the old roadside ditch (a dark line ~6 m out) read as a drawn outline.
   extraGrad += nd * drut * roadW * close;
-  extraDark *= 1.0 - 0.18 * rutK * exp(-e * e / 0.2) * roadW * close;
+  extraDark *= 1.0 - 0.12 * rutK * exp(-e * e / 0.2) * roadW * close;
+  // The stones lie loose between and beside the ruts; in them they are pressed into smooth earth.
+  roadCalm = 0.3 + 0.55 * exp(-e * e / 0.5);
 }
 // Static pair: ground type against base ground, sharpened per pixel around the baked balance.
 int pair = int(planN.r * 255.0 + 0.5);
@@ -275,8 +278,24 @@ if (farmHere) {
 wGrass += cover;
 `;
 
-/** Near path, part 2: the two strongest layers, sampled and height-blended. */
-const BLEND = /* glsl */ `
+/** Meadow flowers: white, yellow and red heads about 0.2 m wide, in drifts, on long grass off the crops and paths; close views only. */
+const FLOWERS = /* glsl */ `
+  float drift = smoothstep(0.5, 0.72, m1 * 0.6 + vnoise(wp * 0.21 + 33.0) * 0.4) * (1.0 - mCrop) * (1.0 - worn) * (1.0 - smoothstep(0.08, 0.17, mpp));
+  if (drift > 0.01) {
+    vec2 fc = floor(wp / 0.62);
+    float fh = hash12(fc + 3.0);
+    if (fh < 0.3 * drift) {
+      vec2 at = (fc + 0.25 + 0.5 * vec2(hash12(fc + 11.0), hash12(fc + 23.0))) * 0.62;
+      float kind = hash12(floor(wp * 0.05) + 9.0) + 0.35 * (fh / 0.3 - 0.5);
+      vec3 petal = kind < 0.45 ? vec3(0.78, 0.76, 0.66) : kind < 0.8 ? vec3(0.8, 0.6, 0.12) : vec3(0.62, 0.12, 0.07);
+      float r = 0.1 + 0.04 * hash12(fc + 5.0);
+      groundCol = mix(groundCol, petal, (1.0 - smoothstep(r - mpp * 0.5, r + mpp * 0.7, distance(wp, at))) * grassShare * 0.85);
+    }
+  }
+`;
+
+/** Near path, part 2: the two strongest layers, sampled and height-blended. `leaf`: the season has flowers. */
+const blend = (leaf: boolean): string => /* glsl */ `
 float w1 = -1.0, w2 = -1.0;
 int i1 = 0, i2 = 0;
 top2(wGrass, ${L.grass}, w1, i1, w2, i2);
@@ -298,6 +317,8 @@ float hA, hB;
 sampleLayer(i1, fa ? fieldP : wp, fa ? fieldU : vec2(1.0, 0.0), fa ? fieldV : vec2(0.0, 1.0), sdx, sdy, mpp, nA, albA, gA, hA);
 albB = 1.0 / uLayerInvMean[i2]; gB = vec2(0.0); hB = 0.5;
 if (w2 > 0.15 * w1) sampleLayer(i2, fb ? fieldP : wp, fb ? fieldU : vec2(1.0, 0.0), fb ? fieldV : vec2(0.0, 1.0), sdx, sdy, mpp, nA, albB, gB, hB);
+if (i1 == ${L.road}) { albA = mix(albA, 1.0 / uLayerInvMean[i1], roadCalm); gA *= 1.0 - roadCalm; }
+else if (i2 == ${L.road}) { albB = mix(albB, 1.0 / uLayerInvMean[i2], roadCalm); gB *= 1.0 - roadCalm; }
 float sum = w1 + w2 + 1e-4;
 float ta = w1 / sum + hA * 0.45, tb = w2 / sum + hB * 0.45;
 float top = max(ta, tb) - 0.18;
@@ -327,7 +348,14 @@ if (grassShare > 0.0) {
   g = mix(g, g * vec3(0.68, 0.88, 0.66), damp);
   g = mix(g, g * vec3(1.12, 1.05, 0.85), worn);
   g *= 0.84 + 0.32 * vnoise(wp * 0.33 + 9.1);
-  groundCol = mix(groundCol, g, grassShare);
+  // Close in the photo detail alone reads as a blur: blades lying in the wind's direction, in tussocks.
+  float bladeK = 1.0 - smoothstep(0.07, 0.16, mpp);
+  if (bladeK > 0.0) {
+    float tuss = vnoise(wp * 1.7 + 27.0);
+    float blade = vnoise(mat2(0.86, -0.51, 0.51, 0.86) * wp * vec2(9.5, 3.1) + tuss * 2.0);
+    g *= 1.0 + bladeK * (1.0 - 0.6 * mCrop) * ((blade - 0.5) * 0.34 + (tuss - 0.5) * 0.24);
+  }
+  groundCol = mix(groundCol, g, grassShare);${leaf ? FLOWERS : ''}
 }
 diffuseColor.rgb = mix(groundCol, churnTint, farChurn * farK) * extraDark;
 gGrad = mix(gA, gB, kB) + extraGrad + scarGrad * (1.0 - farK);
@@ -387,8 +415,8 @@ export interface GroundMainHooks {
 }
 
 export function groundFragMain(h?: GroundMainHooks): string {
-  if (!h) return `${PROLOGUE}${PLAN_READ}${FAR_PATH}\nelse {\n${WEIGHTS}${BLEND}}\n${crags(false)}`;
-  return `${PROLOGUE}${PLAN_READ}${h.early}${FAR_PATH}\nelse if (${h.nearIf}) {\n${WEIGHTS}${BLEND}}\nelse {\n${h.hidden}}\n${crags(true)}`;
+  if (!h) return `${PROLOGUE}${PLAN_READ}${FAR_PATH}\nelse {\n${WEIGHTS}${blend(true)}}\n${crags(false)}`;
+  return `${PROLOGUE}${PLAN_READ}${h.early}${FAR_PATH}\nelse if (${h.nearIf}) {\n${WEIGHTS}${blend(false)}}\nelse {\n${h.hidden}}\n${crags(true)}`;
 }
 
 export const GROUND_FRAG_MAIN = groundFragMain();
