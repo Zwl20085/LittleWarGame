@@ -79,7 +79,7 @@ export type ShipTask =
 export interface ShipState {
   task: ShipTask;
   player: boolean;
-  /** Game second the task began. */
+  /** Game second the task, or the step of it a ship is at, began. */
   since: number;
   path: V2[];
   pathIdx: number;
@@ -97,7 +97,7 @@ export interface ShipState {
   queue: ShipTask[];
   /** The place it was to shell last and had no line of fire to (`support`: where it lay then). */
   noShot: V2 | null;
-  /** The share of its speed it makes now (navalExec.ts: ships that sail together). */
+  /** The share of its speed it makes now (navalExec.ts, seaLift.ts: ships that sail together). */
   pace: number;
   /** Spreads of torpedoes left, and when the tubes are laid again (navalFire.ts). */
   fish: number;
