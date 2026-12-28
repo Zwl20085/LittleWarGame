@@ -83,9 +83,9 @@ export interface Snapshot {
   /** 6.1 loads of heavy ammunition per place, by kind (heavyAmmo.ts). */
   readonly placeHeavy: Readonly<Record<HeavyKind, Float32Array>>;
   readonly placeContestedSince: Float32Array;
-  /** The record of every ship by its id, and the hit points of the battery of every place (-1: it has none). */
+  /** The record of every ship by its id, and hit points and bearing of the battery of every place (-1: it has none). */
   readonly ships: readonly (readonly [number, import('./naval/ships').ShipState])[];
-  readonly batteries: readonly number[];
+  readonly batteries: readonly (readonly [number, number])[];
   readonly econ: EconBuilding[];
   readonly fx: FxEvent[];
   readonly log: LogEntry[];
@@ -260,7 +260,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     placeHeavy,
     placeContestedSince,
     ships: w.ships.filter((u) => u.hp > 0).map((u) => [u.id, u.ship!]),
-    batteries: w.places.map((p) => (p.battery ? p.battery.hp : -1)),
+    batteries: w.places.map((p) => (p.battery ? [p.battery.hp, p.battery.dir] : [-1, 0])),
     econ: w.econ,
     fx,
     log,
@@ -382,7 +382,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     w.places[i].heavy = HEAVY_KINDS.some((k) => snap.placeHeavy[k][i] > 0) ? { salvo: snap.placeHeavy.salvo[i], missile: snap.placeHeavy.missile[i] } : undefined;
     w.places[i].contestedSince = snap.placeContestedSince[i];
     const b = w.places[i].battery;
-    if (b && snap.batteries) b.hp = snap.batteries[i];
+    if (b && snap.batteries) [b.hp, b.dir] = snap.batteries[i];
   }
   replace(w.econ, snap.econ);
   for (const e of snap.fx) w.fx.push(e);

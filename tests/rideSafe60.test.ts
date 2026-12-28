@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
-import { roadUnderFire } from '../src/sim/rideSafe';
+import { rideUnsafe } from '../src/sim/movement';
+import { RIDE_SAFE, roadUnderFire } from '../src/sim/rideSafe';
 import type { Unit } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 
@@ -65,5 +66,19 @@ describe('6.0 a road under fire', () => {
     expect([unsafe(0), unsafe(100), unsafe(180)]).toEqual([false, false, true]);
     me.path = [{ x: 2000, z: 1900 }];
     expect(unsafe(180)).toBe(false);
+  });
+});
+
+describe('getting on the trucks', () => {
+  it('nobody on foot gets on with a known armed enemy near, seen from there or not; who rides already goes by the road alone', () => {
+    const f = foe('infantry', 2000 + RIDE_SAFE.onM - 10);
+    w.terrain.los = () => false;
+    expect(rideUnsafe(w, me)).toBe(true);
+    me.mounted = true;
+    expect(rideUnsafe(w, me)).toBe(false);
+    me.mounted = false;
+    f.pos.x = 2000 + RIDE_SAFE.onM + 10;
+    w.spatial.rebuild(w.aliveUnits);
+    expect(rideUnsafe(w, me)).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import { homeGrowM } from '../capitalSize';
 import { allyGround, sparedGround } from '../pactGround';
 import { commonEnemy, spares } from '../pactRules';
 import { LANE_M } from './ownSectors';
-import { fireShare } from './groupAmmo';
+import { fireShare, isDry } from './groupAmmo';
 import { directivePrefer } from './directiveInput';
 import { legNow } from './campaignGoal';
 import { goalNow, goalOffers, legsTo, stepLook, type GoalSight } from './campaignInput';
@@ -40,7 +40,7 @@ import { raceAlarm, raceGap, type Arrival, type Race, type RaceSight } from './s
 import { bodiesOn, keepEntered, onGround, type Entered, type EnteredSight } from './enteredGround';
 import { knownFoes } from '../knownFoes';
 import { FORMATION } from '../formationTable';
-import { corridorOf, FORCE, newPlanMemory, planForce, type ForcePlan, type OpOption, type PlanInput, type PlanMemory, type Stretch } from './forcePlan';
+import { corridorOf, FORCE, type BodyBefore, newPlanMemory, planForce, type ForcePlan, type OpOption, type PlanInput, type PlanMemory, type Stretch } from './forcePlan';
 import { matchStretches, newStretchBook, type StretchEvent } from './stretches';
 
 /**
@@ -649,6 +649,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // alike no place of his can be paid for as long as he stands behind it in mass; what he has pushed forward can. It ends with that ground: it
   // takes that ground and ends, and the way to a place is open. The plan turns to these when nothing better can be paid (OpOption.forward).
   const blocks = new Map<number, () => number>();
+  const before: BodyBefore[] = [];
   const goals = world.objectives.filter((o, k) => o.owner !== f.id && (o.owner < 0 || (world.isHostile(f.id, o.owner) && !spared(o.owner, k))));
   // (the ledger by stretch, without those we let be: read once, not once a stretch)
   const ledBy = new Map<number, (typeof placed)[number][]>();
@@ -671,6 +672,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     if (n < BODY_UNITS) return;
     const ground = { x: x / v, z: z / v };
     const c = toOn(ground, areas[i]);
+    before.push({ stretch: ids[i], from: c, pos: ground });
     // (IT SERVES A PLACE: he stands on our way to one we want, or beside it, and is worth the more the more of that way's price he is. A body
     // that blocks no way is left where it stands: eleven of fourteen efforts in two wars went for one, and no place followed)
     const ways = goals.map((o) => ({ to: o.pos, m: dist(c, o.pos) })).filter((w) => w.m <= AXES.targetMaxM && segM(segOf(c, w.to), ground.x, ground.z) <= corridorOf(c, w.to));
@@ -795,6 +797,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       }
       const known = armsFace(o)!;
       o.enemy = Math.max(1, n[0], known[0]); o.enemy2 = Math.max(1, n[1], known[1]);
+      o.axisEnemy = known[0]; o.axisEnemy2 = known[1];
       o.worth = -(x.wayM + (o.enemy + o.enemy2 - x.object * style.pincer) * AXES.enemyCostM);
       return o;
     }).sort(better);
@@ -911,6 +914,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     stretches: held,
     // (an envelopment is judged by what its arms FACE, the measure it was chosen by: what stands inside the ring is the object, not the price)
     ahead: (g) => groundAhead(world, g),
+    dry: (g) => isDry(world, g),
     common: (p, q) => {
       const segs = [p, q].map((ways) => ways.map(([a, b, wide]) => ({ seg: segOf(a, b), wide: wide ?? corridorOf(a, b) })));
       return placed.reduce((n, r) => n + (segs.every((ws) => ws.some((s) => segM(s.seg, r.p!.x, r.p!.z) <= s.wide)) ? r.v : 0), 0);
@@ -925,7 +929,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     options: offered,
     blocks: (id) => blocks.get(id)?.() ?? 0,
     takes: line ? takes.filter((t) => insideLine(line, hq, t.pos)) : takes,
-    entered: ground, relief,
+    entered: ground, relief, before, stands: onAxis,
     noAttack: lead.kind === 'defend' || lead.kind === 'fortify' || lead.kind === 'contract',
     prefer: means(order && orderLeg ? { option: orderLeg.id, ...(lead.forced ? { force: true } : {}) } : directivePrefer(lead, offered, stretches)),
     goal,

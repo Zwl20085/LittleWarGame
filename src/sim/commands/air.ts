@@ -53,7 +53,7 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
   const p = mine.find((x) => x.state === 'ready');
   const on = p ? null : mine.find((x) => x.state === 'out' && !x.ordered);
   if (p) sendPlane(p, at, null, true);
-  else if (on) { on.aim = at; on.targetId = null; on.ordered = true; }
+  else if (on) { on.aim = at; on.targetId = null; on.dump = null; on.ordered = true; }
   else f.air = { ...f.air, strike: at };
   return OK;
 }

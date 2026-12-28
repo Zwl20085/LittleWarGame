@@ -7,6 +7,8 @@ import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { ARMS, clearFor, dangerM, orderSalvo, salvoAt, salvoForecast, salvosBuilt, salvosOf, seatOf, thinkSalvo } from '../src/sim/groups/salvoPlan';
 import { HEAVY, heavyAt, heavySecond, takeHeavy } from '../src/sim/heavyAmmo';
 import { isTube, sigmaAt } from '../src/sim/indirectTable';
+import { dumpCap } from '../src/sim/convoy';
+import { dumpAt, dumpsOf } from '../src/sim/supplyDumps';
 import { drawsAmmo, stockSecond } from '../src/sim/settlements';
 import { step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
@@ -188,6 +190,23 @@ describe('the battery', () => {
     outNow(us);
     expect(orders(us)).toBe(3);
     expect(more.length).toBe(12);
+  });
+  it('fires at a full forward dump of his that is seen, not at one nobody sees nor at an empty one', () => {
+    const us = battery();
+    const d = dumpAt(world, 1, 'lab', { x: 2200, z: 1500 }, 1);
+    d.stock = dumpCap(world, 1);
+    outNow(us);
+    expect(orders(us)).toBe(0);
+    put(0, 'infantry', 2107, 1500);
+    d.stock = 0;
+    outNow(us);
+    expect(orders(us)).toBe(0);
+    d.stock = dumpCap(world, 1);
+    outNow(us);
+    expect(orders(us)).toBe(3);
+    tickGuns(1);
+    for (let i = 0; i < 30 * world.tickHz && dumpsOf(world).length > 0; i++) step(match);
+    expect(dumpsOf(world).length).toBe(0);
   });
   it('does not where our own stand beside it', () => {
     const us = battery();

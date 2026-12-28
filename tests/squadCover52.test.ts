@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { COVER_ROWS, coverSlots, FIGHTS, fightPosture, FIRE_TURN, firingMask, MAN_GAP } from '../src/render/units/squadCover';
+import { COVER_ROWS, coverSlots, FIGHTS, fightPosture, FIRE_TURN, firingMask, LAY, MAN_GAP, takePlace, type SquadLay } from '../src/render/units/squadCover';
 import { loadGameData } from '../src/data';
 import { createMatch } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
-import { COVER_KINDS } from '../src/sim/squadTable';
+import { COVER_KINDS, type CombatState, type CoverKind } from '../src/sim/squadTable';
 
 /** 5.2 the drawn squad in a fight: places along the cover, postures, fire in turns; and the state in the snapshot. */
 describe('men on the cover', () => {
@@ -28,7 +28,8 @@ describe('men on the cover', () => {
       expect(fightPosture('pinned', 'wall', k, true)).toBe('prone');
       expect(fightPosture('fire', 'wall', k, true)).toBe('kneel');
       expect(fightPosture('fire', 'none', k, true)).toBe('prone');
-      expect(fightPosture('bound', 'none', k, true)).toBe('kneel');
+      expect(fightPosture('bound', 'none', k, true)).toBe('prone'); // (down once, down until it leaves)
+      expect(fightPosture('assault', 'none', k, true)).toBe('kneel');
     }
     expect(FIGHTS.has('march')).toBe(false);
   });
@@ -58,5 +59,22 @@ describe('combat state in the snapshot', () => {
     const m = b.world.units.get(u.id)!;
     expect([m.combat, m.coverKind, m.face, m.routing]).toEqual(['broken', 'house', 1.25, true]);
     expect(b.world.units.get(v.id)!.combat).toBe('march');
+  });
+});
+
+describe('a place taken in a fight is kept', () => {
+  const lie = (l: SquadLay | null, state: CombatState, x: number, face: number, o: { halted?: boolean; kind?: CoverKind; frontageM?: number; n?: number } = {}): SquadLay | null => takePlace(l, state, o.halted ?? true, x, 0, o.kind ?? 'none', face, o.frontageM ?? 0, o.n ?? 8);
+  it('another target, another cover beside it, a casualty or a step do not get the men up; leaving it, a flank or a rout does', () => {
+    const l = lie(null, 'fire', 0, 0)!;
+    expect(l).toMatchObject({ x: 0, face: 0, n: 8 });
+    expect(lie(l, 'fire', 0, LAY.turn - 0.1, { n: 6 })).toBe(l);
+    expect(lie(l, 'pinned', LAY.leaveM - 1, 0, { kind: 'wall', halted: false })).toBe(l);
+    expect(lie(l, 'fire', LAY.leaveM + 1, 0, { halted: false })).toBeNull();
+    expect(lie(l, 'fire', 0, LAY.turn + 0.1)).toMatchObject({ face: LAY.turn + 0.1 });
+    expect(lie(l, 'broken', 0, 0, { halted: false })).toBeNull();
+    // (it deploys over its frontage: down once more along the whole of it, and stays there when that is taken back)
+    const wide = lie(l, 'fire', 0, 0, { frontageM: 60 })!;
+    expect(wide.frontageM).toBe(60);
+    expect(lie(wide, 'fire', 0, 0)).toBe(wide);
   });
 });

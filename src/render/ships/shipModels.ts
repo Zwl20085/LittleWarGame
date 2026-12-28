@@ -275,6 +275,17 @@ export function coastalGun(): { base: THREE.BufferGeometry; gun: THREE.BufferGeo
   return { base: b.build(), gun: gunHouse(6.4, 5, 2.6, 2, 0.26, 8.6) };
 }
 
+/** One of the heavy guns of a home port: a long barrel in an armoured house behind a concrete parapet. */
+export function homeGun(): { base: THREE.BufferGeometry; gun: THREE.BufferGeometry } {
+  const concrete = new THREE.Color('#a19c8c');
+  const b = new Kit();
+  b.cyl(9.6, 10.4, 2.4, 24, 0, 0.4, 0, concrete);
+  b.cyl(6.6, 6.6, 0.5, 20, 0, 1.8, 0, C.dark);
+  for (let i = 0; i < 11; i++) { const a = -Math.PI * 0.42 + (i / 10) * Math.PI * 0.84; b.box(2.7, 2, 1.8, Math.cos(a) * 8.9, 2.4, Math.sin(a) * 8.9, concrete, 0, 0, -a + Math.PI / 2, 0); }
+  b.box(5.4, 3, 7, -11.6, 1.2, 0, concrete); b.box(0.2, 1.9, 1.6, -8.85, 1.1, 0, C.dark);
+  return { base: b.build(), gun: gunHouse(9.4, 7.4, 3.8, 1, 0.46, 14) };
+}
+
 const cache = new Map<string, ShipModel>();
 export function shipModel(id: string): ShipModel {
   let m = cache.get(id);

@@ -18,6 +18,7 @@
 | 几个单位才算一股 | `commandTable.ts` `BODY_UNITS` | |
 | 这一方是不是大势已去（国防圈不再补人） | `capitalDefence.ts` `ringSupported` | |
 | 这里补给通不通 | `supplyField.ts` `linkedAt`；一个单位断没断：`supplyState.ts` `isCutOff` | |
+| 谁坐卡车走 | 借来的车：`liftRide.ts`（新兵、战斗群的每次长途行军、突破口的后续步兵）；此刻能不能上车：`movement.ts` `rideUnsafe` | |
 | 岸上什么值得舰炮打 | `naval/shore.ts` `shoreMarks` | |
 | 海路通不通（港口被封锁没有） | `naval/seaLink.ts` `seaLink`；补给网只经 `supplyField.buildField` 读它 | |
 | 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |
@@ -34,6 +35,7 @@
 | 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城）：`roadShape.ts` `shapeRoads` | |
 | 地图是哪种地形（平原、群山） | `MatchConfig.land`；群山的山、谷、隘口、主峰：`highland.ts` | |
 | 地图奇观是什么、在哪里 | `wonder.ts` `siteWonder`（群山：`obeliskAt`）；模型 `render/wonder/wonder.ts` | |
+| 看得见的敌方前进补给堆值不值得打（火箭炮、导弹、攻击机） | `dumpTargets.ts` | |
 | 飞机飞到哪里、轰炸哪几个城镇、下一架买什么 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |
 | 兵力计划（`judgeForce`）能读到什么 | 只有参谋的副本：`staff.ts` 的 `StaffAsk`。计划要读新的战场状态，先加进 `StaffAsk`，否则副本里是旧值（`tests/staff61.test.ts` 用短战局对照，能发现大多数遗漏，不是全部） | |
 | 要造什么兵 | `groups/groupProduction.ts` | |
@@ -51,6 +53,7 @@
 | 路线 `path`、`dest` | `movement.ts` | B8 |
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
 | 重弹药：生产、存量、装弹（`Place.heavy`、`Faction.heavyOrders`） | `heavyAmmo.ts` | |
+| 前进补给堆的存货和耐久 | `supplyDumps.ts`；装卸和发放：`convoy.ts` | |
 | 火箭炮和导弹的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
 | 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修工事由 `groups/groupWorks.ts` `dealEngineers` 派；修桥、浮桥、破障、炸桥、修路各自只报“要几个人、在哪”，由 `dealErrands` 按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |

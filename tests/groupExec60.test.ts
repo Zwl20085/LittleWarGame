@@ -1357,6 +1357,26 @@ describe('6.0 groupExec: an attacking group', () => {
     look(s);
     expect(count(roles(s, 'infantry'), 'assault/take')).toBe(6);
   });
+
+  it('once in, an attack stops as the weaker only below its side\'s `stay`; a breakout never', () => {
+    const run = (kind: 'attack' | 'breakout', stay: number): string => {
+      const s = scene({ infantry: 6 }, { x: 0, z: 0 });
+      let foe = 1;
+      const v = s.view as ExecView & { strength: ExecView['strength']; stay: ExecView['stay'] };
+      v.strength = () => ({ own: 1000, foe });
+      v.stay = () => stay;
+      s.g.task = { ...task(kind, line(400, 100)), go: true };
+      for (let i = 0; i < 12 && groupPhase(s.g) !== 'assault'; i++) { arrive(s); look(s); }
+      expect(groupPhase(s.g)).toBe('assault');
+      look(s);
+      foe = 1300;
+      look(s); look(s);
+      return groupPhase(s.g)!;
+    };
+    expect(run('attack', 1)).toBe('held');
+    expect(run('attack', 0.65)).toBe('assault');
+    expect(run('breakout', 1)).toBe('assault');
+  });
 });
 
 describe('6.0 groupExec: marching and withdrawing', () => {

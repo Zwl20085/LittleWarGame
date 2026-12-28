@@ -85,7 +85,7 @@ export function weaponCategory(weapon: string, big: boolean): number {
     case 'mortar_shell': return C.Mortar;
     case 'howitzer_shell':
     case 'battleship_gun':
-    case 'coastal_gun': return C.How;
+    case 'coastal_gun': case 'home_gun': return C.How;
     case 'destroyer_gun': return C.CannonH;
     case 'missile':
     case 'salvo_rocket': return C.Salvo;

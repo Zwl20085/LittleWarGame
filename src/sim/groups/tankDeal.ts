@@ -21,8 +21,7 @@ import { GROUP_EXEC } from './groupExec';
  *
  * THE ORDER OF MARCH follows from that: a gun walks at half the pace of a squad, so the foot waits in cover (survive.tank) while the gun
  * comes up, and goes on under its fire. It goes on when somebody has the tank under fire and the odds round the body are ours; an attack
- * that has reached its objective goes on when somebody is named. If nobody can deal with the tank the foot stands, and `by` is empty:
- * that is what the force plan can read.
+ * goes on with the odds alone, and a squad on its way that nobody shoots at does not halt for a tank at all.
  *
  * Before, each squad halted by itself (tacticsThreat.avoidTank) and weighed nothing: 7-11 % of the foot of a superior side stood so.
  */
@@ -143,10 +142,10 @@ function sendGuns(world: World, groups: readonly BattleGroup[], open: readonly {
   }
 }
 
-/** The group of `u` has this tank in hand: the squad goes on. */
+/** The group of `u` has this tank in hand: the squad goes on. In an attack the odds are enough: it is over the ground and past him before a gun is up. */
 export function inHand(g: BattleGroup | undefined, u: Unit, tankId: number): boolean {
   const d = g?.tanks?.find((x) => x.id === tankId);
-  return !!d && d.odds && (d.bears || (u.order6?.purpose === 'take' && d.by.length > 0));
+  return !!d && d.odds && (d.bears || u.order6?.purpose === 'take');
 }
 
 /** The tank this gun is named for and has not under fire yet. */

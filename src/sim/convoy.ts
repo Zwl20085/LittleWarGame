@@ -515,7 +515,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
 
 /**
  * 3.0 fix for the ammo-starved tank herd (docs/DEBUG_LAB.md): the supply point sits SUPPLY_FEED.standoffM
- * (110 m) behind the line but a truck flees from any enemy within fleeRadius (130 m), so trucks
+ * behind the line (110 m then) but a truck flees from any enemy within fleeRadius (130 m), so trucks
  * near a moving front turned back fully loaded, reloaded nothing and drove out again — and the tank
  * block (the group furthest forward) chased them and never drew. A threatened truck with cargo now
  * pulls back `truck_fallback_m` toward home and hands over there (held for HOLD_S, not re-aimed at

@@ -26,7 +26,7 @@ const varied = (p: TemplateParams, share: number, rng: Rng): TemplateParams => {
   const v = (x: number): number => Math.round(x * (1 + share * (2 * rng.next() - 1)) * 1000) / 1000;
   return {
     ...p, production: Object.fromEntries(Object.entries(p.production).map(([k, x]) => [k, v(x)])),
-    invest: v(p.invest), attack_ratio: v(p.attack_ratio), main_share: v(p.main_share), pincer: v(p.pincer), raid_share: Math.min(1, v(p.raid_share)),
+    invest: v(p.invest), attack_ratio: v(p.attack_ratio), main_share: v(p.main_share), pincer: v(p.pincer), stay_ratio: Math.min(1, v(p.stay_ratio)), raid_share: Math.min(1, v(p.raid_share)),
   };
 };
 
@@ -55,10 +55,10 @@ export function drawTemplates(rules: TemplateRules, seed: number, n: number, cho
 /** The parameters whoever commands `f` now goes by: its template, or the neutral ones while the player commands himself. */
 export const steering = (world: World, f: Faction): TemplateParams => (f.isPlayer && !autoCommandActive(world, f) ? world.data.rules.templates.base : f.template);
 
-/** How the force plan is weighed: x FORCE.ratio and minRatio, x FORCE.reserveShare, x what an envelopment shuts in. */
-export function planStyle(world: World, f: Faction): { ratio: number; reserve: number; pincer: number } {
+/** How the force plan is weighed: x FORCE.ratio and minRatio, x FORCE.reserveShare, x what an envelopment shuts in; `stay` instead of FORCE.loseRatio once an effort has gone in. */
+export function planStyle(world: World, f: Faction): { ratio: number; reserve: number; pincer: number; stay: number } {
   const p = steering(world, f);
-  return { ratio: p.attack_ratio / world.data.rules.templates.base.attack_ratio, reserve: 1 / p.main_share, pincer: p.pincer };
+  return { ratio: p.attack_ratio / world.data.rules.templates.base.attack_ratio, reserve: 1 / p.main_share, pincer: p.pincer, stay: p.stay_ratio };
 }
 
 /** The production weights of a template, within the bounds that keep a group a group. */

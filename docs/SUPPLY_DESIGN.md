@@ -107,7 +107,7 @@ overlay highlights.
 ### 2.4 Delivery
 
 Two ways, both existing: standing inside a depot's draw radius (200 / 130 / 100 m, R `draw_radius_m`), or
-a truck within 80 m (R `truck_handover_radius_m`). Trucks load only at depots. A unit walks back to refill
+a truck within 60 m (R `truck_handover_radius_m`). Trucks load only at depots. A unit walks back to refill
 only if a depot is within 600 m (P, today 2,200 m); farther out it waits for a truck.
 
 ### 2.5 The three states
@@ -472,20 +472,20 @@ intent is owned by `axis`, `counter` or `arrow`: key `p<task>`), a reserve (`r<t
 `sectorGroup` neighbouring sectors (`<front>s<n>`), else the front; bodies under `minUnits` go with their front.
 Per mission: need, count, middle, use (fall of ammunition + what it was handed, mean over `useWindowS`), trace,
 and the supply point: the truck route from the nearest stocked source to its middle, walked back `standoffM`
-(110 m) behind its rear, further while the ground is under fire; `quietStandoffM` (50 m, inside hand-over reach)
+(60 m) behind its rear, further while the ground is under fire; `quietStandoffM` (50 m, inside hand-over reach)
 when no enemy is known within `quietEnemyM`. `convoy.ts` sends trucks by mission (`pickMission`): cargo out for a
 mission <= need + reserve + use x (look-ahead + trip time); nothing to a mission without a truck route or beyond
 denied ground from the truck, half over a route under fire; a truck on the way to ground that became cut turns
 back. A party's point moves in steps of `dumpEveryM` / 2; trucks there unload onto the ground (a forward dump,
-`supplyDumps.ts`) and turn round; the dump hands over as a truck does and is lost to an enemy standing on it.
+`supplyDumps.ts`) and turn round; the dump hands over as a truck does and is lost to an enemy standing on it, or blown up by his shells, rockets and bombs (`damageDumps`); raiders go for it (`raidInput.ts`).
 Hand-over: the crowd factor no longer divides a truck's hand-over (it capped it at about 0.08 loads a second for
 any number of takers); it stays at stocks. `supply.rebuildSupply` (no caller) is deleted; `convoy.convoySecond`
 is the one writer of `supplied`.
 
 What the lab showed about "delivered / used below 1": neither the dispatch cap nor the crowd factor was the main
-cause. Trucks stood 110 m behind a line whose hand-over reach is 80 m, so only units that had fallen to
+cause. Trucks then stood 110 m behind a line whose hand-over reach was 80 m, so only units that had fallen to
 `rearm_below` and walked back were fed, and the level sank to the rearm band (8 to 45 %). With the quiet standoff
-the same fights end at 78 to 94 % mean ammunition; with an enemy near the standoff stays 110 m and the level is
+the same fights end at 78 to 94 % mean ammunition; with an enemy near the standoff stayed 110 m and the level is
 the rearm band, as before.
 
 (Steps 3 to 5 were built after this was written: sections 5.8 to 5.10. Then not built: states that change behaviour, surrender, rout toward a source, the economy side, the
@@ -510,7 +510,7 @@ sealed pocket to the pocket's middle. Nobody is shifted or lifted into cut groun
 A party (axis task) is `blocked` with reason `culminated` (mean ammunition under 25 % for 40 s while it is handed
 less than it uses), `noSupply` (no truck route for 45 s) or `cutOff` (sealed pocket): it halts and holds
 (`Task.defensive`), goes on when fed (45 %); after 180 s `supplyGivesUp` lets `sectorAxis.ts` recall it.
-Feeding a body in contact: carriers hand over within 240 m at half the rate to squads that are not held down, and a
+Feeding a body in contact: carriers hand over within 130 m at half the rate to squads that are not held down, and a
 unit in contact that nobody hit for 12 s draws in full. A moving party's point is laid up to 260 m toward its goal.
 (Built since, section 5.9: lowered intents per front, refill x0.5 when STRETCHED, works drawing from stocks, a `defence.ts` reader.)
 
@@ -699,7 +699,7 @@ off). The culmination watch of the old axis tasks does not run for groups: `cut`
 the group's states and the force plan answers them.
 
 **One mission is the groups one supply point reaches** (`supplyMission.groupMissions`): groups fed the same way
-(for a party: of the same operation) whose middles stand within `SUPPLY_FEED.carryM` (240 m) of the first of them
+(for a party: of the same operation) whose middles stand within `SUPPLY_FEED.carryM` (130 m) of the first of them
 (the lowest id) are one mission, key `g<that id>`. With one mission per group every group of 11 on a massed front
 got two trucks of its own, which stood full beside each other. The mission's level (the share of trucks,
 `convoy.partyShare`) is that of the most urgent task among its groups.
