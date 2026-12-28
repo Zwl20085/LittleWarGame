@@ -24,6 +24,8 @@ function digest(w: World): number {
   let h = 2166136261;
   const mix = (v: number): void => { f64[0] = v; h = Math.imul(h ^ u32[0], 16777619); h = Math.imul(h ^ u32[1], 16777619); };
   for (const u of w.aliveUnits) for (const v of [u.id, u.pos.x, u.pos.z, u.hp, u.morale, u.suppression, u.ammo, u.heading, u.turret, u.path.length]) mix(v);
+  for (const u of w.ships) for (const v of [u.id, u.pos.x, u.pos.z, u.hp, u.ammo]) mix(v);
+  for (const p of w.planes) for (const v of [p.id, p.x, p.z, p.state.length, p.killed]) mix(v);
   for (const f of w.factions) { mix(f.p); mix(f.m); }
   mix(w.rngAi.seed); mix(w.rngCombat.seed); mix(w.rngScatter.seed);
   return h >>> 0;
@@ -77,7 +79,7 @@ for (let i = 1; i <= n; i++) {
       const d = [...r, ...differ(x, y, true)];
       applySnapshot(pages[0], x, 0); applySnapshot(pages[1], y, 0);
       if (!d.length) d.push(...differ(pages[0].world.factions, pages[1].world.factions, false, 'page.factions'));
-      if (d.length) stop(`tick ${i}: the page would get something else`, d);
+      if (d.length) stop(`tick ${i}: the page would get something else`, [...d, 'and of the war itself:', ...compare(w, core), ...['pacts', 'hostile'].map((k) => `${k}: ${JSON.stringify((w as unknown as Record<string, unknown>)[k])}`)]);
     } else { w.fx.length = 0; core.blind(); }
     if (warOver(war)) { console.log(`over at ${i / 20} s:`, JSON.stringify(w.result)); break; }
   } else { if (war) war.match.world.fx.length = 0; core?.blind(); }

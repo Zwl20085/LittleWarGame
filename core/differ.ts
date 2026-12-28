@@ -11,7 +11,7 @@ export function differ(a: unknown, b: unknown, exact = false, at = '', out: stri
   if (typeof a === 'function' || typeof b === 'function') return out;
   // (a field that may be left out and may be null says null in the core; nobody tells the two apart: the compiler looks after that in src/sim)
   if (exact && a === null && b === undefined) { out.push(`${at}: ${String(a)} -> ${String(b)}`); return out; }
-  if (nil(a)) { if (!nil(b) && b !== 0 && b !== false && b !== '') out.push(`${at}: ${JSON.stringify(a)} -> ${JSON.stringify(b)?.slice(0, 80)}`); return out; }
+  if (nil(a)) { if (!nil(b) && b !== false && b !== '') out.push(`${at}: ${JSON.stringify(a)} -> ${JSON.stringify(b)?.slice(0, 80)}`); return out; }
   // (`exact`: what the page gets must be what it got; the state may say a list where a table is)
   if (exact && a !== null && typeof a === 'object' && b !== null && typeof b === 'object' && (a instanceof Map !== b instanceof Map || a instanceof Set !== b instanceof Set || ArrayBuffer.isView(a) !== ArrayBuffer.isView(b))) { out.push(`${at}: another kind of collection`); return out; }
   const list = (v: unknown): unknown => (v instanceof Map || v instanceof Set ? [...v] : ArrayBuffer.isView(v) ? Array.from(v as unknown as ArrayLike<number>) : v);

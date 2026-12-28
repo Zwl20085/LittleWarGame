@@ -185,6 +185,16 @@ pub extern "C" fn digest() -> f64 {
             mix(v)
         }
     }
+    for u in each(w.ships) {
+        for v in [u.id, u.pos.x, u.pos.z, u.hp, u.ammo] {
+            mix(v)
+        }
+    }
+    for p in each(w.planes) {
+        for v in [p.id, p.x, p.z, p.state.len(), p.killed] {
+            mix(v)
+        }
+    }
     for f in each(w.factions) {
         mix(f.p);
         mix(f.m);

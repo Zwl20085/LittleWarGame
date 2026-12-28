@@ -338,7 +338,7 @@ const MISSING: u64 = 0x7ff8_dead_0000_0002;
 impl Val for f64 {
     fn gone(self, _: bool) -> bool { self.to_bits() == MISSING }
     #[inline(always)]
-    fn unset() -> f64 { 0.0 }
+    fn unset() -> f64 { f64::from_bits(MISSING) }
     #[inline(always)]
     fn mark(self) {}
     fn to_json(self, out: &mut String) {
