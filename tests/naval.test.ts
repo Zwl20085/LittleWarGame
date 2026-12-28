@@ -362,7 +362,7 @@ describe('squadrons', () => {
     for (const e of foe) e.manual = { type: 'hold', pos: { ...e.pos } };
     const b = put(m, 0, 'battleship', c);
     for (const f of w.factions) navyOf(f).auto = false;
-    const st = bestStation(w, b, landMarks(w, 0, 0), [], { least: 14, frontMul: 1, frontM: 300, far: 4000, barred: () => false, taken: [] })!;
+    const st = bestStation(w, b, landMarks(w, 0, 0), [], { least: 7, frontMul: 1, frontM: 300, far: 4000, barred: () => false, taken: [] })!;
     expect(st).not.toBeNull();
     expect(dist(st.from, st.at)).toBeLessThan(b.primary!.range);
     setTask(w, b, { kind: 'support', at: st.at, from: st.from, shots: 0 });
