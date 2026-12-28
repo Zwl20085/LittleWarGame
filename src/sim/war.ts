@@ -38,7 +38,16 @@ export function openWar(data: GameData, config: MatchConfig, apart: boolean, map
   const match = createMatch(data, config, map);
   const war: War = { match, bus: new CommandBus(), cursor: newCursor(), observer: config.playerSlot, results: [], asks: [], waiting: new Map(), here: null };
   war.bus.onResult = (env, out) => { war.results.push({ env, out }); };
-  if (apart) setStaff(match.world, { ownGround: true, send: (ask, done) => { if (war.here) war.here.send(ask, done); else { war.asks.push(ask); war.waiting.set(ask.side, { ask, done }); } } });
+  if (apart) setStaff(match.world, {
+    ownGround: true,
+    send: (ask, done) => {
+      if (war.here) { war.here.send(ask, done); return; }
+      // (copied as it is at the look: it is fetched after the tick, in which aircraft go on flying and houses are hit)
+      const now = structuredClone(ask);
+      war.asks.push(now);
+      war.waiting.set(ask.side, { ask: now, done });
+    },
+  });
   return war;
 }
 

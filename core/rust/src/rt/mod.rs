@@ -27,8 +27,13 @@ macro_rules! shape {
                 // (a tuple is a list)
                 if [$($k),*].first() == Some(&"_0") {
                     let mut c = '[';
-                    // (its last ones may be missing)
-                    $(if !self.$f.gone($null) { out.push(c); c = ','; self.$f.to_json(out); })*
+                    // (its last ones may be missing; one before them that is there is nothing says so)
+                    let mut empty = 0;
+                    $(if self.$f.gone($null) { empty += 1 } else {
+                        for _ in 0..empty { out.push(c); c = ','; out.push_str("null"); }
+                        empty = 0;
+                        out.push(c); c = ','; self.$f.to_json(out);
+                    })*
                     if c == '[' { out.push('[') }
                     return out.push(']');
                 }
