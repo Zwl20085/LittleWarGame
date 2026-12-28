@@ -49,7 +49,7 @@
 | 要造什么兵 | `groups/groupProduction.ts` | |
 | 一个兵种属于哪种战斗群 | `groups/battleGroups.ts` `kindOfSlot`（没登记的直接报错） | |
 | 谁能过桥、什么时候过 | `crossingArbiter.ts`（卡车先由 `crossingTraffic.ts` 决定派不派） | B8 |
-| 玩家看到什么消息 | 界面右侧一条流 `ui/wirePanel.ts`：统帅部日志（`world.log`，模拟写）和部队电报（`ui/wire/reporter.ts` 只读战场找时机，文字在 `ui/wire/text*.ts`，加一行就多一条） | |
+| 玩家看到什么消息 | 界面右侧一条流 `ui/wirePanel.ts`：统帅部日志（`world.log`，模拟写）和部队电报（`ui/wire/reporter.ts` 只读战场找时机，文字在 `ui/wire/text*.ts`，加一行就多一条；别处写好的一批用 `scripts/telegrams.ts` 检查并加入） | |
 
 ## 写入
 

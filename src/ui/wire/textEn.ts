@@ -500,4 +500,143 @@ Under way, holds full.
 Slow and heavy. Destroyers, stay near.
 Flour and shells. Neither likes water.
 Land in sight! Cheering in the hold.`,
+  lossBigShip: `
+{x} is gone. The last we heard of her was her bell.
+The sea closed over her as if she had never been there.
+The last light to go out was the signal lamp. It said: keep away.`,
+  lossRail: `
+{x} destroyed. The men who laid the track sat down beside it.
+No more thunder from behind us. Everybody looked round.`,
+  killBigShip: `
+Enemy {e} going down. We cheered, and then we stopped.
+Such a big ship, and it took a few minutes.`,
+  killRail: `
+Enemy {e} silenced. Tonight we sleep.
+The track is still there. The gun is not.`,
+  refit: `
+Made up to strength. The new man sits in his place. Nobody has told him.
+Full again. The line is as long as before, the faces are not.
+Ready to go back. We left something there.`,
+  rocketHit: `
+The sky screamed, and then it was everywhere.
+Rockets! Do not count them. Get down!
+It stopped. We are calling the names now.`,
+  missileHit: `
+No warning. Then there was nothing over there.
+He was in the middle of a sentence. I am still waiting for the rest.
+One blow. Only one.`,
+  railHit: `
+You could park a lorry in the hole. We were next to it.
+The ground jumped first. The sound came after.
+The worst of it is the time between two shells.`,
+  navalHit: `
+It comes from the sea. We cannot even reach her smoke.
+A flash out there, and a house comes down here.`,
+  bombed: `
+The bombs came walking, toward us.
+I said my sister's name twenty times, face down.
+The clock is still on the wall. The rest of the house is not.`,
+  raidWarn: `
+Air raid warning! {n} of them, coming for {p}.
+The siren. Children into the cellar first.
+There is a little time. Put your letters inside your coat.`,
+  prisoners: `
+Prisoners. One of them asks if he may write to his mother.
+They put down their rifles. Their hands shook. So did ours.`,
+  pactMade: `
+Yesterday a target, today a neighbour. Good evening, {f}.
+Somebody waved from over there. I waved back. My arm was heavy.`,
+  pactEnd: `
+{f}: the enemy again. One of them still owes me cigarettes.
+We shared a fire with them yesterday. Give me a minute.`,
+  sideOut: `
+{f} is out of the war. Nobody cheered as much as he had meant to.
+One flag taken off the map. It takes one hand.`,
+  landed: `
+Ashore! The ground does not move, and I cannot stand on it.
+We are on land. Put down who jumped first.`,
+  landHold: `
+{p} is held. The tide went out. We did not.
+The beach is ours. Send the next boats, and stretchers.`,
+  lastStand: `
+I looked left and right. It is only us.
+F:The rounds are shared out. The same for each.
+They call to us to come out. We are singing.
+I am afraid. It is better now that I have written it.`,
+  tacticalFire: `
+Both away. The truck is lighter. We are not.
+Fired. The rest is done up there.`,
+  missileFire: `
+Away. Half a minute now in which nobody speaks.
+The button is light. The other end is not.
+I copied the numbers three times. I hope they were right.`,
+  railFire: `
+One round. The whole train kneels.
+Somebody had chalked his brother's name on the shell.`,
+  heavyHelp: `
+Those are ours! Look up!
+Our own shells going over. Like a hand on the shoulder.`,
+  shoreFire: `
+Speaking for the men ashore, with the main guns.
+Tell the infantry: heads down, count to ten, then go.`,
+  subFight: `
+Torpedoes away. The whole boat is counting.
+Fired. Silence. Listen.`,
+  craftRun: `
+In a minute we shall know what is behind the ramp.
+Do not stop when you jump. He has said it three times.
+The shore gets bigger. We get smaller.`,
+  beachFight: `
+The sea behind us will not have us. Forward, then.
+Lying in the sand, and the sand is jumping.`,
+  foeBomber: `
+So many, and in such good order. They have not come to look.
+They are over us. We hope they go on, and know where to.`,
+  ownBomber: `
+Our bombers going over. I counted. I shall count again when they come back.
+Hats in the air. One of the crews waved.`,
+  mourn: `
+I have his water bottle. It is still full.
+Now that it is quiet there is nobody on my left.
+We drew the rations for {x} too. Nobody touches them.
+I am writing to his people. I have written "Dear" four times.`,
+  afterBattle: `
+It has stopped. My hand has not. I am sitting on it.
+One can hear birds. It seems wrong.
+First each man feels himself all over. Then he looks to his side.`,
+  alone: `
+Only us here. Please do not forget that we are.
+Answer when you receive this. Anything will do.`,
+  missileIdle: `
+Waiting for the order. Nobody is wishing for it.
+No shooting to be heard here. That is why we do not sleep.`,
+  railMove: `
+A boy ran beside the train for a long way.
+Slowly round the bend. The whole train sighs.`,
+  railIdle: `
+Sparrows along the barrel.
+Standing here like a passenger train that is late.`,
+  engRail: `
+Sleeper after sleeper. The other end of it is home.
+My father laid rails too. They blew his up.`,
+  subPatrol: `
+So quiet down here, one can hear the others think of home.
+Wrote a letter. No post till we surface.
+We have forgotten what wind is like.`,
+  carrierSea: `
+Nobody speaks. Everybody watches the sky.
+The galley fire stays lit till they are back.`,
+  convoy: `
+They are slow. We do not hurry them.
+We keep to the outside. Whatever comes meets us first.`,
+  troopSea: `
+The hold is full of men, and as quiet as if it were empty.
+A boy asked how far it is. I said a long way. It is not.`,
+  tradeSea: `
+No guns aboard. Flour, and a cat.
+We are no soldiers. The shells cannot read.`,
+  aboard: `
+Nobody speaks. We listen to the water.
+He was sick, and then he smiled at me. He is eighteen.
+No land yet. I want it never to come, and to come soon.`,
 };
