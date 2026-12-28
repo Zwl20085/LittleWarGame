@@ -155,22 +155,22 @@
    "stamp": "562a6361b10d9038"
   },
   "fx/smoke_n.png": {
-   "bytes": 1552873,
+   "bytes": 1557166,
    "codec": "etc1s",
    "flipY": true,
    "kind": "mask",
    "ktx2": "fx/smoke_n.ktx2",
    "layers": 1,
-   "stamp": "ffec3edf7c982edf"
+   "stamp": "887b5fd7aeeef54f"
   },
   "fx/smoke_p.png": {
-   "bytes": 1997851,
+   "bytes": 2006876,
    "codec": "etc1s",
    "flipY": true,
    "kind": "mask",
    "ktx2": "fx/smoke_p.ktx2",
    "layers": 1,
-   "stamp": "e4735bddbdcd7a1e"
+   "stamp": "123eb0b15b2312b9"
   },
   "ground/photo/ground_albedo.webp": {
    "bytes": 2179983,

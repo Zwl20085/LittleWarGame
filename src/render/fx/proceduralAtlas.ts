@@ -58,11 +58,13 @@ const smooth = (a: number, b: number, v: number): number => {
 function puffDensity(u: number, v: number, t: number, variant: number): number {
   const clumpy = variant === SMOKE_VARIANT.burst;
   if (variant === SMOKE_VARIANT.jet) {
-    // (stands on its foot, 0.31 cells under the middle)
-    u *= 2.1 - 0.9 * (v + 0.62);
-    v = (v - 0.1) * 0.9;
+    // (stands on its foot, 0.31 cells under the middle, and grows inside the part of the cell that SMOKE_VERT draws)
+    const tall = Math.max(0.05, (Math.min(0.92, 0.2 + 1.5 * Math.max(0, t - 0.025)) - 0.19) / 0.73);
+    v = -0.62 + (v + 0.62) / tall;
+    u = u / Math.min(1, 0.28 + 1.7 * Math.max(0, t - 0.165)) * (2.1 - 0.9 * (v + 0.62));
+    v = (v + 0.05) * 1.1;
   }
-  const r = 0.55 + 0.3 * t;
+  const r = variant === SMOKE_VARIANT.jet ? 0.6 : 0.55 + 0.3 * t;
   const sc = clumpy ? 3.2 : 2.2;
   const wx = fbm(u * 1.5 + 3.1, v * 1.5 + t * 0.6, 11 + variant, 3) - 0.5;
   const wy = fbm(u * 1.5 - 7.3, v * 1.5 - t * 0.6, 23 + variant, 3) - 0.5;
