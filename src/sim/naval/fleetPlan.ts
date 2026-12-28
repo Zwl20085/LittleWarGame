@@ -447,8 +447,8 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
         const v = dist(h.exit, u.pos) - (busy ? 1200 : 0) - (joined ? 1500 : 0) + (homeWorks(p, o) ? 800 : 0);
         if (v >= bs) continue;
         // (before a home port they lie in wait outside its guns and too far off to shell the ships in it, for what comes and goes)
-        const r = homeWorks(p, o) ? Math.max(gunReach(world, p, o), seaRange(u) + dist(h.exit, h.quay)) + 100 : Math.max(150, gunReach(world, p, o) + 50);
-        const at = nearestWater(world, homeWorks(p, o) ? u.pos : h.exit, homeWorks(p, o) ? 6000 : 690, 32, (q) => dist(q, h.quay) >= r && sameSea(world, u.pos, q) && !barred(u.pos, q) && dist(q, h.quay) <= r + 400 && !hot.some((d) => d.pos !== h.quay && dist(d.pos, q) < d.r) && !ships.some((o2) => o2 !== u && o2.ship!.task.kind === 'blockade' && dist((o2.ship!.task as { at: V2 }).at, q) < 130));
+        const r = homeWorks(p, o) ? Math.max(gunReach(world, p, o), seaRange(u) + dist(h.exit, h.quay)) + 250 : Math.max(150, gunReach(world, p, o) + 50);
+        const at = nearestWater(world, homeWorks(p, o) ? u.pos : h.exit, homeWorks(p, o) ? 6000 : 690, 32, (q) => dist(q, h.quay) >= r && sameSea(world, u.pos, q) && !barred(u.pos, q) && dist(q, h.quay) <= r + 500 && !hot.some((d) => d.pos !== h.quay && dist(d.pos, q) < d.r) && !ships.some((o2) => o2 !== u && o2.ship!.task.kind === 'blockade' && dist((o2.ship!.task as { at: V2 }).at, q) < 130));
         if (at) { bs = v; best = { place: h.place, at }; }
       }
       if (best) { setTask(world, u, { kind: 'blockade', place: best.place, at: best.at }); continue; }

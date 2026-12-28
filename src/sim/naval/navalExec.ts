@@ -3,7 +3,7 @@ import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupById } from '../groups/battleGroups';
-import { SEA_NAV, arrived, halt, nearestWater, sail, sameSea, topSpeed, type Danger } from './seaNav';
+import { SEA_NAV, stopLength, arrived, halt, nearestWater, sail, sameSea, topSpeed, type Danger } from './seaNav';
 import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
 import { SQUAD, beat, squadOf, squadWorth } from './squads';
 import { approach } from './seaLink';
@@ -24,8 +24,8 @@ export const NAVAL_EXEC = {
   fightAt: 0.78, steerS: 3,
   /** Salvos at a place the player has named, before what he has told her to do next. */
   salvos: 14,
-  /** An escort keeps this near its ward (m). */
-  escortM: 110,
+  /** An escort keeps this far from its ward, off her bows or quarters (m). */
+  escortM: 160,
   /** A ship that lies in the shot of an enemy it cannot reach stands on for this long (s). */
   lostS: 20,
 } as const;
@@ -189,24 +189,31 @@ function toAndFro(world: World, u: Unit, at: V2, face: V2, dangers: readonly Dan
   return sail(world, u, to, dangers);
 }
 
-/** In the squadron: astern of `l`, or at place `k` of the screen round her; faster when behind, slower when near. */
-function keepStation(world: World, u: Unit, l: Unit, k: number): void {
+/**
+ * Keeps ship `u` at a place that moves with ship `l`: `m` metres from her on the bearing `a` off her bow. A ship cannot stop on the spot: she steers for where that place
+ * will be when she could have stopped, and her speed is that of `l`, more when she is behind, less when she is ahead of it.
+ */
+function keepWith(world: World, u: Unit, l: Unit, a: number, m: number, never: readonly Danger[]): void {
   const s = u.ship!;
   const top = topSpeed(world, u);
-  const d = dist(u.pos, l.pos);
+  const c = Math.cos(l.heading);
+  const n = Math.sin(l.heading);
+  const at = { x: l.pos.x + Math.cos(l.heading + a) * m, z: l.pos.z + Math.sin(l.heading + a) * m };
+  const v = Math.max(0, l.speedNow);
+  const on = v * 6 + stopLength(u, Math.max(v, u.speedNow)) + SEA_NAV.arriveM;
+  const slot = { x: at.x + c * on, z: at.z + n * on };
+  const behind = (at.x - u.pos.x) * c + (at.z - u.pos.z) * n;
+  const beside = Math.abs((at.z - u.pos.z) * c - (at.x - u.pos.x) * n);
+  if (v > 1 || Math.hypot(behind, beside) > 60) follow(world, u, nearestWater(world, v > 1 ? slot : at, 240, 32, (q) => !never.some((h) => dist(h.pos, q) < h.r)) ?? l.pos, 40, never);
+  // (far off she steers across to it: then the way is what counts, not how far astern of it she is)
+  s.pace = Math.max(0.12, Math.min(1, (v + (beside > 200 ? Math.max(behind, beside) : behind) * 0.06) / top));
+}
+
+/** In the squadron: astern of `l`, or at place `k` of the screen round her. */
+function keepStation(world: World, u: Unit, l: Unit, k: number): void {
   const never = forbidden(world, u.owner);
-  if (k < 0) {
-    if (d > SQUAD.sternM * 0.8) follow(world, u, l.pos, 50, never);
-    s.pace = Math.max(0, Math.min(1, (l.speedNow + (d - SQUAD.sternM) * 0.05) / top));
-    return;
-  }
-  const a = l.heading + SQUAD.screen[k % SQUAD.screen.length];
-  const ahead = l.speedNow * 6;
-  const slot = { x: l.pos.x + Math.cos(a) * SQUAD.screenM + Math.cos(l.heading) * ahead, z: l.pos.z + Math.sin(a) * SQUAD.screenM + Math.sin(l.heading) * ahead };
-  const to = nearestWater(world, slot, 240, 32, (q) => !never.some((h) => dist(h.pos, q) < h.r)) ?? l.pos;
-  const off = dist(u.pos, to);
-  if (off > 60) follow(world, u, to, 60, never);
-  s.pace = Math.max(0.15, Math.min(1, (l.speedNow + (off - 40) * 0.05) / top));
+  if (k < 0) keepWith(world, u, l, Math.PI, SQUAD.sternM, never);
+  else keepWith(world, u, l, SQUAD.screen[k % SQUAD.screen.length], SQUAD.screenM, never);
 }
 
 /** One second of ship `u`: its task. Returns the word for its card. */
@@ -305,13 +312,10 @@ export function shipSecond(world: World, u: Unit): void {
       u.status = 'status.shipEscort';
       // (several of them: to either bow, then astern)
       const k = world.ships.filter((o) => o.id < u.id && o.owner === f && o.hp > 0 && o.ship!.task.kind === 'escort' && o.ship!.task.ship === w.id).length;
-      const a = k < 2 ? 90 : -120;
-      const b = k % 2 ? -45 : 45;
-      const ahead = { x: w.pos.x + Math.cos(w.heading) * a - Math.sin(w.heading) * b, z: w.pos.z + Math.sin(w.heading) * a + Math.cos(w.heading) * b };
       // (while a troop ship takes her men aboard: in the roads, clear of the quay)
       const quay = w.ship!.task.kind === 'lift' ? groupById(world, w.ship!.task.group)?.sea : null;
-      const to = (quay?.stage === 'gather' ? roads(world, u, quay.from) : nearestWater(world, ahead, 160, 16)) ?? w.pos;
-      if (dist(u.pos, quay?.stage === 'gather' ? to : w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90, s.player ? [] : forbidden(world, f));
+      const never = s.player ? [] : forbidden(world, f);
+      if (quay?.stage === 'gather') { const to = roads(world, u, quay.from); if (to && dist(u.pos, to) > 60) follow(world, u, to, 90, never); } else keepWith(world, u, w, (k % 2 ? -1 : 1) * (k < 2 ? 0.7 : 2.5), NAVAL_EXEC.escortM, never);
       return;
     }
     case 'attack': {

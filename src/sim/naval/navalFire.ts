@@ -159,7 +159,7 @@ export function shipGuns(world: World, u: Unit): void {
   const s = specOf(u);
   const d = dist(u.pos, at);
   // (a fast ship is harder to hit, however well it is led)
-  const sigma = sigmaAt(w.id, d) * (1 + (a.ship ? a.ship.speedNow * NAVAL_FIRE.dodge : 0)) * NAVAL_FIRE.spread[Math.min(u.ship!.ranged, NAVAL_FIRE.spread.length - 1)];
+  const sigma = sigmaAt(w.id, d) * (1 + (a.ship ? Math.abs(a.ship.speedNow) * NAVAL_FIRE.dodge : 0)) * NAVAL_FIRE.spread[Math.min(u.ship!.ranged, NAVAL_FIRE.spread.length - 1)];
   let n = 0;
   for (let k = 0; k < s.salvo; k++) if (bears(u, k, want) && shell(world, w, muzzle(u, k), at, sigma, { owner: u.owner, id: u.id, type: u.def.id, power: firepowerScale(u.def, u.hp, u.def.maxHp) })) {
     world.emit({ t: 'muzzle', pos: muzzle(u, k), dir: u.turret, big: true, weapon: w.id });

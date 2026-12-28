@@ -173,7 +173,7 @@ export class ShipViews {
         v.turrets[i].visible = near;
       }
       // (under water a submarine leaves no foam: what she drew on the surface fades)
-      const way = dived(w, u) ? 0 : Math.min(1, v.speed / Math.max(1, u.def.speed));
+      const way = dived(w, u) ? 0 : Math.min(1, Math.abs(v.speed) / Math.max(1, u.def.speed));
       if (way > 0.03) trackWake(v.track, v.x - Math.cos(v.heading) * v.lengthM * 0.5, v.z - Math.sin(v.heading) * v.lengthM * 0.5, v.heading, now, way, v.lengthM);
       if (near) this.wakes.add(v, way, now);
       v.ring.visible = this.units.selected.has(u.id) || this.units.hovered === u.id;
