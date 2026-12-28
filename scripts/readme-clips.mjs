@@ -222,6 +222,28 @@ const framesOf = (shot, lang) => `${TMP}/${stills ? 'peek' : 'frames'}/${shot}${
 const SHOTS = new Map(WARS.flatMap((w) => Object.keys(w.shots).map((name) => [name, w])));
 const inLang = (shot) => (typeof SHOTS.get(shot).shots[shot] === 'object' && SHOTS.get(shot).shots[shot].hud) || SHOTS.get(shot).title;
 
+/** WebP pictures (lossy, without alpha) as one endless WebP animation. */
+function animation(pictures, ms) {
+  const chunk = (id, body) => {
+    const head = Buffer.alloc(8);
+    head.write(id, 0, 'latin1');
+    head.writeUInt32LE(body.length, 4);
+    return Buffer.concat([head, body, Buffer.alloc(body.length % 2)]);
+  };
+  const vp8 = pictures.map((p) => { const at = p.indexOf('VP8 ', 12, 'latin1'); return p.subarray(at, at + 8 + p.readUInt32LE(at + 4) + (p.readUInt32LE(at + 4) % 2)); });
+  const size = Buffer.alloc(6); // width and height, less one, 24 bits each (they stand in the frame header, 14 bits each)
+  size.writeUIntLE((vp8[0].readUInt16LE(14) & 0x3fff) - 1, 0, 3);
+  size.writeUIntLE((vp8[0].readUInt16LE(16) & 0x3fff) - 1, 3, 3);
+  const time = Buffer.alloc(4);
+  time.writeUIntLE(ms, 0, 3);
+  time[3] = 2; // (drawn over the one before, without blending)
+  const body = Buffer.concat([
+    Buffer.from('WEBP'), chunk('VP8X', Buffer.concat([Buffer.from([2, 0, 0, 0]), size])), chunk('ANIM', Buffer.alloc(6)),
+    ...vp8.map((v) => chunk('ANMF', Buffer.concat([Buffer.alloc(6), size, time, v]))),
+  ]);
+  return chunk('RIFF', body);
+}
+
 /** Cut a clip from the frames of its shots: parts are [shot, from second, seconds]. */
 function cut(clip) {
   const langs = clip.parts.some(([s]) => inLang(s)) ? ['en', 'zh'] : ['en'];
@@ -239,8 +261,12 @@ function cut(clip) {
     const name = `${OUT}/${clip.name}${lang === 'zh' ? '-zh' : ''}`;
     if (clip.still) ffmpeg('-i', `${dir}/${String(k - 1).padStart(4, '0')}.jpg`, '-q:v', '3', `${name}.jpg`);
     else {
-      ffmpeg('-framerate', String(FPS), '-i', `${dir}/%04d.jpg`, '-vf', `scale=${clip.width ?? 800}:-1:flags=lanczos`,
-        '-c:v', 'libwebp_anim', '-lossless', '0', '-quality', String(clip.quality ?? 55), '-compression_level', '4', '-loop', '0', `${name}.webp`);
+      // Each picture is packed whole: the animation encoder of ffmpeg leaves blocks of the picture before standing on fine ground.
+      const every = clip.every ?? 2;
+      ffmpeg('-framerate', String(FPS), '-i', `${dir}/%04d.jpg`, '-vf', `select=not(mod(n\\,${every})),scale=${clip.width ?? 800}:-1:flags=lanczos`,
+        '-fps_mode', 'passthrough', '-c:v', 'libwebp', '-quality', String(clip.quality ?? 50), '-compression_level', '5', `${dir}/%04d.webp`);
+      const pictures = readdirSync(dir).filter((f) => f.endsWith('.webp')).sort().map((f) => readFileSync(`${dir}/${f}`));
+      writeFileSync(`${name}.webp`, animation(pictures, (1000 / FPS) * every));
       console.log(`${name}.webp ${(statSync(`${name}.webp`).size / 1048576).toFixed(2)} MB, ${(k / FPS).toFixed(1)} s`);
     }
     rmSync(dir, { recursive: true });
