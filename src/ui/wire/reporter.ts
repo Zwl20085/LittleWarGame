@@ -315,7 +315,7 @@ export class Reporter {
     const struck = drop > 0.03 && u.def.role !== 'ship' ? this.struckBy(u) : null;
     if (struck) this.tell(struck, u, 4.5);
     else if (o.arm !== 'tank' && u.def.role !== 'ship' && shells.some((s) => w.isHostile(u.owner, s.owner) && dist(s.pos, u.pos) < 260) && !this.around(u, 320).nearest) this.tell('shelled', u, 2.5);
-    if (o.hp >= 0.3 && hp < 0.3) { if (soft) this.tell('critFoot', u, 4); else if (o.arm === 'tank') this.tell('critTank', u, 4); }
+    if (o.hp >= 0.3 && hp < 0.3) { if (soft) this.tell('critFoot', u, 4, foe()); else if (o.arm === 'tank') this.tell('critTank', u, 4); }
     else if (drop > 0.12 || (o.hp >= 0.6 && hp < 0.6)) { if (soft) this.tell('hitFoot', u, 2, foe()); else if (o.arm === 'tank') this.tell('hitTank', u, 2); }
   }
 

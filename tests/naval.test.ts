@@ -13,7 +13,7 @@ import { equip } from '../src/sim/naval/shipAir';
 import { bestStation, landMarks, seaHeld, shelled } from '../src/sim/naval/squads';
 import { SHORE, nearHq, shoreMarks } from '../src/sim/naval/shore';
 import { SEA_TRADE, cargoWorth, tradeIncome } from '../src/sim/naval/seaTrade';
-import { BATTERY, dived, gunReach, harbourOf, isMerchant, navyOf, type ShipType } from '../src/sim/naval/ships';
+import { hullGap, BATTERY, dived, gunReach, harbourOf, isMerchant, navyOf, type ShipType } from '../src/sim/naval/ships';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { Unit } from '../src/sim/types';
@@ -276,6 +276,29 @@ describe('ships', () => {
     expect(p.battery!.hp).toBeLessThan(0);
     run(m, (BATTERY.hp * BATTERY.backAt) / BATTERY.repairPerS);
     expect(p.battery!.hp).toBeGreaterThanOrEqual(BATTERY.hp * BATTERY.backAt);
+  }, 60000);
+
+  it('pass one another without their hulls going through each other, and all arrive', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const types = ['battleship', 'destroyer', 'carrier', 'battleship', 'destroyer'] as const;
+    const c = nearestWater(w, off(m, 600), 5000, 300)!;
+    const at = (x: number, z: number): V2 => ({ x: c.x + x, z: c.z + z });
+    // Two lines abreast that change places, and a ship across them all.
+    const all = [-1, 1].flatMap((way) => types.map((type, k) => {
+      const u = put(m, 0, type, at(-way * 230, (k - 2) * 120));
+      return { u, to: at(way * 230, (k - 2) * 120 + 20) };
+    }));
+    all.push({ u: put(m, 0, 'destroyer', at(0, -290)), to: at(0, 290) });
+    for (const { u, to } of all) { u.heading = Math.atan2(to.z - u.pos.z, to.x - u.pos.x); setTask(w, u, { kind: 'move', at: to }, true); }
+    let worst = Infinity;
+    run(m, 240, () => {
+      for (const { u } of all) for (const { u: o } of all) if (o.id > u.id) worst = Math.min(worst, hullGap(u, u.pos, u.heading, o, o.pos, 5)?.m ?? Infinity);
+      return all.every(({ u }) => u.ship!.task.kind === 'hold');
+    });
+    expect(all.filter(({ u }) => u.ship!.task.kind !== 'hold').length).toBe(0);
+    expect(worst).toBeGreaterThan(-2);
   }, 60000);
 
   it('travel in the snapshot with their record', () => {
