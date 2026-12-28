@@ -4,10 +4,10 @@ import type { Plant, SpeciesId } from './placement';
  * Town trees (5.0 vegetation stage 5): the buildings' town-prop points (townProps.ts) drawn with the
  * authored trees, replacing the 4.x flat-shaded icosahedron town trees. Species per kind: `fruit`
  * the orchard tree; `street` one tidy medium deciduous per street (points chained within
- * STREET_LINK m share a species); `yard` a mix of smaller trees.
+ * STREET_LINK m share a species); `yard` a mix of smaller trees; `hedge` a clump of a garden hedge.
  */
 
-export type TownTreeKind = 'fruit' | 'street' | 'yard';
+export type TownTreeKind = 'fruit' | 'street' | 'yard' | 'hedge';
 
 export interface TownTreePoint {
   readonly x: number;
@@ -40,9 +40,10 @@ export function townTreeSink(veg: TownTreeSink | null): TownTreeSink {
 
 export const STREET_SPECIES: readonly SpeciesId[] = ['oak', 'beech', 'birch', 'poplar'];
 export const YARD_SPECIES: readonly SpeciesId[] = ['fruit', 'birch', 'beech', 'oak'];
+export const HEDGE_SPECIES: readonly SpeciesId[] = ['hedge_a', 'hedge_b'];
 /** Street points closer than this (m) belong to one street (one species). */
 export const STREET_LINK = 14;
-const KIND_SCALE: Record<TownTreeKind, number> = { fruit: 1, street: 0.85, yard: 0.7 };
+const KIND_SCALE: Record<TownTreeKind, number> = { fruit: 1, street: 0.85, yard: 0.7, hedge: 1 };
 const SCALE_RANGE: readonly [number, number] = [0.3, 1.8];
 
 function hash(x: number, z: number, salt: number): number {
@@ -83,6 +84,7 @@ export function townTreePlants(points: readonly TownTreePoint[]): Plant[] {
     let sp: SpeciesId;
     if (p.kind === 'fruit') sp = 'fruit';
     else if (p.kind === 'street') { const r = ok[street[i]]; sp = STREET_SPECIES[Math.floor(hash(r.x, r.z, 11) * STREET_SPECIES.length)]; }
+    else if (p.kind === 'hedge') sp = HEDGE_SPECIES[hash(p.x, p.z, 13) < 0.7 ? 0 : 1];
     else sp = YARD_SPECIES[Math.floor(hash(p.x, p.z, 13) * YARD_SPECIES.length)];
     const scale = Math.min(SCALE_RANGE[1], Math.max(SCALE_RANGE[0], p.scale * KIND_SCALE[p.kind] * (0.9 + 0.2 * hash(p.x, p.z, 17))));
     return { x: p.x, z: p.z, scale, rot: hash(p.x, p.z, 19) * Math.PI * 2, tint: hash(p.x, p.z, 23) * 2 - 1, sp };

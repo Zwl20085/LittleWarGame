@@ -59,9 +59,18 @@ interface SpeciesData {
   readonly layers: InstanceLayer[];
   /** Per level: first instance of each cell's block in that layer after the last rebuild, or -1. */
   readonly at: Int32Array[];
-  /** First billboard instance of this species, or -1. */
+  /** First slot of this species in bbSlot, or -1. */
   readonly bbOffset: number;
 }
+
+/**
+ * Side of a billboard tile (m). Each tile of impostors is its own mesh, so three culls it against the
+ * camera and against the sun's shadow box: one mesh over the whole map ran every tree of the map
+ * through the vertex shader twice a frame whatever was on screen.
+ */
+const BB_TILE = 640;
+/** Slack (m) round a tile's trunks for its crowns (width, height). */
+const BB_PAD = 24;
 
 /** Stable sort of idx[0, n) by key[idx] descending (bottom-up merge through tmp; no allocation). */
 function sortByNearDesc(idx: Int32Array, tmp: Int32Array, n: number, key: Float64Array): void {
@@ -104,9 +113,13 @@ export class VegField {
   private readonly near: Float64Array;
   private readonly treeSpan: [number, number] = [0, 0];
   private readonly span: [number, number] = [0, 0];
-  private bbPos: Float32Array | null = null;
-  private bbAttr: Float32Array | null = null;
-  private bbMesh: THREE.Mesh | null = null;
+  /** Impostors in all, and where each one (bbOffset + plant) sits: its tile and index in that tile. */
+  private readonly bbCount: number;
+  private bbTile: Uint16Array | null = null;
+  private bbSlot: Int32Array | null = null;
+  private readonly bbTiles: { readonly mesh: THREE.Mesh; readonly attr: THREE.InstancedBufferAttribute }[] = [];
+  private bbColor: THREE.Material | null = null;
+  private bbDepth: THREE.Material | null = null;
   /** The billboard materials are this field's own (no caller set): disposed with it. */
   private ownsBb = true;
   private readonly box = new THREE.Box3();
@@ -141,8 +154,7 @@ export class VegField {
     this.visTmp = new Int32Array(this.cells.length);
     this.near = new Float64Array(n);
     this.minPpm = Math.min(...species.map((s) => { const i = Math.min(s.levels.length, VEG_LOD[s.group].length) - 1; return VEG_LOD[s.group][i] * (1 - bandOf(i)); }));
-    this.bbPos = bbCount > 0 ? new Float32Array(bbCount * 4) : null;
-    this.bbAttr = bbCount > 0 ? new Float32Array(bbCount * 4) : null;
+    this.bbCount = bbCount;
   }
 
   private build(spec: FieldSpecies, plants: readonly Plant[], heightAt: (x: number, z: number) => number, bbOffset: number, k: number): SpeciesData {
@@ -189,29 +201,50 @@ export class VegField {
    * materials, kept across this field's rebuilds (re-pointed at this field's cells; not disposed here).
    */
   attachBillboards(atlas: ImpostorAtlas, set?: BillboardSet): void {
-    if (!this.bbPos || !this.bbAttr) return;
-    for (const d of this.data) {
-      if (d.bbOffset < 0) continue;
-      const n = d.x.length;
-      for (let i = 0; i < n; i++) {
-        const j = (d.bbOffset + i) * 4;
-        const m = d.matrices;
-        const s = Math.hypot(m[i * 16], m[i * 16 + 2]);
-        this.bbPos.set([m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14], Math.atan2(-m[i * 16 + 2], m[i * 16])], j);
-        this.bbAttr.set([s, d.spec.impostor + (unpackSeat(d.attrs[i * 4 + 3]).scale > 1 ? 32 : 0), d.attrs[i * 4 + 1], d.attrs[i * 4]], j);
+    if (this.bbCount === 0) return;
+    // Plants by tile, species after species (the order the single mesh had).
+    const cols = Math.ceil((this.grid.nx * this.grid.cell) / BB_TILE);
+    const lists = new Map<number, number[]>();
+    this.bbTile = new Uint16Array(this.bbCount);
+    this.bbSlot = new Int32Array(this.bbCount);
+    this.data.forEach((d, k) => {
+      if (d.bbOffset < 0) return;
+      for (let i = 0; i < d.x.length; i++) {
+        const c = d.bbOffset + i;
+        const key = Math.max(0, Math.floor(d.z[i] / BB_TILE)) * cols + Math.max(0, Math.floor(d.x[i] / BB_TILE));
+        let l = lists.get(key);
+        if (!l) lists.set(key, (l = []));
+        this.bbSlot![c] = l.length / 2;
+        l.push(k, i);
       }
-    }
-    const geo = billboardGeometry(this.bbPos, this.bbAttr);
+    });
     if (set) bindCells(set.cells, this.levels);
     this.ownsBb = !set;
-    const mesh = new THREE.Mesh(geo, set ? set.color : billboardMaterial(atlas, this.mats.uniforms, this.levels));
-    mesh.customDepthMaterial = set ? set.depth : billboardDepthMaterial(atlas, this.mats.uniforms, this.levels);
-    mesh.frustumCulled = false;
-    mesh.castShadow = true;
-    mesh.receiveShadow = false;
-    mesh.matrixAutoUpdate = false;
-    this.bbMesh = mesh;
-    this.group.add(mesh);
+    this.bbColor = set ? set.color : billboardMaterial(atlas, this.mats.uniforms, this.levels);
+    this.bbDepth = set ? set.depth : billboardDepthMaterial(atlas, this.mats.uniforms, this.levels);
+    const box = new THREE.Box3(), v = new THREE.Vector3();
+    for (const l of lists.values()) {
+      const n = l.length / 2;
+      const pos = new Float32Array(n * 4), attr = new Float32Array(n * 4);
+      box.makeEmpty();
+      for (let s = 0; s < n; s++) {
+        const d = this.data[l[s * 2]], i = l[s * 2 + 1], m = d.matrices;
+        this.bbTile[d.bbOffset + i] = this.bbTiles.length;
+        pos.set([m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14], Math.atan2(-m[i * 16 + 2], m[i * 16])], s * 4);
+        attr.set([Math.hypot(m[i * 16], m[i * 16 + 2]), d.spec.impostor + (unpackSeat(d.attrs[i * 4 + 3]).scale > 1 ? 32 : 0), d.attrs[i * 4 + 1], d.attrs[i * 4]], s * 4);
+        box.expandByPoint(v.set(pos[s * 4], pos[s * 4 + 1], pos[s * 4 + 2]));
+      }
+      const geo = billboardGeometry(pos, attr);
+      geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      geo.boundingSphere.radius += BB_PAD;
+      const mesh = new THREE.Mesh(geo, this.bbColor);
+      mesh.customDepthMaterial = this.bbDepth;
+      mesh.castShadow = true;
+      mesh.receiveShadow = false;
+      mesh.matrixAutoUpdate = false;
+      this.bbTiles.push({ mesh, attr: geo.getAttribute('iBb') as THREE.InstancedBufferAttribute });
+      this.group.add(mesh);
+    }
   }
 
   /** Levels and instance blocks for this view (call on a real camera move or a changed field; allocation-free). */
@@ -336,7 +369,7 @@ export class VegField {
               d.layers[l].matrices.fill(0, (o + kk) * 16, (o + kk) * 16 + 16);
               d.layers[l].rewriteAttr(o + kk, d.layers[l].arrays.length);
             }
-            if (d.bbOffset >= 0 && this.bbAttr) this.hideBillboard(d.bbOffset + p);
+            if (d.bbOffset >= 0) this.writeBillboard(d.bbOffset + p, 0, 0);
           }
         }
       }
@@ -344,12 +377,13 @@ export class VegField {
     return n;
   }
 
-  private hideBillboard(i: number): void {
-    if (!this.bbAttr) return;
-    this.bbAttr[i * 4] = 0;
-    const attr = this.bbMesh?.geometry.getAttribute('iBb') as THREE.InstancedBufferAttribute | undefined;
-    if (!attr) return;
-    attr.addUpdateRange(i * 4, 4);
+  /** One value of a plant's impostor (0 scale, 2 state), rewritten in place in its tile. */
+  private writeBillboard(c: number, field: 0 | 2, value: number): void {
+    if (!this.bbTile || !this.bbSlot) return;
+    const { attr } = this.bbTiles[this.bbTile[c]];
+    const o = this.bbSlot[c] * 4;
+    attr.array[o + field] = value;
+    attr.addUpdateRange(o, 4);
     attr.needsUpdate = true;
   }
 
@@ -384,7 +418,7 @@ export class VegField {
               d.layers[l].arrays[0][(o + k) * 4 + 1] = s;
               d.layers[l].rewriteAttr(o + k, 0);
             }
-            if (d.bbOffset >= 0 && this.bbAttr) this.markBillboard(d.bbOffset + p, s);
+            if (d.bbOffset >= 0) this.writeBillboard(d.bbOffset + p, 2, s);
           }
         }
       }
@@ -392,19 +426,10 @@ export class VegField {
     return changed;
   }
 
-  private markBillboard(i: number, state: number): void {
-    if (!this.bbAttr) return;
-    this.bbAttr[i * 4 + 2] = state;
-    const attr = this.bbMesh?.geometry.getAttribute('iBb') as THREE.InstancedBufferAttribute | undefined;
-    if (!attr) return;
-    attr.addUpdateRange(i * 4, 4);
-    attr.needsUpdate = true;
-  }
-
   /** Debug / attribution: hide species levels (`show(species, level)` false) and the impostors. */
   debugShow(show: (species: string, level: number) => boolean, billboards: boolean): void {
     for (const d of this.data) d.layers.forEach((l, lv) => { l.hidden = !show(d.spec.id, lv); });
-    if (this.bbMesh) this.bbMesh.visible = billboards;
+    for (const t of this.bbTiles) t.mesh.visible = billboards;
   }
 
   /** Plants by state (stats): [alive, burnt, blown]. */
@@ -432,10 +457,10 @@ export class VegField {
 
   dispose(): void {
     for (const d of this.data) for (const l of d.layers) l.dispose();
-    this.bbMesh?.geometry.dispose();
+    for (const t of this.bbTiles) t.mesh.geometry.dispose();
     if (this.ownsBb) {
-      (this.bbMesh?.material as THREE.Material | undefined)?.dispose();
-      this.bbMesh?.customDepthMaterial?.dispose();
+      this.bbColor?.dispose();
+      this.bbDepth?.dispose();
     }
     this.levels.texture.dispose();
   }
