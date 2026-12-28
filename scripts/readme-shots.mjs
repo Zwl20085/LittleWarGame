@@ -17,6 +17,19 @@ const tactical = (n) => best(n, 'tactical_missile', (e) => 1 + e.foes);
 const raid = (n) => best(n, 'raid', (e) => e.n);
 const ship = (n) => best(n, 'battleship_gun', (e) => e.n * (1 + Math.min(e.foes, 4)));
 const guns = (n) => best(n, 'howitzer_shell', (e) => (e.t > 500 && e.open ? e.n * e.n * (1 + e.foes) : 0));
+/** The place that most shells of most kinds come down on within twelve seconds, best with a reconnaissance aircraft above it. */
+const barrage = (n) => {
+  const kinds = { howitzer_shell: 1, salvo_rocket: 0.3, tactical_missile: 4, rail_light: 3, rail_heavy: 5, rail_super: 8 };
+  const falls = n.events.filter((e) => kinds[e.k]);
+  const near = (e, o, m) => Math.hypot(e.tx - o.tx, e.tz - o.tz) < m;
+  const all = falls.filter((e) => e.foes).map((e) => {
+    const part = falls.filter((o) => o.owner === e.owner && near(e, o, 170) && o.land >= e.land - 1 && o.land < e.land + 11);
+    const eyes = n.events.some((o) => o.k === 'recon' && o.owner === e.owner && Math.abs(o.t - e.land) < 20 && Math.hypot(o.x - e.tx, o.z - e.tz) < 300);
+    const sum = part.reduce((s, o) => s + kinds[o.k] * o.n, 0);
+    return { ...e, score: Math.min(sum, 60) * new Set(part.map((o) => o.k)).size * (eyes ? 1.5 : 1), kinds: [...new Set(part.map((o) => o.k))], eyes };
+  });
+  return all.sort((a, b) => b.score - a.score)[0];
+};
 const railGun = (k) => (n) => best(n, k, (e) => (e.open ? 2 : 1) * (1 + Math.min(e.foes, 8)));
 const [giant, heavy, light] = ['rail_super', 'rail_heavy', 'rail_light'].map(railGun);
 const beach = (n) => best(n, 'landing', (e) => e.n);
@@ -49,7 +62,7 @@ export const WARS = [
       assault: (n) => { const e = best(n, 'fight', (f) => (f.t > 400 ? f.n - f.tanks * 2 : 0)); return e && { at: e.t, x: e.x, z: e.z, zoom: 3.8, elev: 30, secs: 7, move: { yaw: 0.03 } }; },
       armour: (n) => { const e = best(n, 'tanks', (f) => f.n); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 2.8, elev: 28, yaw: behind(e.heading, 0.6), secs: 7 }; },
       'guns-fire': (n) => { const e = guns(n); return e && { at: e.t - 0.6, x: e.x, z: e.z, zoom: 4, elev: 24, yaw: behind(toward(e), 0.7), clear: true, secs: 3 }; },
-      'guns-land': (n) => { const e = guns(n); return e && { at: e.land - 0.8, x: e.tx, z: e.tz, zoom: 2, elev: 34, secs: 4.5 }; },
+      barrage: (n) => { const e = barrage(n); return e && { at: e.land - 1, x: e.tx, z: e.tz, zoom: 1.3, elev: 32, secs: 9, move: { yaw: 0.03 } }; },
       'giant-fire': gunFires(giant, 3),
       'giant-land': (n) => { const e = giant(n); return e && { at: e.land - 1, x: e.tx, z: e.tz, zoom: 1.1, elev: 30, secs: 6 }; },
       'heavy-fire': gunFires(heavy, 4),
@@ -116,6 +129,6 @@ export const CLIPS = [
   { name: 'mountains', parts: [['peaks']] },
   { name: 'wonder', parts: [['ring', 0, 4], ['dragon', 0, 4]] },
   { name: 'overview', parts: [['overview']] },
-  { name: 'howitzers', parts: [['guns-fire'], ['guns-land']] },
+  { name: 'howitzers', parts: [['guns-fire'], ['barrage']] },
   { name: 'report', still: true, parts: [['report']] },
 ];

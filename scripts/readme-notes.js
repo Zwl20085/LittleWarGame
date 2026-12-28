@@ -87,6 +87,8 @@
       if (j.progress - (e.at.at(-1)?.[1] ?? -1) > 0.02) e.at.push([t, j.progress]);
     }
     if (t < nextFight) return;
+    // Where the reconnaissance aircraft are.
+    for (const p of w.planes) if (p.kind === 'recon' && p.state === 'out') events.push({ k: 'recon', t, owner: p.owner, x: p.x, z: p.z });
     nextFight = t + 5;
     // Fights: where most squads, guns and tanks of two sides have just fired, by the ground they are on.
     const firing = [...w.units.values()].filter((u) => u.hp > 0 && !u.fixed && !u.ship && t - u.lastFiredAt < 4);

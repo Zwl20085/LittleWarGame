@@ -35,9 +35,12 @@
 - **Railway guns in three sizes:** 203 mm (range 1,300 m, from minute 8), 280 mm (2,200 m, minute 14) and one 800 mm giant a side (3,000 m, minute 19), whose shell is deadly within 120 m. They run on your own lines only, take up a position on a spur beside the track, fire a volley and move on before the enemy answers.
 - **Landings.** Troop ships carry whole battle groups across the sea, and landing craft put them on the beach. Destroyers escort them and battleships shell the shore.
 - **A navy that fights together.** Battleships, carriers and destroyers sail in squadrons behind a flagship. Battleships shell targets up to 1,200 m away and send up their own spotter plane. Destroyers and submarines fire torpedoes, carriers bring a small airfield along. Every side starts with a battleship and three destroyers.
+- **Artillery opens the way.** Before an attack a reconnaissance aircraft looks at the place, the staff marks up to six circles by the enemy it finds there, and howitzers, rockets, tactical missiles, railway guns and attack aircraft share them out. The number of guns grows with the army, up to 72 howitzers a side.
+- **Fewer stand-offs late in the war.** Infantry walks into a town as soon as nobody is left in it, and troops with no enemy before them move forward beside the main effort.
+- **Rocket artillery** reaches 1,300 m instead of 950 m, fires more often, and there are up to five batteries a side.
 - **Tactical missiles,** a smaller and cheaper kind (from minute 13): two on a truck, range 1,700 m, up to twelve trucks a side built by the staff, each with a target of its own. They strike warships too: escorts shoot some down, so several trucks fire together.
 - **Missiles come without warning.** The enemy learns nothing of a launch. They are spent on troops that crowd together, never on one or two units; the big ones have a reconnaissance aircraft look for such a crowd.
-- **The army answers its enemy:** many enemy tanks bring more anti-tank guns, few bring more mortars. There are twice as many howitzer batteries, and a main effort with massed guns attacks at lower odds.
+- **The army answers its enemy:** many enemy tanks bring more anti-tank guns, few bring more mortars. A main effort with massed guns attacks at lower odds.
 - **Gone with the trenches:** the directive *Fortify and hold* and the fortified zones. Capitals keep their pillboxes and strongpoints, which mend themselves. A drawn defence line is an order to hold it.
 
 **6.3 — firepower.** Heavy weapons kill faster than the factories build, so a front can be broken.
@@ -125,11 +128,11 @@
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/overview.webp" width="100%" alt="A whole two-sided war from above: the units of both sides, attack arrows, cities and the coast around the land" /></td>
-    <td width="50%"><img src="docs/media/howitzers.webp" width="100%" alt="A howitzer battery fires, then its shells land around the target" /></td>
+    <td width="50%"><img src="docs/media/howitzers.webp" width="100%" alt="A howitzer battery fires, then a prepared bombardment by several kinds of guns covers the enemy position" /></td>
   </tr>
   <tr>
     <td><b>A real front.</b> Who holds the ground follows from where the troops stand. The force plan holds every stretch of the line and attacks where it is stronger; its operations are drawn on the map as arrows.</td>
-    <td><b>Artillery you can follow.</b> Shells fly real arcs over ridges and roofs. The guns lead moving targets, fire at what somebody sees, and move after a few salvos because the enemy finds them by sound.</td>
+    <td><b>Artillery you can follow.</b> Shells fly real arcs over ridges and roofs. The guns lead moving targets, fire at what somebody sees, and move after a few salvos because the enemy finds them by sound. Before an attack they share out the enemy positions with rockets, missiles and railway guns.</td>
   </tr>
 </table>
 <br/>
@@ -311,7 +314,7 @@ flowchart LR
 | 6.1 | Rocket artillery, aircraft, anti-aircraft guns, wide streets, mountains with ridges | playtest |
 | 6.2 | The sea: ports, supply ships, destroyers, battleships | playtest |
 | 6.3 | Firepower: missiles, bombers, stronger artillery and navy; mountain map, landmarks, telegrams, war report | playtest |
-| 6.4 | Railways that grow, railway guns, landings, torpedoes, submarines and aircraft carriers | in the works |
+| 6.4 | Railways that grow, railway guns, landings, torpedoes, submarines and aircraft carriers, prepared bombardments, tactical missiles | playtest |
 | next | Archipelago map, long steel bridges | planned |
 | later | Larger battles, save and replay | planned |
 
@@ -405,7 +408,7 @@ Design docs: [docs/README.md](docs/README.md). Implementation-time decisions are
 
 ## Status
 
-**6.3.2, playtest.** The latest release is [5.1.0](https://github.com/Zwl20085/LittleWarGame/releases/latest). Single player only; the Windows build is not code-signed.
+**6.4, playtest.** The latest release is [5.1.0](https://github.com/Zwl20085/LittleWarGame/releases/latest). Single player only; the Windows build is not code-signed.
 
 ## License
 
