@@ -1,6 +1,6 @@
 import { inTheAir, knowsPlane } from '../../sim/air';
 import type { PlaneKind } from '../../sim/airTable';
-import type { Unit } from '../../sim/types';
+import type { LogEntry, Unit } from '../../sim/types';
 import { dist, type V2 } from '../../sim/vec';
 import type { World } from '../../sim/world';
 
@@ -140,7 +140,8 @@ export class Reporter {
   private news: News[] = [];
   private scans = 0;
   private lastT = -1;
-  private lastTick = -1;
+  /** The last entry of the HQ's log that has been read. */
+  private heard: LogEntry | null = null;
   private falls = new Map<string, Fall>();
   private graves: Grave[] = [];
   /** Who is aboard which troop ship under way (the mirror knows it from the ship's record alone). */
@@ -207,7 +208,7 @@ export class Reporter {
     this.places(mine, first);
     if (!first) this.tidings(mine);
     this.sidesChanged(mine, first);
-    this.lastTick = w.tick;
+    this.heard = w.log[w.log.length - 1] ?? null;
     this.graves = this.graves.filter((g) => t - g.t < WIRE.mournS[1]);
     this.turns = this.turns.filter((x) => t - x.t < WIRE.moodS);
     this.news = this.news.filter((n) => t - n.t <= WIRE.newsS && this.writes(n.m.from)).slice(-60);
@@ -231,7 +232,7 @@ export class Reporter {
   private forget(): void {
     this.was.clear(); this.aimed.clear(); this.restUntil.clear();
     this.news = []; this.owners = []; this.contested = []; this.turns = []; this.scans = 0;
-    this.falls.clear(); this.aboard.clear(); this.graves = []; this.standing = null; this.lastTick = -1;
+    this.falls.clear(); this.aboard.clear(); this.graves = []; this.standing = null; this.heard = null;
   }
 
   /** Not while a train carries it. */
@@ -369,7 +370,7 @@ export class Reporter {
   /** What the HQ's log has had since the last look that the troops on the spot have a word on. */
   private tidings(mine: ReadonlySet<number>): void {
     const { log } = this.world;
-    for (let i = log.length - 1; i >= 0 && log[i].tick > this.lastTick; i--) {
+    for (let i = log.length - 1; i >= 0 && log[i] !== this.heard; i--) {
       const { key, faction, params } = log[i];
       const what = TIDINGS[key];
       if (!what || !mine.has(faction)) continue;

@@ -234,4 +234,17 @@ describe('the telegrams: the reporter', () => {
     for (let k = 0; k < 6; k++) { t.now += 20; r.scan(); }
     expect(mourns()).toBe('infantry');
   });
+
+  it('hears each entry of the log once, one written in the very tick of its last look too', () => {
+    const { w, own, t } = board(false);
+    const r = new Reporter(w, () => [0], () => 0, () => 0.5);
+    r.scan();
+    w.log.push({ tick: w.tick, key: 'log.raidInbound', params: { n: 6, x: 0, z: 0 }, faction: 0, severity: 'warn' });
+    t.now += 1;
+    r.scan();
+    t.now += 1;
+    r.scan();
+    expect(r.waiting).toBe(1);
+    expect(r.next()).toMatchObject({ key: 'raidWarn', foes: 6, from: { id: own[0].id } });
+  });
 });
