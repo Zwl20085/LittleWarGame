@@ -10,7 +10,7 @@
 
 转换器遇到不会的写法会报错并指出位置，下面几种最常见：
 
-- 用 `=== undefined` 和 `=== null` 区分两种意思。在 Rust 里都是“没有”；改用 `.has(key)` 或另起一个字段。
+- 用 `=== undefined` 和 `=== null` 区分两种意思。在 Rust 里都是“没有”；改用 `.has(key)` 或另起一个字段。返回 `null` 的拿去和 `undefined` 比（或反过来）也会报错：那在 TypeScript 里永远是同一个答案，在 Rust 里却不是。
 - `Object.assign(a, b)`：`b` 要是完整的对象，它没有的字段在 `a` 上会一起清掉。来源是 `Partial` 会报错。展开 `{ ...a, ...b }` 时 `b` 里为 `undefined` 的字段不盖掉 `a` 的值，要清掉就单独写 `k: undefined`。
 - 用变量当字段名的解构和字面量（`{ [k]: v }`、`const { [k]: _, ...rest } = x`）；复制后 `delete`，或把几种情况写开。
 - 函数的类型说一定有值，实际可能没有（例如查表 `TABLE[id]` 却返回 `X`）。TypeScript 里悄悄得到 `undefined`，Rust 里会报错停下；把返回类型写成 `X | undefined`，或先问 `id in TABLE`。
