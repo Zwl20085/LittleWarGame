@@ -118,10 +118,10 @@ export const FORCE = {
   postM: 500,
   /** A holding attack goes this far before its stretch (m). */
   pinM: 300,
-  /** THE WHOLE LINE GOES FORWARD (PlanStyle `press`): how far before it a place of his is gone for (m), from how far off who the line does not need joins in (m of way), and at what superiority. */
+  /** THE LINE GOES FORWARD beside the main effort: how far before it a place of his is gone for (m), from how far off who the line does not need joins in (m of way; for a blow at a body only with PlanStyle `press`), and at what superiority a body is struck. */
   pressM: 1800,
   pressReachM: 2500,
-  pressRatio: 1.2,
+  sallyRatio: 1.2,
   /** Two stretches are neighbours when their ends are this near (m). */
   besideM: 200,
   /** Replacements (BattleGroup.refill): the first echelon, what follows it or faces a threat, a guard. The others 1. */
@@ -1013,12 +1013,12 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const by = (on ? ours.map((g) => g.id) : strikeBy(his, [...inside, ...ours, ...poolAt(relief.pos)], minRatio, minRatio) ?? []).filter((id) => id !== relief.of);
     if (by.length > 0) send('relief', by);
   }
-  // THE LINE STRIKES TOO. Beside the one main effort those who hold a stretch go for the body that stands before them as soon as they outweigh it, by the
-  // superiority any attack asks for, and who is in hand joins them. (Whom he can bring up is not weighed: they go no farther than his first men, and are home again when more come.) Nine tenths of an army stood in its trenches 200 m
+  // THE LINE STRIKES TOO. Beside the one main effort those who hold a stretch go for the body that stands before them as soon as they outweigh it, by
+  // `sallyRatio` (less than the main effort asks for: they go no farther than his first men), and who is in hand joins them. (Whom he can bring up is not weighed: they go no farther than his first men, and are home again when more come.) Nine tenths of an army stood in its trenches 200 m
   // before the enemy and watched, however weak he was there, until the main effort came to them. Where the main effort goes in they leave it to that; it goes on until the ground is empty,
   // they no longer outweigh him (`stay`, as for any attack that has gone in) or are needed: an entry into the line, a stance of defence.
-  // WHO IS THE STRONGER BY FAR DOES NOT WAIT (`press`): everybody the line does not need goes forward, from anywhere behind it, against less superiority, and where nobody stands before a stretch for the
-  // next place of his. With 335 against 80 one effort of 90 went on and 130 stood in trenches with nobody before them. (Between equals it wins nothing: tried in whole wars, like putting all of it into the one effort.)
+  // WHERE NOBODY STANDS BEFORE A STRETCH the next place of his is gone for, by whom the line does not need, from anywhere behind it: nearly half of an army stood on quiet stretches while the main
+  // effort had an eighth of it. WHO IS THE STRONGER BY FAR (`press`) calls from anywhere for every blow.
   const press = !!inp.style?.press;
   const sallies = (m.sallies ??= {});
   const repelled = (m.repelled ??= {});
@@ -1042,18 +1042,18 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (m.op && entriesOf(m.op.option).some((e) => e && (e === st || beside(e.area, st.area)))) continue; // (there the main effort goes in)
     const foe = inp.stands!(b.from, b.pos);
     // (one body for one place, and none for the one the main effort goes for)
-    if (b.place !== undefined && (!press || !m.op || [m.op.option.axis, m.op.option.axis2].some((ax) => ax && dist(ax[ax.length - 1], b.pos) <= FORCE.pinM) || Object.values(sallies).some((s) => dist(s.to, b.pos) <= FORCE.pinM))) continue;
+    if (b.place !== undefined && (!m.op || [m.op.option.axis, m.op.option.axis2].some((ax) => ax && dist(ax[ax.length - 1], b.pos) <= FORCE.pinM) || Object.values(sallies).some((s) => dist(s.to, b.pos) <= FORCE.pinM))) continue;
     // (where it was thrown back, or stopped, it takes clearly better odds than it had then)
     const was = repelled[b.stretch];
-    const least = Math.max(b.place !== undefined ? meanGroup - slack : 0, was && was.place !== undefined && was.place === b.place ? was.own / FORCE.againShare : 0, foe * Math.max(press ? Math.min(minRatio, FORCE.pressRatio * (inp.style?.ratio ?? 1)) : minRatio, was && was.foe > 0 ? was.own / was.foe / FORCE.againShare : 0));
+    const least = Math.max(b.place !== undefined ? meanGroup - slack : 0, was && was.place !== undefined && was.place === b.place ? was.own / FORCE.againShare : 0, foe * Math.max(Math.min(minRatio, FORCE.sallyRatio * (inp.style?.ratio ?? 1)), was && was.foe > 0 ? was.own / was.foe / FORCE.againShare : 0));
     const by: number[] = [];
     let own = 0;
     // (who is soonest there, and nobody from farther than a reserve stands behind the corridor of an effort: called from anywhere, two thirds of those who struck were on the march)
     // (who leaves for a place of his no longer stands before his own stretch: only what the line does not need goes there, foot first)
     const foot = (h: Hand): number => (b.place !== undefined && fit.find((x) => x.id === h.id)!.kind !== 'infantry' ? 1 : 0);
-    for (const h of poolAt(b.pos, b.place !== undefined ? null : st, 0, press).sort((p, q) => foot(p) - foot(q) || p.t - q.t || p.id - q.id)) {
+    for (const h of poolAt(b.pos, b.place !== undefined ? null : st, 0, press || b.place !== undefined).sort((p, q) => foot(p) - foot(q) || p.t - q.t || p.id - q.id)) {
       if (own >= least) break;
-      if (h.t > inTime(press ? FORCE.pressReachM : FORCE.corridorM + FORCE.reserveM)) continue;
+      if (h.t > inTime(press || b.place !== undefined ? FORCE.pressReachM : FORCE.corridorM + FORCE.reserveM)) continue;
       const g = fit.find((x) => x.id === h.id)!;
       if (g.state === 'blocked' || (inp.way && !inp.way(g, { a: b.pos, b: b.pos, depthM: 150 }))) continue;
       by.push(g.id);

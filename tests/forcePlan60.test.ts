@@ -592,7 +592,8 @@ describe('the force plan: the line strikes too', () => {
     const many = (): BattleGroup[] => line(6, 2, 4);
 
     it('goes for his next place where nobody stands, with who is not needed, one body for one place, until it is ours', () => {
-      expect(sent(run(many(), { style: { ratio: 1, reserve: 1 } }).p)).toEqual([]);
+      // (a side no stronger than the other does it too)
+      expect(sent(run(many(), { style: { ratio: 1, reserve: 1 } }).p).length).toBeGreaterThan(0);
       const r = run(many());
       const n = sent(r.p);
       expect(n.length).toBeGreaterThan(0);
@@ -602,6 +603,23 @@ describe('the force plan: the line strikes too', () => {
       expect(sent(r.look(15, { noAttack: true }))).toEqual([]);
       const q = run(many());
       expect(sent(q.look(10, { hisPlace: () => false, before: [] }))).toEqual([]);
+    });
+    it('the only group of a row nobody stands before goes when one who holds beside it watches the row, and he stays; not from a row somebody stands before', () => {
+      const one = (enemy: number): number[] => {
+        const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => stretch(i, { floor: 0.1 * W, hold: 0.1 * W, enemy }));
+        const m = newPlanMemory();
+        const groups = line(10);
+        const o = { style: { ratio: 1, reserve: 0 }, stands: () => 0, hisPlace: () => true, before: [at5, at4] };
+        step(input(groups, rows, op, { style: o.style }), m);
+        // (one group each on two rows side by side; who else is in hand is stuck)
+        delete m.own;
+        m.given[5] = 'hold:4';
+        m.given[6] = 'hold:5';
+        for (const g of groups) if (g.id > 6) g.state = 'blocked';
+        return sent(step(input(groups, rows, op, { now: 5, ...o, before: [at5] }), m));
+      };
+      expect(one(0)).toEqual([6]);
+      expect(one(2 * W)).toEqual([]);
     });
     it('leaves the line its floors: no more go than stand above them', () => {
       const few = run(line(6, 1, 1));

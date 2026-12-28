@@ -670,8 +670,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       n++; v += r.v; x += r.p!.x * r.v; z += r.p!.z * r.v;
     }
     if (n < BODY_UNITS) {
-      // (nobody stands there: the nearest place of his before it, for a side that presses; his capital is a siege, not this)
-      if (!style.press || abroad(i)) return;
+      // (nobody stands there: the nearest place of his before it; his capital is a siege, not this)
+      if (abroad(i)) return;
       let near: BodyBefore | null = null;
       let least = FORCE.pressM;
       for (const o of goals) {
