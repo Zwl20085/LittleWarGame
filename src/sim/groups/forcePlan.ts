@@ -856,12 +856,21 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const rows = new Map<string, number>();
     for (const g of on) rows.set(m.given[g.id], (rows.get(m.given[g.id]) ?? 0) + 1);
     const res: BattleGroup[] = [];
+    // (NOBODY STANDS BEFORE HIS STRETCH and one who holds beside it watches it: he may go though he is the only one there. Most rows of a war of sides alike are one group,
+    // so without this the whole line went forward but for nearly half of the army)
+    const watch = new Set<number>();
+    const free = (g: BattleGroup, s: Stretch): boolean => {
+      if (!all || s.enemy > slack || watch.has(g.id) || g.state === 'engaged') return false;
+      const by = on.find((x) => { const q = x === g || res.includes(x) ? null : at(m.own?.mids[x.id] ?? x.centre); return !!q && q !== s && beside(q.area, s.area); });
+      if (by) watch.add(by.id);
+      return !!by;
+    };
     let stay = on.reduce((n, g) => n + (own && at(m.own?.mids[g.id] ?? g.centre) === own ? w(g) : 0), 0);
     for (const g of on.sort((p, q) => arrive(p, pos) - arrive(q, pos) || p.id - q.id)) {
       const s = at(m.own?.mids[g.id] ?? g.centre);
       const key = m.given[g.id];
       if (own && s === own && stay - w(g) >= front / minRatio - 1e-9) { stay -= w(g); over -= Math.max(0, w(g) - own.floor); rows.set(key, rows.get(key)! - 1); res.push(g); continue; }
-      if (!s || (s !== s0 && ((!all && !beside(s.area, s0!.area)) || (s.attacked ?? s.threat >= 2))) || rows.get(key)! < 2 || over < w(g)) continue;
+      if (!s || (s !== s0 && ((!all && !beside(s.area, s0!.area)) || (s.attacked ?? s.threat >= 2))) || watch.has(g.id) || over < w(g) || (rows.get(key)! < 2 && !free(g, s))) continue;
       rows.set(key, rows.get(key)! - 1);
       over -= w(g);
       res.push(g);
