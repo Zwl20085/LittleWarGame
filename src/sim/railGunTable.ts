@@ -6,9 +6,8 @@ export interface RailGunRow {
   /** A side has no more of them than this; the HQ builds up to `auto`. */
   readonly most: number;
   readonly auto: number;
-  /** One shell, in M: paid while it is loaded. `magazine` of them are aboard; the weapon's ammo_cost is one of them. */
+  /** One shell, in M: paid while it is loaded (how many are aboard: weapons.csv ammo_cost). */
   readonly shellM: number;
-  readonly magazine: number;
   /** It stands no nearer than this to ground the enemy holds (m). */
   readonly enemyM: number;
   /** After so many shells from one place it moves on along the line (its place is known by then). */
@@ -27,9 +26,9 @@ export interface RailGunRow {
   readonly muzzleUpM: number;
 }
 export const RAIL_GUNS: Readonly<Record<string, RailGunRow>> = {
-  rail_gun_light: { most: 4, auto: 2, shellM: 12, magazine: 16, enemyM: 320, volley: 14, lossShare: 0.7, armourShare: 0.2, fullM: 18, noneM: 30, minWorth: 60, aheadS: 14, lengthM: 17, muzzleM: 9, muzzleUpM: 5 },
-  rail_gun_heavy: { most: 3, auto: 1, shellM: 45, magazine: 10, enemyM: 520, volley: 8, lossShare: 0.8, armourShare: 0.35, fullM: 28, noneM: 45, minWorth: 200, aheadS: 20, lengthM: 27, muzzleM: 15, muzzleUpM: 7 },
-  rail_gun_super: { most: 1, auto: 1, shellM: 260, magazine: 4, enemyM: 900, volley: 4, lossShare: 0.9, armourShare: 0.6, fullM: 80, noneM: 120, minWorth: 900, aheadS: 26, lengthM: 42, muzzleM: 25, muzzleUpM: 11 },
+  rail_gun_light: { most: 4, auto: 2, shellM: 12, enemyM: 320, volley: 14, lossShare: 0.7, armourShare: 0.2, fullM: 18, noneM: 30, minWorth: 60, aheadS: 14, lengthM: 17, muzzleM: 7.5, muzzleUpM: 11 },
+  rail_gun_heavy: { most: 3, auto: 1, shellM: 45, enemyM: 520, volley: 8, lossShare: 0.8, armourShare: 0.35, fullM: 28, noneM: 45, minWorth: 200, aheadS: 20, lengthM: 27, muzzleM: 13, muzzleUpM: 18 },
+  rail_gun_super: { most: 1, auto: 1, shellM: 260, enemyM: 900, volley: 4, lossShare: 0.9, armourShare: 0.6, fullM: 80, noneM: 120, minWorth: 900, aheadS: 26, lengthM: 42, muzzleM: 19, muzzleUpM: 29 },
 };
 export const RAIL_GUN_IDS = Object.keys(RAIL_GUNS);
 export const railGunRow = (d: UnitDef): RailGunRow | undefined => RAIL_GUNS[d.id];
@@ -57,6 +56,9 @@ export const RAIL_GUN = {
   usedCost: 0.35,
   /** Mended in a station of ours, share of its hit points a second. */
   mendShare: 0.004,
+  /** A place the player names: shelled so long after the first gun is ready (s), in a circle no wider than this (m). */
+  playerFireS: 240,
+  maxSpreadM: 200,
   /** So many aims are looked at closely in a second. */
   tries: 8,
 } as const;

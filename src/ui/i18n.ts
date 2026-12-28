@@ -341,6 +341,9 @@ const unitNames: Record<string, [string, string]> = {
   heavy_tank: ['重型坦克（虎式）', 'Heavy Tank (Tiger-type)'],
   howitzer: ['105毫米榴弹炮', '105 mm Howitzer'],
   missile_launcher: ['弹道导弹发射车', 'Ballistic Missile Truck'],
+  rail_gun_light: ['轻型列车炮（203毫米）', 'Light Railway Gun (203 mm)'],
+  rail_gun_heavy: ['重型列车炮（280毫米）', 'Heavy Railway Gun (280 mm)'],
+  rail_gun_super: ['超重型列车炮（800毫米）', 'Super-heavy Railway Gun (800 mm)'],
   salvo_launcher: ['多管火箭炮（卡车拖曳）', 'Rocket Launcher (truck-towed)'],
   supply_truck: ['补给卡车（GMC式）', 'Supply Truck (GMC-type)'],
   commander: ['前线指挥官', 'Front Commander'],
@@ -350,13 +353,13 @@ const unitNames: Record<string, [string, string]> = {
 const unitShort: Record<string, [string, string]> = {
   infantry: ['步兵', 'Rifles'], recon: ['侦察', 'Recon'], mg: ['机枪', 'HMG'], engineer: ['工兵', 'Engineers'], motor_inf: ['摩步', 'Motor rifles'],
   at_gun: ['反坦克', 'AT gun'], aa_gun: ['高射炮', 'AA gun'], mortar: ['迫击炮', 'Mortar'], light_tank: ['轻坦', 'Light tk'], medium_tank: ['中坦', 'Medium tk'],
-  heavy_tank: ['重坦', 'Heavy tk'], howitzer: ['榴弹炮', 'Howitzer'], salvo_launcher: ['火箭炮', 'Rockets'], missile_launcher: ['导弹车', 'Missile'], supply_truck: ['补给车', 'Truck'], commander: ['指挥官', 'Commander'], train: ['军列', 'Train'],
+  heavy_tank: ['重坦', 'Heavy tk'], howitzer: ['榴弹炮', 'Howitzer'], salvo_launcher: ['火箭炮', 'Rockets'], missile_launcher: ['导弹车', 'Missile'], rail_gun_light: ['轻列车炮', 'Light rail gun'], rail_gun_heavy: ['重列车炮', 'Heavy rail gun'], rail_gun_super: ['巨型列车炮', 'Super rail gun'], supply_truck: ['补给车', 'Truck'], commander: ['指挥官', 'Commander'], train: ['军列', 'Train'],
   supply_ship: ['补给船', 'Supply ship'], merchant_ship: ['商船', 'Merchant'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
 };
 const weaponNames: Record<string, [string, string]> = {
   rifle: ['步枪火力', 'rifles'], recon_rifle: ['侦察火力', 'carbines'], engineer_rifle: ['工兵火力', 'SMGs'], mg: ['机枪', 'machine gun'],
   coax_mg: ['同轴机枪', 'coax MG'], at_cannon: ['反坦克炮', 'AT gun'], aa_cannon: ['高射炮平射', '40 mm AA gun'], rocket_launcher: ['火箭筒', 'rocket launcher'], light_cannon: ['轻坦主炮', '37 mm gun'], medium_cannon: ['中坦主炮', '75 mm gun'],
-  heavy_cannon: ['重坦主炮', '88 mm gun'], commander_pistols: ['警卫火力', 'staff pistols'], mortar_shell: ['迫击炮弹', 'mortar fire'], howitzer_shell: ['榴弹炮弹', 'howitzer fire'], missile: ['弹道导弹', 'ballistic missile'], salvo_rocket: ['火箭弹', 'rocket salvo'],
+  heavy_cannon: ['重坦主炮', '88 mm gun'], commander_pistols: ['警卫火力', 'staff pistols'], mortar_shell: ['迫击炮弹', 'mortar fire'], howitzer_shell: ['榴弹炮弹', 'howitzer fire'], missile: ['弹道导弹', 'ballistic missile'], salvo_rocket: ['火箭弹', 'rocket salvo'], rail_light: ['轻型列车炮', 'light railway gun'], rail_heavy: ['重型列车炮', 'heavy railway gun'], rail_super: ['超重型列车炮', 'super-heavy railway gun'],
   destroyer_gun: ['舰炮', 'naval guns'], battleship_gun: ['战列舰主炮', 'battleship guns'], coastal_gun: ['岸炮', 'coastal guns'], home_gun: ['母港重炮', 'home port guns'],
   grenade: ['手榴弹', 'grenades'], pillbox_mg: ['碉堡机枪', 'pillbox MG'],
   collapse: ['据点坍塌', 'collapsing strongpoint'],

@@ -145,6 +145,24 @@ export class RailField {
   /** Bed height for the cars (which do not know their line): lifted onto a crossing's deck along its own line. */
   private readonly bedHeight = (x: number, z: number): number => bedHeightNear(this.crossings, this.linePts, this.lineCums, x, z, this.trackBase(x, z));
 
+  /** The drawn track nearest to (x, z), within 14 m: its middle and the height of its bed (railway guns: units/railGunView.ts). */
+  readonly trackUnder = (x: number, z: number): { x: number; y: number; z: number } | null => {
+    let bd = 14 * 14;
+    let out: { x: number; y: number; z: number } | null = null;
+    for (const pts of this.linePts) for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const dx = pts[i].x - a.x;
+      const dz = pts[i].z - a.z;
+      const k = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / Math.max(1e-9, dx * dx + dz * dz)));
+      const px = a.x + dx * k;
+      const pz = a.z + dz * k;
+      const d = (px - x) * (px - x) + (pz - z) * (pz - z);
+      if (d < bd) { bd = d; out = { x: px, y: 0, z: pz }; }
+    }
+    if (out) out.y = this.bedHeight(out.x, out.z);
+    return out;
+  };
+
   /**
    * Track height off the crossings: the ground, kept just clear of water (the 4.x bed jumped to
    * water + 1.2 on any wet cell, a step wherever a bank cell was wet but outside a bridge).

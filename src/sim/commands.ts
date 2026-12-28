@@ -97,8 +97,8 @@ export type Command =
   | { type: 'setPriority'; target: 'arrow' | 'line' | 'barrage' | 'job' | 'unit'; id: number; level: Level; kind?: string; unitIds?: number[] }
   /** 6.0 stage E fire missions (fireMission.ts): a barrage on a line a - b, halfW m to each side (a = b: a circle), `rounds` a gun; cancel one; may the HQ open missions of its own? */
   /** `arm` salvo, missile: all that one battery has aboard (groups/salvoPlan.ts), else the howitzers. */
-  | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number; arm?: SalvoArm }
-  | { type: 'cancelBarrage'; missionId: number; arm?: SalvoArm }
+  | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number; arm?: SalvoArm | 'rail' }
+  | { type: 'cancelBarrage'; missionId: number; arm?: SalvoArm | 'rail' }
   | { type: 'setAutoArtillery'; on: boolean }
   /**
    * 6.0 stage C engineers (demolition.ts, pontoon.ts). Charges on bridge site `site` (`unitIds`: engineers to lay

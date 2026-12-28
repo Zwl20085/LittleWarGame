@@ -88,6 +88,7 @@ function layDown(w: World, members: readonly number[]): void {
       if (missionLive(x) && allyGround(w, m, { x: (x.shape.a.x + x.shape.b.x) / 2, z: (x.shape.a.z + x.shape.b.z) / 2 })) cancelMission(w, f, x.id);
     }
     for (const x of [...(f.salvo?.asks ?? [])]) if (allyGround(w, m, x.at)) cancelSalvo(f, x.id);
+    f.railBooks = f.railBooks?.filter((b) => !allyGround(w, m, b.at));
     if (f.air.strike && allyGround(w, m, f.air.strike)) f.air.strike = null;
     if (f.air.raid && allyGround(w, m, f.air.raid)) f.air.raid = null;
     // (an attacker on its way there turns back; the bombers pass over his towns: air.overTowns)

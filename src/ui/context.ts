@@ -41,7 +41,7 @@ export interface GameContext {
   hudHidden: boolean;
   issue(cmd: Command): void;
   /** What a barrage of this shape would do, from the simulation itself (`done` may come some frames later, or not at all while a question is open). */
-  barrageForecast(shape: FireShape, arm: SalvoArm | null, done: (f: BarrageForecast) => void): void;
+  barrageForecast(shape: FireShape, arm: SalvoArm | 'rail' | null, done: (f: BarrageForecast) => void): void;
   toast(text: string, severity?: 'info' | 'warn' | 'alert'): void;
   openPanel: string | null;
   /** 3.0 camera modes (ui/cameraControls.ts); absent in attract mode. */

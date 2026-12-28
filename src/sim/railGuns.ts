@@ -1,4 +1,5 @@
-import { friendWithin, placeSeen, placeSigma } from './fireMission';
+import { friendWithin, placeSeen, placeSigma, type BarrageForecast } from './fireMission';
+import type { FireFail, FireShape } from './fireTable';
 import { arcFrom, fireAtPlace } from './combat';
 import { trySpend } from './economy';
 import { enemyDistance } from './frontai';
@@ -473,6 +474,33 @@ export function bookRail(_world: World, f: Faction, b: RailBook): void {
 }
 export function cancelRail(f: Faction, id: number): void {
   if (f.railBooks) f.railBooks = f.railBooks.filter((x) => x.id !== id);
+}
+
+/** The circle a drawn shape is for the railway guns, and what they could do there: refused, or how many and how soon (reads only). */
+export function railForecast(world: World, f: Faction, s: FireShape): BarrageForecast & { readonly at: V2; readonly spread: number; readonly inS: number } {
+  const at = { x: (s.a.x + s.b.x) / 2, z: (s.a.z + s.b.z) / 2 };
+  const spread = Math.min(RAIL_GUN.maxSpreadM, Math.max(s.halfW, dist(s.a, s.b) / 2));
+  const guns = railGunsOf(world, f.id);
+  const can = railCan(world, f, at);
+  const near = guns.filter((u) => can.some((c) => c.unit === u.id));
+  const danger = near.reduce((m, u) => Math.min(m, railDangerM(u, dist(u.pos, at))), Infinity);
+  const refused: FireFail | null = guns.length === 0 ? 'NO_GUNS' : can.length === 0 ? 'OUT_OF_RANGE' : friendWithin(world, f.id, at, danger) ? 'TOO_CLOSE' : null;
+  const seen = placeSeen(world, f.id, at);
+  return {
+    at, spread, inS: can.reduce((m, c) => Math.min(m, c.inS), Infinity), refused, reach: can.length > 0, guns: guns.length, inRange: can.length, rounds: can.reduce((n, c) => n + c.rounds, 0), sp: 0,
+    sigma: near.length > 0 ? placeSigma(near[0].primary!.range * 0.7, seen, false, 0, near[0].primary!.id) : 0, seen,
+  };
+}
+
+/** The player names a place: every gun that can get to it shells it for a while. */
+export function orderRailFire(world: World, f: Faction, s: FireShape): FireFail | null {
+  if (![s.a, s.b].every((p) => Number.isFinite(p.x) && Number.isFinite(p.z)) || !Number.isFinite(s.halfW)) return 'BAD_VALUE';
+  const c = railForecast(world, f, s);
+  if (!world.terrain.inBounds(c.at.x, c.at.z)) return 'OUT_OF_BOUNDS';
+  if (c.refused) return c.refused;
+  // (numbers below none: they never meet those of the preparation)
+  bookRail(world, f, { id: -world.newId(), at: c.at, spread: c.spread, from: world.time, until: world.time + c.inS + RAIL_GUN.playerFireS, byPlayer: true });
+  return null;
 }
 
 // ---------------------------------------------------------------- the player's hand, and the HQ's number

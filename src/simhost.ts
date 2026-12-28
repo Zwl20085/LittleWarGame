@@ -116,7 +116,7 @@ export class SimHost {
    * What a barrage would do, asked of the simulation: the mirror's front and supply maps are those of the start, so its own
    * answer promised a post where the order was then refused. False while the last question is open.
    */
-  forecast(actor: number, shape: FireShape, arm: SalvoArm | null, done: (f: BarrageForecast) => void): boolean {
+  forecast(actor: number, shape: FireShape, arm: SalvoArm | 'rail' | null, done: (f: BarrageForecast) => void): boolean {
     if (!this.ready || this.forecastDone) return false;
     this.forecastDone = done;
     this.post({ t: 'forecast', actor, shape, arm });

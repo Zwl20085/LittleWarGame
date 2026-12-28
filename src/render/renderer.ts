@@ -387,6 +387,7 @@ export class GameRenderer {
     this.scene.add(this.objectiveMarkers.group);
     // 3.0 railways, stations, trains and engineer roads (railField.ts).
     this.railField = new RailField(w.terrain, () => w.transport, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
+    this.units.trackUnder = this.railField.trackUnder;
     if (this.terrainView.snow?.winter) this.railField.setSnowAt((x, z) => this.terrainView.snowAt(x, z));
     this.railField.setGroundColorAt((x, z) => { const c = this.terrainView.groundColorAt(x, z); return [c.r, c.g, c.b] as const; });
     if (this.terrainView.snow?.winter) this.terrainView.vegetation?.setSnowAt((x, z) => this.terrainView.snowAt(x, z));
