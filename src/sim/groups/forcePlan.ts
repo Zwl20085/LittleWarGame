@@ -198,7 +198,7 @@ export interface PlanMemory {
   /** THE GROUND HE HAS ENTERED (enteredGround.ts), each under the number of the stretch he came in at: open until it is ours again or the line is drawn back behind it. */
   entered?: Record<number, Entered>;
   /** THE SALLIES UNDER WAY, by the stretch they left from: who, from where, to which ground. */
-  sallies?: Record<number, { by: number[]; from: V2; to: V2; at: number; place?: number; /** Who holds beside the stretches they left empty and watches them: he stays while they are gone. */ watch?: number[] }>;
+  sallies?: Record<number, { by: number[]; from: V2; to: V2; at: number; place?: number; /** Who holds beside the stretches they left empty and watches them: he stays while they are gone. */ watch?: number[]; /** Who of them was in hand: he counts there, nobody of the main effort takes his place. */ hand?: number[] }>;
   /** A sally that was stopped: ours and his then. Not again at that stretch before the scale has moved. */
   repelled?: Record<number, { own: number; foe: number; /** The place that was not reached, with nobody known before it. */ place?: number }>;
   /** The last look left no operation under way: none could be had. */
@@ -1053,19 +1053,19 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     // (who leaves for a place of his no longer stands before his own stretch: only what the line does not need goes there, foot first)
     const foot = (h: Hand): number => (b.place !== undefined && fit.find((x) => x.id === h.id)!.kind !== 'infantry' ? 1 : 0);
     watcherOf.clear();
-    // (nor who is in hand, but for who is the stronger by far: what stands behind the main effort would have to fill his place)
-    const pool = b.place !== undefined && !press ? handOf(besideIt(b.pos, strikes, null, 0, true), b.pos) : poolAt(b.pos, b.place !== undefined ? null : st, 0, press || b.place !== undefined);
-    for (const h of pool.sort((p, q) => foot(p) - foot(q) || p.t - q.t || p.id - q.id)) {
+    for (const h of poolAt(b.pos, b.place !== undefined ? null : st, 0, press || b.place !== undefined).sort((p, q) => foot(p) - foot(q) || p.t - q.t || p.id - q.id)) {
       if (own >= least) break;
       if (h.t > inTime(press || b.place !== undefined ? FORCE.pressReachM : FORCE.corridorM + FORCE.reserveM)) continue;
       const g = fit.find((x) => x.id === h.id)!;
       if (g.state === 'blocked' || (inp.way && !inp.way(g, { a: b.pos, b: b.pos, depthM: 150 }))) continue;
+      // (the last one in hand stays, or somebody from behind the main effort would have to take his place)
+      if (b.place !== undefined && !(m.given[g.id] ?? '').startsWith('hold:') && !fit.some((x) => x !== g && m.given[x.id] === 'reserve' && !strikes.has(x.id) && !by.includes(x.id))) continue;
       by.push(g.id);
       own += h.worth;
     }
     if ((foe <= 0 && b.place === undefined) || own < least || (b.place !== undefined && !by.some((id) => fit.find((x) => x.id === id)!.kind === 'infantry'))) continue;
     delete repelled[b.stretch];
-    sallies[b.stretch] = { by, from: { ...b.from }, to: { ...b.pos }, at: inp.now, ...(b.place !== undefined ? { place: b.place } : {}), watch: by.map((id) => watcherOf.get(id)).filter((id): id is number => id !== undefined) };
+    sallies[b.stretch] = { by, from: { ...b.from }, to: { ...b.pos }, at: inp.now, ...(b.place !== undefined ? { place: b.place } : {}), watch: by.map((id) => watcherOf.get(id)).filter((id): id is number => id !== undefined), hand: by.filter((id) => !(m.given[id] ?? '').startsWith('hold:')) };
     send(`sally:${b.stretch}`, by);
   }
   /** What those of the line who strike on their own ground hold there meanwhile: its floor and its hold are met by them as far as they go. */
@@ -1455,7 +1455,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const p = { x: c.x - (Math.cos(x.facing) * x.area.depthM) / 2, z: c.z - (Math.sin(x.facing) * x.area.depthM) / 2 };
     return need({ key: `meet:${sid}`, kind: 'reserve', area: { a: p, b: { ...p }, depthM: 200 }, facing: x.facing, want: fit.reduce((n, g) => n + (m.sent![g.id] === sid ? w(g) : 0), 0), level: 2, stays: true, why: 'plan.reserve' });
   });
-  const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: FORCE.reservePostM }, facing: behind?.facing ?? 0, want: fit.length >= FORCE.reserveFrom && !general ? inHandWant(meets.reduce((n, x) => n + x.want, 0)) : 0, level: 0, open: !second && (grab || !stretches.some((s) => s.id >= 0)), why: 'plan.reserve' });
+  const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: FORCE.reservePostM }, facing: behind?.facing ?? 0, want: fit.length >= FORCE.reserveFrom && !general ? inHandWant(meets.reduce((n, x) => n + x.want, 0) + Object.values(sallies).reduce((n, x) => n + (x.hand ?? []).reduce((v, id) => v + (strikes.has(id) ? w(fit.find((g) => g.id === id)!) : 0), 0), 0)) : 0, level: 0, open: !second && (grab || !stretches.some((s) => s.id >= 0)), why: 'plan.reserve' });
   // places nobody holds: one group each, as far as groups are left after the line's threats (not an operation: many at once)
   // (a place is taken when it is ours: then it is no longer offered. Until then its group stays, and so does the need)
   // OCCUPYING A PLACE NOBODY DEFENDS IS A DETACHMENT'S JOB. Neighbouring unowned places with no known defender are ONE
