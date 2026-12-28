@@ -223,24 +223,26 @@ if (vTown.z > 0.5) {
   float wear = vnoise(vWPos.xz * 0.21 + 47.0);
   vec3 lawnCol = uGarden * mix(vec3(0.8, 0.92, 0.76), vec3(1.14, 1.06, 0.94), lawn) * (0.94 + 0.1 * n2);
   float yardK = 0.5 + 0.35 * smoothstep(0.25, 0.6, wear);
-  // Plots behind the houses of a street grid (9 x 14 m, in its own direction): lawn, long grass, a gravelled yard or vegetable
+  // Plots behind the houses of a street grid (9 x 15 m, in its own direction): lawn, long grass, a gravelled yard or vegetable
   // beds in rows, with a trodden path along two sides of each.
   if (yard > 0.01 && vTown.z < 1000.0) {
-    vec2 pq = vTown.xy / vec2(9.0, 14.0);
+    // (every strip of plots starts at its own place, so their ends make no cross pattern)
+    vec2 pq = vTown.xy / vec2(9.0, 15.0);
+    pq.y += th(vec2(floor(pq.x), 2.0));
     vec2 pid = floor(pq);
     float ph = th(pid + 5.0);
-    vec2 pf = fract(pq) * vec2(9.0, 14.0);
+    vec2 pf = fract(pq) * vec2(9.0, 15.0);
     float paa = max(aa, 0.06);
     float plotK = 1.0 - smoothstep(0.35, 1.1, mpp);
-    vec3 plot = ph < 0.42 ? lawnCol : ph < 0.62 ? lawnCol * vec3(0.8, 0.94, 0.7) : ph < 0.8 ? mix(uFlag, lawnCol, 0.25 + 0.4 * wear) * 0.9 : vec3(0.3, 0.235, 0.165);
+    vec3 plot = ph < 0.42 ? lawnCol * vec3(1.06, 1.02, 0.95) : ph < 0.62 ? lawnCol * vec3(0.95, 0.98, 0.86) : ph < 0.8 ? mix(uFlag, lawnCol, 0.25 + 0.4 * wear) * 0.9 : vec3(0.3, 0.235, 0.165);
     if (ph >= 0.8) {
       float rows = abs(fract(pf.x / 1.1) - 0.5) * 1.1;
       plot = mix(plot, lawnCol * vec3(0.72, 1.02, 0.55), (1.0 - smoothstep(0.24 - paa, 0.24 + paa, rows)) * (0.55 + 0.45 * step(0.3, th(floor(vec2(pf.x / 1.1, pf.y / 0.9)) + pid * 3.1))));
     }
-    float path = 1.0 - smoothstep(0.85 - paa, 0.85 + paa, min(pf.x, pf.y + 0.35 * step(0.5, ph)) + 0.35 * (wear - 0.5));
-    plot = mix(plot, uFlag * 0.88, path * 0.7);
+    float path = 1.0 - smoothstep(0.85 - paa, 0.85 + paa, min(pf.x + 9.0 * step(0.55, fract(ph * 7.3)), pf.y + 9.0 * step(0.7, fract(ph * 13.7))) + 1.1 * (vnoise(vWPos.xz * 0.6 + 21.0) - 0.5));
+    plot = mix(plot, uFlag * 0.8, path * 0.6);
     lawnCol = mix(lawnCol, plot, plotK);
-    yardK = mix(yardK, 0.85, plotK);
+    yardK = mix(yardK, 0.72, plotK);
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, lawnCol, yard * yardK);
   float carriage = 1.0 - smoothstep(3.6 - aa, 3.6 + aa, d);
@@ -256,9 +258,6 @@ if (vTown.z > 0.5) {
   vec3 sett = uSett * (0.9 + 0.16 * n1 * fine) * (1.0 - 0.18 * course) * (1.0 - 0.12 * gutter) * (0.86 + 0.24 * wear + 0.1 * lane);
   // From far away the setts lighten toward the flags so street grids do not read as dark hashes.
   sett = mix(sett, uFlag * 0.86, 0.5 * smoothstep(0.25, 1.2, aa));
-  // Tram rails sunk in the setts of the roads that lead through a town: a pair of tracks, their grooves dark, the heads polished.
-  float rail = max(1.0 - smoothstep(0.045, 0.045 + aa, abs(d - 0.45)), 1.0 - smoothstep(0.045, 0.045 + aa, abs(d - 1.2)));
-  sett = mix(sett, mix(uSett * 0.42, uFlag * 0.95, 0.35), rail * onMapRoad * kerbs * 0.75 * (1.0 - smoothstep(0.09, 0.26, aa)));
   // Junctions of the grid: a crossing of pale flags along each kerb line.
   float across = max(fq.x, fq.y) * ${STREET_SCALE.toFixed(2)};
   float zebra = smoothstep(4.3 - aa, 4.3 + aa, across) * (1.0 - smoothstep(5.7 - aa, 5.7 + aa, across)) * step(0.5, fract(d / 0.9)) * (1.0 - smoothstep(0.12, 0.35, aa));

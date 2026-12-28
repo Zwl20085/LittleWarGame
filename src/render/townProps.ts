@@ -313,13 +313,13 @@ function fenceRun(f: Frame, x0: number, z0: number, x1: number, z1: number, y: (
   fenceRun4x(propTiles ? frameAt(propTiles.at(f.x, f.z), f.x, f.z, f.yaw) : f, x0, z0, x1, z1, y, stone, len);
 }
 
-/** A clipped hedge from (x0, z0) to (x1, z1) of frame f, one clump about every 1.2 m (vegetation only: no 4.x shape). */
+/** A clipped hedge from (x0, z0) to (x1, z1) of frame f, one clump about every 0.8 m (vegetation only: no 4.x shape). */
 function hedgeRun(f: Frame, x0: number, z0: number, x1: number, z1: number): void {
-  const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.2));
+  const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.8));
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
     const w = f.point(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t);
-    treePoints.push({ x: w.x, z: w.z, scale: 0.8 + 0.25 * hash(w.x, w.z, 71), kind: 'hedge' });
+    treePoints.push({ x: w.x, z: w.z, scale: 0.95 + 0.25 * hash(w.x, w.z, 71), kind: 'hedge' });
   }
 }
 
@@ -364,6 +364,17 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
   if (g.cell < CAPITAL_CELL) for (let u = -g.half - g.cell / 2; u <= g.half + g.cell / 2; u += g.cell) if (Math.abs(u) < g.reach - 8) lines.push(u);
   const nearLine = (v: number): number => lines.reduce((m, l) => Math.min(m, Math.abs(v - l)), Infinity);
   const blocked = (u: number, v: number, pad: number): boolean => inBuilding(g.buildings, wx(u, v), wz(u, v), pad) || t.groundAt(wx(u, v), wz(u, v)) === Ground.Water;
+  // Map roads cut across the street grid at any angle: nothing is planted on them or their pavements.
+  const roads: number[] = [];
+  for (const r of t.def.roads) for (let k = 1; k < r.length; k++) {
+    const s = [r[k - 1].x, r[k - 1].z, r[k].x, r[k].z];
+    if (segDist(s, 0, g.x, g.z) < g.reach + 20) roads.push(...s);
+  }
+  const unplantable = (u: number, v: number, pad: number): boolean => {
+    if (blocked(u, v, pad)) return true;
+    for (let k = 0; k < roads.length; k += 4) if (segDist(roads, k, wx(u, v), wz(u, v)) < 5.8 * W) return true;
+    return false;
+  };
   const onSquare = (u: number, v: number, extra: number): boolean => g.square !== null && Math.hypot(wx(u, v) - g.square.x, wz(u, v) - g.square.z) < g.square.r + extra;
   // Lamp posts along both kerbs of every street, staggered, clear of crossings and houses.
   for (const line of lines) {
@@ -448,11 +459,11 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
     if (bld.kind === 'church') churchYard(b, t, g, bld, ground, lines, ca, sa);
     else if (bld.kind === 'factory') factoryYard(b, g, bld, ground);
     else if (bld.kind === 'house' && g.avenues) yard(b, t, g, bld, ground);
-    else if (bld.kind === 'house') garden(f, g, bld, gy, lines, blocked);
+    else if (bld.kind === 'house') garden(f, g, bld, gy, lines, unplantable);
   }
   if (g.avenues) avenueProps(b, g, ground);
-  else streetGreen(f, g, lines, gy, blocked, onSquare);
-  courtyardTrees(f, g, lines, gy, blocked);
+  else streetGreen(f, g, lines, gy, unplantable, onSquare);
+  courtyardTrees(f, g, lines, gy, unplantable);
 }
 
 /** Trees and clipped hedges in the front gardens along the streets of a grid town (the pavement ends 12 m from the middle of a street, the houses begin at 18). */

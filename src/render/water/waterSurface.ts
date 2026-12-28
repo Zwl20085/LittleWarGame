@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeRipplePixels, RIPPLE_SIZE } from './rippleTexture';
 import type { PierSpot, RiverLine, WaterGrid } from './waterField';
-import { buildWaterArrays, waterTiles } from './waterMesh';
+import { buildWaterArrays, simplifyWater, waterTiles } from './waterMesh';
 import { ScreenCopy } from './screenCopy';
 import { WaterClock } from './waterClock';
 import { WATER_FRAG, WATER_VERT } from './waterShader';
@@ -161,8 +161,9 @@ export class WaterSurface {
   }
 
   private build(grid: WaterGrid, heights: ArrayLike<number>, rivers: readonly RiverLine[], piers: readonly PierSpot[]): THREE.Group | null {
-    const a = buildWaterArrays(grid, heights, rivers, piers);
-    if (!a) return null;
+    const cells = buildWaterArrays(grid, heights, rivers, piers);
+    if (!cells) return null;
+    const a = simplifyWater(cells, grid.nx, grid.nz, grid.cell);
     this.uniforms.uRipple.value = rippleTexture();
     const position = new THREE.BufferAttribute(a.position, 3);
     const flow = new THREE.BufferAttribute(a.flow, 2);

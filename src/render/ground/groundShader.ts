@@ -219,7 +219,12 @@ int typeId = lo == PLAN_BASE ? hi : lo;
 float tw = wType * cover;
 wForest += tw * float(typeId == ${L.forest});
 wGravel += tw * float(typeId == ${L.gravel});
-wMud += tw * float(typeId == ${L.mud});
+// Farm lanes (mud on worn ground: groundBlend.ts) are dry wheel tracks, not a strip of bog.
+float laneK = smoothstep(0.2, 0.4, vGA.z) * smoothstep(0.1, 0.3, vGA.y) * 0.8;
+float mudW = tw * float(typeId == ${L.mud});
+wMud += mudW * (1.0 - laneK);
+wRoad += mudW * laneK;
+roadCalm = max(roadCalm, 0.45 * laneK);
 wRock += tw * float(typeId == ${L.rock});
 float mForest = tw * float(typeId == ${L.forest});
 cover *= wBase;
