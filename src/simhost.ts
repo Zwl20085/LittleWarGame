@@ -5,6 +5,7 @@ import { applySnapshot, type Snapshot } from './sim/snapshot';
 import type { MatchConfig } from './sim/types';
 import type { FromWorker, ToWorker } from './core/sim.worker';
 import { unpack } from './core/wire';
+import { workerError } from './core/workerError';
 import type { BarrageForecast } from './sim/fireMission';
 import type { FireShape } from './sim/fireTable';
 
@@ -14,6 +15,8 @@ import type { FireShape } from './sim/fireTable';
  */
 export class SimHost {
   private readonly worker: Worker;
+  /** The staff's thread (core/staff.worker.ts). It answers to the simulation, not to this thread. */
+  private readonly staff: Worker;
   private inflight = false;
   ready = false;
   /** performance.now() when the latest snapshot arrived (for interpolation). */
@@ -37,12 +40,16 @@ export class SimHost {
     match.world.onTerrainChanged = null;
     this.worker = new Worker(new URL('./core/sim.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (e: MessageEvent<FromWorker>) => this.onMessage(e.data);
-    this.worker.onerror = (e) => { this.failed = true; this.onError?.(e.message); };
-    this.post({ t: 'init', config, core: new URL('core/sim.wasm', document.baseURI).href, map });
+    this.worker.onerror = (e) => { this.failed = true; this.onError?.(workerError(e, 'sim.worker')); };
+    this.staff = new Worker(new URL('./core/staff.worker.ts', import.meta.url), { type: 'module' });
+    this.staff.onerror = (e) => this.post({ t: 'staffFailed', why: workerError(e, 'staff.worker') });
+    const line = new MessageChannel();
+    this.staff.postMessage(line.port1, [line.port1]);
+    this.post({ t: 'init', config, core: new URL('core/sim.wasm', document.baseURI).href, map, staff: line.port2 }, [line.port2]);
   }
 
-  private post(msg: ToWorker): void {
-    this.worker.postMessage(msg);
+  private post(msg: ToWorker, transfer: Transferable[] = []): void {
+    this.worker.postMessage(msg, transfer);
   }
 
   private onMessage(msg: FromWorker): void {
@@ -85,8 +92,11 @@ export class SimHost {
       case 'cmdResult':
         this.onCommandResult?.(msg.env, msg.out);
         break;
+      case 'staffGone':
+        this.staff.terminate();
+        break;
       case 'error':
-        this.failed = !this.ready; // (once it runs it goes on after an error)
+        if (msg.fatal) this.failed = true; // (after any other it goes on)
         this.onError?.(msg.message, msg.at);
         break;
     }
@@ -148,5 +158,6 @@ export class SimHost {
 
   dispose(): void {
     this.worker.terminate();
+    this.staff.terminate();
   }
 }
