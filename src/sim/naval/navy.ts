@@ -1,7 +1,8 @@
 import { removeUnit } from '../damage';
 import { placeOwner } from '../settlements';
 import { hostileMask } from '../spatial';
-import type { Unit } from '../types';
+import type { HarbourDef } from './coast';
+import type { Unit, V3 } from '../types';
 import { dist } from '../vec';
 import type { World } from '../world';
 import { fleetSecond } from './fleetPlan';
@@ -9,7 +10,7 @@ import { batteryGuns, shipGuns } from './navalFire';
 import { batterySecond, carryTrucks, shipSecond } from './navalExec';
 import { sailTick } from './seaNav';
 import { merchantGone, tradeSecond } from './seaTrade';
-import { BATTERY, isMerchant, isWarship, navyOf } from './ships';
+import { BATTERY, HOME_PORT, isMerchant, isWarship, navyOf } from './ships';
 
 /** The sea's part of a tick (sim.step): motion and orders before the weapons, guns with them, sight with everybody's. */
 export const SEA_SIGHT = {
@@ -19,11 +20,35 @@ export const SEA_SIGHT = {
   mastM: 30,
 } as const;
 
-/** The roster at the start of a match: a battery at every port. */
+/** Where the heavy guns of a home port stand: along the shore on both sides of the quay, a little inland, clear of houses. */
+function homeGuns(world: World, h: HarbourDef): V3[] {
+  const a = Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x);
+  const out: V3[] = [];
+  const t = world.terrain;
+  for (let k = 0; out.length < HOME_PORT.guns && k * HOME_PORT.stepM < HOME_PORT.alongM * 2; k++) {
+    const side = (k % 2 ? 1 : -1) * (Math.floor(k / 2) + 1.6) * HOME_PORT.stepM;
+    for (let fwd = -90; fwd <= 90; fwd += 6) {
+      const x = h.quay.x + Math.cos(a) * fwd - Math.sin(a) * side;
+      const z = h.quay.z + Math.sin(a) * fwd + Math.cos(a) * side;
+      const m = t.shoreM(x, z);
+      if (x < 12 || z < 12 || x > t.def.width - 12 || z > t.def.depth - 12 || m < HOME_PORT.inlandM[0] || m > HOME_PORT.inlandM[1]) continue;
+      if ([0, 1, 2, 3].some((q) => t.buildingH(x + Math.cos(q * 1.57) * 8, z + Math.sin(q * 1.57) * 8) > 0) || out.some((o) => dist(o, { x, z }) < HOME_PORT.stepM * 0.8)) continue;
+      out.push({ x, y: t.heightAt(x, z), z });
+      break;
+    }
+  }
+  return out;
+}
+
+/** The roster at the start of a match: a battery at every port, the heavy guns at every side's home port. */
 export function initNavy(world: World): void {
+  const all = world.map.sea?.harbours ?? [];
+  const ownerOf = (h: HarbourDef): number => world.objectives.find((o) => o.id === h.place)?.owner ?? -1;
+  const homes = world.factions.map((f) => all.filter((h) => ownerOf(h) === f.id).sort((a, b) => dist(world.hqPos(f.id), a.quay) - dist(world.hqPos(f.id), b.quay))[0]);
   for (const h of world.map.sea?.harbours ?? []) {
     const p = world.places.find((q) => q.id === h.place);
-    if (p) p.battery = { hp: BATTERY.hp, cooldown: 0, hitAt: -1e9, dir: Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x) };
+    const home = homes.indexOf(h);
+    if (p) p.battery = { hp: BATTERY.hp, cooldown: 0, hitAt: -1e9, dir: Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x), home, guns: home >= 0 ? homeGuns(world, h) : [], next: 0 };
   }
 }
 

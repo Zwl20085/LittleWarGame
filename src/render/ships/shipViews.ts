@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { BATTERY, harbourOf, specOf } from '../../sim/naval/ships';
+import { BATTERY, harbourOf, homeWorks, specOf } from '../../sim/naval/ships';
 import { SEA_TRADE } from '../../sim/naval/seaTrade';
 import { placeOwner } from '../../sim/settlements';
-import type { Unit } from '../../sim/types';
+import type { Unit, V3 } from '../../sim/types';
 import { dist } from '../../sim/vec';
 import type { World } from '../../sim/world';
 import type { ScreenOverlay } from '../screenOverlay';
-import { coastalGun, shipModel, type ShipModel } from './shipModels';
+import { coastalGun, homeGun, shipModel, type ShipModel } from './shipModels';
 import { drawAnchor, drawShipGlyph } from './shipGlyph';
 
 /** Radians a second a turret trains. */
@@ -38,7 +38,10 @@ interface ShipView {
   sinking: number;
   smoke: number;
 }
-interface GunView { readonly group: THREE.Group; readonly gun: THREE.Mesh; yaw: number; readonly rest: number }
+interface GunView { readonly group: THREE.Group; readonly gun: THREE.Mesh; yaw: number; readonly rest: number; readonly row: HeavyRow | null }
+/** The heavy guns of a home port: their bases stand, the guns train together. */
+interface HeavyRow { readonly group: THREE.Group; readonly guns: THREE.InstancedMesh }
+const ONE = new THREE.Vector3(1, 1, 1);
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const turn = (from: number, to: number, step: number): number => from + Math.max(-step, Math.min(step, wrap(to - from)));
@@ -95,6 +98,9 @@ export class ShipViews {
   private readonly level: number;
   private readonly v3 = new THREE.Vector3();
   private readonly P = { x: 0, y: 0 };
+  private readonly m4 = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly euler = new THREE.Euler();
 
   constructor(private readonly world: World, private readonly units: { readonly selected: Set<number>; readonly hovered: number | null }, private readonly fx: ShipFx) {
     this.level = world.map.sea?.level ?? 0;
@@ -232,7 +238,7 @@ export class ShipViews {
     this.views.delete(v.id);
   }
 
-  /** The battery at every quay: its gun follows the shot it fires, and droops when it is out. */
+  /** The battery at every quay: its gun follows the shot it fires, and droops when it is out. At a home port the heavy guns stand along the shore, spiked while a stranger holds the town. */
   private coast(dt: number, near: boolean): void {
     const w = this.world;
     for (const p of w.places) {
@@ -252,15 +258,39 @@ export class ShipViews {
         for (const m of [base, gun]) { m.castShadow = m.receiveShadow = true; group.add(m); }
         group.position.set(h.quay.x, w.terrain.heightAt(h.quay.x, h.quay.z), h.quay.z);
         this.group.add(group);
-        g = { group, gun, yaw: rest, rest };
+        g = { group, gun, yaw: rest, rest, row: b.guns.length > 0 ? this.row(b.guns, rest) : null };
         this.guns.set(p.id, g);
       }
-      const want = b.hp > 0 ? b.dir : g.rest;
+      const works = homeWorks(p, placeOwner(w, p));
+      const want = b.hp > 0 || works ? b.dir : g.rest;
       g.yaw = turn(g.yaw, want, TRAIN * dt);
       g.gun.rotation.set(0, -g.yaw, b.hp > 0 ? 0 : -0.16, 'YXZ');
       g.group.visible = near;
+      if (g.row) {
+        g.row.group.visible = near;
+        const gun = g.row.guns;
+        const e = this.euler.set(0, -g.yaw, works ? 0.05 : -0.2, 'YXZ');
+        for (let i = 0; i < b.guns.length; i++) gun.setMatrixAt(i, this.m4.compose(this.v3.set(b.guns[i].x, b.guns[i].y + 2.1, b.guns[i].z), this.q.setFromEuler(e), ONE));
+        gun.instanceMatrix.needsUpdate = true;
+      }
       if (b.hp < BATTERY.hp * 0.3 && dt > 0 && near && Math.random() < dt * 0.8) this.fx.burst('wreck.smoke', g.group.position.x, g.group.position.y + 3, g.group.position.z, 1);
     }
+  }
+
+  private row(at: readonly V3[], rest: number): HeavyRow {
+    const art = homeGun();
+    const g = new THREE.Group();
+    const q = this.q.setFromEuler(this.euler.set(0, -rest, 0, 'YXZ'));
+    const base = new THREE.InstancedMesh(art.base, this.mat, at.length);
+    const gun = new THREE.InstancedMesh(art.gun, this.mat, at.length);
+    for (const m of [base, gun]) {
+      at.forEach((p, i) => m.setMatrixAt(i, this.m4.compose(this.v3.set(p.x, p.y, p.z), q, ONE)));
+      m.computeBoundingSphere();
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+    }
+    this.group.add(g);
+    return { group: g, guns: gun };
   }
 
   /** The nearest seen ship whose hull lies under the pointer (NDC), within `maxPx` of it. */

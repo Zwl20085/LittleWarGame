@@ -10,7 +10,7 @@ import { DEG, angleDiff, dist, headingTo, turnToward, type V2 } from '../vec';
 import type { World } from '../world';
 import { takePrize } from './seaTrade';
 import { shoreMarks } from './shore';
-import { BATTERY, batteryAgainst, harbourOf, hullDist, isMerchant, navyOf, specOf } from './ships';
+import { BATTERY, HOME_PORT, batteryAgainst, harbourOf, homeWorks, hullDist, isMerchant, navyOf, specOf } from './ships';
 
 /**
  * GUNS AT SEA: what ships fire at, the batteries of the ports, and what a shell does to a hull. The shells are ordinary projectiles
@@ -148,13 +148,14 @@ export function shipGuns(world: World, u: Unit): void {
   if (u.ship!.task.kind === 'bombard' && !a.ship && dist(a.at, u.ship!.task.at) < 1) u.ship!.task.shots++;
 }
 
-/** One tick of the battery of port `p` (side `owner`). */
+/** One tick of the guns of port `p` (side `owner`): the battery at the quay, or the heavy guns of a home port, one after the other. */
 export function batteryGuns(world: World, p: Place, owner: number): void {
   const b = p.battery!;
   const h = harbourOf(world, p.id)!;
-  const w = world.data.weapons.get(BATTERY.weapon)!;
+  const heavy = homeWorks(p, owner);
+  const w = world.data.weapons.get(heavy ? HOME_PORT.weapon : BATTERY.weapon)!;
   b.cooldown = Math.max(0, b.cooldown - world.dt);
-  if (b.hp <= 0 || b.cooldown > 0) return;
+  if ((b.hp <= 0 && !heavy) || b.cooldown > 0) return;
   let best: Unit | null = null;
   let bs = -Infinity;
   for (const t of world.ships) {
@@ -163,6 +164,16 @@ export function batteryGuns(world: World, p: Place, owner: number): void {
     if (d > w.range) continue;
     const v = specOf(t).worth * 40 - d * 0.1;
     if (v > bs) { bs = v; best = t; }
+  }
+  if (heavy) {
+    b.cooldown = best ? w.interval / Math.max(1, b.guns.length) : 1;
+    if (!best || b.guns.length === 0) return;
+    const g = b.guns[b.next++ % b.guns.length];
+    const to = lead(best, g, w.muzzleSpeed);
+    b.dir = headingTo(g, to);
+    const from: V3 = { x: g.x, y: g.y + HOME_PORT.muzzleY, z: g.z };
+    if (shell(world, w, from, to, sigmaAt(w.id, dist(g, to)), { owner, id: -1, type: 'coastal_battery', power: 1 })) world.emit({ t: 'muzzle', pos: from, dir: b.dir, big: true, weapon: w.id });
+    return;
   }
   b.cooldown = best ? w.interval * (world.time - b.hitAt < BATTERY.underFireS ? 2 : 1) : 1;
   if (!best || p.stock < BATTERY.spPerShot) return;
@@ -200,7 +211,7 @@ export function blastAtSea(world: World, at: V3, radius: number, damage: number,
   for (const h of world.map.sea?.harbours ?? []) {
     if (Math.abs(h.quay.x - at.x) > radius + 8 || Math.abs(h.quay.z - at.z) > radius + 8) continue;
     const p = world.places.find((q) => q.id === h.place);
-    if (!p?.battery || p.battery.hp <= 0) continue;
+    if (!p?.battery || p.battery.hp <= 0 || homeWorks(p, placeOwner(world, p))) continue;
     const d = Math.max(0, Math.hypot(h.quay.x - at.x, h.quay.z - at.z) - 6);
     if (d > radius) continue;
     p.battery.hp = Math.max(0, p.battery.hp - damage * (1 - d / radius) * 0.6);

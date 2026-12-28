@@ -71,7 +71,7 @@ function goTo(match: Match, u: Unit, pos: V2, k: number, queue = false): boolean
 function bombard(match: Match, u: Unit, at: V2, queue = false): boolean {
   if (!u.primary) return false;
   const w = match.world;
-  const from = !queue && dist(u.pos, at) <= u.primary.range * 0.9 ? { ...u.pos } : firingWater(w, u, at);
+  const from = !queue && dist(u.pos, at) <= u.primary.range * 0.9 ? { ...u.pos } : firingWater(w, u, at, true);
   if (!from) return false;
   setTask(w, u, { kind: 'bombard', at: { ...at }, from, shots: 0 }, queue);
   return true;
