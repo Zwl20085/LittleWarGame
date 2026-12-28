@@ -1,7 +1,7 @@
 import type { Fort } from './types';
 import type { World } from './world';
 
-/** Side of a cell, and how far round a point `worksNear` answers for (the widest question: trenchSlots.refreshTrenchSlot). */
+/** Side of a cell, and how far round a point `worksNear` answers for. */
 const CELL_M = 32;
 export const WORKS_NEAR_M = 40;
 const NONE: readonly Fort[] = [];

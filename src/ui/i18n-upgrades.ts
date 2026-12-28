@@ -17,7 +17,7 @@ export const UPGRADE_ZH: Record<string, string> = {
   'upgd.gun': '更长的主炮：穿深、伤害与射程提高',
   'upgd.arty_range': '迫击炮与榴弹炮射程 +20%',
   'upgd.truck_capacity': '补给卡车载量 +40%',
-  'upgd.eng_speed': '工兵施工（工事、碉堡、浮桥、道路、铁路）速度 +50%',
+  'upgd.eng_speed': '工兵施工（桥梁、浮桥、道路、铁路）速度 +50%',
   'upgd.staff': '战斗群指挥官的命中与士气加成提高四分之一',
 };
 
@@ -39,6 +39,6 @@ export const UPGRADE_EN: Record<string, string> = {
   'upgd.gun': 'A longer gun: more penetration, damage and range',
   'upgd.arty_range': 'Mortar and howitzer range +20 %',
   'upgd.truck_capacity': 'Supply trucks carry 40 % more',
-  'upgd.eng_speed': 'Engineers build works, bunkers, bridges, roads and rail 50 % faster',
+  'upgd.eng_speed': 'Engineers build bridges, roads and rail 50 % faster',
   'upgd.staff': 'The accuracy and morale bonus of battle group commanders is a quarter higher',
 };

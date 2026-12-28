@@ -32,12 +32,9 @@ import { musterSecond } from './muster';
 import { liftSecond } from './liftRide';
 import { econIncome, econSecond } from './econ';
 import { fundSecond } from './econai';
-import { minefieldSecond } from './minefields';
-import { beltSecond } from './beltWorks';
 import { capitalOutput, capitalSecond } from './capitalState';
 import { capitalDefenceSecond, initCapitalDefence } from './capitalDefence';
 import { deployOpening, spawnStartingUnits } from './opening';
-import { syncTrenchNav } from './navWorks';
 import { observeSettlements } from './visionSettlements';
 import { createHighCommand } from './command';
 import { initialDirective } from './directive';
@@ -90,7 +87,7 @@ function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
     stewardHoldUntil: 0, stewardLastDir: -1, stewardReason: 'steward.default', stewardParams: {},
     resolve: world.data.rules.victory.initial_resolve, popPresent: 0, popReserved: 0, logistics: 0, supplyDemand: 0,
     weights, startWeights: { ...weights }, caps: startCaps(world, { isPlayer, template }), paused: {},
-    command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer), zones: [], zoneSeq: 0,
+    command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer),
     incomeP: 0, incomeM: 0, overflowWarnAt: -1e9, hqProgress: {}, lostUnits: 0, producedUnits: 0,
     spentTotalP: 0, spentTotalM: 0, air: newAirOrders(), airFund: { p: 0, m: 0, want: false }, aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
   };
@@ -339,11 +336,8 @@ function economySecond(match: Match): void {
   musterSecond(world); // 5.1: fresh units draw at their capital gate's muster field (muster.ts)
   liftSecond(world); // 5.1: reinforcement lift tickets and trucks (liftRide.ts)
   econSecond(world);
-  // 3.0: minefields, the capital perimeter crews.
-  minefieldSecond(world);
+  // 3.0: the capital perimeter: its crews and its repair.
   capitalDefenceSecond(world);
-  beltSecond(world, (fi, p) => inSupply(match, fi, p)); // 5.2: built-in works of levelled trench lines (beltWorks.ts)
-  syncTrenchNav(world); // 5.1: finished trench bays cost trucks / tanks on the nav grids (navWorks.ts)
   for (const u of world.aliveUnits) {
     if (u.hp <= 0) continue;
     supplyTick(world, u, 1);
@@ -507,7 +501,7 @@ export function step(match: Match): void {
     airSecond(world); // 6.1: anti-aircraft fire, refitting, where the staff sends them
     railSecond(world, match.front);
     bridgeSecond(world, (p) => match.front.ownerAt(p));
-    engineerSecond(world, (p) => match.front.ownerAt(p)); // 6.0 stage C: wire, pontoons, charges, breaches, the job list
+    engineerSecond(world, (p) => match.front.ownerAt(p)); // 6.0 stage C: pontoons, charges, who works where, the job list
     transportSecond(world);
     battleSecond(world);
   }
@@ -531,7 +525,7 @@ export function step(match: Match): void {
   if (world.tick % (10 * hz) === 0) {
     for (let i = world.forts.length - 1; i >= 0; i--) {
       const f = world.forts[i];
-      if (f.hp <= 0 && f.kind !== 'pontoon' && !f.permanent && f.bayId === undefined) world.forts.splice(i, 1);
+      if (f.hp <= 0 && f.kind !== 'pontoon' && !f.permanent) world.forts.splice(i, 1);
       else if (f.occupant !== null && !world.unitAlive(f.occupant)) f.occupant = null;
       if (f.occupants && f.occupants.some((id) => !world.unitAlive(id))) f.occupants = f.occupants.filter((id) => world.unitAlive(id));
     }

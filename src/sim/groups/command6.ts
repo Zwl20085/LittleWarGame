@@ -15,7 +15,6 @@ import { dealTanks } from './tankDeal';
 import { thinkCommanders } from './groupCommanders';
 import { noteFacts } from './groupFacts';
 import { thinkGroupFires } from './groupFires';
-import { thinkGroupWorks } from './groupWorks';
 import { stepRaids } from './raidInput';
 import { manRaiders } from './raiders';
 import { thinkPrep } from './prepPlan';
@@ -37,7 +36,6 @@ import { stormsCapital } from './storms';
  *   3. thinkGroupFires  the artillery groups: what they fire on, the preparation of an assault     groupFires.ts
  *   4. stepGroups       every group: its task -> a UnitTask for each member, its state upward       groupExec.ts
  *   5. thinkCommanders  who leads which group, his place behind it, his replacement                 groupCommanders.ts
- *   6. thinkGroupWorks  what is built where the groups hold, and which engineer builds what       groupWorks.ts
  * The unit layer (unitAction.ts) then reads Unit.order6 at the unit's own think.
  *
  * The delay is a number of ticks and never "when it is ready", so that a war is the same at every speed and on every machine: in the game the
@@ -73,7 +71,6 @@ export function orderCommand(world: World, f: Faction): void {
   dealTanks(world, f.id, groupsOf(world, f.id)); // (who deals with the tanks that reach a group's foot: tankDeal.ts)
   stepRaids(world, f, groupsOf(world, f.id)); // (what raiders do at a building, a track: raidInput.ts)
   thinkCommanders(world, f);
-  thinkGroupWorks(world, f);
   noteFacts(world, groupsOf(world, f.id)); // (for the group list: groupFacts.ts)
   // (the transport jobs of the side: trucks and trains are not in groups)
   thinkTransport(world, f);

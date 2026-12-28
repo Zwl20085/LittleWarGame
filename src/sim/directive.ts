@@ -1,4 +1,3 @@
-import { addZoneLine } from './zones';
 import type { Directive, DirectiveKind, Faction } from './types';
 import type { V2 } from './vec';
 import type { World } from './world';
@@ -8,20 +7,13 @@ import type { World } from './world';
  * issues it through the command bus (`setDirective`); what an HQ chooses by itself is its stance
  * (groups/stance.ts). The force plan of the battle groups answers it (groups/directiveName.ts, forcePlan.ts).
  */
-export const DIRECTIVE_KINDS: readonly DirectiveKind[] = ['offensive', 'advance', 'defend', 'fortify', 'contract'];
+export const DIRECTIVE_KINDS: readonly DirectiveKind[] = ['offensive', 'advance', 'defend', 'contract'];
 
-/** Shortest drawn fortify line (works are laid every ~55 m; fortplans.addZoneLine needs ≥ 60 m). */
-export const DIRECTIVE_LINE_MIN_M = 60;
+export const initialDirective = (manual: boolean): Directive => ({ kind: 'advance', axis: null, issuedAt: 0, manual });
 
-export const initialDirective = (manual: boolean): Directive => ({ kind: 'advance', axis: null, line: null, issuedAt: 0, manual });
-
-/**
- * Set a faction's directive (validated input). A drawn fortify line becomes a permanent fortified
- * zone at once (held by the battle groups).
- */
-export function setDirective(world: World, f: Faction, kind: DirectiveKind, axis: V2 | null, line: { a: V2; b: V2 } | null, manual: boolean, forced = false, newLine = true): void {
-  f.directive = { kind, axis: axis ? { ...axis } : null, line: line ? { a: { ...line.a }, b: { ...line.b } } : null, issuedAt: world.time, manual, forced: manual && forced };
-  if (line && newLine) addZoneLine(world, f, line.a, line.b);
+/** Set a faction's directive (validated input). */
+export function setDirective(world: World, f: Faction, kind: DirectiveKind, axis: V2 | null, manual: boolean, forced = false): void {
+  f.directive = { kind, axis: axis ? { ...axis } : null, issuedAt: world.time, manual, forced: manual && forced };
   world.note(f.id, `log.directive.${kind}`, {}, 'info');
   // An insisted (forced) directive is a binding order (compliance.ts).
   // (6.0 battle groups: force moves the plan only where a direction is named for an attack, directiveInput.ts; the text says which it is)

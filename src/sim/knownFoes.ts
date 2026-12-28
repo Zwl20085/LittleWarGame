@@ -5,7 +5,7 @@ import { unitValue } from './strength';
 import { canSpot, observerOf } from './terrainrules';
 import type { Faction, Unit } from './types';
 import { visionBoundFor } from './vision';
-import { mannedObservationM } from './worksTiers';
+import { mannedObservationM } from './structures';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 

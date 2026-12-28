@@ -5,7 +5,6 @@ import { cutCrossing, restoreCrossing } from '../src/sim/bridgeCut';
 import { noteBuildingHit, razedOf } from '../src/sim/buildings';
 import { groupsHash } from '../src/sim/groups/battleGroups';
 import { judgeForce } from '../src/sim/groups/forcePlanInput';
-import { trenchMask } from '../src/sim/navWorks';
 import { liftDeck, layDeck } from '../src/sim/pontoonDeck';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { openCopy, setStaff, type StaffAnswer, type StaffAsk, type StaffDesk } from '../src/sim/staff';
@@ -64,9 +63,7 @@ describe('the staff', () => {
     expect([...razedOf(g)]).toEqual([...razedOf(t)]);
     for (const k of ['ground', 'heights', 'waterSurface', 'bldH'] as const) expect(Buffer.compare(Buffer.from(g[k].buffer), Buffer.from(t[k].buffer)), k).toBe(0);
     expect(g.bridges).toEqual(t.bridges);
-    // (and so are the ways over it: trenches cost vehicles theirs)
-    expect(trenchMask(t).some((x) => x > 0)).toBe(true);
-    expect(Buffer.compare(Buffer.from(trenchMask(g)), Buffer.from(trenchMask(t)))).toBe(0);
+    // (and so are the ways over it)
     for (const wheeled of [true, false]) {
       const [a, b] = [there.world, desk.copy.world].map((w) => w.nav(true, 25, wheeled));
       expect(Buffer.compare(Buffer.from(b.cost.buffer), Buffer.from(a.cost.buffer)), `wheeled: ${wheeled}`).toBe(0);
@@ -94,9 +91,11 @@ describe('the staff', () => {
       looks++;
       if (j.plan.main) ops++;
     }));
-    for (let i = 0; i < 90 * 20; i++) step(m);
-    expect(looks).toBe(90 * sides);
-    if (sides === 4) expect(ops).toBeGreaterThan(0); // (an operation under way is judged as well)
+    // (with four sides: until one of them has an operation under way, which is judged as well)
+    let s = 0;
+    for (; s < 90 || (sides === 4 && ops === 0 && s < 300); s++) for (let i = 0; i < 20; i++) step(m);
+    expect(looks).toBe(s * sides);
+    if (sides === 4) expect(ops).toBeGreaterThan(0);
   });
 
   it('an answer that comes late is waited for at the order, and the war is the same; a thread that fails is done without', () => {

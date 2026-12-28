@@ -4,7 +4,7 @@ import { type UnitTask } from '../src/sim/groups/contracts';
 import { ASSAULT } from '../src/sim/squadTable';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
-import { at, clear, openField, run, squad, work } from './fixtures/firefight';
+import { at, clear, openField, run, squad, grove } from './fixtures/firefight';
 
 /**
  * Halt to fire under the battle groups (the counterpart of fireHalt51 "5.1 halt to fire", whose squads are sent by a front):
@@ -57,9 +57,9 @@ describe('6.0 halt to fire', () => {
     for (const u of as) expect(walking(u)).toBe(0);
   });
 
-  it('no freeze: three squads take on one squad in a trench, and within two minutes it is broken or they are on it', () => {
-    work(f, 0, 'field_cover', at(f, -30, -2), 0);
-    work(f, 1, 'trench', at(f, 50), Math.PI);
+  it('no freeze: three squads take on one squad in a wood, and within two minutes it is broken or they are on it', () => {
+    grove(f, at(f, -30, -2));
+    grove(f, at(f, 50));
     const as = [0, 1, 2].map((i) => squad(f, 0, 'infantry', at(f, -30, (i - 1) * 22)));
     const b = squad(f, 1, 'infantry', at(f, 50));
     as.forEach((u) => send(u, at(f, 50), 'take', 40));

@@ -341,15 +341,6 @@ Riding on a tank. Hot seat.
 Fine view from up here, for both sides.
 The tank saves us ten miles.
 A lift to the front, no ticket needed.`,
-  trenchQuiet: `
-{p}: quiet, except for the rats.
-No fighting today, only mud.
-Somebody has drawn a window on the trench wall. It has a sea view.
-A quarter of an hour of sun. We queue for it.
-Two sides listening to each other cough.
-Position sound, {a}% ammunition.
-The rat has my biscuit. I have decided to let it go.
-Too quiet to sleep.`,
   houseQuiet: `
 {p}: holding a house. The sofa is excellent.
 A note from the owner: do not burn the books. We have not.
@@ -394,12 +385,12 @@ Unloaded, going back empty.
 They asked for cigarettes. Next time.
 One more run, same road.
 Only now I notice I have not eaten.`,
-  engDig: `
-Digging. One spade broken.
+  engRoad: `
+Shovels all day. One is broken.
 {p}: works going on.
 The drawing is straight. The ground is not.
-Today's hole is somebody's life tomorrow.
-Wet concrete. Keep off, generals too.`,
+Gravel, sleepers, gravel. I dream of gravel.
+Please drive slowly over what we have just finished. Generals too.`,
   engBridge: `
 Bridging. The current is faster than they said.
 Up to the chest in it, and cold.

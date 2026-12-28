@@ -407,7 +407,7 @@ function stranded(world: World, u: Unit): boolean {
   if (!u.order6 || u.primary === null || u.ammo + 1e-9 >= weaponOf(u)!.ammoCost || inContact(world, u)) return false;
   const r = SUPPLY_FEED.carryM;
   if (dumpNear(world, u.owner, u.pos, r) !== null || nearestStock(world, u.owner, u.pos, 1, r) !== null) return false;
-  // (a truck unloading near hands over; and one squad of a group at a time: a trench is never emptied at once)
+  // (a truck unloading near hands over; and one squad of a group at a time: a line is never emptied at once)
   const g = u.order6.groupId;
   return world.spatial.findOwner(u.pos.x, u.pos.z, r, 1 << u.owner, (t) => t.hp > 0 && ((isSupplyTruck(t.def) && t.cargo >= 2 && t.truckState === 'unload') || (t !== u && t.rearming && t.order6?.groupId === g))) === null;
 }
@@ -415,7 +415,7 @@ function stranded(world: World, u: Unit): boolean {
 export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: V2) => void, stop: (u: Unit) => void, commander: boolean): boolean {
   // (units in works draw where they stand. 6.0, a member of a battle group (order6): unless it cannot fire one round
   // and nothing hands over where it stands: then it goes to rearm like any other and its place sends it back. A squad
-  // in a trench at the far edge of an objective stood at 0 % for good, the nearest truck 289 m off: lab supply-arm-advance.)
+  // in a work at the far edge of an objective stood at 0 % for good, the nearest truck 289 m off: lab supply-arm-advance.)
   if (!drawsAmmo(u) || commander || (u.fortId !== null && !stranded(world, u))) {
     u.rearming = false;
     return false;

@@ -334,7 +334,7 @@ export interface PlanInput {
   base?: { at: V2; reachM: number };
   /** Options whose objective is no longer the enemy's (decision point d). An option that is merely not offered ends nothing. */
   gone?: readonly number[];
-  /** The directive forbids attacks (defend, fortify, contract): no operation is begun, one under way ends. */
+  /** The directive forbids attacks (defend, contract): no operation is begun, one under way ends. */
   noAttack?: boolean;
   /** The direction the player named with his directive (directiveInput.ts): the operation to begin first, or the stretches to hold best. */
   prefer?: import('./directiveInput').PlanPrefer;

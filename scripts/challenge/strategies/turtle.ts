@@ -1,5 +1,4 @@
-// turtle — Fortify with a line drawn ~400 m out across the nearest enemy's approach (every other front
-// fortifies its own line); engineers / MG / AT heavy production; after 25 min a general offensive on
+// turtle — Defend ~400 m out toward the nearest enemy; engineers / MG / AT heavy production; after 25 min a general offensive on
 // the weakest neighbour's capital.
 import type { Strategy } from '../types';
 import { setMix } from '../worldq';
@@ -9,10 +8,10 @@ const BREAKOUT_S = 25 * 60;
 
 export const turtle: Strategy = {
   id: 'turtle',
-  summary: 'fortify (line ~400 m out; engineers / MG / AT mix); after 25 min an offensive on the weakest neighbour capital',
+  summary: 'defend (~400 m out; engineers / MG / AT mix); after 25 min an offensive on the weakest neighbour capital',
   setup(ctx) {
     setMix(ctx, { infantry: 25, engineer: 18, mg: 18, at_gun: 18, mortar: 8, medium_tank: 4 }, { engineer: 10, mg: 12, at_gun: 12, mortar: 6 });
-    holdRing(ctx, 'fortify', 400);
+    holdRing(ctx, 400);
   },
   tick(ctx) {
     const t = ctx.world.time;

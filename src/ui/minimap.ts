@@ -1,6 +1,6 @@
 import { drawShipGlyph } from '../render/ships/shipGlyph';
 import { drawPlanes } from './airPanel';
-import { ZONE_COLOR } from '../render/orderLines';
+import { LINE_COLOR } from '../render/drawnInk';
 import { CONTESTED, NEUTRAL, type FrontlineField } from '../sim/frontline';
 import { Ground } from '../sim/terrain';
 import { observationRadius } from '../sim/capitalDefence';
@@ -84,36 +84,6 @@ export class MinimapPanel {
     this.ctx.renderer.rig.lookAt(x, z);
   }
 
-  /** 2.1 fortified zone: double rail with ticks (concrete stencil); cancelled = faint dashed. */
-  private drawZone(g: CanvasRenderingContext2D, a: { x: number; z: number }, b: { x: number; z: number }, cancelled: boolean): void {
-    const k = this.scale;
-    const len = Math.hypot(b.x - a.x, b.z - a.z) * k;
-    if (len < 0.5) return;
-    const tx = ((b.x - a.x) * k) / len;
-    const tz = ((b.z - a.z) * k) / len;
-    const off = 2.2;
-    g.save();
-    g.setLineDash(cancelled ? [2, 2] : []);
-    g.globalAlpha = cancelled ? 0.45 : 1;
-    g.strokeStyle = cancelled ? '#9a968a' : ZONE_COLOR;
-    g.lineWidth = 1;
-    g.beginPath();
-    for (const o of [off, -off]) {
-      g.moveTo(a.x * k - tz * o, a.z * k + tx * o);
-      g.lineTo(b.x * k - tz * o, b.z * k + tx * o);
-    }
-    if (!cancelled) {
-      for (let s = 0; s <= len; s += 4) {
-        const x = a.x * k + tx * s;
-        const z = a.z * k + tz * s;
-        g.moveTo(x - tz * off, z + tx * off);
-        g.lineTo(x + tz * off, z - tx * off);
-      }
-    }
-    g.stroke();
-    g.restore();
-  }
-
   /** An order's way: a coloured line on a dark one, so that it reads on every ground; an arrow has a head at its end. */
   private drawPath(g: CanvasRenderingContext2D, pts: readonly { x: number; z: number }[], color: string, arrow: boolean): void {
     const k = this.scale;
@@ -141,9 +111,8 @@ export class MinimapPanel {
     g.lineCap = 'round';
     for (const f of w.factions) {
       if ((!spect && f.id !== this.ctx.playerId) || !f.alive) continue;
-      for (const z of f.zones ?? []) this.drawZone(g, z.a, z.b, z.cancelled);
       const o = minimapOrders(f);
-      for (const l of o.lines) this.drawPath(g, l, ZONE_COLOR, false);
+      for (const l of o.lines) this.drawPath(g, l, LINE_COLOR, false);
       for (const r of o.arrows) this.drawPath(g, r.points, r.mine ? '#ffd76a' : f.color, true);
     }
     g.restore();

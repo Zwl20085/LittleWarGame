@@ -146,6 +146,9 @@ export class FxRouter {
   private markMs = 0;
   private markArrived = false;
 
+  /** The height to draw what is up there (airHeight.ts): the aircraft are drawn lower from near by, and the fire at them follows. */
+  skyY: (x: number, y: number, z: number) => number = (_, y) => y;
+
   constructor(readonly heightAt: (x: number, z: number) => number, soft: boolean) {
     this.sys = new FxSystem(heightAt, soft);
     this.group = this.sys.group;
@@ -216,7 +219,7 @@ export class FxRouter {
       case 'muzzle': this.muzzle(e.pos.x, e.pos.y, e.pos.z, e.dir, e.big, e.weapon, seed); break;
       case 'tracer': this.tracer(e.from, e.to, e.weapon, e.hit, seed); break;
       case 'explosion': this.explosion(e.pos.x, e.pos.y, e.pos.z, e.radius, e.kind, seed, burstScale(e.radius, e.burst)); break;
-      case 'flak': this.fire('impact.flak', e.pos.x, e.pos.y, e.pos.z, 1, seed); break;
+      case 'flak': this.fire('impact.flak', e.pos.x, this.skyY(e.pos.x, e.pos.y, e.pos.z), e.pos.z, 1, seed); break;
       case 'ricochet':
         this.fire('impact.ricochet', e.pos.x, e.pos.y, e.pos.z, 1, seed);
         break;
@@ -253,7 +256,8 @@ export class FxRouter {
   private tracer(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, weapon: string, hit: boolean, seed: number): void {
     const look = tracerLook(weapon);
     const dx = b.x - a.x;
-    const dy = b.y - a.y;
+    const ay = this.skyY(a.x, a.y, a.z);
+    const dy = this.skyY(b.x, b.y, b.z) - ay;
     const dz = b.z - a.z;
     const dist = Math.hypot(dx, dy, dz);
     if (dist < 1) return;
@@ -261,7 +265,7 @@ export class FxRouter {
     const k = look.speed / dist;
     const now = this.tNow;
     rec.fill(0);
-    rec[REC.px] = a.x; rec[REC.py] = a.y; rec[REC.pz] = a.z; rec[REC.t0] = now;
+    rec[REC.px] = a.x; rec[REC.py] = ay; rec[REC.pz] = a.z; rec[REC.t0] = now;
     rec[REC.vx] = dx * k; rec[REC.vy] = dy * k; rec[REC.vz] = dz * k; rec[REC.life] = life;
     rec[REC.size0] = rec[REC.size1] = look.width;
     const c = look.color === 'mg' ? HOT.tracerMg : HOT.tracerRifle;
@@ -296,7 +300,8 @@ export class FxRouter {
     const lift = y - ground;
     const surface = this.surface(x, y, z, kind);
     const plan = planExplosion(radius, kind, surface, lift);
-    let oy = plan.at === 'ground' ? ground : y;
+    const up = this.skyY(x, y, z); // (an aircraft shot down bursts where it is drawn)
+    let oy = plan.at === 'ground' ? ground : up;
     if (plan.recipe === 'impact.water' && this.terrain) {
       const t = this.terrain;
       const i = Math.min(t.nx - 1, Math.max(0, Math.round(x / t.cell)));
@@ -307,7 +312,7 @@ export class FxRouter {
     this.fire(plan.recipe, x, oy, z, plan.scale * size, seed);
     if (plan.recipe === 'impact.missile') this.missileBursts(x, z, radius * size, seed);
     if (plan.scar) (this.scars ?? this.sys.decals).stamp(x, z, plan.scar.radius, plan.scar.soot, plan.scar.earth, seed);
-    if (plan.light > 0) this.fireLights?.explosion(x, y, z, plan.light * size * FLASH_LIGHT.radiusK, FLASH_LIGHT.life);
+    if (plan.light > 0) this.fireLights?.explosion(x, up, z, plan.light * size * FLASH_LIGHT.radiusK, FLASH_LIGHT.life);
     if (plan.recipe === 'impact.ground' && plan.scale >= PLUME_SHADOW.minScale) {
       const s = plan.scale * size;
       this.castShadow(x, z, PLUME_SHADOW.height * s, PLUME_SHADOW.radius * s, PLUME_SHADOW.dark, PLUME_SHADOW.life, seed);

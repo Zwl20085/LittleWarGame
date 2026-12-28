@@ -6,10 +6,8 @@ import { loadGameData } from '../src/data';
 import { buildGameData } from '../src/data/loader';
 import type { GameData } from '../src/data/types';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
-import { freeHand } from '../src/sim/fortplans';
 import { targetArmy } from '../src/sim/groups/groupProduction';
 import { createMatch, type Match } from '../src/sim/sim';
-import { assignJob, dropJob } from '../src/sim/structures';
 import { applyTransport, packTransport, TRAIN_STRIDE } from '../src/sim/transportsnap';
 import { fogFiltered, pointSeen } from '../src/sim/fogview';
 import { makeSnapshot, type SnapshotCursor } from '../src/sim/snapshot';
@@ -56,19 +54,15 @@ describe('review HIGH 1 / MED 7: engineer transport jobs', () => {
     // The starting engineers are kept out of it (manual) so the test controls who is free.
     for (const u of w.units.values()) if (u.owner === 2 && u.def.id === 'engineer') u.manual = HOLD;
     const builder = w.spawnUnit(2, 'engineer', a);
-    assignJob(builder, { id: 987654 });
+    builder.manual = HOLD;
     const res = startRoadJob(w, 2, a, b);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     sendEngineers(w);
     expect(res.job.worker).toBe(-1);
     const spare = w.spawnUnit(2, 'engineer', { x: a.x + 5, z: a.z });
-    expect(freeHand(spare)).toBe(true);
     sendEngineers(w);
     expect(res.job.worker).toBe(spare.id);
-    expect(freeHand(spare)).toBe(false);
-    dropJob(builder);
-    builder.manual = HOLD;
   });
 
   it('a worker the player orders elsewhere is released and the job given to another', () => {

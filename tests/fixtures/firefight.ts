@@ -122,11 +122,16 @@ export function openField(data: GameData, mapSeed = 7): Field {
   return f;
 }
 
+/** Ground under the woods of `grove`, by cell. */
+const GROVES = new WeakMap<World, Map<number, Ground>>();
+
 /** Empty the field for the next fight (the dice go on: another realisation); five minutes later, so every memo lapses. */
 export function clear(f: Field): void {
   for (const u of f.world.units.values()) u.hp = 0;
   f.world.removeDead();
   f.world.forts.length = 0;
+  for (const [k, g] of GROVES.get(f.world) ?? []) f.world.terrain.ground[k] = g;
+  GROVES.delete(f.world);
   f.world.projectiles.length = 0;
   f.world.tick += 20 * 300;
   f.world.spatial.rebuild([]);
@@ -164,14 +169,21 @@ export function squad(f: Field, owner: number, id: string, p: V2, slot: V2 | nul
   return u;
 }
 
-/** A finished piece of field works at `p` facing `facing`, `len` m long (field cover: a point). */
-export function work(f: Field, owner: number, kind: 'trench' | 'field_cover', p: V2, facing: number, len = 12): Fort {
-  const ax = -Math.sin(facing);
-  const az = Math.cos(facing);
-  const fort = {
-    id: f.world.newId(), owner, kind, pos: { ...p }, facing, progress: 1, hp: 5000, occupant: null, occupants: [],
-    ...(kind === 'trench' ? { start: { x: p.x - (ax * len) / 2, z: p.z - (az * len) / 2 }, end: { x: p.x + (ax * len) / 2, z: p.z + (az * len) / 2 } } : {}),
-  } as unknown as Fort;
+/** A small wood round `p`, `r` m across the middle: the cover a bare field has none of. It is gone with the next `clear`. */
+export function grove(f: Field, p: V2, r = 8): void {
+  const t = f.world.terrain;
+  const was = GROVES.get(f.world) ?? GROVES.set(f.world, new Map()).get(f.world)!;
+  for (let k = 0; k < t.ground.length; k++) {
+    if (Math.hypot((k % t.nx) * t.cell - p.x, Math.floor(k / t.nx) * t.cell - p.z) > r) continue;
+    if (!was.has(k)) was.set(k, t.ground[k] as Ground);
+    t.ground[k] = Ground.Forest;
+  }
+}
+
+/** A finished pillbox at `p` facing `facing`. */
+export function pillbox(f: Field, owner: number, p: V2, facing: number): Fort {
+  const d = f.world.data.rules.construction.defensive.structures.find((s) => s.id === 'pillbox')!;
+  const fort = { id: f.world.newId(), owner, kind: 'pillbox', pos: { ...p }, facing, hp: d.max_hp, maxHp: d.max_hp, progress: 1, occupant: null, occupants: [], capacity: d.capacity } as Fort;
   f.world.forts.push(fort);
   return fort;
 }

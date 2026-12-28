@@ -4,8 +4,6 @@
  *  - DEMOLITION: preparing and blowing a bridge, the wreck a fallen span leaves, the HQ's rule for blowing one.
  *  - PONTOON_ORDER: where a pontoon may be ordered, and what a hit pontoon does (its price, time and hit points are
  *    engineering.ts PONTOON; what its deck passes is crossingTable.ts CROSSING.pontoon).
- *  - WIRE: the wire belt as a work of its own.
- *  - BREACH: engineers with an attack.
  *  - ENGINEER_JOBS: the one priority order of engineer work.
  * All numbers are first values for the numbers lab.
  */
@@ -86,56 +84,11 @@ export const PONTOON_ORDER = {
   axisRetryS: 30,
 } as const;
 
-export const WIRE = {
-  /** One section of wire (m along the line); price (labour, parts) and one engineer's work (s) per section. */
-  sectionM: 16,
-  costP: 2,
-  costM: 1,
-  workSeconds: 14,
-  hp: 260,
-  /** The belt is this deep (m, across the line). */
-  depthM: 7,
-  /** Speed of what is in it: foot, foot under fire (suppressed or pinned), wheeled vehicles, tanks. */
-  footMul: 0.3,
-  footUnderFireMul: 0.12,
-  wheelMul: 0.5,
-  tankMul: 0.85,
-  /** A tracked vehicle in a section crushes it: the section is gone (a gap of `sectionM`). */
-  tankCrushes: true,
-  /** Hostile engineers within `clearPadM` of a section cut it at this rate (hp/s each). */
-  clearHpPerS: 26,
-  clearPadM: 5,
-  /** The slowdown lasts this long past the last sweep (s; sweeps are 1 s apart). */
-  holdS: 1.4,
-  /** HQ wire: this far ahead of a trench line of at least `aiMinLevel`, at most `aiPerThink` sections started per think. */
-  aiAheadM: 16,
-  aiMinLevel: 2,
-  aiPerThink: 2,
-  /** No new wire with a known enemy this near (m). */
-  noBuildEnemyM: 180,
-} as const;
-
-export const BREACH = {
-  /** Obstacles (hostile wire, mines) within this of the axis line ahead of the force are the engineers' (m). */
-  corridorM: 70,
-  /** ... and no farther ahead of the force's leading squad than this (m). */
-  aheadM: 260,
-  /** Engineers of an axis: those in its force, else the nearest free ones within this of the force (m), at most `max`. */
-  poolM: 500,
-  max: 3,
-  /** The engineer stands this near the obstacle's centre line (m). */
-  standM: 3,
-} as const;
-
 /**
- * The one priority order of engineer work (lower first). `fort` classes are those of fieldworksTable.engineerRank
- * (what the works planners assign with); the dispatcher (engineerJobs.ts) hands an idle engineer the open job of the
- * lowest rank, the nearest among equals.
+ * The one priority order of engineer work (lower first): the job list (engineerJobs.ts), and engineerDuty.dealErrands deals in the same order.
  */
 export const ENGINEER_JOBS = {
-  rank: { repair: 0, pontoon: 1, breach: 2, demolition: 3, drawn: 4, front: 5, wire: 6, upgrade: 7, rear: 8 },
-  /** An idle engineer takes a job within this (m). */
-  reachM: 3000,
+  rank: { repair: 0, pontoon: 1, demolition: 2, rail: 3, road: 4 },
   /** The job list of a faction is rebuilt this often (s). */
   thinkS: 2,
   /** Jobs listed in the panel. */

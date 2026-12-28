@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { casemateBias } from '../src/sim/beltTactics';
 import { canAssault } from '../src/sim/closeAssault';
 import { blockedGroups, groupMates, groupOrder, reportContact } from '../src/sim/fireGroups';
 import { moraleHpLoss, moraleSuppressionLoss } from '../src/sim/squadMorale';
@@ -8,7 +7,7 @@ import { ASSAULT, BREAK_AB, GROUP, LADDER_AB, PROTECT_AB, STATE } from '../src/s
 import { noteShellBurst } from '../src/sim/shelter';
 import type { Objective, Unit } from '../src/sim/types';
 import { dist } from '../src/sim/vec';
-import { at, clear, openField, run, setSide, squad, tick, work } from './fixtures/firefight';
+import { at, clear, openField, run, setSide, squad, tick, grove } from './fixtures/firefight';
 
 /** 5.2 infantry combat in motion: the ladder per role, fire groups, breaking and the close assault, on short scripted fights. */
 // (map 11 since the capitals' ring roads moved the houses of every generated map: one of the maps on which these fights hold before and after
@@ -107,8 +106,8 @@ describe('breaking and the assault', () => {
     foe.pos.x += ASSAULT.startM;
     expect(canAssault(w, u, foe)).toBe(false);
   });
-  it('a pinned defender in field cover is destroyed or driven out within the time of an assault', () => {
-    work(f, 1, 'field_cover', at(f, 24), Math.PI);
+  it('a pinned defender in a wood is destroyed or driven out within the time of an assault', () => {
+    grove(f, at(f, 24));
     const foe = put('infantry', 24, 0, 1);
     const us = [put('infantry', 0, -8, 0, at(f, 24)), put('infantry', 0, 8, 0, at(f, 24)), put('infantry', -30, 0, 0, at(f, 24))];
     const s = run(f, 40, () => foe.hp <= 0 || foe.routing, () => { if (foe.hp > 0 && w.time % 1 < 0.05) foe.suppression = Math.max(foe.suppression, 85); });
@@ -160,12 +159,6 @@ describe('a short fight is fire and manoeuvre', () => {
   }, 30000);
 });
 
-describe('works built into the line', () => {
-  it('no bias for ordinary targets', () => {
-    expect(casemateBias(w, put('medium_tank', 0), put('infantry', 80, 0, 1))).toBe(0);
-  });
-});
-
 describe('a squad taking a place stays in its capture circle', () => {
   const place = (r: number): Objective => {
     const o = { ...w.objectives[0], id: 'test-place', owner: -1, pos: at(f, 0), radius: r } as Objective;
@@ -178,7 +171,7 @@ describe('a squad taking a place stays in its capture circle', () => {
     try {
       const u = put('infantry', 0);
       const foe = put('infantry', 85, 0, 1);
-      work(f, 0, 'field_cover', at(f, -5, 48), 0); // 48 m off: outside the circle, within the reach of the cover search
+      grove(f, at(f, -5, 48), 6); // 48 m off: outside the circle, within the reach of the cover search
       run(f, 25, () => false, () => {
         u.hp = Math.max(u.hp, u.def.maxHp * 0.9);
         u.morale = 100;

@@ -89,7 +89,7 @@ function installProgramLog() {
   const root = (o, l) => { if (o) roots.set(o, l); };
   root(tv.group, 'ground'); root(tv.water?.mesh, 'water'); root(tv.vegetation?.group, 'vegetation'); root(tv.scatter, 'scatter'); root(tv.cover?.group, 'ground cover');
   root(tv.settlements?.group, 'settlements'); root(r.buildingArt?.group, 'buildings'); root(r.units.group, 'units'); root(r.effects.group, 'effects');
-  root(r.fieldWorks.group, 'field works'); root(r.structureViews.group, 'structures'); root(r.extraViews.group, 'econ structures'); root(r.railField.group, 'rail');
+  root(r.structureViews.group, 'structures'); root(r.extraViews.group, 'econ structures'); root(r.railField.group, 'rail');
   root(r.objectiveMarkers.group, 'markers'); root(r.ink, 'ink');
   const pathOf = (o) => {
     const parts = [];
