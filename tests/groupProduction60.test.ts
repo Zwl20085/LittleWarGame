@@ -36,10 +36,10 @@ describe('armyTarget', () => {
     expect(a.get('light_tank')! + a.get('medium_tank')!).toBeCloseTo((groups / PRODUCTION6.infantryPerArmour) * est.armour.tank, 6);
     expect(a.get('medium_tank')).toBeCloseTo(3 * a.get('light_tank')!, 6);
   });
-  it('batteries follow the tanks that stand, not the infantry and not the clock', () => {
-    const perBattery = PRODUCTION6.armourPerBattery * est.armour.tank;
+  it('batteries follow the size of the army that stands, not the room it has left and not the clock', () => {
+    const perBattery = PRODUCTION6.popPerBattery;
     expect(armyTarget(600, all(), 0).get('howitzer')).toBe(0);
-    // (was a gun for each armour group: a battery of one gun is none, coordinator's review B; whole batteries, the first at half the tanks)
+    // (whole batteries, a battery of one gun is none: the first at half of what one goes with)
     expect(armyTarget(600, all(), perBattery / 2 - 1).get('howitzer')).toBe(0);
     expect(armyTarget(600, all(), perBattery / 2).get('howitzer')).toBe(est.artillery.howitzer);
     expect(armyTarget(600, all(), perBattery).get('howitzer')).toBe(est.artillery.howitzer);
@@ -146,7 +146,8 @@ describe('the scheduler builds toward it', () => {
     // (no more than what those still locked at this second will need: everybody else has his number)
     const locked = Object.entries(f.army!).filter(([id]) => data.units.get(id)!.unlockSeconds > world.time);
     expect(free).toBeLessThanOrEqual(locked.reduce((n, [id, k]) => n + Math.ceil(k) * data.units.get(id)!.population, 0) + 2);
-    expect(popOf()).toBeGreaterThan(cap * 0.5);
+    // (the guns are locked for the first 90 s as well, and they go with the army that stands: their room is counted out)
+    expect(popOf()).toBeGreaterThan((cap - f.army!.howitzer * data.units.get('howitzer')!.population) * 0.5);
   });
   it('a heavy tank ten minutes off keeps none', () => {
     at(1);
@@ -470,6 +471,8 @@ describe('the gates of a capital on a generated map', () => {
     let turned = 0;
     let line = 0;
     let out = 0;
+    // (without guns, as before they came with the size of the army: whoever comes out is gone at once here, and they would be built again and again, at four times the time of a squad)
+    f.caps.howitzer = 0;
     const old = new Set(w.units.keys());
     for (let s = 0; s < 180; s++) {
       w.tick += Math.round(1 / w.dt);

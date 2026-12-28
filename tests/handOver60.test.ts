@@ -139,17 +139,18 @@ describe('relief in place', () => {
     expect(left).toBeGreaterThan(20);
   }, 120_000);
 
-  it('turned, spent or cut it goes at once; so do two that relieve each other; nobody waits for a stretch that is given up', () => {
+  it('turned, spent, cut or called to an attack it goes at once; so do two that relieve each other; nobody waits for a stretch that is given up', () => {
     const gs = row(3, 2600);
     const m = newPlanMemory();
     m.seq = 100;
     write(m, new Map(gs.map((g, i) => [g.id, task(i + 1, line(2600, i))])));
     for (const g of gs) g.state = 'ready';
     const [a, b, c] = gs;
-    const chain = new Map([[a.id, task(9, line(3400, 0), 'attack')], [b.id, task(1, line(2600, 0))], [c.id, task(2, line(2600, 1))]]);
+    const chain = new Map([[a.id, task(9, line(3400, 0), 'reserve')], [b.id, task(1, line(2600, 0))], [c.id, task(2, line(2600, 1))]]);
     // c leaves its stretch to nobody and goes; b waits for c, a for b
     const t = handOver(gs, chain, m);
     expect([t.has(a.id), t.has(b.id), t.has(c.id)]).toEqual([false, false, true]);
+    expect(handOver(gs, new Map([...chain, [a.id, task(9, line(3400, 0), 'attack')]]), m).has(a.id)).toBe(true);
     for (const s of ['spent', 'cut', 'blocked'] as const) { a.state = s; expect(handOver(gs, chain, m).has(a.id)).toBe(true); }
     a.state = 'ready';
     const swap = new Map([[a.id, task(2, line(2600, 1))], [b.id, task(1, line(2600, 0))], [c.id, task(3, line(2600, 2))]]);

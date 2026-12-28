@@ -596,7 +596,7 @@ section 6.3).
 - A mission asks for `rounds x guns x price`. Preparation and rolling open only when every gun's load covers its rounds
   plus a reserve of 3, and the battery's supply trace is not cut. A prepared attack asks the battery's supply mission
   (`<front>g`, `supplyMission.ts` [moving]) to fill the guns first.
-- Ceiling: `FIRE.spPerMin` = 16 for the group (six guns in steady fire: 6 x 6.7 x .4). When supply binds
+- Ceiling: `FIRE.spPerMin` = 14 for each battery (four guns in steady fire: 4 x 6.7 x .4, and a little more). When supply binds
   (`supplyBudget`), only `player` and `defensive` missions open.
 - The rows are for shells of existing guns only; `rocketSalvo` stays for stage F.
 
@@ -632,7 +632,8 @@ the HQ's artillery group, the other has not, and the reverse (`FIRE_LAB.sides`);
 - The old standing group (`FIRE_AB.hq`) is gone; its button turns the plan's own fires on and off (`FireBoard.auto`).
 
 **Its successor is the artillery battle group** (`groups/groupFires.ts`): each artillery group is one battery and
-supports one other group (`GroupTask.supports`). Preparation on that group's objective from `ready` until its `go`; defensive fire before the
+supports one other group (`GroupTask.supports`). Before an attack and for as long as it goes on, each battery fires on a circle of its own of the covering fire
+(`groups/prepPlan.ts`: circles on what is known in the way, and how much of it is to be taken); defensive fire before the
 ground it holds; counter-battery for the side; the player's barrage as before. The HQ gives the guns' area with `firingArea` and asks
 `preparationOf` before it sets `go`. The sight rule and its geometry are the same, so the missions stay rare until something sees farther.
 
