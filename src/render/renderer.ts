@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MapFeature } from '../sim/mapdef';
 import { placeOwner, stockCap } from '../sim/settlements';
-import type { Fort, Place } from '../sim/types';
+import type { Place } from '../sim/types';
 import type { Match } from '../sim/sim';
 import type { Ground } from '../sim/terrain';
 import type { V2 } from '../sim/vec';
@@ -41,11 +41,9 @@ import { RouteInk } from './overlay/routeInk';
 import { CounterMask } from './overlay/counterMask';
 import { runInkDemo } from './overlay/inkDemo';
 import { FLAG_TIME } from './flags';
-import { FieldWorks, isLineWork } from './fieldWorks';
 import { StructureViews, type StructureRecord } from './structures';
 import { registerEconModels } from './econModels';
 import { registerWorksModels } from './worksModels';
-import { structureKind } from './structureKinds';
 import { PlaneView } from './planes';
 import { GroundRings, type GroundRing } from './groundRings';
 import { isMissile, missileFall, MissileView } from './missiles';
@@ -132,7 +130,7 @@ export class GameRenderer {
   private diorama = false;
   private cityRings: THREE.Mesh[] = [];
   private readonly objectiveMarkers: ObjectiveMarkers;
-  /** Pontoons and the 4.x field cover / bunker models (looseForts.ts). */
+  /** Pontoon bridges (looseForts.ts). */
   private readonly looseForts: LooseForts;
   /** 6.0 stage C: demolition charges and the collapse of a bridge (bridgeCollapse.ts). */
   readonly bridgeCollapse: BridgeCollapse;
@@ -144,7 +142,6 @@ export class GameRenderer {
   private rings!: GroundRings;
   private readonly fall = { x: 0, z: 0, s: 0 };
   private readonly ringColor = new THREE.Color();
-  private readonly fieldWorks: FieldWorks;
   /** Pillboxes / bunkers (instanced; works agent). */
   private readonly structureViews: StructureViews;
   /**
@@ -351,11 +348,6 @@ export class GameRenderer {
     this.effects.terrain = w.terrain;
     this.effects.scars = this.terrainView.scars;
     this.effects.setTowns(w.objectives.filter((o) => o.kind !== 'point').map((o) => ({ x: o.pos.x, z: o.pos.z, r: Math.max(30, o.radius), y: w.terrain.heightAt(o.pos.x, o.pos.z) })));
-    this.fieldWorks = new FieldWorks(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888');
-    this.scene.add(this.fieldWorks.group);
-    // 5.1: bare earth under and behind trench bays on the ground's scar map.
-    this.fieldWorks.setScarSink(this.terrainView.scars ?? null);
-    this.fieldWorks.setSurface((x, z) => this.terrainView.surfaceAt(x, z));
     this.supplyDumps = new SupplyDumpModels((x, z) => this.terrainView.surfaceAt(x, z));
     this.scene.add(this.supplyDumps.group);
     this.structureViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
@@ -363,9 +355,7 @@ export class GameRenderer {
     this.extraViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
     // 2.2 economic buildings (factory, recruitment office, depot) through the kind registry.
     registerEconModels();
-    // 3.0: the new works kinds (worksModels.ts).
-    const mines = w.data.rules.construction.defensive.tiers?.minefield;
-    registerWorksModels(mines?.depth_m, mines?.length_m);
+    registerWorksModels();
     this.extraStructures = () => w.econ;
     this.scene.add(this.extraViews.group);
     this.opArrows = new OpArrows((x, z) => w.terrain.heightAt(x, z));
@@ -386,7 +376,7 @@ export class GameRenderer {
     // Debug specimen sheet of the map ink (`?inkdemo`): window.__inkDemo(x, z) (overlay/inkDemo.ts).
     if (new URLSearchParams(location.search).has('inkdemo')) {
       (window as unknown as { __inkDemo?: (x: number, z: number, k?: number) => void }).__inkDemo = (x, z, k) => runInkDemo({
-        opArrows: this.opArrows, orderLines: this.orderLines, routeInk: this.routeInk, frontLines: this.front.lines,
+        opArrows: this.opArrows, routeInk: this.routeInk, frontLines: this.front.lines,
         heightAt: (px, pz) => w.terrain.heightAt(px, pz), towns: w.terrain.def.towns, colors: w.factions.map((f) => f.color), size: [w.terrain.width, w.terrain.depth],
       }, x, z, k);
     }
@@ -427,7 +417,7 @@ export class GameRenderer {
     // The scene root and the container groups never move. With matrixAutoUpdate on, the root
     // recomposed its matrix every frame and flagged itself dirty, which forced a world-matrix
     // multiply for every object in the scene; now only objects that move pay for it.
-    for (const o of [this.scene, this.units.group, this.ships.group, this.effects.group, this.selOverlays.group, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group, this.drawn.group]) {
+    for (const o of [this.scene, this.units.group, this.ships.group, this.effects.group, this.selOverlays.group, this.structureViews.group, this.extraViews.group, this.orderLines.group, this.drawn.group]) {
       o.updateMatrix();
       o.matrixAutoUpdate = false;
     }
@@ -485,10 +475,6 @@ export class GameRenderer {
 
   private syncForts(dt: number): void {
     const w = this.match.world;
-    // Trenches and barricades (including wrecked ones) are batched separately.
-    // 5.1: the units let labour crews stand aside where engineers are working (fieldWorksCrews.ts).
-    this.fieldWorks.sync(w.forts, w.time, w.aliveUnits);
-    for (let i = 0; i < this.fieldWorks.siteCount; i++) this.effects.workSite(this.fieldWorks.sites[i], dt);
     this.structureViews.sync(w.forts, w.time);
     this.supplyDumps.sync(this.match.supplyViews?.[this.playerId]?.dumps ?? NO_DUMPS, this.match.supplyViews?.[this.playerId]?.foeDumps ?? NO_DUMPS, dumpCap(w, this.playerId), this.playerId, (o) => w.factions[o]?.color ?? '#888888');
     for (let i = 0; i < this.structureViews.siteCount; i++) this.effects.workSite(this.structureViews.sites[i], dt);
@@ -496,12 +482,8 @@ export class GameRenderer {
       this.extraViews.sync(this.extraStructures(), w.time);
       for (let i = 0; i < this.extraViews.siteCount; i++) this.effects.workSite(this.extraViews.sites[i], dt);
     }
-    // 5.0: field covers and MG nests drawn from their authored asset by structureViews (fortArt).
-    this.looseForts.sync(w.forts, dt, this.drawnByViews);
+    this.looseForts.sync(w.forts, dt);
   }
-
-  /** Forts a batched view draws: line works, registered structure kinds, fort art. */
-  private readonly drawnByViews = (f: Fort): boolean => isLineWork(f.kind) || !!structureKind(f.kind) || this.structureViews.drawsKind(f.kind);
 
   frame(alpha: number, dt: number): void {
     const w = this.match.world;
@@ -557,8 +539,7 @@ export class GameRenderer {
     this.front.lines.update(realDt, ppm);
     this.opArrows.sync(w, this.playerId, this.spectator, this.layers.fronts);
     this.opArrows.update(ppm);
-    // (6.0 battle groups: of these only the fortified zones and their captions, not the old fronts' orders; the selected group's mark and name are)
-    this.orderLines.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
+    this.orderLines.sync(ppm);
     this.drawn.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.sectorInk.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.routeInk.setZoom(ppm);
@@ -652,7 +633,6 @@ export class GameRenderer {
       supplyDemo(this.match, this.playerId, now / 1000, cs.length === 4 ? { x: (cs[0].x + cs[1].x + cs[2].x + cs[3].x) / 4, z: (cs[0].z + cs[1].z + cs[2].z + cs[3].z) / 4 } : null);
     }
     this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000, text('supply.dump'));
-    this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
     this.drawn.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
   }
 

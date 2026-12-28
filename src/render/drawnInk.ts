@@ -12,13 +12,11 @@ import { edgeHex, inkHex, rimHex } from './overlay/inkPalette';
 
 /**
  * 6.0 drawn orders on the map (docs/V6_DESIGN.md 3.2), in the staff-map ink of render/overlay:
- *  - a defence line: a brass double line along the drawn polyline with teeth on the enemy side, dashed until its
- *    works are finished, red-dashed while blocked;
+ *  - a defence line: an ivory double line along the drawn polyline with teeth on the enemy side (dashed: not yet in force);
  *  - an attack axis: a thick arrow from the tail through its waypoints to the objective, coloured by the task's state
  *    (forming = brass, active = red-orange, blocked = grey-violet, done = green, failed = dark grey), with a bar across
  *    the tail (the start line);
- *  - the preview of the order being drawn: the polyline, ghost marks where works will stand (crosses where the ground
- *    refuses one) and bad segments in red.
+ *  - the preview of the order being drawn: the polyline, for a line with an arrowhead on each segment toward the enemy side.
  *  - fire missions (own only; the player's red, the HQ's brass): the shape hatched, dashed while it waits.
  * One merged mesh for the standing orders (rebuilt only when their signature changes), one for the preview. Labels
  * (units and state) are drawn on the 2D overlay; the HUD supplies the text.
@@ -32,18 +30,18 @@ const DARK = '#1c1f1b';
 export const AXIS_COLOR: Record<string, string> = {
   proposed: '#d9a640', forming: '#d9a640', enRoute: '#e0662e', active: '#e0662e', blocked: '#8d7fa8', done: '#6fa565', failed: '#6b6a66',
 };
-export const LINE_COLOR = { building: '#d9a640', done: '#c9c2ae', blocked: '#c8553d', bad: '#c8553d', ghost: '#f1e6c8' } as const;
+export const LINE_COLOR = '#c9c2ae';
+const HQ_FIRE = '#d9a640';
+const GHOST = '#f1e6c8';
 
 export interface DrawnPreview {
   readonly tool: 'line' | 'arrow' | 'barrage';
   readonly points: readonly V2[];
-  /** Line tool: enemy side, segments the ground refuses, and the ghost sites. */
+  /** Line tool: the enemy side. */
   readonly side?: number;
   /** Barrage tool: the shape, and how far its shells scatter beyond it (m, the 95 % ring). */
   readonly shape?: FireShape;
   readonly scatterM?: number;
-  readonly badSegments?: readonly number[];
-  readonly sites?: readonly { readonly pos: V2; readonly facing: number; readonly ok: boolean; readonly kind: string; readonly start?: V2; readonly end?: V2 }[];
 }
 
 export interface DrawnSelection { readonly kind: 'line' | 'arrow' | 'barrage'; readonly id: number }
@@ -54,9 +52,8 @@ function mix(h: number, v: number): number {
 
 const dense = (pts: readonly V2[]): V2[] => pts.slice(1).flatMap((b, i) => sampleSegment(pts[i], b, SAMPLE_M).slice(i === 0 ? 0 : 1));
 
-function drawLine(b: InkBuffer, l: Pick<DrawnLine, 'points' | 'side' | 'state'>, k: number, selected: boolean): void {
-  const hex = l.state === 'done' ? LINE_COLOR.done : l.state === 'blocked' ? LINE_COLOR.blocked : LINE_COLOR.building;
-  const st: StrokeStyle = { ink: inkHex(hex), rim: rimHex(hex), rimK: 1.1, alpha: 0.95, dash: l.state === 'done' ? 'solid' : 'dash' };
+function drawLine(b: InkBuffer, l: Pick<DrawnLine, 'points' | 'side'>, k: number, selected: boolean, dashed = false): void {
+  const st: StrokeStyle = { ink: inkHex(LINE_COLOR), rim: rimHex(LINE_COLOR), rimK: 1.1, alpha: 0.95, dash: dashed ? 'dash' : 'solid' };
   const pts = dense(l.points);
   const rail = (selected ? 4.2 : 3.2) * k;
   for (const o of [rail, -rail]) polyline(b, pts, { half: (selected ? 1.5 : 1.0) * k, shift: o }, st);
@@ -67,7 +64,7 @@ function drawLine(b: InkBuffer, l: Pick<DrawnLine, 'points' | 'side' | 'state'>,
     const len = Math.hypot(c.x - a.x, c.z - a.z);
     const en = sideNormal(a, c, l.side);
     const n = Math.max(1, Math.floor(len / 24));
-    // Teeth on the enemy side (the fortify order's crenels, closer set).
+    // Teeth on the enemy side.
     for (let j = 0; j < n; j++) {
       const t = (j + 0.5) / n;
       tick(b, { x: a.x + (c.x - a.x) * t, z: a.z + (c.z - a.z) * t }, en, rail + 1.5 * k, rail + 7 * k, 2.2 * k, solid);
@@ -173,7 +170,7 @@ export class DrawnInk {
     for (const p of this.pending) h = mix(mix(h, p.points.length + (p.tool === 'line' ? 50 : 90)), Math.round(p.points[0].x + p.points[p.points.length - 1].z));
     for (const f of w.factions) {
       if ((!spectator && f.id !== playerId) || !f.alive) continue;
-      for (const l of f.drawn?.lines ?? []) h = mix(mix(mix(h, l.id * 8 + l.state.length), l.points.length), Math.round(l.points[0].x + l.points[0].z));
+      for (const l of f.drawn?.lines ?? []) h = mix(mix(mix(h, l.id * 8), l.points.length), Math.round(l.points[0].x + l.points[0].z));
       for (const t of f.command.tasks.list) {
         h = mix(mix(mix(h, t.id * 16 + t.state.length + 3), t.axis.length), Math.round(t.axis[0].x + t.axis[t.axis.length - 1].z));
       }
@@ -191,13 +188,13 @@ export class DrawnInk {
       for (const l of f.drawn?.lines ?? []) drawLine(b, l, 1, mine && this.selected?.kind === 'line' && this.selected.id === l.id);
       for (const a of attackAxes(f)) drawAxis(b, a.points, AXIS_COLOR[a.state] ?? AXIS_COLOR.active, fc, 1, mine && this.selected?.kind === 'arrow' && this.selected.id === a.id, a.state === 'forming' || a.state === 'failed');
       if (!mine) continue;
-      for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) drawBarrage(b, m.shape, m.kind === 'player' ? BARRAGE_COLOR : LINE_COLOR.building, this.selected?.kind === 'barrage' && this.selected.id === m.id, m.state === 'waiting');
+      for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) drawBarrage(b, m.shape, m.kind === 'player' ? BARRAGE_COLOR : HQ_FIRE, this.selected?.kind === 'barrage' && this.selected.id === m.id, m.state === 'waiting');
       // (rocket salvos: solid while they fall, dashed while the order waits for a battery)
-      for (const s of f.salvo?.shots ?? []) drawBarrage(b, { a: s.at, b: s.at, halfW: s.spread || ARMS[s.arm].beatenM }, s.byPlayer ? BARRAGE_COLOR : LINE_COLOR.building, false, false);
+      for (const s of f.salvo?.shots ?? []) drawBarrage(b, { a: s.at, b: s.at, halfW: s.spread || ARMS[s.arm].beatenM }, s.byPlayer ? BARRAGE_COLOR : HQ_FIRE, false, false);
       for (const a of f.salvo?.asks ?? []) drawBarrage(b, { a: a.at, b: a.at, halfW: a.spread || ARMS[a.arm].beatenM }, BARRAGE_COLOR, false, true);
       for (const p of this.pending) {
         if (p.tool === 'barrage') { if (p.shape) drawBarrage(b, p.shape, BARRAGE_COLOR, false, true); }
-        else if (p.tool === 'line') drawLine(b, { points: p.points as V2[], side: p.side as 1 | -1, state: 'planned' }, 0.8, false);
+        else if (p.tool === 'line') drawLine(b, { points: p.points as V2[], side: p.side as 1 | -1 }, 0.8, false, true);
         else drawAxis(b, p.points, AXIS_COLOR.forming, fc, 0.8, false, true);
       }
     }
@@ -212,7 +209,7 @@ export class DrawnInk {
       return;
     }
     const r = (v: V2): string => `${Math.round(v.x)},${Math.round(v.z)}`;
-    const sig = `${p.shape ? `${r(p.shape.a)};${r(p.shape.b)};${Math.round(p.shape.halfW)};${Math.round(p.scatterM ?? 0)}` : ''}${p.tool}|${p.side}|${p.points.map(r).join(';')}|${p.badSegments?.join(',')}|${p.sites?.length}|${p.sites?.filter((s) => s.ok).length}|${p.sites?.[0]?.kind}`;
+    const sig = `${p.shape ? `${r(p.shape.a)};${r(p.shape.b)};${Math.round(p.shape.halfW)};${Math.round(p.scatterM ?? 0)}` : ''}${p.tool}|${p.side}|${p.points.map(r).join(';')}`;
     this.preview.visible = true;
     if (sig === this.previewSig) return;
     this.previewSig = sig;
@@ -220,41 +217,17 @@ export class DrawnInk {
     b.reset();
     const pts = p.points;
     if (p.tool === 'barrage') { if (p.shape) drawBarrage(b, p.shape, BARRAGE_COLOR, false, false, p.scatterM ?? 0); }
-    else if (pts.length === 1) mark(b, pts[0], { x: 1, z: 0 }, [[-6, 6], [6, 6]], { ink: LINE_COLOR.ghost, rim: DARK, alpha: 0.9 });
+    else if (pts.length === 1) mark(b, pts[0], { x: 1, z: 0 }, [[-6, 6], [6, 6]], { ink: GHOST, rim: DARK, alpha: 0.9 });
     else if (p.tool === 'arrow') drawAxis(b, pts, AXIS_COLOR.active, hex6(factionColor), 1, false, false);
     else {
-      const bad = new Set(p.badSegments ?? []);
       for (let i = 1; i < pts.length; i++) {
-        const hex = bad.has(i - 1) ? LINE_COLOR.bad : LINE_COLOR.ghost;
-        polyline(b, sampleSegment(pts[i - 1], pts[i], SAMPLE_M), { half: 1.6 }, { ink: inkHex(hex, 0.9, 0.8), rim: DARK, rimK: 1, alpha: 0.95, dash: bad.has(i - 1) ? 'dot' : 'solid' });
+        polyline(b, sampleSegment(pts[i - 1], pts[i], SAMPLE_M), { half: 1.6 }, { ink: inkHex(GHOST, 0.9, 0.8), rim: DARK, rimK: 1, alpha: 0.95 });
         const en = sideNormal(pts[i - 1], pts[i], p.side ?? 1);
         const m = { x: (pts[i - 1].x + pts[i].x) / 2, z: (pts[i - 1].z + pts[i].z) / 2 };
         // One arrowhead per segment toward the enemy side.
-        if (!bad.has(i - 1)) mark(b, m, en, [[4, 5], [6, 6], [10, 3], [16, 0.35]], { ink: inkHex(LINE_COLOR.building), rim: DARK, rimK: 0.9, alpha: 0.9 });
+        mark(b, m, en, [[4, 5], [6, 6], [10, 3], [16, 0.35]], { ink: inkHex(HQ_FIRE), rim: DARK, rimK: 0.9, alpha: 0.9 });
       }
-      for (const v of pts) mark(b, v, { x: 1, z: 0 }, [[-3.5, 3.5], [3.5, 3.5]], { ink: LINE_COLOR.ghost, rim: DARK, alpha: 0.95 });
-      for (const s of p.sites ?? []) {
-        const f = { x: Math.cos(s.facing), z: Math.sin(s.facing) };
-        if (!s.ok) {
-          // A cross: the ground refuses this work.
-          const red: StrokeStyle = { ink: LINE_COLOR.bad, rim: DARK, rimK: 0.8, alpha: 0.95 };
-          mark(b, s.pos, { x: 0.707, z: 0.707 }, [[-6, 1.1], [6, 1.1]], red);
-          mark(b, s.pos, { x: 0.707, z: -0.707 }, [[-6, 1.1], [6, 1.1]], red);
-        } else if (s.kind === 'trench' && s.start && s.end) {
-          polyline(b, [s.start, s.end], { half: 2.2 }, { ink: inkHex('#8a6f3e', 1, 1), rim: DARK, rimK: 0.6, alpha: 0.8 });
-        } else if (s.kind === 'minefield') {
-          const st: StrokeStyle = { ink: inkHex('#c8553d', 0.9, 0.8), rim: DARK, rimK: 0.6, alpha: 0.8, dash: 'dot' };
-          const a = { x: s.pos.x - f.z * 22, z: s.pos.z + f.x * 22 };
-          const c = { x: s.pos.x + f.z * 22, z: s.pos.z - f.x * 22 };
-          polyline(b, sampleSegment(a, c, SAMPLE_M), { half: 3 }, st);
-        } else {
-          // A building: a block, larger for a bunker, a chevron for a gun position.
-          const big = s.kind === 'bunker' ? 7 : 5;
-          const st: StrokeStyle = { ink: inkHex(LINE_COLOR.ghost), rim: DARK, rimK: 1, alpha: 0.95 };
-          if (s.kind === 'at_emplacement') mark(b, s.pos, f, [[-5, 6], [-2, 5], [3, 2.5], [7, 0.35]], st);
-          else mark(b, s.pos, f, [[-big, big], [big, big]], st);
-        }
-      }
+      for (const v of pts) mark(b, v, { x: 1, z: 0 }, [[-3.5, 3.5], [3.5, 3.5]], { ink: GHOST, rim: DARK, alpha: 0.95 });
     }
     swapGeometry(this.preview, b);
   }
@@ -289,8 +262,8 @@ export class DrawnInk {
       }
       g.restore();
     };
-    if (this.lineLabel) for (const l of f.drawn?.lines ?? []) plate(l.points[l.points.length >> 1], this.lineLabel(l), l.state === 'blocked' ? LINE_COLOR.blocked : LINE_COLOR.building, l.level);
-    if (this.fireLabel) for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) plate({ x: (m.shape.a.x + m.shape.b.x) / 2, z: (m.shape.a.z + m.shape.b.z) / 2 }, this.fireLabel(m), m.kind === 'player' ? BARRAGE_COLOR : LINE_COLOR.building);
+    if (this.lineLabel) for (const l of f.drawn?.lines ?? []) plate(l.points[l.points.length >> 1], this.lineLabel(l), LINE_COLOR, l.level);
+    if (this.fireLabel) for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) plate({ x: (m.shape.a.x + m.shape.b.x) / 2, z: (m.shape.a.z + m.shape.b.z) / 2 }, this.fireLabel(m), m.kind === 'player' ? BARRAGE_COLOR : HQ_FIRE);
     if (this.axisLabel) {
       for (const a of attackAxes(f)) {
         if (a.points.length < 2) continue;

@@ -11,8 +11,8 @@ export const MOMENTS = {
   taken: '', takenFree: '', lost: 'f', contest: 'f', contestOut: 'f', cut: '', ring: '', relinked: '', fresh: '',
   foeFoot: 'efd', foeTank: 'efd', duel: 'efd', tankFoot: 'efd', tankGun: 'efd', mgFire: 'efd', atFire: 'efd', mortarFire: 'efd', artyFire: 'efd', salvoFire: 'efd', assault: 'efd',
   aaPlane: 'BR', foePlane: 'BR', ownPlane: '', spotted: 'efdnm', spottedTank: 'efdnm', outnumbered: 'efdnm', upperhand: 'efdnm', retreat: '', withdraw: '', homeThreat: '', enemyCapital: 'f',
-  advance: '', tankMove: '', ride: '', desant: '', trenchQuiet: '', houseQuiet: '', woodQuiet: '', fieldQuiet: '', tankIdle: '', gunIdle: '', aaWatch: '', truckOut: '', truckBack: '',
-  engDig: '', engBridge: '', recon: '', commander: '', garrison: '', morning: '', noon: '', dusk: '', letter: '', food: '', joke: '', thought: '', veteran: '', longWar: '', gaining: '', losing: '',
+  advance: '', tankMove: '', ride: '', desant: '', houseQuiet: '', woodQuiet: '', fieldQuiet: '', tankIdle: '', gunIdle: '', aaWatch: '', truckOut: '', truckBack: '',
+  engRoad: '', engBridge: '', recon: '', commander: '', garrison: '', morning: '', noon: '', dusk: '', letter: '', food: '', joke: '', thought: '', veteran: '', longWar: '', gaining: '', losing: '',
   seaPatrol: '', seaFight: '', seaHaul: '',
 } as const;
 export type MomentKey = keyof typeof MOMENTS;
@@ -374,14 +374,14 @@ export class Reporter {
     const w = this.world;
     const out: Doing[] = [];
     if (arm === 'truck') return [[u.truckState === 'return' && u.cargo < 0.5 ? 'truckBack' : u.truckState === 'out' && u.moving ? 'truckOut' : 'food', 1.2]];
-    const digs = /digging|bridging|layingWire/.exec(u.status)?.[0];
+    const digs = /bridging|buildingRoad|buildingRail/.exec(u.status)?.[0];
     if (u.moving) {
       if (u.ridingTankId != null) out.push(['desant', 4]);
       else if (u.mounted && !GUNS.has(arm)) out.push(['ride', 2]);
       else if (arm === 'tank') out.push(['tankMove', 2]);
       else if (arm === 'recon') out.push(['recon', 3]);
       else if (ON_FOOT.has(arm) && arm !== 'commander' && !enemyNear) out.push(['advance', 2]);
-    } else if (digs && arm === 'engineer') out.push([digs === 'bridging' ? 'engBridge' : 'engDig', 4]);
+    } else if (digs && arm === 'engineer') out.push([digs === 'bridging' ? 'engBridge' : 'engRoad', 4]);
     else if (arm === 'commander') out.push(['commander', 3]);
     else if (arm === 'recon') out.push(['recon', 2]);
     else if (enemyNear) return out; // (what follows says that all is quiet)
@@ -389,7 +389,6 @@ export class Reporter {
     else if (arm === 'aa') out.push(['aaWatch', 2]);
     else if (GUNS.has(arm)) out.push(['gunIdle', 1.5]);
     else if (home) out.push(['garrison', 1.5]);
-    else if (u.coverKind === 'trench') out.push(['trenchQuiet', 2.5]);
     else if (u.coverKind === 'house') out.push(['houseQuiet', 3]);
     else if (u.coverKind === 'wood') out.push(['woodQuiet', 2.5]);
     else out.push(['fieldQuiet', 1.5]);

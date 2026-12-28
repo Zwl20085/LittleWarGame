@@ -90,16 +90,9 @@ describe('a unit he sent back to be mended', () => {
     expect(u.act6?.sentBack).toBe(true);
     return { m, u };
   };
-  it('obeys the newer order that names it: a line for the engineer, an arrow for the squad', () => {
+  it('obeys the newer order that names it: an arrow for the squad', () => {
     const h = (m: Match) => m.world.hqPos(0);
     const mid = (m: Match, k: number) => { const a = h(m); const b = m.world.hqPos(1); return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }; };
-    const e = back('engineer');
-    const p = mid(e.m, 0.2);
-    issue(e.m, { type: 'drawDefenceLine', points: [{ x: p.x - 60, z: p.z + 60 }, { x: p.x + 60, z: p.z - 60 }], template: 'trench1', unitIds: [e.u.id] });
-    expect(e.m.world.factions[0].drawn?.lines).toHaveLength(1);
-    expect(e.u.act6?.sentBack ?? false).toBe(false);
-    run(e.m, 2);
-    expect(e.u.behavior).toBe('advance');
     const s = back('infantry');
     issue(s.m, { type: 'drawAttackArrow', points: [mid(s.m, 0.1), mid(s.m, 0.4)], unitIds: [s.u.id] });
     expect(s.u.act6?.sentBack ?? false).toBe(false);
@@ -155,8 +148,7 @@ describe('in fog', () => {
     m.frontView!.ownerAt = (p) => { judged++; return own(p); };
     m.front.ownerAt = () => { throw new Error('the true field'); };
     const h = w.hqPos(0);
-    issue(m, { type: 'layMines', pos: { x: h.x + 200, z: h.z }, facing: 0 },
-      { type: 'drawDefenceLine', points: [{ x: h.x + 150, z: h.z - 100 }, { x: h.x + 150, z: h.z + 100 }], template: 'trench1' });
+    issue(m, { type: 'drawDefenceLine', points: [{ x: h.x + 150, z: h.z - 100 }, { x: h.x + 150, z: h.z + 100 }] });
     expect(judged).toBeGreaterThan(1);
   });
 });

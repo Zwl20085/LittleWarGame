@@ -1,6 +1,5 @@
 import type { CapitalDefenceRules } from '../data/types';
 import { perimeterBearings } from './capitalTown';
-import { askLabour } from './fortplans';
 import { bindOccupant, enemyNear, placeStructure, STRUCT } from './structures';
 import type { Faction, Fort } from './types';
 import { type V2 } from './vec';
@@ -14,7 +13,7 @@ import { capitalVisionRadius } from './visionSettlements';
  * `strongpoint`, `permanent`) at `radius_m` around every capital, each holding a fixed MG crew
  * (fires its own MG through the slits; the concrete takes most of every hit and small arms cannot
  * break it, so it must be stormed by armour or heavy guns), plus a fixed artillery position
- * behind the capital. Engineers repair it (worksTiers.tierStep; jobs here); a dead crew is
+ * behind the capital. Its crews repair it while no enemy is near; a dead crew is
  * replaced after `crew_respawn_seconds` while its strongpoint stands and no enemy is close. The
  * home guard may man the second slot. Flag: `capital_defence.enabled`.
  *
@@ -120,12 +119,21 @@ export function ringSupported(world: World, owner: number): boolean {
   return mine >= share * mean;
 }
 
-/** Once per second: replace dead crews, re-seat crews in repaired strongpoints. */
+/** The ring mends itself while the side can keep it up and no enemy is on it. */
+function mend(world: World, r: CapitalDefenceRules): void {
+  for (const w of world.forts) {
+    if (!w.permanent || w.hp >= w.maxHp || !world.factions[w.owner]?.alive || !ringSupported(world, w.owner) || enemyNear(world, w.owner, w.pos, STRUCT.noBuildEnemyM)) continue;
+    w.hp = Math.min(w.maxHp, w.hp + r.repair_hp_per_second);
+  }
+}
+
+/** Once per second: mend the ring, replace dead crews, re-seat crews in repaired strongpoints. */
 export function capitalDefenceSecond(world: World): void {
   notePeaks(world);
   const r = perimeterOn(world);
   const list = posts.get(world);
   if (!r || !list) return;
+  mend(world, r);
   for (const p of list) {
     const f = world.factions[p.owner];
     if (!f?.alive) continue;
@@ -152,18 +160,6 @@ export function capitalDefenceSecond(world: World): void {
     spawnCrew(world, f, p);
   }
 }
-
-/** Per HQ think (fortplans.planStructures): engineers repair damaged strongpoints when the enemy is not on them. */
-export function planPerimeterRepair(world: World, f: Faction): void {
-  if (!perimeterOn(world) || !f.alive || !ringSupported(world, f.id)) return;
-  for (const site of perimeterOf(world, f.id)) {
-    if (site.hp >= site.maxHp || enemyNear(world, f.id, site.pos, STRUCT.noBuildEnemyM)) continue;
-    askLabour(world, [site]);
-  }
-}
-
-/** Damaged strongpoints waiting for engineers (fortplans.requestEngineers). */
-export const perimeterSitesWaiting = (world: World, f: Faction): number => (perimeterOn(world) && ringSupported(world, f.id) ? perimeterOf(world, f.id).filter((w) => w.hp < w.maxHp * 0.8).length : 0);
 
 /**
  * Observation ring radius (m) shown for this match (0 in open mode). 5.1: one mechanism with the

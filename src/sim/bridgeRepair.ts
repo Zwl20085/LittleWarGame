@@ -87,7 +87,7 @@ export function creditRepair(world: World, fort: Fort, seconds: number): void {
 /** Every live repair site keeps one engineer; the first job there is, so with none free one is taken off a works job. */
 export const repairNeeds = (world: World): Need[] => world.forts
   .filter((f) => f.repairOf !== undefined && liveRepair(f, f.repairOf))
-  .map((f) => ({ kind: 'repair', owner: f.owner, targets: [{ id: f.id, pos: f.pos }], want: 1, reachM: BRIDGE_REPAIR.workerM, takesWorks: true }));
+  .map((f) => ({ kind: 'repair', owner: f.owner, targets: [{ id: f.id, pos: f.pos }], want: 1, reachM: BRIDGE_REPAIR.workerM }));
 
 /** What a group's engineers are sent to (engineering.ts BridgeSite with the site id). */
 export interface RepairSite {

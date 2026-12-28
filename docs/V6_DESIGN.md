@@ -520,10 +520,9 @@ pincer is switched off.
 
 ### 4.5 Engineers
 Engineers become the unit that changes the map:
-- build works along drawn lines: trench levels, wire, AT obstacles, MG nests, gun pits, turret groups;
 - build pontoon bridges at fordable stretches and repair blown bridges;
 - **blow bridges** (animation of the span collapsing; the wreck is cleared by rebuilding);
-- clear wire and wrecks during an attack.
+- build and extend railways (section 8, decision 11).
 
 As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGINEER_AB`):
 - **Demolition** (`demolition.ts`): order *prepare* on a held, standing bridge (cost and time from the table, an
@@ -541,7 +540,7 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   front works > wire > upgrades > rear); idle engineers take the best job in reach; the engineering panel shows it.
 
 ### 4.6 Buildings and cities
-- Infantry can garrison buildings (cover like a trench level 2, with firing arcs).
+- Infantry can garrison buildings (with firing arcs).
 - Buildings have hit points, collapse to rubble under artillery, and rubble is still light cover.
 - Cities grow; **streets three times wider** so units can fight inside; city blocks become sectors
   of their own.
@@ -727,6 +726,10 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
    it. Not met by the last measured war (after-30min, seed 7, old structure): 4 % in minutes 0 - 5, 44 % in 5 - 10, 52 % in
    10 - 15, 26 % in 15 - 30 (`BALANCE_SPEC.md` 8.2). LEFT FOR THE BALANCE ROUND (owner, 2026-12-25): no longer a gate for
    any change to the structure, and nothing is tuned for it before that round.
+
+11. **No field works** (owner, 2026-12-28): trenches, pits, wire, mines, belts and fortified zones are gone, dug by engineers or
+   by the infantry; sections above that speak of them are history. The engineers build and extend railways instead. The
+   capitals keep the pillboxes and strongpoints they start with. A drawn defence line is an order to hold there.
 
 ## 9. Risks
 

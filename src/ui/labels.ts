@@ -49,7 +49,7 @@ export function pincerSign(f: Pick<Faction, 'forcePlan'>): { label: string; at: 
   return { label: t('op.pincer.sealed'), at: { x: c.reduce((n, p) => n + p.x, 0) / 3, z: c.reduce((n, p) => n + p.z, 0) / 3 } };
 }
 
-/** Where a point is, for the lists of works: with the battle groups the nearest group, else the nearest front. */
+/** Where a point is, for the lists: with the battle groups the nearest group, else the nearest front. */
 export function nearestBodyLabel(world: World, owner: number, at: V2): string | null {
   let best: BattleGroup | null = null;
   for (const g of groupsOf(world, owner)) if (g.members.length > 0 && (!best || Math.hypot(g.centre.x - at.x, g.centre.z - at.z) < Math.hypot(best.centre.x - at.x, best.centre.z - at.z))) best = g;

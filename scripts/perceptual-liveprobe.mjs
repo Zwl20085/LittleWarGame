@@ -138,7 +138,7 @@ export function installLiveProbe() {
   const root = (o, l) => { if (o) roots.set(o, l); };
   root(tv.group, 'ground/terrain'); root(tv.water?.mesh, 'water'); root(tv.vegetation?.group, 'vegetation'); root(tv.scatter, 'scatter');
   root(tv.settlements?.group, 'settlements (4.x)'); root(tv.cover?.group, 'ground cover'); root(r.buildingArt?.group, 'buildings');
-  root(r.units.group, 'units'); root(r.effects.group, 'effects (scene)'); root(r.fieldWorks.group, 'field works'); root(r.structureViews.group, 'structures');
+  root(r.units.group, 'units'); root(r.effects.group, 'effects (scene)'); root(r.structureViews.group, 'structures');
   root(r.extraViews.group, 'econ structures'); root(r.railField.group, 'rail'); root(r.objectiveMarkers.group, 'markers'); root(r.ink, 'ink');
   root(r.effects.sys.pass?.halfScene, 'fx translucent'); root(r.effects.sys.pass?.fullScene, 'fx translucent');
   const ownerOf = (o) => {

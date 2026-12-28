@@ -12,7 +12,6 @@ import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer } from './unitContext';
 import { FRONTAGE } from '../sectorTable';
-import { refreshTrenchSlot } from '../trenchSlots';
 import { hostileMask } from '../spatial';
 
 /**
@@ -30,7 +29,7 @@ export const PLACE = {
   fieldM: 250,
   /** An enemy (or the objective) in weapon range and sight: for a unit that is there to fire, that goes before cover. */
   wFire: 2,
-  /** The trench, pit or house it is in, against one it would have to walk to. */
+  /** The pillbox or house it is in, against one it would have to walk to. */
   wKeep: 0.6,
   /** Nearest enemies looked at; a place reaches an enemy this share of the range away. */
   foes: 8, rangeK: 0.95,
@@ -89,7 +88,7 @@ function reachFrom(c: Ctx, p: V2, foes: readonly Unit[], aim: V2 | null): number
  */
 export function outOfReach(c: Ctx): boolean {
   if (!isFireTask(c) || !c.act?.settled || !c.inside || c.target || c.hit || c.housed || c.crossing) return false;
-  if (c.task!.role !== 'base' && !inOpen(c.world, c.u)) return false; // (who holds a line waits in its trench for him to come)
+  if (c.task!.role !== 'base' && !inOpen(c.world, c.u)) return false; // (who holds a line waits under cover for him to come)
   const foe = foesInReachOf(c)[0];
   if (!foe) return false;
   const seen = c.act.lookedAt;
@@ -122,8 +121,7 @@ export function choosePlace(c: Ctx, off: V2 | null = null): V2 | null {
   const aim = guns || foes.length > 0 ? null : aimOf(c);
   const range = u.primary?.range ?? 100;
   const fires = isFireTask(c);
-  refreshTrenchSlot(world, u); // (its cadence is half a second: a squad that has just stopped, or been placed, would not know its own trench)
-  // The work it stands in (a bay it holds is no candidate: it counts as taken, by the unit itself).
+  // The work it stands in (it is no candidate: it counts as taken, by the unit itself).
   if (!isTank(u) && c.inside && !off && !inOpen(world, u)) pts.push({ p: { x: u.pos.x, z: u.pos.z }, worth: coverWorth(world, u, u.pos, c.threat, true) + PLACE.wKeep });
   const mid = middle(area);
   let best: V2 | null = null;

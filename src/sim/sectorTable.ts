@@ -70,21 +70,13 @@ export const SECTORS = {
   bendM: 150,
   /** Threatened (the block's reserve comes): known enemy opposite above this x the value of our troops round the sector. */
   threatRatio: 1.2,
-  /** Outmatched (0: never): above this x, with the enemy within fallTriggerM of the line: the sector falls back one step (the one with own trench bays, else the middle one), at most every fallEveryS. fallHoldS: how long its squads count as falling back (sectors.ts). */
+  /** Outmatched (0: never): above this x, with the enemy within fallTriggerM of the line: the sector falls back one step (the middle one), at most every fallEveryS. fallHoldS: how long its squads count as falling back (sectors.ts). */
   outmatchRatio: 2.5,
   fallTriggerM: 250,
   // ---- depth: local reserves
   /** … read within `oppositeM` of the point `oppositeAheadM` ahead of the sector's middle. */
   oppositeAheadM: 150,
   oppositeM: 320,
-
-  // ---- posts
-
-  // ---- dig-in
-  /** The dug line costs this much production (WORKS.trench.costP is the paid price). */
-  autoDigCostP: 0,
-  /** No dig-in with a known armed enemy this near (m). */
-  digEnemyM: 120,
 
   // ---- reports
   /** A friendly combat unit within this of a piece of line covers it (m): half a sector. */

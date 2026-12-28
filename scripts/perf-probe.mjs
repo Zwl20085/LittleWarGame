@@ -68,7 +68,7 @@ for (const [view, setup] of [
   await withToggle('terrain hidden', () => { window.__game.renderer.terrainView.group.visible = false; }, () => { window.__game.renderer.terrainView.group.visible = true; });
   await withToggle('scatter hidden', () => { window.__game.renderer.terrainView.scatter.visible = false; window.__game.renderer.terrainView.scatter.__force = true; }, () => { window.__game.renderer.terrainView.scatter.__force = false; });
   await withToggle('effects hidden', () => { window.__game.renderer.effects.group.visible = false; }, () => { window.__game.renderer.effects.group.visible = true; });
-  await withToggle('fieldworks+arrows hidden', () => { const r = window.__game.renderer; r.fieldWorks.group.visible = false; r.opArrows.mesh.visible = false; }, () => { const r = window.__game.renderer; r.fieldWorks.group.visible = true; r.opArrows.mesh.visible = true; });
+  await withToggle('arrows hidden', () => { const r = window.__game.renderer; r.opArrows.mesh.visible = false; }, () => { const r = window.__game.renderer; r.opArrows.mesh.visible = true; });
   await withToggle('objective markers hidden', () => { window.__game.renderer.objectiveMarkers.group.visible = false; }, () => { window.__game.renderer.objectiveMarkers.group.visible = true; });
   await withToggle('matrixAutoUpdate off (scene)', () => { window.__game.renderer.scene.traverse((o) => { o.__mau = o.matrixAutoUpdate; o.matrixAutoUpdate = false; }); }, () => { window.__game.renderer.scene.traverse((o) => { if (o.__mau !== undefined) o.matrixAutoUpdate = o.__mau; }); });
 }

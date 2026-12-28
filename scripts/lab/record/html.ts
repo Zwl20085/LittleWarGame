@@ -14,7 +14,7 @@ const SIDE = (s: string): string => (s === '-1' ? '无' : `${ROMAN[Number(s)] ??
 const NAMES: Readonly<Record<string, string>> = {
   [WORKS]: '固定工事', [OTHER]: '地雷/坍塌', friendly: '友军误伤', surrendered: '投降', evacuated: '撤离', collapse: '坍塌', mine: '地雷', grenade: '手榴弹', ap_grenade: '反坦克手榴弹', total: '合计',
   foot: '步兵类', tank: '坦克', rest: '其他',
-  pillbox: '碉堡内', house: '房屋内', trench: '战壕', pit: '掩体', near: '墙边/林地', riding: '乘车', open: '开阔地', moving: '移动', fleeing: '溃逃', back: '后撤', standing: '静止', down: '卧倒', front: '正面', side: '侧面', rear: '背面',
+  pillbox: '碉堡内', house: '房屋内', near: '墙边/林地', riding: '乘车', open: '开阔地', moving: '移动', fleeing: '溃逃', back: '后撤', standing: '静止', down: '卧倒', front: '正面', side: '侧面', rear: '背面',
 };
 const HEADS: Readonly<Record<KeyKind, string>> = { killer: '攻击方', class: '兵种', weapon: '武器', band: '距离 m', place: '掩护', motion: '状态', plate: '部位', cause: '原因', side: '阵营', time: '起始' };
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;

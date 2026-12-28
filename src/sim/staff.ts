@@ -11,7 +11,6 @@ import { preparationOf } from './groups/groupFires';
 import { groupsOf } from './groups/battleGroups';
 import type { UnitTask } from './groups/contracts';
 import type { PlanMemory } from './groups/forcePlan';
-import { copyTrenchMask, trenchMask, trenchRev } from './navWorks';
 import { judgeForce, type Judgement } from './groups/forcePlanInput';
 import { stormsCapital } from './groups/storms';
 import { copyReports, infiltrationReports } from './infiltration';
@@ -53,8 +52,8 @@ const U = { id: 0, owner: 1, def: 2, upg: 3, x: 4, z: 5, y: 6, heading: 7, hp: 8
 const U_STRIDE = 17;
 const FLAG = { fixed: 1, routing: 2, wavering: 4, moving: 8, mounted: 16, aboard: 32, garrison: 64, task: 128, move: 256 } as const;
 /** One work in the ask. */
-const W = { id: 0, owner: 1, kind: 2, x: 3, z: 4, facing: 5, hp: 6, maxHp: 7, progress: 8, occupant: 9, bay: 10, tier: 11, ax: 12, az: 13, bx: 14, bz: 15 } as const;
-const W_STRIDE = 16;
+const W = { id: 0, owner: 1, kind: 2, x: 3, z: 4, facing: 5, hp: 6, maxHp: 7, progress: 8, occupant: 9, ax: 10, az: 11, bx: 12, bz: 13 } as const;
+const W_STRIDE = 14;
 
 /** Cells of the terrain as they are now in a box (inclusive), for a copy that has a ground of its own. */
 interface GroundPatch { readonly i0: number; readonly j0: number; readonly nx: number; readonly nz: number; readonly ground: Uint8Array; readonly heights: Float32Array; readonly water: Float32Array }
@@ -91,8 +90,6 @@ export interface StaffAsk {
   readonly ground: { readonly boxes: [V2, V2][]; readonly patches?: GroundPatch[]; readonly bridges?: { list: Bridge[]; rev: number } };
   readonly cuts?: { readonly cut: Uint8Array; readonly state: Uint8Array; readonly version: number };
   readonly collapsed?: number[];
-  /** Where finished trenches cost vehicles their way (navWorks.ts), when that has changed. */
-  readonly trenches?: Uint8Array;
 }
 
 export interface StaffAnswer extends Judgement {
@@ -112,10 +109,10 @@ export interface StaffDesk {
 // ------------------------------------------------------------------------------------------------ the war's side
 
 /** What the copy has been told already of the things that seldom change. */
-interface Told { changes: number; bridges: number; cuts: number; collapsed: number; trenches: number; objectives: number; lines: number; readonly front: (FrontInfo | undefined)[] }
+interface Told { changes: number; bridges: number; cuts: number; collapsed: number; objectives: number; lines: number; readonly front: (FrontInfo | undefined)[] }
 interface Office { desk: StaffDesk; told: Told; readonly open: Map<number, { readonly tick: number; answer?: StaffAnswer }> }
 const offices = new WeakMap<World, Office>();
-const nothingTold = (): Told => ({ changes: 0, bridges: 0, cuts: 0, collapsed: 0, trenches: 0, objectives: -1, lines: -1, front: [] });
+const nothingTold = (): Told => ({ changes: 0, bridges: 0, cuts: 0, collapsed: 0, objectives: -1, lines: -1, front: [] });
 
 /** Who judges for this war from now on (before its first look; without it: the same thread, on a copy of this world). */
 export function setStaff(world: World, desk: StaffDesk): void {
@@ -194,7 +191,7 @@ function packForts(world: World): StaffAsk['forts'] {
     let kind = kinds.indexOf(w.kind);
     if (kind < 0) kind = kinds.push(w.kind) - 1;
     rows[o + W.id] = w.id; rows[o + W.owner] = w.owner; rows[o + W.kind] = kind; rows[o + W.x] = w.pos.x; rows[o + W.z] = w.pos.z; rows[o + W.facing] = w.facing;
-    rows[o + W.hp] = w.hp; rows[o + W.maxHp] = w.maxHp; rows[o + W.progress] = w.progress; rows[o + W.occupant] = w.occupant ?? -1; rows[o + W.bay] = w.bayId ?? -1; rows[o + W.tier] = w.tier ?? -1;
+    rows[o + W.hp] = w.hp; rows[o + W.maxHp] = w.maxHp; rows[o + W.progress] = w.progress; rows[o + W.occupant] = w.occupant ?? -1;
     rows[o + W.ax] = w.start?.x ?? NaN; rows[o + W.az] = w.start?.z ?? NaN; rows[o + W.bx] = w.end?.x ?? NaN; rows[o + W.bz] = w.end?.z ?? NaN;
     if (w.occupants) occupants.push([w.id, w.occupants]);
     o += W_STRIDE;
@@ -222,9 +219,6 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
   const fallen = razedOf(world.terrain).size;
   const collapsed = fallen !== told.collapsed ? collapsedList(world).slice(told.collapsed) : undefined;
   told.collapsed = fallen;
-  const dug = trenchRev(world.terrain);
-  const trenches = dug !== told.trenches ? trenchMask(world.terrain) : undefined;
-  told.trenches = dug;
   const info = world.frontInfo[f.id];
   const front = info && told.front[f.id] !== info ? { cells: [], enemyDist: info.enemyDist, nx: info.nx, nz: info.nz, cell: info.cell } : undefined;
   told.front[f.id] = info;
@@ -246,7 +240,7 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
     defence: f.command.defence, m, prep, reports: infiltrationReports(f),
     visible: Int32Array.from(world.visibleTo[f.id]), lastSeen: Array.from(world.lastSeen[f.id], ([id, s]): [number, number, number, number] => [id, s.tick, s.pos.x, s.pos.z]),
     pacts: world.pacts, hostile: world.hostile, front,
-    ground: { boxes, ...(ownGround ? { patches: boxes.map((b) => groundPatch(world.terrain, b)), bridges } : {}) }, cuts, collapsed, trenches,
+    ground: { boxes, ...(ownGround ? { patches: boxes.map((b) => groundPatch(world.terrain, b)), bridges } : {}) }, cuts, collapsed,
   };
   told.objectives = os.length;
   told.lines = lines?.length ?? -1;
@@ -309,7 +303,6 @@ export class StaffCopy {
       l.state.set(ledger(of).state);
       l.cutVersion = bridgeCutVersion(of);
       copyCollapsed(w, collapsedList(of), false);
-      copyTrenchMask(terrain, trenchMask(of.terrain));
       w.frontInfo = [...of.frontInfo];
     } else {
       this.world = new World(data, config, map && { map });
@@ -382,7 +375,6 @@ export class StaffCopy {
       l.state.set(ask.cuts.state);
       l.cutVersion = ask.cuts.version;
     }
-    if (ask.trenches) copyTrenchMask(t, ask.trenches);
     for (const [a, b] of ask.ground.boxes) w.onTerrainChanged!(a, b);
   }
 
@@ -410,7 +402,7 @@ export class StaffCopy {
       const id = rows[o + W.id];
       list.push({
         id, owner: rows[o + W.owner], kind: kinds[rows[o + W.kind]], pos: { x: rows[o + W.x], z: rows[o + W.z] }, facing: rows[o + W.facing], start: at(W.ax), end: at(W.bx),
-        hp: rows[o + W.hp], maxHp: rows[o + W.maxHp], progress: rows[o + W.progress], occupant: none(W.occupant) ?? null, bayId: none(W.bay), tier: none(W.tier), occupants: inside.get(id),
+        hp: rows[o + W.hp], maxHp: rows[o + W.maxHp], progress: rows[o + W.progress], occupant: none(W.occupant) ?? null, occupants: inside.get(id),
       });
     }
     replace(w.forts, list);

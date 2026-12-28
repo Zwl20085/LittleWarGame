@@ -130,7 +130,7 @@ export function pontoonNeeds(world: World): Need[] {
   const out: Need[] = [];
   for (const [id, o] of orders.get(world) ?? []) {
     const fort = world.fortById(id);
-    if (fort && livePontoon(fort) && fort.progress < 1) out.push({ kind: 'pontoon', owner: fort.owner, targets: [{ id, pos: fort.pos }], want: PONTOON_ORDER.workers, reachM: PONTOON_ORDER.workerM, hands: o.hands, takesWorks: true });
+    if (fort && livePontoon(fort) && fort.progress < 1) out.push({ kind: 'pontoon', owner: fort.owner, targets: [{ id, pos: fort.pos }], want: PONTOON_ORDER.workers, reachM: PONTOON_ORDER.workerM, hands: o.hands });
   }
   return out;
 }

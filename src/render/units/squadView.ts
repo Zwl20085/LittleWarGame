@@ -17,8 +17,6 @@ import { HALF_LOD, MEMBER_STRIDE, UnitArt } from './unitArt';
 import { keepMenOnDeck } from './deckMen';
 import { ppmAt } from './lod';
 import { tightSlots, tightStateOf, tightWeight } from './squadTight';
-import { bayFacingFor, layBay, TRENCH_POSE, trenchIndex } from '../trenchPose';
-import { bayCurrent, bayFacing, bayManX, bayManZ, cachedBay, clearBay, trenchSink } from './trenchView';
 import { markEnd, markStart } from './syncMarks';
 import type { UnitView } from './unitView';
 import { CORPSE_LIFT, WALKING, type ViewHost } from './viewHost';
@@ -206,28 +204,6 @@ function spreadFrame(h: ViewHost, v: UnitView, n: number, dt: number, art: Soldi
   return true;
 }
 
-/** Drawn sink of a man in a bay (units/trenchView.ts; constant, read once). */
-const TRENCH_SINK = trenchSink();
-/** The bay layout's index and squad (module scratch: no closure per squad per frame). */
-let _bayIndex: ReturnType<typeof trenchIndex> = null;
-let _bayUnit: Unit | null = null;
-const layoutBay = (x: number, z: number, n: number, out: Float64Array, o: number): number => {
-  const i = layBay(_bayIndex!, x, z, _bayUnit!.id, n, _bayUnit!.vseed, out, o);
-  return i < 0 ? NaN : bayFacingFor(_bayIndex!, i, _bayUnit!.owner);
-};
-
-/** Is halted squad v (unit u) standing in a finished trench bay? Laid out and cached per view (units/trenchView.ts). */
-function inBay(h: ViewHost, v: UnitView, u: Unit): boolean {
-  // No works at all (and the units' test worlds, which carry none): nothing to look up.
-  const ix = trenchIndex(h.world);
-  if (!ix) return false;
-  _bayIndex = ix;
-  _bayUnit = u;
-  // A new layout (a bay finished, a neighbour arrived) must not reuse last frame's matrices.
-  if (!bayCurrent(v.bay, v.x, v.z, ix.token, v.members)) v.settled = false;
-  return cachedBay(v.bay, v.x, v.z, ix.token, v.members, layoutBay);
-}
-
 /** The 4.x batches of a squad without art (module scratch, refilled per squad; read only on that path). */
 const _b4x: { stand: InstanceBatch | null; kneel: InstanceBatch | null; lead: InstanceBatch | null; gun: InstanceBatch | null } = { stand: null, kneel: null, lead: null, gun: null };
 
@@ -280,10 +256,8 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   else if (u.moving) trail.pushFrom(ti);
   const target = u.targetId !== null ? w.unitAlive(u.targetId) : null;
   // 5.2: a halted squad in a fight is laid out along its cover, by its combat state (squadCover.ts).
-  // 5.1: a halted squad in a finished trench bay stands in the cut, facing its enemy side (units/trenchView.ts).
-  const bay = !moving && inBay(h, v, u);
   const toFoe = target ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : u.face ?? v.heading;
-  const lay = bay ? null : takePlace(v.lay, state, !moving, v.x, v.z, u.coverKind ?? 'none', u.frontageM && u.frontDir !== undefined ? u.frontDir : toFoe, u.frontageM ?? 0, v.members);
+  const lay = takePlace(v.lay, state, !moving, v.x, v.z, u.coverKind ?? 'none', u.frontageM && u.frontDir !== undefined ? u.frontDir : toFoe, u.frontageM ?? 0, v.members);
   if (lay !== v.lay) v.settled = false;
   v.lay = lay;
   const fights = lay !== null;
@@ -293,16 +267,14 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   const sit: Situation = u.moraleState === 'pinned' ? 'pinned'
     : fights || (target && !moving) || u.moraleState === 'suppressed' ? 'engaged'
       : moving ? (w.terrain.groundAt(v.x, v.z) === Ground.Road ? 'road' : 'moving') : 'idle';
-  if (moving) clearBay(v.bay);
   // (6.0: a deployed squad's line lies across the way its sector faces.)
-  const face = bay ? bayFacing(v.bay) : u.frontageM && u.frontDir !== undefined ? u.frontDir : fights || (target && (sit === 'engaged' || sit === 'pinned')) ? toFoe : v.heading;
+  const face = u.frontageM && u.frontDir !== undefined ? u.frontDir : fights || (target && (sit === 'engaged' || sit === 'pinned')) ? toFoe : v.heading;
   // Halted squads re-face only on a real change (keeps the static matrix cache valid).
   if (moving || !v.drawn || Math.abs(wrapAngle(face - v.patternFace)) > (lay ? 0.2 : 0.04)) v.patternFace = face;
-  const pattern = bay ? 'trench' : fights ? `cover-${kind}` : choosePattern(u.vseed, sit);
+  const pattern = fights ? `cover-${kind}` : choosePattern(u.vseed, sit);
   const n = v.ride > 0 && u.mounted ? menOut(v.ride, v.members) : v.members; // (getting on its trucks: convoy.stepRide)
-  // 6.0: a squad deployed over its frontage (sim/squadFrontage.ts) is drawn in its fire teams along the line; in a bay
-  // the men stand in the middle team's bay.
-  const frontage = bay ? 0 : lay ? lay.frontageM : u.frontageM ?? 0;
+  // 6.0: a squad deployed over its frontage (sim/squadFrontage.ts) is drawn in its fire teams along the line.
+  const frontage = lay ? lay.frontageM : u.frontageM ?? 0;
   const layout = frontage > 0 ? `${pattern}:f${frontage}` : pattern;
   // (who is hit leaves his place empty: the others do not close up under fire)
   const places = lay ? Math.max(n, lay.n) : n;
@@ -313,9 +285,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
     v.settled = false;
     if (lay) coverSlots(kind, places, u.vseed, false, _tight);
     for (let k = 0; k < n; k++) {
-      // In a bay the men's places come from the bay layout (trenchView.ts); these only order them.
-      if (pattern === 'trench') { _slot[0] = 0; _slot[1] = (k - (n - 1) / 2) * TRENCH_POSE.stepM; }
-      else if (fights) { _slot[0] = _tight[k * 2]; _slot[1] = _tight[k * 2 + 1]; }
+      if (fights) { _slot[0] = _tight[k * 2]; _slot[1] = _tight[k * 2 + 1]; }
       else slot(pattern as Pattern, k, n, u.vseed, _slot);
       if (frontage > 0) _slot[1] = _slot[1] * TEAM_TIGHT + (((k % FRONTAGE.teams) + 0.5) / FRONTAGE.teams - 0.5) * frontage;
       v.goal[k * 2] = _slot[0];
@@ -340,8 +310,8 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   if (art) h.art!.squadLodOf(art, v, n);
   const firing = firingMask(art !== undefined && u.lastFiredAt > w.time - FIRING_S, n, u.vseed, w.time);
   const drawn = `${sit}:${state}:${kind}`;
-  // 5.1: men walk to their squad's tight slots at the mid zoom (squadTight.ts), not in a bay.
-  const tw = art && !bay ? tightWeight(ppmAt(h.art!.lod, v.x, v.y, v.z)) : 0;
+  // 5.1: men walk to their squad's tight slots at the mid zoom (squadTight.ts).
+  const tw = art ? tightWeight(ppmAt(h.art!.lod, v.x, v.y, v.z)) : 0;
   if (art && moving && u.moving && spreadFrame(h, v, n, dt, art, blobs)) return;
   if (v.settled && v.drawn && !moving && v.cacheSpread === tw && v.cacheN === n && v.cacheSit === drawn && v.cacheX === v.x && v.cacheZ === v.z && v.cacheFace === restFace) {
     if (art) {
@@ -394,19 +364,13 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   }
   else {
     for (let k = 0; k < n; k++) {
-      // In a bay the men stand on the drawn floor of the bay chain (trenchPose.ts layBay).
-      if (bay) {
-        _tgt[k * 2] = bayManX(v.bay, k);
-        _tgt[k * 2 + 1] = bayManZ(v.bay, k);
-        continue;
-      }
       const fwd = goal[k * 2];
       const right = goal[k * 2 + 1];
       _tgt[k * 2] = atX + ca * fwd - sa * right;
       _tgt[k * 2 + 1] = atZ + sa * fwd + ca * right;
     }
   }
-  if (!bay) keepMenOnDeck(w.terrain, atX, atZ, _tgt, n); // 5.1: nobody walks beside a bridge
+  keepMenOnDeck(w.terrain, atX, atZ, _tgt, n); // 5.1: nobody walks beside a bridge
   for (let k = 0; k < n; k++) {
     const tx = _tgt[k * 2];
     const tz = _tgt[k * 2 + 1];
@@ -448,12 +412,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
       tilt = p === 'prone' ? -1.25 : 0;
       lift = p === 'prone' ? 0.2 * SOLDIER_SCALE : 0;
     }
-    if (bay) {
-      // On the fire step: everyone stands (kneeling or prone men would vanish into the cut).
-      kneel = false;
-      tilt = 0;
-      lift = 0;
-    } else if (kneel && !fights && k === 1 && v.spec.gunner) {
+    if (kneel && !fights && k === 1 && v.spec.gunner) {
       // The LMG gunner goes prone behind his gun instead of kneeling.
       kneel = false;
       tilt = -1.25;
@@ -468,7 +427,6 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
       h.groundInto(gc, k * 3);
       gy = gc[k * 3 + 2];
     }
-    if (bay) gy -= TRENCH_SINK;
     if (art) {
       // Authored soldier: the pose comes from the animation clips, not from tilt and lift.
       const posture = tilt < -1 ? 'prone' : kneel ? 'kneel' : 'stand';

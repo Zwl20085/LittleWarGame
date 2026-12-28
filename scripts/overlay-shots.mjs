@@ -96,7 +96,7 @@ function dump() {
   const g = window.__game; const r = g.renderer; const w = g.match.world;
   const verts = (m) => m?.geometry?.attributes?.position?.count ?? 0;
   const factions = w.factions.map((f) => ({
-    id: f.id, color: f.color, alive: f.alive, zones: (f.zones ?? []).length,
+    id: f.id, color: f.color, alive: f.alive,
     groups: (f.groups?.list ?? []).map((x) => ({ id: x.id, kind: x.kind, n: x.members.length, task: x.task?.kind ?? null, op: x.task?.opId ?? null, axis: x.task?.axis?.length ?? 0 })),
   }));
   return {

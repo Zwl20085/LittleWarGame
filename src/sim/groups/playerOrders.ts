@@ -1,15 +1,14 @@
 import { endSentBack } from './unitContext';
 import { isDry } from './groupAmmo';
-import { checkAxis } from '../drawnAxis';
+import { checkAxis, checkLine, lineSide, type LineOrderFail } from '../drawnAxis';
 import { AXIS } from '../commandTable';
-import { sideNormal, type DrawnLine } from '../drawnOrders';
+import { drawnOf, sideNormal, type DrawnLine } from '../drawnOrders';
 import { levelNum, type Level } from '../orderPriority';
 import { strengthAt, unitValue } from '../strength';
 import { openTask, setTask as setBoardTask, type Task } from '../tasks';
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
-import { clearDuty } from '../engineerDuty';
 import { fieldUnit, groupOf, groupsOf, GROUPS, registerOf, setTask } from './battleGroups';
 import { type BattleGroup, type Level as TaskLevel } from './contracts';
 import { sizeArrow } from './forcePlanInput';
@@ -117,7 +116,7 @@ function giveArrow(world: World, f: Faction, t: Task, gs: readonly BattleGroup[]
   });
 }
 
-export type Arrow6Result = { ok: true; task: Task; groups: number; refused: number } | { ok: false; reason: 'BAD_VALUE' | 'DRAW_OFF' | 'OUT_OF_BOUNDS' | 'AXIS_SHORT' | 'TOO_LONG' | 'UNREACHABLE' | 'NO_FORCE' };
+export type Arrow6Result = { ok: true; task: Task; groups: number; refused: number } | { ok: false; reason: 'BAD_VALUE' | 'OUT_OF_BOUNDS' | 'AXIS_SHORT' | 'TOO_LONG' | 'UNREACHABLE' | 'NO_FORCE' };
 
 /**
  * The player draws an attack arrow. `refused`: groups that stayed with a command of his of a higher level.
@@ -230,13 +229,24 @@ function giveLine(world: World, f: Faction, line: DrawnLine, gs: readonly Battle
   });
 }
 
+/** The player has drawn a defence line: the record, and the groups that hold it. `flip`: the enemy is on its other side. */
+export function openLine6(world: World, f: Faction, points: readonly V2[], flip = false): { ok: true; line: DrawnLine } | { ok: false; reason: LineOrderFail } {
+  const bad = checkLine(world, points);
+  if (bad) return { ok: false, reason: bad };
+  const d = drawnOf(f);
+  const pts = points.map((p) => ({ x: p.x, z: p.z }));
+  const line: DrawnLine = { id: d.seq++, points: pts, side: lineSide(world, f.id, pts, flip), createdAt: world.time };
+  d.lines = [...d.lines, line];
+  const n = manLine6(world, f, line);
+  world.note(f.id, n > 0 ? 'log.lineHeld' : 'log.lineNobody', { n: line.id, groups: n }, n > 0 ? 'info' : 'warn');
+  return { ok: true, line };
+}
+
 /**
- * The player has drawn a defence line that is to be manned (drawnLines.openDefenceLine made the record and its works).
- * As many infantry groups as its length asks for (one per `groupLineM`), the nearest to it first; at least the nearest
- * one. Returns how many hold it (0: no infantry group is free for it; the works are built all the same).
+ * Who holds a line. As many infantry groups as its length asks for (one per `groupLineM`), the nearest to it first; at least the nearest
+ * one. Returns how many hold it (0: no infantry group is free for it).
  */
 export function manLine6(world: World, f: Faction, line: DrawnLine): number {
-  if (!line.man) return 0;
   const pts = line.points;
   let len = 0;
   for (let i = 0; i + 1 < pts.length; i++) len += d2(pts[i], pts[i + 1]);
@@ -250,32 +260,14 @@ export function manLine6(world: World, f: Faction, line: DrawnLine): number {
   return gs.length;
 }
 
-/**
- * The player names engineers to a line: they are recorded on it (`line.engineers`), and the groups' works
- * (groupWorks.ts, through drawnLines.planDrawnLines) send them to its sites, also outside their group's area. They stay
- * members of their groups; none of the old marks of a unit is written. Returns how many were engineers of his (-1: no such line).
- */
-export function nameEngineers6(world: World, f: Faction, lineId: number, ids: readonly number[]): number {
-  const line = f.drawn?.lines.find((l) => l.id === lineId);
-  if (!line) return -1;
-  const out: number[] = [];
-  for (const id of new Set(ids)) {
-    const u = world.unitAlive(id);
-    if (!u || u.owner !== f.id || u.def.id !== 'engineer' || u.fixed) continue;
-    // (his newest order: a direct order the engineer had ends, and a job he was on is told)
-    clearDuty(u);
-    u.manual = null;
-    u.queue = [];
-    endSentBack(u);
-    out.push(u.id);
-  }
-  if (out.length > 0) line.engineers = [...new Set([...line.engineers, ...out])];
-  return out.length;
-}
-
-/** The line is cancelled: its groups' tasks are taken away. */
-export function cancelLine6(world: World, f: Faction, lineId: number): void {
+/** The line is cancelled: it goes, and its groups' tasks are taken away. */
+export function cancelLine6(world: World, f: Faction, lineId: number): boolean {
+  const d = f.drawn;
+  if (!d?.lines.some((l) => l.id === lineId)) return false;
   release(world, f, 'line', lineId);
+  d.lines = d.lines.filter((l) => l.id !== lineId);
+  world.note(f.id, 'log.lineCancelled', { n: lineId }, 'info');
+  return true;
 }
 
 // ---------------------------------------------------------------- level, and the look once a second

@@ -16,8 +16,8 @@ function world(): unknown {
     terrain: { def: { towns: [{ x: 500, z: 500, r: 80 }] } },
     hqPos: (id: number) => ({ x: id * 1000, z: 0 }),
     factions: [
-      { id: 0, color: '#3D78A8', alive: true, zones: [{ id: 0, a: { x: 100, z: 100 }, b: { x: 400, z: 100 }, createdAt: 0, cancelled: false }], forcePlan: op(1, [{ x: 0, z: 0 }, { x: 600, z: 600 }]) },
-      { id: 1, color: '#BA7D34', alive: true, zones: [], forcePlan: op(2, [{ x: 2000, z: 0 }, { x: 1500, z: 600 }]) },
+      { id: 0, color: '#3D78A8', alive: true, forcePlan: op(1, [{ x: 0, z: 0 }, { x: 600, z: 600 }]) },
+      { id: 1, color: '#BA7D34', alive: true, forcePlan: op(2, [{ x: 2000, z: 0 }, { x: 1500, z: 600 }]) },
     ],
   };
 }
@@ -54,22 +54,18 @@ describe('ink rebuilds (no per-frame geometry work)', () => {
     for (let i = 0; i < 120; i++) { a.sync(world() as never, 0, true, true); a.update(1.2); }
     expect(a.rebuilds).toBe(1);
   });
-  it('OrderLines: 120 frames of unchanged orders rebuild once', () => {
+  it('OrderLines: an order being placed is drawn once and not again while nothing moves', () => {
     const o = new OrderLines(flat);
-    for (let i = 0; i < 120; i++) o.sync(world() as never, 0, true, true, 1.2);
-    expect(o.rebuilds).toBe(1);
-  });
-  it('OrderLines draws the fortified zones, and nothing where there are none', () => {
-    const drawn = (zones: unknown[]): number => {
-      const w = world() as { factions: { zones: unknown[] }[] };
-      w.factions[0].zones = zones;
-      const o = new OrderLines(flat);
-      o.sync(w as never, 0, false, true, 1.2);
-      return (o.group.children[0] as THREE.Mesh).geometry.drawRange.count;
-    };
-    const zone = { id: 0, a: { x: 100, z: 100 }, b: { x: 400, z: 100 }, createdAt: 0, cancelled: false };
-    expect(drawn([])).toBe(0);
-    expect(drawn([zone])).toBeGreaterThan(0);
+    const p = { kind: 'attack' as const, at: { x: 100, z: 100 }, home: { x: 0, z: 0 }, color: '#ffffff' };
+    o.setPreview(p);
+    const mesh = o.group.children[0] as THREE.Mesh;
+    const drawn = (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).version;
+    for (let i = 0; i < 120; i++) { o.sync(1.2); o.setPreview({ ...p, at: { ...p.at } }); }
+    expect((mesh.geometry.getAttribute('position') as THREE.BufferAttribute).version).toBe(drawn);
+    expect(mesh.visible).toBe(true);
+    expect(mesh.geometry.drawRange.count).toBeGreaterThan(0);
+    o.setPreview(null);
+    expect(mesh.visible).toBe(false);
   });
   it('RouteInk: the same routes every 0.25 s do not rebuild', () => {
     const r = new RouteInk(flat);
