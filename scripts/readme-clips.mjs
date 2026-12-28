@@ -12,7 +12,7 @@
 // Needs ffmpeg with libwebp. BROWSER_EXE names another browser than Playwright's own.
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { CLIPS, WARS } from './readme-shots.mjs';
@@ -25,6 +25,8 @@ const onlyWar = opt('--war', null);
 const stills = args.includes('--stills');
 const wanted = args.filter((a, i) => !a.startsWith('--') && !['--war', '--out', '--dist'].includes(args[i - 1]));
 const TMP = 'media/readme';
+const unknown = [...wanted.filter((c) => !CLIPS.some((o) => o.name === c)), ...(onlyWar && !WARS.some((o) => o.name === onlyWar) ? [onlyWar] : [])];
+if (unknown.length) throw new Error(`no such clip or war: ${unknown.join(', ')} (clips: ${CLIPS.map((c) => c.name).join(', ')}; wars: ${WARS.map((w) => w.name).join(', ')})`);
 /** 20 frames a second: one tick of the simulation each, so nothing judders. */
 const FPS = 20;
 /** Seconds of war run before the first frame of a shot. */
@@ -62,7 +64,7 @@ const CLOCK = () => {
 };
 
 const { chromium } = await import('playwright').catch(() => import('playwright-core'));
-const browser = await chromium.launch({
+const browser = args.includes('--cut') ? null : await chromium.launch({
   ...(process.env.BROWSER_EXE ? { executablePath: process.env.BROWSER_EXE } : {}),
   args: ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
 });
@@ -71,7 +73,7 @@ async function open(war, lang) {
   const page = await browser.newPage({ viewport: war.view ?? VIEW, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => console.error(`[${war.name}] ${e.message}`));
   await page.addInitScript(CLOCK);
-  await page.addInitScript((l) => localStorage.setItem('lwg.lang', l), lang);
+  await page.addInitScript((l) => { localStorage.setItem('lwg.lang', l); localStorage.setItem('lwg.settings', JSON.stringify({ quality: 'high' })); }, lang);
   await page.goto(`${base}/?${war.query}`);
   if (war.title) { // the title screen: its battle warms up by itself
     await page.waitForTimeout(war.title * 1000);
@@ -124,8 +126,10 @@ const POINTER = () => {
 };
 
 /** Film one shot into `dir`: the war stands at its time already. */
-async function film(page, war, shot, dir) {
+async function film(page, war, shot, done) {
+  const dir = `${done}.part`; // (a shot broken off does not count as filmed)
   rmSync(dir, { recursive: true, force: true });
+  rmSync(done, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   if (!war.title) await page.evaluate((s) => {
     const g = window.__game;
@@ -213,7 +217,8 @@ async function film(page, war, shot, dir) {
   }
   await idle(page);
   if (!war.title) await page.evaluate(() => { window.__game.ctx.paused = true; });
-  if (stills) sheet(`${dir}/%04d.jpg`, `${TMP}/stills/${dir.split('/').pop()}.jpg`);
+  renameSync(dir, done);
+  if (stills) sheet(`${done}/%04d.jpg`, `${TMP}/stills/${done.split('/').pop()}.jpg`);
 }
 
 const ffmpeg = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: 'inherit' });
@@ -306,6 +311,6 @@ if (!args.includes('--cut')) {
     }
   }
 }
-await browser.close();
+await browser?.close();
 server.close();
 if (!stills && !onlyWar) for (const c of clips) cut(c);

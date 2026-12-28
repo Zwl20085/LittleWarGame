@@ -130,3 +130,11 @@ their commanders, the four AI doctrines and the economic zones are described her
 - **An orchestral score**, composed bar by bar and played on an orchestra synthesized in a worker.
 - **A sharper AI.** Battle-plan rules retuned from the strategy lab: operation success rose from 42 % to 58 %.
 - **Faster.** The mean simulation tick fell from 4.5 ms to 2.7 ms at about 460 units, and a new **Graphics quality** setting arrived.
+
+**0.5**
+
+Battle plans, sieges and field works, motorized rifles, doctrines, and defeat by the loss of the capital.
+
+**0.4**
+
+The first diorama: deterministic simulation, generated maps, territory economy, supply convoys and a desktop app for Windows.

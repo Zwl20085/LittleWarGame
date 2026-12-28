@@ -30,16 +30,16 @@
 > 6.0 to 6.3 are playtest versions. The latest release to download is [5.1](https://github.com/Zwl20085/LittleWarGame/releases/latest); 6.x is played from source until it is released. Earlier versions: [CHANGELOG](docs/CHANGELOG.md).
 
 **6.3 — firepower.** Heavy weapons kill faster than the factories build, so a front can be broken.
-- **Rocket artillery** puts 36 rockets from each launcher on one place. **Ballistic missiles** (from minute 16) rise from their truck and flatten 85 m around the aim; whoever stands there is warned about half a minute before.
+- **Rocket artillery** puts 36 rockets from each launcher on one place. **Ballistic missiles** (from minute 16) rise from their truck and kill troops in the open within 85 m and flatten the houses within about 60 m; whoever stands there is warned about half a minute before.
 - **Bombers** (from minute 20) fly six in formation and bomb two or three enemy towns on one way. Attack aircraft come at minute 15, reconnaissance aircraft at minute 10. Anti-aircraft guns answer them.
 - **Howitzers** hit twice as hard, reach 840 m instead of 560 m, and there are more of them.
 - **Attacks keep their momentum:** an attack that has broken in is not called off at the first setback, infantry rides trucks on long marches and through the gap, a cut-off group fights its way out, and troops holding the line attack when they are stronger. Forward supply dumps can be destroyed.
 - **One tactical template** replaces the four doctrines. Every side commands by the same parameters; four setups and small random differences give each its own way of fighting.
 - **The navy matters on land:** battleships fire nine shells a salvo over 880 m, two destroyers can silence a coastal battery, and merchant ships bring income to every port. Eight heavy guns protect the home port, so the side that loses the sea keeps a fleet.
-- **Maps:** a mountain map with a road up to an obelisk on the main peak, and one giant landmark on every plains map: a dragon's bones, a broken ring round a black hole, a temple and two monoliths. Roads run into the streets of the towns, and tank tracks show from far away.
+- **Maps:** a mountain map with a road up to an obelisk on the main peak, and one giant landmark on the plains maps: a dragon's bones, a broken ring round a black hole, a temple and two colossal buildings. Roads run into the streets of the towns, and tank tracks show from far away.
 - **Telegrams from the front** scroll by on the right: the troops report what is happening to them.
 - **War report:** six curves for all sides, during the war and after it. **Pacts** are asked for on a card, and only against a side that is clearly stronger.
-- **New infantry models,** and music that follows the war. Economic zones are gone; factories earn what they did.
+- **New infantry models,** and music that follows the war. Economic zones are gone; factories make more munitions instead.
 
 **6.2 — the sea.** Every map is an island with ports. Supply ships carry stocks and trucks to ports that are cut off by land, destroyers escort and intercept, battleships shell the coast. The fleet runs by itself, or you command it.
 
@@ -69,7 +69,7 @@
   </tr>
   <tr>
     <td><b>Rocket artillery.</b> A battery of three launchers empties its rails on one place, 36 rockets each, then drives back to the capital or a city for the next load. Nothing in the open survives it, so troops that crowd together pay for it.</td>
-    <td><b>Ballistic missiles.</b> The truck stops, raises its missile and fires. About half a minute later everything within 85 m of the aim is flat. All sides see the launch, and those under it are warned: they have that long to get out.</td>
+    <td><b>Ballistic missiles.</b> The truck stops, raises its missile and fires. About half a minute later it kills troops in the open within 85 m of the aim and flattens the houses within about 60 m. All sides see the launch, and those under it are warned: they have that long to get out.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/bombers.webp" width="100%" alt="A formation of heavy bombers flies over a town and its bombs fall all across it" /></td>
@@ -130,6 +130,7 @@ An attack is an **operation**: it is drawn on the map, announced in the log with
 - **Supply you can see and cut.** Every held town keeps a stock; trucks load there and carry ammunition to the line. Light tanks raid supply roads, guns, buildings, railways and forward dumps. A force that is cut off runs dry.
 - **Engineers change the map.** Trenches of four levels, wire, minefields, pillboxes, bunkers and fortresses, pontoon bridges, prepared demolitions, roads and railway repairs.
 - **Capitals are fortresses:** four ring roads, suburbs and works between them, and strongpoints that only armour can storm.
+- **Battle-group commanders.** Three officers a side each lead one group, which fights better under them; one who falls is replaced after 90 seconds.
 - **Roads and railways.** Off the road everything slows down, so battles gather at junctions and bridges. Troops sent far ride trucks or the train.
 - **Twelve upgrades:** AP grenades, motorization, tank armour and tank guns in three steps each, artillery range, truck capacity, engineer tools and staff work.
 - **Pacts and coalitions.** The weaker sides of a three- or four-sided war may unite against the strongest; a custom game also offers a fixed 2v2.
@@ -202,7 +203,7 @@ New units form battle groups by themselves: infantry (9 rifle squads with machin
 | <kbd>Y</kbd> or **Upgrades** | Upgrade panel: research one item at a time at the capital, see the timer, cancel for a partial refund |
 | **Auto-invest** / **Auto-research** (economy panel), **Auto-engineering** (Engineering), **Auto HQ** (HQ card) | On by default: the HQ staff invest, research, build roads / repair rail and pick the directive for you; switch one off to take it over (a directive you issue pauses Auto HQ until you issue Advance or 10 min pass) |
 
-**Custom game:** choose map size, land (*Plains* or *Mountains*), two to four sides, free-for-all or 2v2, pacts, fog, and a tactical setup (*1* to *4* or *Random*) for every side. Yours is what Auto HQ, Auto-invest and Auto-research go by.
+**Custom game:** choose map size, land (*Plains* or *Mountains*), two to four sides, free-for-all or 2v2, pacts, fog, the difficulty, and a tactical setup (*1* to *4* or *Random*) for every side. Yours is what Auto HQ, Auto-invest and Auto-research go by.
 
 **Units** (optional direct control)
 
@@ -220,7 +221,7 @@ New units form battle groups by themselves: infantry (9 rifle squads with machin
 | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or middle-drag, <kbd>Q</kbd>/<kbd>E</kbd>, wheel | Pan · rotate · zoom |
 | <kbd>[</kbd> / <kbd>]</kbd>, <kbd>PgDn</kbd>/<kbd>PgUp</kbd> or <kbd>Ctrl</kbd>+wheel | Camera tilt |
 | <kbd>O</kbd> · <kbd>K</kbd> | Orbit · battle cam (frames the hottest fight you can see, cuts every 12–20 s) |
-| <kbd>F</kbd>, or double-click a group in the list | Follow the selected unit, else the selected battle group |
+| <kbd>F</kbd>, or double-click a group in the list | Follow the selected battle group, else the selected unit |
 | <kbd>Tab</kbd> | Overview; press again to fly back |
 | <kbd>J</kbd> | War report |
 | Click the head of a telegram | Go to the troops that sent it |
@@ -230,7 +231,7 @@ New units form battle groups by themselves: infantry (9 rifle squads with machin
 
 Game speed: 1× / 2× / 3×. If the simulation can't keep up, the game slows down and shows a notice. It never skips ticks.
 
-**Graphics quality** (Settings, on the title screen or in the Esc menu): *auto* (default), *high*, *medium* or *low*. Auto starts at a tier guessed from your graphics card, lowers resolution, smoke and then the tier when frames stay slow, and tells you when it does.
+**Graphics quality** (Settings, on the title screen or in the Esc menu): *auto* (default), *high*, *medium* or *low*. Auto starts at a tier guessed from your graphics card. When frames stay slow, *high* goes to *medium*, and *medium* lowers resolution, then smoke, before it goes to *low*; the game tells you when it does.
 
 **Quick Battle** is fought under fog of war; a Custom game has its own fog toggle, and Spectate shows everything. **Updates:** the title screen looks for a newer release on start (Settings → *Check for updates on start* turns it off). In the desktop app a newer release downloads and verifies itself in the background and the title screen offers **Restart now**; Settings → *Auto-download updates* turns that off and leaves only the notice with a link to the release page. The browser build always runs the latest version.
 
