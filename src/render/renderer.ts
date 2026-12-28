@@ -47,7 +47,7 @@ import { registerWorksModels } from './worksModels';
 import { AirHeight } from './airHeight';
 import { PlaneView } from './planes';
 import { GroundRings, type GroundRing } from './groundRings';
-import { isMissile, missileFall, MissileView } from './missiles';
+import { isMissile, missileFall, missileSize, MissileView } from './missiles';
 import { inTheAir, raidsShown } from '../sim/air';
 import { AIR } from '../sim/airTable';
 import { RailField } from './railField';
@@ -827,7 +827,7 @@ export class GameRenderer {
       const r = p.blastRadius;
       const beat = 0.55 + 0.35 * Math.sin(performance.now() / 160);
       out.push({ x: this.fall.x, z: this.fall.z, r, width: width * 1.6, color: RED, alpha: beat });
-      out.push({ x: this.fall.x, z: this.fall.z, r: Math.max(2, r * Math.min(1, this.fall.s / 30)), width, color: RED, alpha: 0.8 });
+      if (missileSize(p) === 1) out.push({ x: this.fall.x, z: this.fall.z, r: Math.max(2, r * Math.min(1, this.fall.s / 30)), width, color: RED, alpha: 0.8 });
     }
     for (const { stops } of raidsShown(w, this.spectator ? null : this.playerId)) for (const s of stops) out.push({ x: s.x, z: s.z, r: AIR.raid.ringM, width: width * 1.4, color: RED, alpha: 0.4 + 0.25 * Math.sin(performance.now() / 260) });
     for (const p of w.planes) {

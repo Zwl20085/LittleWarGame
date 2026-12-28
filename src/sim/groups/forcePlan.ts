@@ -6,6 +6,7 @@ import { dealGuns, type FireRow } from './gunsDeal';
 import { chooseGoal, dearest, goalOver, legNow, legPrice, type CampaignGoal, type GoalOffer } from './campaignGoal';
 import { dist, type V2 } from '../vec';
 import type { Area, BattleGroup, GroupTask, GroupTaskKind, Level } from './contracts';
+import { batteryKind } from './contracts';
 import { dealSectors, LANE_M, newOwnMemory, offLine, type Holder, type LinePiece, type OwnMemory, type OwnSector } from './ownSectors';
 import { shared, type StretchBook, type StretchEvent } from './stretches';
 
@@ -493,7 +494,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         : [g, `raidhome:${o?.home?.id ?? 0}`, need({ key: '', kind: 'reserve', area: { a: { ...at }, b: { ...at }, depthM: o?.home?.mendM ?? 200 }, facing: g.task?.facing ?? 0, ...(o?.home?.way ? { axis: o.home.way } : {}), level: 1, why: 'plan.raidHome' })]);
       continue;
     }
-    if (g.kind === 'salvo' || g.kind === 'missile') {
+    if (batteryKind(g.kind)) {
       // A ROCKET BATTERY stands where its own plan puts it (salvoPlan.ts).
       const s = inp.salvos?.[g.id];
       const at = s?.spot ?? g.centre;

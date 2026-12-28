@@ -109,6 +109,7 @@ function buildSpec(unitType: string, fixed: boolean): ModelSpec {
     }
     case 'supply_truck':
       return { ...base, body: 'truck', turret: null, scale: VEHICLE_SCALE, vehicle: true, wreck: true, top: 9, foot: TRUCK_FOOT, tilt: true };
+    case 'tactical_launcher':
     case 'missile_launcher':
       return { ...base, body: 'missileTruck', turret: null, scale: VEHICLE_SCALE, vehicle: true, wreck: true, top: 9, foot: [4.2, 1.1], tilt: true };
     case 'commander':

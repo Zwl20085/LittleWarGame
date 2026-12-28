@@ -87,7 +87,7 @@ export function weaponCategory(weapon: string, big: boolean): number {
     case 'battleship_gun':
     case 'coastal_gun': case 'home_gun': return C.How;
     case 'destroyer_gun': return C.CannonH;
-    case 'missile':
+    case 'missile': case 'tactical_missile':
     case 'salvo_rocket': return C.Salvo;
     default:
       if (weapon.includes('rifle') || weapon.includes('pistol')) return C.Rifle;
@@ -99,7 +99,7 @@ export function weaponCategory(weapon: string, big: boolean): number {
 
 /** Category of a shell burst by blast radius (mortar 12 m, howitzer 18 m in the data). */
 export function shellCategory(radius: number): number {
-  if (radius >= 40) return C.Bridge; // (a ballistic missile: the longest and heaviest blast there is)
+  if (radius >= 36) return C.Bridge; // (a missile: the longest and heaviest blast there is)
   return radius >= 15 ? C.ExpH : radius >= 10 ? C.ExpMortar : radius >= 6 ? C.ExpM : C.ExpS;
 }
 

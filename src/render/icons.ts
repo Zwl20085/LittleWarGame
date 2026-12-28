@@ -113,6 +113,10 @@ export function unitIconCanvas(unitType: string, color: string, roman: string, g
       g.beginPath(); g.arc(cx, B - 6, 6, 0, Math.PI * 2); g.fill();
       for (const y of [T + 14, T + 5]) { line(g, cx - 14, y + 8, cx, y - 2); line(g, cx, y - 2, cx + 14, y + 8); }
       break;
+    case 'tactical_launcher':
+      line(g, L + 10, B - 4, R - 10, B - 4);
+      for (const x of [cx - 9, cx + 9]) { g.beginPath(); g.moveTo(x - 4, B - 6); g.lineTo(x - 4, T + 16); g.lineTo(x, T + 6); g.lineTo(x + 4, T + 16); g.lineTo(x + 4, B - 6); g.closePath(); g.fill(); }
+      break;
     case 'missile_launcher':
       line(g, L + 10, B - 4, R - 10, B - 4);
       g.beginPath(); g.moveTo(cx - 6, B - 6); g.lineTo(cx - 6, T + 14); g.lineTo(cx, T + 2); g.lineTo(cx + 6, T + 14); g.lineTo(cx + 6, B - 6); g.closePath(); g.fill();

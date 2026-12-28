@@ -58,7 +58,7 @@ const CAUSE_OF: Record<string, ReportCause> = {
   rifle: 'rifle', recon_rifle: 'rifle', engineer_rifle: 'rifle', commander_pistols: 'rifle',
   mg: 'mg', pillbox_mg: 'mg', coax_mg: 'mg',
   grenade: 'assault',
-  mortar_shell: 'mortar', howitzer_shell: 'howitzer', salvo_rocket: 'salvo', missile: 'missile',
+  mortar_shell: 'mortar', howitzer_shell: 'howitzer', salvo_rocket: 'salvo', missile: 'missile', tactical_missile: 'missile',
   light_cannon: 'tankGun', medium_cannon: 'tankGun', heavy_cannon: 'tankGun',
   at_cannon: 'atGun', rocket_launcher: 'rocket',
   aa_cannon: 'aaGun', air_bomb: 'air', collapse: 'collapse',

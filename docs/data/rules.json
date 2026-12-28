@@ -31,8 +31,8 @@
     "factions": 4,
     "match_seconds_limit": 0,
     "match_seconds_limit_comment": "User decision 2026-10-02/03: no time limit and no territory rule; a war ends only when one side holds every capital (the field is kept at 0 and unused).",
-    "production_unit_weights": {"infantry": 43, "mg": 8, "engineer": 4, "at_gun": 10, "mortar": 8, "light_tank": 8, "medium_tank": 10, "heavy_tank": 3, "howitzer": 3.5, "salvo_launcher": 1, "missile_launcher": 1, "aa_gun": 3, "supply_truck": 1},
-    "production_unit_caps": {"infantry": 24, "mg": 4, "engineer": 3, "at_gun": 6, "mortar": 4, "light_tank": 4, "medium_tank": 5, "heavy_tank": 3, "howitzer": 1.2, "aa_gun": 1, "salvo_launcher": 2, "missile_launcher": 1, "supply_truck": 3},
+    "production_unit_weights": {"infantry": 43, "mg": 8, "engineer": 4, "at_gun": 10, "mortar": 8, "light_tank": 8, "medium_tank": 10, "heavy_tank": 3, "howitzer": 3.5, "salvo_launcher": 1, "missile_launcher": 1, "tactical_launcher": 1, "aa_gun": 3, "supply_truck": 1},
+    "production_unit_caps": {"infantry": 24, "mg": 4, "engineer": 3, "at_gun": 6, "mortar": 4, "light_tank": 4, "medium_tank": 5, "heavy_tank": 3, "howitzer": 1.2, "aa_gun": 1, "salvo_launcher": 2, "missile_launcher": 1, "tactical_launcher": 2, "supply_truck": 3},
     "roster_5_1_comment": "5.1 roster cut: recon and motor_inf retired (units.csv producible=false; motor_inf had the rifle squad's stats, recon's spotting passes to the front commander). Their 12 weight points go to infantry (+8) and howitzer (+1, artillery round); their caps (3 + 6) to infantry (+4). Soak 5.1 (30 min, 4 seeds): howitzers rarely die and piled up to ~26 per faction (8 % of the army); cap 1 -> 0.4 (x army_scale 36 = 14 per faction, ~4 %; attrition / maneuver x1.5 = 21, was x2), mortar weight 6 -> 8 (16-31 built per war was low)."
   },
   "simulation": {
