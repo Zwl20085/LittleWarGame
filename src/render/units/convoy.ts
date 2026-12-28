@@ -33,20 +33,21 @@ export function restOnGround(g: (x: number, z: number) => number, x: number, z: 
 /**
  * Step a mounted column: the lead truck rides just ahead of the unit centre (written to
  * lead = [x, z]); the second follows on a distance constraint (v.convoy = [x, z, heading]), so it
- * trails through turns. A fresh or broken column re-forms straight behind the lead.
+ * trails through turns. A fresh or broken column re-forms straight behind the lead. `backM`: it is still coming up from
+ * behind the squad, or drives off again (ridePose).
  */
-export function stepConvoy(v: UnitView, lead: Float32Array): Float32Array {
+export function stepConvoy(v: UnitView, lead: Float32Array, backM = 0): Float32Array {
   const ch = Math.cos(v.heading);
   const sh = Math.sin(v.heading);
-  const lx = v.x + ch * CONVOY_LEAD;
-  const lz = v.z + sh * CONVOY_LEAD;
+  const lx = v.x + ch * (CONVOY_LEAD - backM);
+  const lz = v.z + sh * (CONVOY_LEAD - backM);
   lead[0] = lx;
   lead[1] = lz;
   const c = v.convoy ?? (v.convoy = new Float32Array(3));
   const dx = lx - c[0];
   const dz = lz - c[1];
   const d = Math.sqrt(dx * dx + dz * dz);
-  if (!v.mounted || d > CONVOY_GAP * 2.5) {
+  if (!v.mounted || backM > 0 || d > CONVOY_GAP * 2.5) {
     c[0] = lx - ch * CONVOY_GAP;
     c[1] = lz - sh * CONVOY_GAP;
     c[2] = v.heading;
@@ -58,6 +59,21 @@ export function stepConvoy(v: UnitView, lead: Float32Array): Float32Array {
   }
   return lead;
 }
+
+/**
+ * GETTING ON AND OFF TAKES TIME TO SEE. `ride` goes from 0 (on foot, no truck) to 1 (all aboard) over RIDE_VIEW_S: in the first half
+ * the trucks come up from behind the squad, in the second the men climb in one after another; down again the men are off at once and
+ * the trucks back away. The view's own clock: the simulation only says mounted or not.
+ */
+export const RIDE_VIEW_S = 5;
+const RIDE_BACK_M = 45;
+export function stepRide(v: UnitView, mounted: boolean, dt: number): void {
+  const d = dt / RIDE_VIEW_S;
+  v.ride = mounted ? Math.min(1, v.ride + d) : Math.max(0, Math.min(0.5, v.ride) - d);
+}
+/** How far behind its place the column is (m), and how many of the squad's men are still on the ground. */
+export const rideBackM = (ride: number): number => { const k = Math.max(0, 1 - ride * 2); return RIDE_BACK_M * k * k; };
+export const menOut = (ride: number, men: number): number => Math.max(0, Math.ceil(men * Math.min(1, 2 * (1 - ride)) - 1e-6));
 
 /** Troops jump down from the trucks: start every soldier at his truck (then they ease out). */
 export function dismountLayout(v: UnitView): void {

@@ -11,7 +11,8 @@ import type { World } from './world';
  *   - who sees the spot (a wood, a crest or a block of houses between them stops his fire),
  *   - and who is neither fleeing nor walking away from it.
  * The spots asked are where it is and its way for the next `aheadM`: riding, what it covers while it gets down; about to get on,
- * a trip worth getting on for (so it does not get on and off at the edge of somebody's range).
+ * a trip worth getting on for (so it does not get on and off at the edge of somebody's range). A squad on foot near a fight stays on
+ * foot (`onM`), seen or not: who has him round the corner does not call for trucks.
  */
 export const RIDE_SAFE = {
   /** Spots along the way are this far apart (m): less than half the shortest reach of a direct weapon. */
@@ -22,6 +23,8 @@ export const RIDE_SAFE = {
   /** Eyes of the enemy, and the height of a truck that can be hit (m over the ground). */
   eyeM: 1.7,
   truckM: 1.5,
+  /** Nobody gets ON with a known armed enemy this near, whether he sees the spot or not (as a gun does not limber: TOW unlimberEnemyM). */
+  onM: 300,
 } as const;
 
 /** The farthest direct-fire weapon of any unit, as its table says (m). */
@@ -69,3 +72,7 @@ export function roadUnderFire(world: World, u: Unit, aheadM: number, downS: numb
   }
   return false;
 }
+
+/** Is a known armed enemy too near for a squad on foot to get on its trucks (`onM`)? */
+export const foeTooNear = (world: World, u: Unit): boolean =>
+  world.spatial.findOwner(u.pos.x, u.pos.z, RIDE_SAFE.onM, hostileMask(world, u.owner), (o) => o.hp > 0 && !!o.primary && !o.routing && world.knows(u.owner, o)) !== null;

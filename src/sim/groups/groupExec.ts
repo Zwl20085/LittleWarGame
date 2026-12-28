@@ -9,6 +9,7 @@ import { wayTo } from './wayTo';
 import { rearCall } from './rearAnswer';
 import { PLACE } from './proposePlace';
 import { yields } from '../routTactics';
+import { steering } from '../template';
 import { coverWorth, usable } from '../squadPosition';
 import { unitValue } from '../strength';
 import { armoured, hasAntiTank } from '../tacticsSense';
@@ -103,6 +104,8 @@ export interface ExecView {
   ground?(p: V2): V2;
   /** The first river crossing on the way: where to stage before it and where the way lands beyond it. */
   crossing(from: V2, to: V2): { near: V2; far: V2 } | null;
+  /** The odds below which this side breaks an attack off once it has gone in (template.stay_ratio; optional: 1). */
+  stay?(owner: number): number;
   /** Is the group cut off from its supply? */
   cut(g: BattleGroup): boolean;
   /** The nearest known enemy to `from` on the area or within `marginM` of it (optional: none known). */
@@ -1007,7 +1010,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   if ((x.phase === 'march' || x.phase === 'gather' || x.phase === 'approach') && GOING.has(task.kind) && task.kind !== 'raid' && c) {
     const v = bodyOdds(view, g, x, withIds, c);
     x.own = v.own; x.foe = v.foe;
-    if (v.foe > v.own && v.own > 0 && !(task.byPlayer && EXEC_RULES.playerPresses)) {
+    if (v.foe > v.own && v.own > 0 && task.kind !== 'breakout' && !(task.byPlayer && EXEC_RULES.playerPresses)) {
       x.phase = 'held';
       x.why = 'reason.group.outmatched';
       x.from = place(c, GROUP_EXEC.areaMaxM);
@@ -1282,7 +1285,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       } else if (body.length < (x.stuckN ?? 0)) noHeadway = true;
     }
     x.wasStuck = pinned;
-    // OUTMATCHED: what it now knows to stand on its axis outweighs what it has in its lanes, and the odds are worse than those it was committed at
+    // OUTMATCHED: what it now knows to stand on its axis outweighs what it has in its lanes by more than its side stands once it attacks, and the odds are worse than those it was committed at
     let outmatched = false;
     if (ac) {
       const v = stripOdds(view, g, task, x, assaultIds, ac);
@@ -1291,7 +1294,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       if (x.odds0 === undefined) x.odds0 = x.odds;
       // (the player's own task is not outmatched: the warning stands on its plate and the group presses on until it is spent or he takes
       // it back; the units still save themselves by their own rules)
-      outmatched = x.odds < 1 && x.odds < x.odds0 && !(task.byPlayer && EXEC_RULES.playerPresses);
+      outmatched = x.odds < (view.stay?.(g.owner) ?? 1) && x.odds < x.odds0 && task.kind !== 'breakout' && !(task.byPlayer && EXEC_RULES.playerPresses);
     }
     // the assault's own reserve takes the lane that is stuck, once, before the group calls itself blocked
     if (noHeadway && !lost && !x.committed) {
@@ -1312,7 +1315,8 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       x.why = lost ? 'reason.group.losses' : '';
       x.legs = legsOf(view, c ?? g.centre, x.home ?? g.centre, homeBy(task, c ?? g.centre));
       x.leg = 0;
-    } else if (lost || noHeadway || (outmatched && !there)) {
+    // (WHO BREAKS OUT DOES NOT STOP HALF WAY: where he stands he has neither rounds nor fuel to come, and nobody behind him takes his place)
+    } else if (task.kind !== 'breakout' && (lost || noHeadway || (outmatched && !there))) {
       // spent, blocked or outmatched: over to holding the ground it has; the force plan gives the next task
       x.phase = 'held';
       x.why = lost ? 'reason.group.losses' : noHeadway ? 'reason.group.pinned' : 'reason.group.outmatched';
@@ -1442,6 +1446,7 @@ export function worldView(world: World): ExecView {
       const nav = world.nav(false, 35);
       return nav.passable(q) ? q : nav.nearestPassable(q, m) ?? q;
     },
+    stay: (owner) => steering(world, world.factions[owner]).stay_ratio,
     cut: (g) => EXEC_HOOKS.cut?.(world, g) ?? false,
     foot(g) {
       const t = g.task;

@@ -1,4 +1,5 @@
 import { trucksOutFor } from './convoy';
+import { pointSeen } from './fogview';
 import { dumpsOf } from './supplyDumps';
 import { enemyPocketsOf, peekField, traceIn, type Pocket } from './supplyField';
 import { enemyFeedRoute, vulnerablePoints } from './supplyLines';
@@ -23,6 +24,8 @@ export interface SupplyView {
   /** Depots (stocked sources: capital, towns) with their stock, and whether they are linked to the capital. */
   readonly depots: readonly { readonly at: V2; readonly stock: number; readonly linked: boolean }[];
   readonly dumps: readonly { readonly at: V2; readonly stock: number }[];
+  /** The enemy's, where this side sees them. */
+  readonly foeDumps: readonly { readonly at: V2; readonly stock: number; readonly owner: number }[];
   readonly pockets: readonly ViewPocket[];
   /** The narrowest place of the way home of the worst-off mission (null: nothing presses). */
   readonly necks: readonly { readonly at: V2; readonly widthM: number }[];
@@ -33,7 +36,7 @@ export interface SupplyView {
   readonly cut: readonly number[];
 }
 
-export const EMPTY_SUPPLY_VIEW: SupplyView = { routes: [], depots: [], dumps: [], pockets: [], necks: [], enemyRoutes: [], enemyPoints: [], cut: [] };
+export const EMPTY_SUPPLY_VIEW: SupplyView = { routes: [], depots: [], dumps: [], foeDumps: [], pockets: [], necks: [], enemyRoutes: [], enemyPoints: [], cut: [] };
 /**
  * A pocket's outline for the wire: the field gives one segment per cell side (x1, z1, x2, z2 each); the sides in one
  * line that touch are sent as one segment (a 40-cell pocket: some 30 segments become 8 to 12).
@@ -108,6 +111,7 @@ export function supplyViewOf(world: World, f: number, prev?: SupplyView, enemy =
     routes,
     depots: fd.sources.map((s) => ({ at: s.pos, stock: Math.round(s.stock), linked: s.linked })),
     dumps: dumpsOf(world).filter((d) => d.owner === f).map((d) => ({ at: d.pos, stock: Math.round(d.stock) })),
+    foeDumps: dumpsOf(world).filter((d) => world.isHostile(f, d.owner) && (world.config.infoMode === 'open' || pointSeen(world, f, d.pos))).map((d) => ({ at: d.pos, stock: Math.round(d.stock), owner: d.owner })),
     pockets, necks, enemyRoutes, enemyPoints, cut,
   };
 }
