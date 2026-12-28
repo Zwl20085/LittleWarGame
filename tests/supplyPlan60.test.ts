@@ -115,8 +115,8 @@ describe('6.0 convoy planner by need', () => {
       // Cargo out for the front never exceeds its need by more than the reserve and the one load that filled it.
       maxOver = Math.max(maxOver, out.reduce((a, t) => a + t.cargo, 0) - need - (SUPPLY_PLAN.reserveLoads + 1) * cap() * Math.max(1, ms.length));
       expect(out.length).toBeLessThanOrEqual(limit);
-      // (a truck that waits for its pass in the crossing's holding area is not parked: the arbiter put it there)
-      nearMouth = Math.max(nearMouth, ts.filter((t) => standing(t) && t.status !== 'status.convoyWait' && mouthNear(w, t.pos, SUPPLY_PLAN.parkClearM - 5)).length);
+      // (a truck that waits for its pass in the crossing's holding area is not parked: the arbiter put it there; nor is one that hands over to a group which stands by the bridge: 6.3 trucks reach half as far)
+      nearMouth = Math.max(nearMouth, ts.filter((t) => standing(t) && t.status !== 'status.convoyWait' && t.status !== 'status.unloading' && mouthNear(w, t.pos, SUPPLY_PLAN.parkClearM - 5)).length);
       maxWaiting = Math.max(maxWaiting, ...crossingQueues(w, F).map((q) => q.waiting), 0);
     });
     const fed = w.unitsOf(F).filter((u) => u.def.id === 'infantry' && u.ammo > 0.61).length;
@@ -125,8 +125,8 @@ describe('6.0 convoy planner by need', () => {
     expect(maxOut).toBeLessThan(53);
     expect(maxOver).toBeLessThanOrEqual(0);
     expect(nearMouth).toBe(0);
-    // (trucks waiting for their pass are not counted as parked above; they are bounded here: seen 0 with the fronts, 1 with the groups)
-    expect(maxWaiting).toBeLessThanOrEqual(3);
+    // (trucks waiting for their pass are not counted as parked above; they are bounded here: seen 0 with the fronts, 1 with the groups, 4 for six seconds since 6.3, whose shorter reach makes three missions of the body)
+    expect(maxWaiting).toBeLessThanOrEqual(4);
     expect(fed).toBeGreaterThan(0);
   }, 120_000);
 
@@ -145,8 +145,10 @@ describe('6.0 convoy planner by need', () => {
     run(ts, 150, () => { maxOut = Math.max(maxOut, outFor(ts.slice(8)).length); });
     const atFront = ts.filter((t) => t.cargo > 2 && dist(t.pos, front) < 400 && standing(t));
     process.stdout.write(`SUPPLY PLAN full front: loaded trucks standing at the front after 150 s ${atFront.length} of 8, sent from the stock meanwhile max ${maxOut}, states ${parked.map((t) => t.truckState).join(' ')}\n`);
-    expect(atFront.length).toBeLessThanOrEqual(SUPPLY_PLAN.reserveLoads + 1);
-    expect(maxOut).toBeLessThanOrEqual(SUPPLY_PLAN.reserveLoads + 1);
+    // (the reserve is each mission's own, and the body is several)
+    const most = (SUPPLY_PLAN.reserveLoads + 1) * missionsOf(w, F).size;
+    expect(atFront.length).toBeLessThanOrEqual(most);
+    expect(maxOut).toBeLessThanOrEqual(most);
     // 5.2 behaviour behind the switch: they all stay.
     SUPPLY_PLAN_AB.needCap = false;
   }, 60_000);
