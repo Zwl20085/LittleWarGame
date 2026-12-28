@@ -3,7 +3,7 @@ import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupById } from '../groups/battleGroups';
-import { SEA_NAV, arrived, halt, nearestWater, sail, topSpeed, type Danger } from './seaNav';
+import { SEA_NAV, arrived, halt, nearestWater, sail, sameSea, topSpeed, type Danger } from './seaNav';
 import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
 import { SQUAD, beat, squadOf, squadWorth } from './squads';
 import { approach } from './seaLink';
@@ -119,8 +119,9 @@ export function launch(world: World, f: Faction, type: string, id: string, quiet
   const at = nearestWater(world, h.berth, 200) ?? h.berth;
   const u = launchAt(world, f, type, at, { x: at.x + h.exit.x - h.quay.x, z: at.z + h.exit.z - h.quay.z });
   setTask(world, u, { kind: 'port', place: id });
-  // (another lies at the berth, or the first of them all come out together: in the roads, not one in the other)
-  const off = quiet || world.ships.some((o) => o !== u && o.hp > 0 && hullGap(u, u.pos, u.heading, o, o.pos, 0) !== null) ? roads(world, u, id) : null;
+  // (another lies at the berth, or the first of them all come out together: in the roads, where no ship lies)
+  const lies = (p: V2): boolean => world.ships.some((o) => o !== u && o.hp > 0 && hullGap(u, p, u.heading, o, o.pos, SEA_NAV.hullM) !== null);
+  const off = quiet || lies(at) ? nearestWater(world, roads(world, u, id) ?? at, 500, 24, (q) => sameSea(world, at, q) && !lies(q)) : null;
   if (off) { u.pos.x = u.prev.x = off.x; u.pos.z = u.prev.z = off.z; }
   equip(world, u);
   f.producedUnits++;

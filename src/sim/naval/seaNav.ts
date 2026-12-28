@@ -21,8 +21,10 @@ export const SEA_NAV = {
   starboardM: 14,
   /** Hulls keep this much water between them (m), and are worked apart at no more than this speed (m/s). */
   hullM: 7, fendMps: 3.5,
-  /** So far ahead a ship sees that she will be on another (s, in so many steps), and by how little water she passes one (m). */
-  meetS: 25, meetSteps: 9, passM: 14,
+  /** So far ahead a ship sees that she will be on another (s, in so many steps; no step is longer than two hulls that near each other make `meetM` in), and by how little water she passes one (m). */
+  meetS: 25, meetSteps: 12, meetM: 60, passM: 14,
+  /** Of two that will meet the older holds on till this share of that time is left; then she gives way as well. */
+  holdOn: 0.8,
   /** The courses she then thinks of (rad off her own; + to starboard), at full speed and at this share of it; a radian off costs so many seconds. */
   courses: [0, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5] as readonly number[], slow: 0.25, offS: 5,
   arriveM: 20, turnM: 5,
@@ -286,44 +288,57 @@ const level = (u: Unit, o: Unit): boolean => Math.abs(u.y - o.y) < DIVE.depthM *
 /** The distance (m) of two ships that lie bow to stern. */
 const near = (u: Unit, o: Unit): number => (specOf(u).lengthM + specOf(o).lengthM) / 2;
 
-/** How long ship `u` sails free of the others in `by` when she turns to `bearing` and makes `pace` (s, `meetS` at most): by where they will all be, each of the others holding on. */
-function freeFor(u: Unit, by: readonly Unit[], bearing: number, pace: number): number {
-  const dt = SEA_NAV.meetS / SEA_NAV.meetSteps;
+/** How long ship `u` sails free of the others in `by` when she turns to `bearing` and makes `pace` for `left` metres (s, `meetS`: as far as she looks): by where they will all be, each of the others holding on. `stops`: there she lies still. */
+function freeFor(u: Unit, by: readonly Unit[], bearing: number, pace: number, left: number, stops: boolean): number {
+  const accel = specOf(u).accel;
+  let fast = 0;
+  for (const o of by) fast = Math.max(fast, o.speedNow);
+  const n = SEA_NAV.meetSteps;
+  const dt = Math.min(SEA_NAV.meetS / n, SEA_NAV.meetM / Math.max(1, fast + Math.max(pace, u.speedNow)));
   const rate = u.def.hullTurnDegps * DEG * 0.8 * dt;
   let a = u.heading;
   let v = u.speedNow;
+  let run = 0;
   const p = { x: u.pos.x, z: u.pos.z };
   const last = by.map((o) => { const h = hullGap(u, u.pos, u.heading, o, o.pos, SEA_NAV.passM); return h ? h.m : Infinity; });
-  for (let k = 1; k <= SEA_NAV.meetSteps; k++) {
-    a = turnToward(a, bearing, rate);
-    const w = v < pace ? Math.min(pace, v + specOf(u).accel * dt) : Math.max(pace, v - specOf(u).accel * 1.6 * dt);
-    p.x += Math.cos(a) * ((v + w) / 2) * dt;
-    p.z += Math.sin(a) * ((v + w) / 2) * dt;
-    v = w;
+  for (let k = 1; k <= n; k++) {
+    if (run < left) {
+      a = turnToward(a, bearing, rate);
+      const w = v < pace ? Math.min(pace, v + accel * dt) : Math.max(pace, v - accel * 1.6 * dt);
+      const d = Math.min(left - run, ((v + w) / 2) * dt);
+      p.x += Math.cos(a) * d;
+      p.z += Math.sin(a) * d;
+      run += d;
+      v = w;
+    // (beyond the next bend she sails another course)
+    } else if (!stops) return SEA_NAV.meetS;
     for (let i = 0; i < by.length; i++) {
       const o = by[i];
       const t = k * dt;
       const h = hullGap(u, p, a, o, { x: o.pos.x + Math.cos(o.heading) * o.speedNow * t, z: o.pos.z + Math.sin(o.heading) * o.speedNow * t }, SEA_NAV.passM);
-      // (what takes her clear of one she lies close to is no danger)
-      if (h && h.m <= last[i]) return t - dt;
+      // (what takes her clear of one she lies close to is no danger; a younger one under way is the first to give way)
+      if (h && h.m <= last[i] && !(o.id > u.id && o.speedNow > 1 && k > n * SEA_NAV.holdOn)) return ((k - 1) * SEA_NAV.meetS) / n;
       last[i] = h ? h.m : Infinity;
     }
   }
   return SEA_NAV.meetS;
 }
 
-/** The course and speed nearest to `bearing` and `top` on which ship `u` does not come upon another. */
-function clearCourse(world: World, g: SeaGrid, u: Unit, bearing: number, top: number): { bearing: number; pace: number } {
+/** The course and speed nearest to `bearing` and `top` on which ship `u`, `left` metres from the next bend or (`stops`) from where she is to lie, does not come upon another. */
+function clearCourse(world: World, g: SeaGrid, u: Unit, bearing: number, top: number, left: number, stops: boolean): { bearing: number; pace: number } {
   const by = world.ships.filter((o) => o !== u && o.hp > 0 && level(u, o) && dist(o.pos, u.pos) < near(u, o) + SEA_NAV.passM + (Math.max(top, u.speedNow) + o.speedNow) * SEA_NAV.meetS);
-  if (by.length === 0 || freeFor(u, by, bearing, top) >= SEA_NAV.meetS) return { bearing, pace: top };
+  if (by.length === 0 || freeFor(u, by, bearing, top, left, stops) >= SEA_NAV.meetS) return { bearing, pace: top };
+  const never = u.ship!.player ? [] : forbidden(world, u.owner).filter((d) => dist(d.pos, u.pos) >= d.r);
   let best = { bearing, pace: top * SEA_NAV.slow };
   let bs = -Infinity;
   for (const off of SEA_NAV.courses) {
     const b = bearing + off;
-    if (off !== 0 && !(seaRoom(g, { x: u.pos.x + Math.cos(b) * 60, z: u.pos.z + Math.sin(b) * 60 }) > 0)) continue;
+    const run = 60 + top * 5;
+    const q = { x: u.pos.x + Math.cos(b) * run, z: u.pos.z + Math.sin(b) * run };
+    if (off !== 0 && (!clearWater(g, u.pos, q, 1) || never.some((d) => dist(d.pos, q) < d.r))) continue;
     for (let k = 0; k < 2; k++) {
       const pace = k === 0 ? top : top * SEA_NAV.slow;
-      const v = freeFor(u, by, b, pace) - Math.abs(off) * SEA_NAV.offS - (off < 0 ? 1 : 0) - k * 3;
+      const v = freeFor(u, by, b, pace, off === 0 ? left : Infinity, stops) - Math.abs(off) * SEA_NAV.offS - (off < 0 ? 1 : 0) - k * 3;
       if (v > bs) { bs = v; best = { bearing: b, pace }; }
     }
   }
@@ -357,7 +372,7 @@ export function sailTick(world: World, u: Unit): void {
       const side = { x: wp.x - Math.sin(bearing) * SEA_NAV.starboardM, z: wp.z + Math.cos(bearing) * SEA_NAV.starboardM };
       if (d > 120 && seaRoom(g, side) > SEA_NAV.starboardM * 2) bearing = headingTo(u.pos, side);
       want = top;
-      const free = clearCourse(world, g, u, bearing, top);
+      const free = clearCourse(world, g, u, bearing, top, d, last);
       bearing = free.bearing;
       want = free.pace;
       const turn = angleDiff(u.heading, bearing);
