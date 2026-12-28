@@ -1719,7 +1719,14 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   }
   for (const n of firstNeeds) if (!n.fixed) fill(n, n.want, true, false, calm ? [1, 2, 3] : [1, 2, 3, 4]);
   // (decision c: the second echelon makes the first whole again, in a row of its own)
-  for (const n of feeds) fill(n, n.want, true);
+  for (const n of feeds) {
+    fill(n, n.want, true);
+    // (the foot that takes the place comes off a quiet stretch though nobody watches it: a line of single groups had none to spare, and the place before it stood empty for minutes)
+    if (!n.foot || n.groups.length > 0) continue;
+    const from = holds.filter((d) => !d.hot && d.donor === 3);
+    const g = cheapest(from.flatMap((d) => d.groups.filter((x) => x.state !== 'engaged')), n);
+    if (g) { takeFrom(from.find((d) => d.groups.includes(g))!, g); give(n, g); }
+  }
   if (attackFirst) hotMust();
   // (a sealed pocket: somebody clears it from the first look, then the ring is made whole, then the clearing force)
   if (reduce) fill(reduce, slack + 1, true, false, [1, 2, 3]);
