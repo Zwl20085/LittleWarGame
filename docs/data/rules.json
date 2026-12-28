@@ -302,7 +302,7 @@
       "attack_ratio": 1.4,
       "stay_ratio": 0.65,
       "main_share": 1,
-      "press_above": 1.25,
+      "press_above": 1.1,
       "pincer": 1,
       "defend_below": 0.35,
       "defend_exit": 0.55,
