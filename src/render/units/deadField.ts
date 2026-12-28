@@ -32,8 +32,6 @@ export interface DeadFieldOptions {
   readonly fadeS: number;
   /** Bounding radius of one entry (m). */
   readonly radius: number;
-  /** Draw this many levels coarser than the scale asks (still bodies need less detail). */
-  readonly lodBias?: number;
   /** Past this age (s) an entry is drawn at `retireLod` only (it stays until the cap). */
   readonly retireAfter?: number;
   readonly retireLod?: number;
@@ -139,7 +137,7 @@ export class DeadField {
 
   private levelOf(e: DeadEntry, view: LodView, now: number, prev: number): number {
     if (now >= this.retireAt(e)) return this.opt.retireLod ?? this.layers.length - 1;
-    return Math.min(pickLod(ppmAt(view, e.x, e.y, e.z), this.thresholds, prev) + (this.opt.lodBias ?? 0), this.layers.length - 1);
+    return Math.min(pickLod(ppmAt(view, e.x, e.y, e.z), this.thresholds, prev), this.layers.length - 1);
   }
 
   private expiry(e: DeadEntry): number {

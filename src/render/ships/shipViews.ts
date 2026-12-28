@@ -85,6 +85,8 @@ function wakeTexture(): THREE.Texture {
 /** What it asks of the effects (effects.ts). */
 export interface ShipFx { smoke(x: number, y: number, z: number): void; burst(recipe: string, x: number, y: number, z: number, scale: number): void }
 
+const paint = (): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide });
+
 /**
  * The ships and the guns of the ports (world.ships, Place.battery). A dozen or two of single objects: hull, band of the side's
  * colour, turrets that train on `Unit.turret`, wake, a ring when selected; a lost ship lists, goes down by the stern and burns.
@@ -93,7 +95,9 @@ export class ShipViews {
   readonly group = new THREE.Group();
   private readonly views = new Map<number, ShipView>();
   private readonly guns = new Map<string, GunView>();
-  private readonly mat = hardwareSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide }), 'ship');
+  private readonly mat = hardwareSurface(paint(), 'ship');
+  /** Turrets, coast guns and piers: the same paint without the marks of a hull in the water. */
+  private readonly fitMat = hardwareSurface(paint(), 'fitting');
   private readonly bandMats = new Map<number, THREE.MeshStandardMaterial>();
   private readonly ringMat = new THREE.MeshBasicMaterial({ color: '#f4ecd9', transparent: true, opacity: 0.85, depthWrite: false });
   private readonly wakeTex = wakeTexture();
@@ -110,8 +114,8 @@ export class ShipViews {
     this.level = world.map.sea?.level ?? 0;
     const { width, depth } = world.terrain;
     this.sides = [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), width), new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(0, 0, -1), depth)];
-    this.mat.clippingPlanes = this.ringMat.clippingPlanes = this.sides;
-    this.mat.clipShadows = true;
+    this.mat.clippingPlanes = this.fitMat.clippingPlanes = this.ringMat.clippingPlanes = this.sides;
+    this.mat.clipShadows = this.fitMat.clipShadows = true;
   }
 
   private band(owner: number): THREE.MeshStandardMaterial {
@@ -133,7 +137,7 @@ export class ShipViews {
     const hull = add(model.hull, this.mat, true);
     add(model.band, this.band(u.owner), false);
     const turrets = model.turret ? model.mounts.map((mt) => {
-      const m = add(model.turret!, this.mat, true);
+      const m = add(model.turret!, this.fitMat, true);
       m.position.set(mt.x, mt.y, 0);
       m.rotation.y = mt.aft ? Math.PI : 0;
       return m;
@@ -256,9 +260,9 @@ export class ShipViews {
         const art = coastalGun();
         const group = new THREE.Group();
         const rest = Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x);
-        const base = new THREE.Mesh(art.base, this.mat);
+        const base = new THREE.Mesh(art.base, this.fitMat);
         base.rotation.y = -rest;
-        const gun = new THREE.Mesh(art.gun, this.mat);
+        const gun = new THREE.Mesh(art.gun, this.fitMat);
         gun.position.y = 1.7;
         for (const m of [base, gun]) { m.castShadow = m.receiveShadow = true; group.add(m); }
         group.position.set(h.quay.x, w.terrain.heightAt(h.quay.x, h.quay.z), h.quay.z);
@@ -286,8 +290,8 @@ export class ShipViews {
     const art = homeGun();
     const g = new THREE.Group();
     const q = this.q.setFromEuler(this.euler.set(0, -rest, 0, 'YXZ'));
-    const base = new THREE.InstancedMesh(art.base, this.mat, at.length);
-    const gun = new THREE.InstancedMesh(art.gun, this.mat, at.length);
+    const base = new THREE.InstancedMesh(art.base, this.fitMat, at.length);
+    const gun = new THREE.InstancedMesh(art.gun, this.fitMat, at.length);
     for (const m of [base, gun]) {
       at.forEach((p, i) => m.setMatrixAt(i, this.m4.compose(this.v3.set(p.x, p.y, p.z), q, ONE)));
       m.computeBoundingSphere();

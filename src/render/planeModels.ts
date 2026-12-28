@@ -77,7 +77,7 @@ function strut(a: readonly [number, number, number], b: readonly [number, number
 /** A radial engine at nose x: a cowling with a dark mouth, the cylinders in it, the hub, exhaust stains behind. */
 function engine(k: Kit, x: number, y: number, z: number, r: number, hue: Hue): void {
   body(k, [[x - r * 0.45, r * 1.06, r * 1.06, y], [x - r * 1.5, r * 1.02, r * 1.02, y], [x - r * 2.1, r * 0.86, r * 0.86, y]], hue, 16, z);
-  body(k, [[x - r * 0.12, r * 0.74, r * 0.74, y], [x, r * 0.86, r * 0.86, y], [x - r * 0.12, r, r, y], [x - r * 0.46, r * 1.06, r * 1.06, y]], BAND, 16, z);
+  body(k, [[x - r * 0.33, r * 0.75, r * 0.75, y], [x, r * 0.86, r * 0.86, y], [x - r * 0.12, r, r, y], [x - r * 0.46, r * 1.06, r * 1.06, y]], BAND, 16, z);
   k.geo(cylGeo(r * 0.76, r * 0.76, 14), trs(x - r * 0.3, y, z, 0, 0, X_AXIS, 1, 0.05, 1), SOOT);
   for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; k.box(0.1, r * 0.5, r * 0.2, x - r * 0.2, y + Math.cos(a) * r * 0.46, z + Math.sin(a) * r * 0.46, STEEL, 0, a); }
   k.geo(sphereGeo(1, 10, 8), trs(x + r * 0.08, y, z, 0, 0, 0, r * 0.42, r * 0.3, r * 0.3), STEEL);
@@ -108,7 +108,7 @@ export function reconGeometry(): THREE.BufferGeometry {
     k.wheel(0.18, 0.19, 10, 1.6, -1.6, 1.1 * s, STEEL);
     wing(k, [[0, -4.0, 1.15, 0.42, 0.12], [1.4, -4.2, 0.85, 0.42, 0.09], [1.75, -4.45, 0.4, 0.42, 0.03]], s, hull);
     // the big letters of old: a square of the side's colour on the flank
-    k.box(0.75, 0.42, 0.02, -2.35, 0.2, 0.385 * s, ...BAND, 0, 0.13 * s);
+    k.box(0.75, 0.42, 0.02, -2.35, 0.2, 0.385 * s, ...BAND, 0, -0.13 * s);
   }
   fin(k, [[0.3, -3.9, 1.3, 0, 0.12], [1.1, -4.4, 0.95, 0, 0.1], [1.6, -4.75, 0.5, 0, 0.04]], 0, hull);
   k.box(0.34, 0.85, 0.09, -5.2, 0.85, 0, ...BAND, 0, 0, 0.1);
@@ -120,7 +120,7 @@ export function reconGeometry(): THREE.BufferGeometry {
 export function attackGeometry(): THREE.BufferGeometry {
   const k = new Kit();
   const hull = paint(0.92);
-  body(k, [[2.6, 0.88, 0.84, 0], [1.6, 0.9, 0.8, 0], [0.4, 0.88, 0.72, 0.03], [-1, 0.78, 0.6, 0.07], [-2.4, 0.6, 0.45, 0.12], [-4, 0.36, 0.27, 0.22], [-5.6, 0.15, 0.1, 0.32]], hull, 18);
+  body(k, [[2.95, 0.6, 0.6, 0], [2.6, 0.88, 0.84, 0], [1.6, 0.9, 0.8, 0], [0.4, 0.88, 0.72, 0.03], [-1, 0.78, 0.6, 0.07], [-2.4, 0.6, 0.45, 0.12], [-4, 0.36, 0.27, 0.22], [-5.6, 0.15, 0.1, 0.32]], hull, 18);
   engine(k, 4.32, 0, 0, 0.82, hull);
   // the canopy: a glazed hump that runs out into the back
   body(k, [[1.5, 0.05, 0.3, 0.78], [1.05, 0.4, 0.4, 0.84], [0.2, 0.5, 0.42, 0.86], [-0.7, 0.42, 0.36, 0.84], [-1.7, 0.08, 0.16, 0.7]], [GLASS, 0], 12);
@@ -138,7 +138,7 @@ export function attackGeometry(): THREE.BufferGeometry {
     k.rod(0.07, 0.5, 6, 2.4, -0.28, 0.86 * s, SOOT);
     k.box(1.9, 0.16, 0.02, 1.3, -0.26, 0.795 * s, SOOT, 0, 0, 0.05 * s);
     wing(k, [[0, -4.1, 1.45, 0.36, 0.16], [1.7, -4.35, 1.05, 0.4, 0.11], [2.15, -4.65, 0.5, 0.41, 0.03]], s, hull);
-    k.box(0.9, 0.5, 0.02, -2.75, 0.16, 0.44 * s, ...BAND, 0, 0.12 * s);
+    k.box(0.9, 0.5, 0.02, -2.75, 0.16, 0.44 * s, ...BAND, 0, -0.12 * s);
   }
   fin(k, [[0.3, -3.8, 1.75, 0, 0.16], [1.3, -4.45, 1.2, 0, 0.13], [1.85, -4.85, 0.7, 0, 0.05]], 0, hull);
   k.box(0.42, 1.0, 0.13, -5.5, 1.0, 0, ...BAND, 0, 0, 0.14);
@@ -164,14 +164,14 @@ export function bomberGeometry(): THREE.BufferGeometry {
     wing(k, [[9.6, 3.42, 2.55, 0.46, 0.38], [13.2, 2.95, 1.9, 0.75, 0.24], [14.3, 2.45, 1.2, 0.84, 0.14], [14.8, 1.8, 0.4, 0.88, 0.03]], s, hull);
     mark(k, 2.25, 0.8, 11.4 * s, 0.85, -0.08 * s);
     for (const [z, y] of [[3.9, -0.05], [7.8, 0.27]] as const) {
-      body(k, [[3.4, 0.64, 0.64, y], [2.2, 0.6, 0.6, y], [0.9, 0.38, 0.36, y + 0.02], [-0.3, 0.06, 0.06, y + 0.05]], hull, 14, z * s);
+      body(k, [[3.6, 0.45, 0.45, y], [3.4, 0.64, 0.64, y], [2.2, 0.6, 0.6, y], [0.9, 0.38, 0.36, y + 0.02], [-0.3, 0.06, 0.06, y + 0.05]], hull, 14, z * s);
       engine(k, 4.66, y, z * s, 0.66, hull);
       k.box(2.2, 0.05, 0.22, 1.7, y + 0.52, (z + 0.3) * s, SOOT, 0, 0, 0, -0.1);
     }
     wing(k, [[0, -6.9, 2.3, 0.75, 0.26], [4.2, -7.15, 1.7, 0.85, 0.18], [4.5, -7.4, 1.2, 0.86, 0.04]], s, hull);
     fin(k, [[0.0, -7.4, 1.2, 0, 0.1], [0.5, -6.95, 2.1, 0, 0.2], [1.9, -7.15, 1.8, 0, 0.17], [2.5, -7.6, 1.0, 0, 0.05]], 4.2 * s, hull);
     k.box(0.55, 1.6, 0.2, -8.85, 1.3, 4.2 * s, ...BAND);
-    k.box(1.5, 0.75, 0.02, -4.9, 0.3, 0.72 * s, ...BAND, 0, 0.11 * s);
+    k.box(1.5, 0.75, 0.02, -4.9, 0.3, 0.72 * s, ...BAND, 0, -0.11 * s);
   }
   return k.build();
 }

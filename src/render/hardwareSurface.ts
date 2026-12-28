@@ -5,7 +5,7 @@ import type * as THREE from 'three';
  * the place on the model, so no texture is loaded and nothing is drawn twice. Every fine line fades out before it gets thinner than a
  * pixel. Adds to whatever the material already does.
  */
-export type SurfaceKind = 'aircraft' | 'ship';
+export type SurfaceKind = 'aircraft' | 'ship' | 'fitting';
 
 const COMMON = `
 varying vec3 vSurfP;
@@ -59,6 +59,11 @@ const BODY: Record<SurfaceKind, string> = {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.06, 0.05), wet * (0.25 + 0.35 * sfNoise(p.xy * vec2(0.9, 2.0))));
   float broad = sfNoise(p.xz * 0.35 + p.y * 0.2);
   diffuseColor.rgb *= 0.86 + 0.26 * broad;`,
+  // What stands on a deck or on the shore (turrets, coast guns, the pier): no height above the water to go by, so only worn paint.
+  fitting: `
+  float broad = sfNoise(p.xz * 0.8 + p.y * 0.4);
+  float streak = sfNoise(vec2(p.x * 2.2 + p.z * 1.7, p.y * 0.35));
+  diffuseColor.rgb *= 0.84 + 0.2 * broad + 0.12 * streak;`,
 };
 
 /** Give `m` the surface; its own shader patch (if any) runs first. */
