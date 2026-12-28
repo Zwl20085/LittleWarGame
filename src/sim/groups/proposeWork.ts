@@ -53,7 +53,7 @@ const site: Proposer = {
     if (u.fixed) return null;
     const a = asked(u, () => jobStep(world, u));
     if (!a) return null;
-    return { to: a.to, status: a.status, worth: 1, endsOn: ['broken'], targetId: null };
+    return { to: a.to, status: a.status, worth: 1, endsOn: ['broken'], holdsFire: true };
   },
 };
 
@@ -115,7 +115,7 @@ const dig: Proposer = {
       if (enemyNear(world, u.owner, u.pos, SECTORS.digEnemyM)) return null;
       // (its teams share the work: the squad stays where it is)
       for (const w of open) w.progress = Math.min(1, w.progress + (THINK_S * workMul(u) * digMoraleMul(u)) / open.length / bayWorkSeconds(w));
-      return { to: null, status: 'status.digging', worth: 1, endsOn: ['broken', 'taskChanged'], targetId: null };
+      return { to: null, status: 'status.digging', worth: 1, endsOn: ['broken', 'taskChanged'], holdsFire: true };
     }
     if (trenchProtection(u) || ownBay(world, u.owner, u.pos, 1)) return null; // it stands in one
     const slot = nearestTrenchSlot(world, at.x, at.z, u.owner, digSlotReachM());

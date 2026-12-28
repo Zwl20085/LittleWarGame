@@ -119,8 +119,8 @@ export function applyNavy(match: Match, f: Faction, c: Extract<Command, { type: 
     }
     case 'seaLane': {
       if (!harbourOf(w, c.placeId) || (c.wish !== null && c.wish !== 'on' && c.wish !== 'off')) return fail('BAD_VALUE');
-      const { [c.placeId]: _was, ...rest } = n.laneWish;
-      n.laneWish = c.wish === null ? rest : { ...rest, [c.placeId]: c.wish };
+      n.laneWish = { ...n.laneWish };
+      if (c.wish === null) delete n.laneWish[c.placeId]; else n.laneWish[c.placeId] = c.wish;
       return OK;
     }
     case 'setAutoFleet': {

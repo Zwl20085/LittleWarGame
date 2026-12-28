@@ -39,7 +39,7 @@ import { beltShellBonus } from './beltWorks';
 import { blastAtSea, shipInRange } from './naval/navalFire';
 import { hullDist } from './naval/ships';
 import type { FireOrder } from './fireTable';
-import { armOf, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
+import { isMissile, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -362,7 +362,7 @@ function salvo(world: World, u: Unit, w: WeaponDef, o: FireOrder, spread: number
   const a = world.rngScatter.range(0, Math.PI * 2);
   const r = spread * Math.sqrt(world.rngScatter.range(0, 1));
   const gone = fireAtPlace(world, u, w, { x: o.at.x + Math.cos(a) * r, z: o.at.z + Math.sin(a) * r }, o.sigma);
-  if (armOf(u) === 'missile') {
+  if (isMissile(u)) {
     if (gone) tellLaunch(world, u.owner, o.at);
     else {
       u.cooldown1 = MISSILE_RETRY.everyS;
@@ -394,7 +394,7 @@ const MISSILE_BACK_M = 11;
 /** (the missile stands behind its truck, which turns toward the place first) */
 const missileAt = (u: Unit, heading: number): V3 => ({ x: u.pos.x - Math.cos(heading) * MISSILE_BACK_M, y: u.y + 2.2, z: u.pos.z - Math.sin(heading) * MISSILE_BACK_M });
 function muzzlePos(u: Unit): V3 {
-  if (armOf(u) === 'missile') return missileAt(u, u.heading);
+  if (isMissile(u)) return missileAt(u, u.heading);
   const off = u.def.kind === 'vehicle' ? 3 : 0.5;
   return { x: u.pos.x + Math.cos(u.turret) * off, y: u.y + muzzleHeight(u), z: u.pos.z + Math.sin(u.turret) * off };
 }
@@ -594,7 +594,7 @@ function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m
 /** Whether an indirect weapon has any legal arc to `t` (used by AI to choose firing positions). */
 export function hasIndirectSolution(world: World, u: Unit, w: WeaponDef, at: V2): boolean {
   const g = world.data.rules.simulation.gravity_mps2;
-  const m: V3 = armOf(u) === 'missile' ? missileAt(u, headingTo(u.pos, at)) : { x: u.pos.x, y: u.y + muzzleHeight(u), z: u.pos.z };
+  const m: V3 = isMissile(u) ? missileAt(u, headingTo(u.pos, at)) : { x: u.pos.x, y: u.y + muzzleHeight(u), z: u.pos.z };
   const p1: V3 = { x: at.x, y: world.terrain.heightAt(at.x, at.z), z: at.z };
   const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, true);
   if (!res.ok) return false;

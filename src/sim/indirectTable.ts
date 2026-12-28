@@ -41,6 +41,8 @@ export const isTube = (d: UnitDef): boolean => TUBES.has(d.id);
 export type SalvoArm = 'salvo' | 'missile';
 const ARM_OF: Readonly<Record<string, SalvoArm>> = { salvo_launcher: 'salvo', missile_launcher: 'missile' };
 export const isSalvo = (u: { readonly def: UnitDef }): boolean => u.def.id in ARM_OF;
+export const isMissile = (u: { readonly def: UnitDef }): boolean => ARM_OF[u.def.id] === 'missile';
+/** Of a launcher (isSalvo). */
 export const armOf = (u: { readonly def: UnitDef }): SalvoArm => ARM_OF[u.def.id];
 /** Everything that fires indirectly: worth a counter-battery, a raid; denies no ground. */
 export const isArtillery = (u: Unit): boolean => isTube(u.def) || isSalvo(u);

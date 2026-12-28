@@ -1586,9 +1586,8 @@ export function stepGroups(world: World, groups: readonly BattleGroup[]): void {
   const view: ExecView = {
     ...base,
     member(id) {
-      let m = read.get(id);
-      if (m === undefined) read.set(id, (m = base.member(id)));
-      return m;
+      if (!read.has(id)) read.set(id, base.member(id));
+      return read.get(id) ?? null;
     },
   };
   for (const g of groups) execGroup(view, g);

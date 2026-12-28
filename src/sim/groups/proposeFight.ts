@@ -25,7 +25,7 @@ import { loading, seatOf } from './salvoPlan';
 import { gunStep, keepsGunPlace } from '../tankHunt';
 import { namedFor } from './tankDeal';
 import { hunt } from './tankHunters';
-import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
+import { aims, isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
 
 /** The fight, by arm. A body on the march fights only when it is shot at. */
 
@@ -84,13 +84,13 @@ const crew: Proposer = {
     if (!isCrew(u)) return null;
     const t = sightedTarget(world, u, c.target);
     if (!mayFight(c) && !meetsTank(c, t)) return null;
-    if (!t) return holdsGun(world, u) ? { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.5, endsOn: ['taskChanged', 'broken'], targetId: null } : null;
+    if (!t) return holdsGun(world, u) ? { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.5, endsOn: ['taskChanged', 'broken'], holdsFire: true } : null;
     // (broken men stop no crew that is on its way or attacks)
     if (yields(t) && u.setup !== 'set' && (c.passing || c.task?.purpose === 'take')) return null;
     noteTarget(world, u);
     const waits = (atHoldsFire(u, t, sn.tank !== null) && mayWait(hidden(world, u), sn.underFire)) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire));
     if (!waits && u.setup !== 'set' && dist(u.pos, t.pos) >= u.primary!.range * 0.95) return null;
-    return { to: null, status: waits ? 'status.holdFire' : u.setup === 'set' ? 'status.firing' : 'status.settingUp', worth: 1, endsOn: ['taskChanged', 'broken'], targetId: waits ? null : t.id };
+    return { to: null, status: waits ? 'status.holdFire' : u.setup === 'set' ? 'status.firing' : 'status.settingUp', worth: 1, endsOn: ['taskChanged', 'broken'], targetId: t.id, holdsFire: waits };
   },
 };
 
@@ -108,8 +108,8 @@ const tankGun: Proposer = {
     const to = t && gunStep(world, u, t);
     if (c.act) c.act.gunFor = to ? t!.id : undefined;
     if (!t || !to) return null;
-    if (to === 'here') return { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.7, endsOn: ['taskChanged', 'broken'], targetId: null };
-    return { to, status: 'status.huntsTank', worth: 0.7, endsOn: ['taskChanged', 'broken'], targetId: null };
+    if (to === 'here') return { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.7, endsOn: ['taskChanged', 'broken'], holdsFire: true };
+    return { to, status: 'status.huntsTank', worth: 0.7, endsOn: ['taskChanged', 'broken'], holdsFire: true };
   },
 };
 
@@ -122,10 +122,10 @@ const gun: Proposer = {
     const g = proposeGun(world, u);
     // (on its truck it fights nobody, but a trip to another post goes on: without this it hitched up, stopped, and got down again without end)
     if (u.mounted && !(g?.kind === 'fight' && g.to)) return null;
-    if (g) return g.kind === 'fight' ? { to: g.to, status: g.status, worth: g.worth, endsOn: ['taskChanged', 'broken'], targetId: g.targetId } : null;
+    if (g) return g.kind === 'fight' ? { to: g.to, status: g.status, worth: g.worth, endsOn: ['taskChanged', 'broken'], ...aims(g.targetId) } : null;
     if (!c.inside && c.task && groupOf(world, u)?.task?.byPlayer) return null; // (the player's order first, as for the howitzers)
     // (a mortar on its way stops for what it can fire at, and stays while there is somebody in range: as groupFires.proposeGun)
-    if (!t) return !c.inside && u.setup !== 'packing' && u.setup !== 'packed' && workFrom(world, u) ? { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.5, endsOn: ['taskChanged', 'broken'], targetId: null } : null;
+    if (!t) return !c.inside && u.setup !== 'packing' && u.setup !== 'packed' && workFrom(world, u) ? { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.5, endsOn: ['taskChanged', 'broken'], holdsFire: true } : null;
     return { to: null, status: u.setup === 'set' ? 'status.firing' : 'status.settingUp', worth: 1, endsOn: ['taskChanged', 'broken'] };
   },
 };
@@ -136,7 +136,7 @@ const scoot: Proposer = {
     if (!isGun(u) || u.setup !== 'set' || !c.inside || c.passing || u.salvos < ARTY_AIM.placeSalvos || proposeGun(c.world, u)) return null;
     u.salvos = 0;
     const p = choosePlace(c, u.pos);
-    return p && { to: p, status: 'status.relocating', worth: 5, endsOn: ['arrived', 'blocked', 'taskChanged', 'broken'], targetId: null };
+    return p && { to: p, status: 'status.relocating', worth: 5, endsOn: ['arrived', 'blocked', 'taskChanged', 'broken'], holdsFire: true };
   },
 };
 
@@ -148,7 +148,7 @@ const salvo: Proposer = {
     if (!isSalvo(u)) return null;
     const to = seatOf(world, u);
     const status = u.fireOrder ? 'status.barrage' : to ? 'status.positioning' : loading(world, u) ? 'status.loading' : u.setup === 'set' ? 'status.covering' : 'status.settingUp';
-    return { to, status, worth: 1, endsOn: ['taskChanged', 'broken'], targetId: null };
+    return { to, status, worth: 1, endsOn: ['taskChanged', 'broken'], holdsFire: true };
   },
 };
 
