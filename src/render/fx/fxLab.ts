@@ -4,6 +4,7 @@ import type { FxEvent, Projectile } from '../../sim/types';
 import { soldierGeometry, type SoldierKey } from '../soldierModels';
 import { SOLDIER_SCALE, unitGeometry, VEHICLE_SCALE } from '../unitModels';
 import { tankDeckY, TANKS } from '../vehicleModels';
+import { ARSENAL } from './arsenal';
 import { hashFinal, hashMix } from './rng';
 
 /**
@@ -13,16 +14,16 @@ import { hashFinal, hashMix } from './rng';
  * and fires each effect on a timeline driven by its own clock (real time or slow motion), so
  * the effects run while the simulation does not.
  *
- * URL: `&shot=artillery|mortar|tank|kill|building|salvo|smallarms` `&speed=0.25` `&loop=0`.
+ * URL: `&shot=artillery|mortar|tank|kill|building|salvo|smallarms|...|arsenal` (arsenal: the burst of every weapon in turn) `&speed=0.25` `&loop=0`.
  * Keys: 1-7 pick a shot, R restarts it, S toggles 0.25x. Scripts use `window.__fxLab`.
  */
 
-export type LabShot = 'artillery' | 'mortar' | 'tank' | 'kill' | 'building' | 'salvo' | 'smallarms' | 'collapse' | 'water' | 'town' | 'barrage';
-export const LAB_SHOTS: readonly LabShot[] = ['artillery', 'mortar', 'tank', 'kill', 'building', 'salvo', 'smallarms', 'collapse', 'water', 'town', 'barrage'];
+export type LabShot = 'artillery' | 'mortar' | 'tank' | 'kill' | 'building' | 'salvo' | 'smallarms' | 'collapse' | 'water' | 'town' | 'barrage' | 'arsenal';
+export const LAB_SHOTS: readonly LabShot[] = ['artillery', 'mortar', 'tank', 'kill', 'building', 'salvo', 'smallarms', 'collapse', 'water', 'town', 'barrage', 'arsenal'];
 
 /** Seconds between repeats of a looping shot. */
 const PERIOD: Record<LabShot, number> = {
-  artillery: 7, mortar: 7, tank: 6, kill: 40, building: 7, salvo: 12, smallarms: 5, collapse: 20, water: 7, town: 40, barrage: 60,
+  artillery: 7, mortar: 7, tank: 6, kill: 40, building: 7, salvo: 12, smallarms: 5, collapse: 20, water: 7, town: 40, barrage: 60, arsenal: 100,
 };
 /** Barrage shot: shells over `seconds` across a box of `spread` m (the battlefield haze builds from them). */
 const BARRAGE = { shells: 36, seconds: 18, spread: 110 } as const;
@@ -208,7 +209,7 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
           const H = LAYOUT.house;
           // A roof hit: the dust rolls down the facades in view.
           const p = P(H.x, H.z, H.wall + H.roof + 0.5);
-          r.effects.fire('impact.building', p.x, p.y, p.z, 0.8, hashFinal(hashMix(cycle, 11)));
+          r.effects.fire('blast.building', p.x, p.y, p.z, 0.8, hashFinal(hashMix(cycle, 11)));
           r.effects.sys.decals.stamp(p.x, p.z + 2, 2.5, 0.5, 0.8, cycle);
         }]];
       case 'salvo': {
@@ -226,7 +227,7 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
       case 'water':
         return [0, 1, 2].map((k) => [0.3 + k * 1.2, `w${k}`, () => {
           const p = P(LAYOUT.impact.x + k * 14 - 14, LAYOUT.impact.z + 6, 0);
-          r.effects.fire('impact.water', p.x, p.y, p.z, k === 1 ? 1 : 0.68, hashFinal(hashMix(cycle * 7 + k, 17)));
+          r.effects.fire('blast.splash', p.x, p.y, p.z, k === 1 ? 1 : 0.68, hashFinal(hashMix(cycle * 7 + k, 17)));
         }]);
       case 'town': {
         const H = LAYOUT.house;
@@ -245,6 +246,10 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
         }
         return out;
       }
+      case 'arsenal':
+        return Object.entries(ARSENAL).filter(([, a]) => a.burst).map(([id], i) => [0.3 + i * 5, id, () => {
+          emit({ t: 'explosion', pos: P(I.x, I.z), radius: w.data.weapons.get(id)?.blastRadius ?? 20, kind: 'he', weapon: id });
+        }]);
       case 'smallarms': {
         const out: [number, string, () => void][] = [];
         for (let k = 0; k < 24; k++) {
@@ -311,7 +316,7 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
       const s = shells[i];
       const a = time - s.t0;
       if (a >= s.T) {
-        emit({ t: 'explosion', pos: { ...s.land }, radius: s.radius, kind: s.kind });
+        emit({ t: 'explosion', pos: { ...s.land }, radius: s.radius, kind: s.kind, weapon: s.p.weapon!.id });
         shells.splice(i, 1);
         continue;
       }

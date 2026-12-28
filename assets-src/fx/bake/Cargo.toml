@@ -1,0 +1,15 @@
+[package]
+name = "fx_bake"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+png = "0.17"
+rayon = "1"
+
+[profile.release]
+opt-level = 3
+debug = false
+
+[workspace]

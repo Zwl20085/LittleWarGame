@@ -211,7 +211,7 @@ export class ShipViews {
       if (near) this.wakes.add(v, 0.8, time);
       if (dt > 0 && Math.random() < dt * 3) this.fx.burst('impact.splash', x + Math.cos(u.heading) * 6, this.level, z + Math.sin(u.heading) * 6, 0.35);
     }
-    for (const [id, at] of was) if (!now.has(id) && !(w.units.get(id)?.hp ?? 0)) { this.fx.burst('vehicle.kill', at.x, this.level + 1, at.z, 0.8); this.fx.burst('impact.splash', at.x, this.level, at.z, 1.6); }
+    for (const [id, at] of was) if (!now.has(id) && !(w.units.get(id)?.hp ?? 0)) { this.fx.burst('blast.vehicle', at.x, this.level + 1, at.z, 0.8); this.fx.burst('impact.splash', at.x, this.level, at.z, 1.6); }
     this.afloat = now;
     const c = this.craft;
     if (!c) return;
@@ -257,7 +257,7 @@ export class ShipViews {
         for (const t of v.turrets) t.visible = true;
         v.ring.visible = false;
         this.units.selected.delete(id);
-        this.fx.burst('vehicle.kill', v.x, this.level + 5, v.z, 2.6);
+        this.fx.burst('blast.vehicle', v.x, this.level + 5, v.z, 2.6);
       }
       v.sinking += dt;
       const k = v.sinking / SINK_S;

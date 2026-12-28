@@ -113,12 +113,12 @@ describe('ring pool', () => {
 
 describe('flipbook', () => {
   const spec = { grid: 8, frames: 16 };
-  it('plays a variant once over the life', () => {
+  it('plays a variant once over the life, fast at first (frame = square root of the age)', () => {
     const f = frameAt(spec, 16, 0, 2, 0, 0, { f0: 0, f1: 0, blend: 0 });
     expect([f.f0, f.f1, f.blend]).toEqual([16, 17, 0]);
     const g = frameAt(spec, 16, 2, 2, 0, 0, { f0: 0, f1: 0, blend: 0 });
     expect([g.f0, g.f1]).toEqual([31, 31]);
-    const h = frameAt(spec, 16, 1, 2, 0, 0, { f0: 0, f1: 0, blend: 0 });
+    const h = frameAt(spec, 16, 0.5, 2, 0, 0, { f0: 0, f1: 0, blend: 0 });
     expect(h.f0).toBe(23);
     expect(h.blend).toBeCloseTo(0.5, 6);
   });
@@ -133,8 +133,9 @@ describe('flipbook', () => {
   });
 
   it('maps frames to UVs with row 0 at the top', () => {
-    expect(frameUv(8, 0)).toEqual({ u: 0, v: 0.875, size: 0.125 });
-    expect(frameUv(8, 9)).toEqual({ u: 0.125, v: 0.75, size: 0.125 });
+    expect(frameUv(8, 0)).toEqual({ u: 0, v: 0.875, size: 0.125, high: 0.125 });
+    expect(frameUv(8, 9)).toEqual({ u: 0.125, v: 0.75, size: 0.125, high: 0.125 });
+    expect(frameUv(16, 17, 8)).toEqual({ u: 0.0625, v: 0.75, size: 0.0625, high: 0.125 });
   });
 });
 

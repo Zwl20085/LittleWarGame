@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { FxUniforms } from './fxUniforms';
+import { SMOKE_FILL } from './layout';
 import { ATLAS } from './proceduralAtlas';
 import { FIRE_FRAG, FIRE_VERT, SMOKE_FRAG, SMOKE_VERT } from './shaders/sprite';
 import { STREAK_FRAG, STREAK_VERT } from './shaders/streak';
@@ -10,6 +11,7 @@ export const FX_LOOK = {
   smokeMinPx: 2.5,
   fireMinPx: 1.5,
   streakMinPx: 1.1,
+  smokeFill: SMOKE_FILL,
   /** Soft-particle fade distance as a fraction of the sprite size (smoke, fire) and in metres (streaks). */
   smokeSoftK: 0.45,
   /** Longest soft-fade distance (m): big puffs on the ground would otherwise fade out whole. */
@@ -17,10 +19,10 @@ export const FX_LOOK = {
   fireSoftK: 0.3,
   streakSoftM: 0.25,
   /** Motion stretch of sprites (per m/s of screen speed per m of size) and its cap. */
-  smokeStretch: 0.11,
+  smokeStretch: 0.073,
   fireStretch: 0.07,
-  /** Smoke fingers may stretch to 4x while fast; fire tongues to 2.5x. */
-  smokeStretchMax: 3.2,
+  /** Smoke fingers may stretch to 3.4x while fast; fire tongues to 2.5x. */
+  smokeStretchMax: 2.4,
   fireStretchMax: 2.5,
   /**
    * Overview readability of lasting smoke: sprites living longer than `longLife` s grow by up to
@@ -72,8 +74,8 @@ export function smokeMaterial(u: FxUniforms, t: TargetUniforms, soft: boolean, t
     defines: soft ? { SOFT: '' } : {},
     uniforms: {
       uTime: u.uTime, uWind: u.uWind, uPxK: u.uPxK, uIsOrtho: u.uIsOrtho,
-      uFlip: { value: new THREE.Vector2(ATLAS.smoke.grid, ATLAS.smoke.frames) },
-      uMinPx: { value: FX_LOOK.smokeMinPx }, uTowardCam: { value: FX_LOOK.smokeTowardCam },
+      uFlip: { value: new THREE.Vector3(ATLAS.smoke.grid, ATLAS.smoke.frames, ATLAS.smoke.rows) },
+      uMinPx: { value: FX_LOOK.smokeMinPx }, uTowardCam: { value: FX_LOOK.smokeTowardCam }, uFill: { value: FX_LOOK.smokeFill },
       uStretch: { value: FX_LOOK.smokeStretch }, uStretchMax: { value: FX_LOOK.smokeStretchMax },
       uFarBoost: u.uFarBoost, uLongLife: { value: FX_LOOK.longLife }, uLongMinPx: { value: FX_LOOK.longMinPx }, uNearOnly: u.uNearOnly, uFullRes: u.uFullRes,
       tP, tN, uSunV: u.uSunV, uUpV: u.uUpV, uSunCol: u.uSunCol, uSkyCol: u.uSkyCol, uGroundCol: u.uGroundCol,
@@ -90,8 +92,8 @@ export function fireMaterial(u: FxUniforms, t: TargetUniforms, soft: boolean, tF
     defines: soft ? { SOFT: '' } : {},
     uniforms: {
       uTime: u.uTime, uWind: u.uWind, uPxK: u.uPxK, uIsOrtho: u.uIsOrtho,
-      uFlip: { value: new THREE.Vector2(ATLAS.fire.grid, ATLAS.fire.frames) },
-      uMinPx: { value: FX_LOOK.fireMinPx }, uTowardCam: { value: FX_LOOK.fireTowardCam },
+      uFlip: { value: new THREE.Vector3(ATLAS.fire.grid, ATLAS.fire.frames, ATLAS.fire.rows) },
+      uMinPx: { value: FX_LOOK.fireMinPx }, uTowardCam: { value: FX_LOOK.fireTowardCam }, uFill: { value: 1 }, uUpV: u.uUpV,
       uStretch: { value: FX_LOOK.fireStretch }, uStretchMax: { value: FX_LOOK.fireStretchMax },
       // Fire is short-lived: never boosted.
       uFarBoost: { value: 1 }, uLongLife: { value: 1e6 }, uLongMinPx: { value: 0 }, uNearOnly: u.uNearOnly,

@@ -1,21 +1,20 @@
 /**
  * Procedural stand-ins for the effect atlases, baked at startup in a few tens of milliseconds:
- * the system runs on these until the Blender-rendered flipbooks under `public/assets/fx/` have
+ * the system runs on these until the simulated flipbooks (assets-src/fx/bake) under `public/assets/fx/` have
  * loaded (or for good, if they are missing). Layouts match the shipped atlases exactly
  * (ATLAS in fxTextures.ts). Pixels are RGBA8, row 0 of the grid at the top of the image.
  */
 
-/** Smoke: 8 × 8 frames, two variants of 32 (soft billow, clumpy). Fire: 8 × 8, four variants of 16. */
+/** Smoke: 16 × 8 frames, four variants of 32. Fire: 8 × 8, four variants of 16. (What they are: assets-src/fx/bake.) */
 export const ATLAS = {
-  smoke: { grid: 8, frames: 32 },
-  fire: { grid: 8, frames: 16 },
-  decal: { grid: 2, frames: 1 },
+  smoke: { grid: 16, rows: 8, frames: 32 },
+  fire: { grid: 8, rows: 8, frames: 16 },
 } as const;
 
 /** Fire atlas variants. */
 export const FIRE_VARIANT = { fireball: 0, fireball2: 1, flame: 2, flash: 3 } as const;
-/** Smoke atlas variants. */
-export const SMOKE_VARIANT = { billow: 0, clumpy: 1 } as const;
+/** Smoke atlas variants: soft, rolling and dense, pulled into threads, thrown up out of the ground (upright). */
+export const SMOKE_VARIANT = { billow: 0, burst: 1, wisp: 2, jet: 3 } as const;
 
 const hash2 = (x: number, y: number, s: number): number => {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 982451653)) | 0;
@@ -57,7 +56,12 @@ const smooth = (a: number, b: number, v: number): number => {
 
 /** Density of a smoke puff at frame-local (u, v in -1..1), life fraction t, variant. */
 function puffDensity(u: number, v: number, t: number, variant: number): number {
-  const clumpy = variant === 1;
+  const clumpy = variant === SMOKE_VARIANT.burst;
+  if (variant === SMOKE_VARIANT.jet) {
+    // (stands on its foot, 0.31 cells under the middle)
+    u *= 2.1 - 0.9 * (v + 0.62);
+    v = (v - 0.1) * 0.9;
+  }
   const r = 0.55 + 0.3 * t;
   const sc = clumpy ? 3.2 : 2.2;
   const wx = fbm(u * 1.5 + 3.1, v * 1.5 + t * 0.6, 11 + variant, 3) - 0.5;
@@ -69,14 +73,15 @@ function puffDensity(u: number, v: number, t: number, variant: number): number {
   return clamp01(body * (0.55 + 0.6 * n) * (1 - 0.35 * t));
 }
 
-/** Six-way light maps (P = +x, +y, front; N = -x, -y, back; density in P.a) of the smoke atlas. */
-export function bakeSmokeSixWay(size: number): { p: Uint8Array; n: Uint8Array } {
-  const { grid, frames } = ATLAS.smoke;
+/** Six-way light maps (P = +x, +y, front; N = -x, -y, back; density in P.a) of the smoke atlas, `size` px wide. N.a (its own heat) stays 0. */
+export function bakeSmokeSixWay(size: number): { p: Uint8Array; n: Uint8Array; height: number } {
+  const { grid, rows, frames } = ATLAS.smoke;
   const cell = size / grid;
-  const p = new Uint8Array(size * size * 4);
-  const n = new Uint8Array(size * size * 4);
+  const height = cell * rows;
+  const p = new Uint8Array(size * height * 4);
+  const n = new Uint8Array(size * height * 4);
   const dens = new Float32Array(cell * cell);
-  for (let f = 0; f < grid * grid; f++) {
+  for (let f = 0; f < grid * rows; f++) {
     const variant = Math.floor(f / frames);
     const t = (f % frames) / (frames - 1);
     for (let y = 0; y < cell; y++) {
@@ -114,11 +119,11 @@ export function bakeSmokeSixWay(size: number): { p: Uint8Array; n: Uint8Array } 
         n[o] = lam(-nx) * 255;
         n[o + 1] = lam(-ny) * 255;
         n[o + 2] = Math.sqrt(clamp01((1 - d) * 0.8 + 0.1)) * 255;
-        n[o + 3] = 255;
+        n[o + 3] = 0;
       }
     }
   }
-  return { p, n };
+  return { p, n, height };
 }
 
 /** Fire atlas: R temperature, A density (fireballs, a looping flame, flash stars). */
