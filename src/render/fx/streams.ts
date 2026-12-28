@@ -19,8 +19,8 @@ export const STREAM = {
     /** The first seconds burn as a tall roiling blaze (wreck.blaze) on top of the steady fire. */
     blazeFor: 12,
     blazeRate: 9,
-    smokeRate: 2,
-    smokeRateK: 2,
+    smokeRate: 2.6,
+    smokeRateK: 2.6,
     smokeUntil: 0.2,
     smoulderRate: 0.8,
     popRate: 0.12,
@@ -57,9 +57,6 @@ export function streamIntensity(s: Stream, now: number): number {
 export class Streams {
   readonly list: Stream[] = [];
   private next = 0;
-  /** Wreck smoke rate multiplier (battle look: COLUMN.wreckRateK for continuous columns; 1 = old). */
-  smokeRateK = 1;
-
   add(kind: StreamKind, x: number, y: number, z: number, now: number, life: number, seed: number): void {
     const s: Stream = { kind, x, y, z, start: now, life, seed, ticks: 0, acc: new Float32Array(5) };
     if (this.list.length < STREAM.max) this.list.push(s);
@@ -91,7 +88,7 @@ export class Streams {
         const c = STREAM.wreck;
         const burning = k > c.flameUntil;
         this.tick(s, 0, burning ? c.flameRate * Math.min(1, 0.4 + k) : 0, dt, 'wreck.flame', k, emit);
-        this.tick(s, 1, k > c.smokeUntil ? (c.smokeRate + c.smokeRateK * k) * this.smokeRateK : 0, dt, 'wreck.smoke', k, emit);
+        this.tick(s, 1, k > c.smokeUntil ? c.smokeRate + c.smokeRateK * k : 0, dt, 'wreck.smoke', k, emit);
         this.tick(s, 2, k <= c.smokeUntil ? c.smoulderRate : 0, dt, 'wreck.smoulder', k, emit);
         this.tick(s, 3, k > c.popFrom ? c.popRate : 0, dt, 'wreck.pop', k, emit);
         this.tick(s, 4, now - s.start < c.blazeFor ? c.blazeRate : 0, dt, 'wreck.blaze', k, emit);

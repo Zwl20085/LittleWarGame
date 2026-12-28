@@ -31,7 +31,8 @@ point here).
 
 | File | Source | Licence |
 |---|---|---|
-| `public/assets/fx/*.png` | `assets-src/fx/make_fx_atlases.py` | self-made, project licence |
+| `public/assets/fx/smoke_*.png`, `fire.png` | `assets-src/fx/bake/` (our own fluid simulation) | self-made, project licence |
+| `public/assets/fx/scorch.png` | `assets-src/fx/make_scorch.py` | self-made, project licence |
 | `public/assets/ground/*` | `assets-src/ground/make_ground_textures.py` | self-made, project licence |
 
 ## Vegetation (`public/assets/vegetation/`)
@@ -160,7 +161,6 @@ Source: `assets-src/ground/SOURCES.md` (merged here). Poly Haven, licence CC0, 1
 | `assets-src/vegetation/textures/forest_ground_04/` | Poly Haven slug of the same name, CC0; candidate, not used |
 | `assets-src/vegetation/textures/forest_leaves_03/` | Poly Haven slug of the same name, CC0; candidate, not used |
 | `assets-src/vegetation/textures/forest_floor/` | Poly Haven slug `forest_floor`, CC0; unused second copy of `assets-src/ground/forest_floor/` |
-| `assets-src/fx/fx_atlases.blend` | Output of `make_fx_atlases.py` (its docstring says it writes this file; timestamp 3 min after the script). The script builds every scene procedurally in bpy (noise-node volume shaders, camera, lights, Cycles) and loads only its own temporary EXR renders: no appends, links, external images, HDRIs or downloads. Self-made by inference from the script (checked 2026-12-08); not unused, kept as the saved scene |
 | `public/assets/buildings/props.*` bake inputs | script recorded (`prop_modules.py`), use of CC0 inputs not recorded (see Buildings table) |
 
 The five texture folders above were downloaded from Poly Haven (the only download source used in this project, all assets CC0) as candidates during the 5.0 overhaul and are not read by any script; delete them or move them into the tables above if they come into use. The last two rows are still unverified.

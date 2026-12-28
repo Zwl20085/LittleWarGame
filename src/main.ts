@@ -28,11 +28,11 @@ let closeTitle: (() => void) | null = null;
 function menu(): void {
   game?.dispose();
   game = null;
-  closeTitle = showTitle(root, data, start);
+  closeTitle = showTitle(root, start);
 }
 
 function start(cfg: MatchConfig): void {
-  // Dispose the title screen (and its background battle) before building the real match.
+  // Dispose the title screen before building the real match.
   closeTitle?.();
   closeTitle = null;
   game?.dispose();

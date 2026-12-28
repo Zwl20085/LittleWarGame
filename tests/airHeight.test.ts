@@ -77,14 +77,14 @@ describe('what meets an aircraft is drawn where the aircraft is', () => {
     r.handle({ t: 'explosion', pos: { x: 0, y, z: 0 }, radius: 7, kind: 'he' } as never, 1, 2);
     expect(ends[0]).toBeCloseTo(drawn, 3);
     expect(spawned.find((s) => s.recipe === 'impact.flak')!.y).toBeCloseTo(drawn, 3);
-    expect(spawned.find((s) => s.recipe === 'impact.air')!.y).toBeCloseTo(drawn, 3);
+    expect(spawned.find((s) => s.recipe === 'blast.air')!.y).toBeCloseTo(drawn, 3);
     r.handle({ t: 'tracer', from: { x: 30, y: GROUND + 2, z: 0 }, to: { x: 0, y: GROUND + 1, z: 0 }, hit: true, weapon: 'mg' } as never, 1, 3);
     expect(ends[1]).toBeCloseTo(GROUND + 1, 3);
   });
 
   it('an aircraft shot down is a burst in the air, not a house that falls', () => {
     const p = planExplosion(7, 'he', 'ground', 100);
-    expect(p.recipe).toBe('impact.air');
+    expect(p.recipe).toBe('blast.air');
     expect(p.scar).toBeNull();
     expect(planExplosion(7, 'he', 'ground', 9).recipe).toBe('collapse');
   });

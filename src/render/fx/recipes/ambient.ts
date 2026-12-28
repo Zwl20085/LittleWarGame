@@ -2,8 +2,8 @@ import type { Recipe, StageSpec } from '../recipeTypes';
 import { HOT, PAL } from './palette';
 
 /**
- * Building hits and collapses, ground fires and smouldering craters, and the quiet ambient
- * effects (track dust, chimney and locomotive smoke, work sites, infantry falling, town fires,
+ * Collapsing buildings, ground fires and smouldering craters, and the quiet ambient
+ * effects (track dust, chimney and locomotive smoke, work sites, infantry falling,
  * the battlefield haze). Stream recipes run once per tick of their stream.
  */
 
@@ -22,29 +22,6 @@ const MASONRY_CHUNKS: StageSpec = {
     name: 'chunkDust', pool: 'smoke', count: [0.5, 0.7], scale: { count: 0 }, minPx: 2, maxTier: 0, lift: [0.2, 0.3], speed: [0.5, 1],
     drag: [2, 2], life: [1, 1.6], size0: [0.5, 0.7], size1: [1.5, 2.2], grow: 2.5, color0: [PAL.masonry], alpha: [0.5, 0.6], fadeOut: 1.4, variant: 0,
   },
-};
-
-const CHIPS: StageSpec = {
-  name: 'chips', pool: 'streak', count: [20, 30], farCount: 0.2, minPx: 0.5, maxTier: 1, axis: 'radial', cone: [-20, 60], speed: [10, 26],
-  drag: [0.6, 1], grav: 9.8, life: [0.8, 1.6], size0: [0.1, 0.16], size1: [0.1, 0.16], aux: [0.02, 0.03],
-  color0: [PAL.plaster, PAL.masonryDark, PAL.brick], alpha: [1, 1], land: true, fadeOut: 2,
-};
-
-/** Shell on a roof or wall: flash, a grey brick-and-plaster cloud rolling down the façade, chunks. */
-export const IMPACT_BUILDING: Recipe = {
-  id: 'impact.building',
-  stages: [
-    {
-      name: 'flash', pool: 'fire', count: [1, 1], scale: { count: 0 }, speed: [0, 0], life: [0.06, 0.09], size0: [4, 5], size1: [6.5, 8],
-      grow: 0.6, color0: [HOT.flash], alpha: [1, 1], fadeOut: 1.5, variant: 3, add: 1,
-    },
-    {
-      name: 'fire', pool: 'fire', count: [2, 3], scale: { count: 0 }, shape: 'sphere', radius: [0.2, 0.6], axis: 'radial', cone: [-20, 40],
-      speed: [2, 5], drag: [4, 5], life: [0.2, 0.32], size0: [1.8, 2.4], size1: [4, 5], grow: 2, color0: [HOT.fireball],
-      color1: [HOT.fireballCool], colT: 0.25, alpha: [0.95, 1], variant: 1, add: 0.55,
-    },
-    MASONRY_DUST, MASONRY_CHUNKS, CHIPS,
-  ],
 };
 
 /** A building comes down: a big slow pale cloud rolling out, rubble, then a lingering column. */
@@ -74,7 +51,7 @@ export const GROUND_FIRE: Recipe = {
       name: 'flame', pool: 'fire', count: [1, 1], scale: { count: 0, size: 0.6, life: 0.3, speed: 0.3 }, shape: 'disc', radius: [0, 1.5],
       lift: [0.2, 0.4], axis: 'up', cone: [0, 10], speed: [0.8, 1.6], drag: [1, 1], grav: -1.5, wind: 0.3, life: [0.5, 0.8],
       size0: [0.8, 1.1], size1: [1.2, 1.7], grow: 1.2, color0: [HOT.flame], color1: [HOT.flameCool], colT: 0.6, alpha: [0.85, 1],
-      fadeIn: 0.08, fadeOut: 1.2, variant: 2, fps: 22, add: 0.65,
+      fadeIn: 0.08, fadeOut: 1.2, variant: 2, upright: true, fps: 22, add: 0.65,
     },
     {
       name: 'smoke', pool: 'smoke', count: [0.35, 0.5], scale: { count: 0, size: 0.5 }, smoky: true, shape: 'disc', radius: [0, 1.5], lift: [1, 1.5],
@@ -90,7 +67,7 @@ export const SMOULDER: Recipe = {
   stages: [{
     name: 'wisp', pool: 'smoke', count: [1, 1], scale: { count: 0, size: 0.5 }, smoky: true, maxTier: 1, shape: 'disc', radius: [0, 1.5],
     lift: [0.3, 0.6], speed: [0.8, 1.4], drag: [0.6, 0.8], grav: -0.4, wind: 0.95, turb: [1, 2], life: [8, 12], size0: [1, 1.4],
-    size1: [5, 7], grow: 1.6, color0: [PAL.lingerGrey, PAL.burstGrey], alpha: [0.3, 0.42], fadeIn: 0.5, fadeOut: 1.3, variant: 0,
+    size1: [5, 7], grow: 1.6, color0: [PAL.lingerGrey, PAL.burstGrey], alpha: [0.3, 0.42], fadeIn: 0.5, fadeOut: 1.3, variant: 2,
   }],
 };
 
@@ -100,7 +77,7 @@ export const HAZE: Recipe = {
   stages: [{
     name: 'haze', pool: 'smoke', count: [1, 1], scale: { count: 0, size: 0.5, life: 0 }, smoky: true, band: 'long', lift: [5, 9],
     speed: [0.2, 0.4], drag: [0.5, 0.5], grav: -0.1, wind: 0.85, turb: [4, 8], life: [55, 80], size0: [26, 32], size1: [50, 64],
-    grow: 1.3, spin: [0.01, 0.04], color0: [PAL.lingerGrey, PAL.burstGrey], alpha: [0.3, 0.38], fadeIn: 6, fadeOut: 1.3, variant: 0,
+    grow: 1.3, spin: [0.01, 0.04], color0: [PAL.smokeGrey, PAL.smokeLight], alpha: [0.12, 0.15], fadeIn: 6, fadeOut: 1.3, variant: 0,
   }],
 };
 
@@ -138,20 +115,4 @@ export const WORK_SITE: Recipe = {
     speed: [2, 3], drag: [1, 1], grav: 6, life: [0.7, 1], size0: [0.5, 0.7], size1: [1.4, 1.8], grow: 2, color0: [PAL.foam, PAL.dustPale],
     alpha: [0.45, 0.55], fadeOut: 1.3, variant: 0,
   }],
-};
-
-/** Town fires (townFires.ts heat model): a wind-bent smoke column puff and flames at its base. */
-export const TOWN_SMOKE: Recipe = {
-  id: 'town.smoke',
-  stages: [{
-    name: 'column', pool: 'smoke', count: [1, 1], scale: { count: 0, size: 0.4 }, smoky: true, band: 'long', shape: 'disc', radius: [0, 1.5],
-    speed: [2.5, 4], drag: [0.3, 0.4], grav: -0.4, wind: 0.95, turb: [2, 4], life: [18, 24], size0: [6, 8], size1: [22, 28], grow: 1.8,
-    spin: [0.2, 0.6], color0: [PAL.oilGrey, PAL.soot], color1: [PAL.burstGrey, PAL.lingerGrey], colT: 10, alpha: [0.6, 0.75], fadeIn: 0.3, fadeOut: 1.3,
-    variant: 1, heat: 1,
-  }],
-};
-
-export const TOWN_FIRE: Recipe = {
-  id: 'town.fire',
-  stages: [{ ...GROUND_FIRE.stages[0], name: 'townFlame', size0: [1.8, 2.4], size1: [2.6, 3.4], radius: [0, 2] }],
 };

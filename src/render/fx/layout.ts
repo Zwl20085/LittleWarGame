@@ -45,3 +45,11 @@ export function killRecord(buf: Float32Array, slot: number): void {
   buf.fill(0, o, o + REC_FLOATS);
   buf[o + REC.t0] = -NEVER;
 }
+
+/** An upright sprite's `rot`: this, or this + 1 for its mirror image (it does not turn). */
+export const UPRIGHT = 100;
+/** Drawn quad of a smoke sprite per unit of a recipe's size: the pictures fill their cells to the edge (assets-src/fx/bake), so little of a quad is drawn for nothing. */
+export const SMOKE_FILL = 0.66;
+
+/** Smoke `heat`: the brightness (0 .. 9.9) and, in tens, how long it glows (tenths of a second). */
+export const packHeat = (heat: number, s: number): number => Math.min(9.9, Math.max(0, heat)) + 10 * Math.max(1, Math.round(s * 10));

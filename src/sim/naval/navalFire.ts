@@ -243,7 +243,7 @@ function depthCharges(world: World, u: Unit): void {
   s.chargeAt = world.time + DEPTH.gapS;
   for (let k = 0; k < DEPTH.pattern; k++) {
     const at = { x: any.pos.x + world.rngScatter.normal() * DEPTH.sigmaM, y: world.map.sea!.level, z: any.pos.z + world.rngScatter.normal() * DEPTH.sigmaM };
-    world.emit({ t: 'explosion', pos: at, radius: DEPTH.radiusM * 0.6, kind: 'he' });
+    world.emit({ t: 'explosion', pos: at, radius: DEPTH.radiusM * 0.6, kind: 'he', weapon: 'depth_charge' });
     for (const t of world.ships) {
       if (t.hp <= 0 || !dived(world, t) || !world.isHostile(u.owner, t.owner)) continue;
       const d = hullDist(t, at);
@@ -273,7 +273,7 @@ export function runTorpedo(world: World, p: Projectile): void {
   for (const u of world.ships) {
     if (u.hp <= 0 || u.id === p.sourceId || dived(world, u) || Math.abs(u.pos.x - p.pos.x) > 70 || Math.abs(u.pos.z - p.pos.z) > 70 || hullDist(u, p.pos) > 1) continue;
     p.done = true;
-    world.emit({ t: 'explosion', pos: { ...p.pos }, radius: p.blastRadius, kind: 'he' });
+    world.emit({ t: 'explosion', pos: { ...p.pos }, radius: p.blastRadius, kind: 'he', weapon: TORPEDO.weapon });
     applyDamage(world, u, p.damage, p.owner, TORPEDO.weapon, p.srcType);
     return;
   }

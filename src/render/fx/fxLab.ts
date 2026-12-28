@@ -4,6 +4,7 @@ import type { FxEvent, Projectile } from '../../sim/types';
 import { soldierGeometry, type SoldierKey } from '../soldierModels';
 import { SOLDIER_SCALE, unitGeometry, VEHICLE_SCALE } from '../unitModels';
 import { tankDeckY, TANKS } from '../vehicleModels';
+import { ARSENAL } from './arsenal';
 import { hashFinal, hashMix } from './rng';
 
 /**
@@ -13,16 +14,16 @@ import { hashFinal, hashMix } from './rng';
  * and fires each effect on a timeline driven by its own clock (real time or slow motion), so
  * the effects run while the simulation does not.
  *
- * URL: `&shot=artillery|mortar|tank|kill|building|salvo|smallarms` `&speed=0.25` `&loop=0`.
+ * URL: `&shot=artillery|mortar|tank|kill|building|salvo|smallarms|...|arsenal` (arsenal: the burst of every weapon in turn) `&speed=0.25` `&loop=0`.
  * Keys: 1-7 pick a shot, R restarts it, S toggles 0.25x. Scripts use `window.__fxLab`.
  */
 
-export type LabShot = 'artillery' | 'mortar' | 'tank' | 'kill' | 'building' | 'salvo' | 'smallarms' | 'collapse' | 'water' | 'town' | 'barrage';
-export const LAB_SHOTS: readonly LabShot[] = ['artillery', 'mortar', 'tank', 'kill', 'building', 'salvo', 'smallarms', 'collapse', 'water', 'town', 'barrage'];
+export type LabShot = 'artillery' | 'mortar' | 'tank' | 'kill' | 'building' | 'salvo' | 'smallarms' | 'collapse' | 'water' | 'town' | 'barrage' | 'arsenal';
+export const LAB_SHOTS: readonly LabShot[] = ['artillery', 'mortar', 'tank', 'kill', 'building', 'salvo', 'smallarms', 'collapse', 'water', 'town', 'barrage', 'arsenal'];
 
 /** Seconds between repeats of a looping shot. */
 const PERIOD: Record<LabShot, number> = {
-  artillery: 7, mortar: 7, tank: 6, kill: 40, building: 7, salvo: 12, smallarms: 5, collapse: 20, water: 7, town: 40, barrage: 60,
+  artillery: 7, mortar: 7, tank: 6, kill: 40, building: 7, salvo: 12, smallarms: 5, collapse: 20, water: 7, town: 40, barrage: 60, arsenal: 100,
 };
 /** Barrage shot: shells over `seconds` across a box of `spread` m (the battlefield haze builds from them). */
 const BARRAGE = { shells: 36, seconds: 18, spread: 110 } as const;
@@ -58,6 +59,8 @@ export interface FxLabApi {
   play(shot: LabShot): void;
   /** Camera on the spot: zoom, elevation (deg), heading (deg). */
   camera(zoom: number, elev: number, heading?: number): void;
+  /** Muzzle, flight and burst of a weapon (arsenal.ts), landing `dx`, `dz` m from the impact point. */
+  arm(weapon: string, dx?: number, dz?: number): void;
   stats(): Record<string, number>;
 }
 
@@ -158,6 +161,7 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
   let fired = new Set<string>();
   const shells: LabShell[] = [];
   let nextId = LAB_PROJECTILE_ID;
+  const splash = w.data.artySplash ?? 1;
 
   const P = (dx: number, dz: number, lift = 0): { x: number; y: number; z: number } => {
     const x = spot.x + dx;
@@ -173,6 +177,16 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
       targetId: null, intendedHit: false, sourceId: 0, srcType: 'lab', damage: 0, blastRadius: radius, suppression: 0, penetration: 0, age: 0, done: false,
     };
     shells.push({ p, land, v0: { x: vx, y: vy0, z: vz }, t0: time, T, kind, radius });
+  };
+
+  /** A round of `weapon` on its last seconds to a place by the impact point (what has no flight of its own just bursts). */
+  const arm = (weapon: string, dx = 0, dz = 0): void => {
+    const def = w.data.weapons.get(weapon);
+    const land = P(LAYOUT.impact.x + dx, LAYOUT.impact.z + dz);
+    const radius = (def?.blastRadius ?? 20 * splash) / splash;
+    if (!ARSENAL[weapon]?.flight || weapon === 'torpedo') { emit({ t: 'explosion', pos: land, radius, kind: 'shell', weapon, burst: radius * splash }); return; }
+    if (def?.fireMode === 'ballistic') incoming(land, 60, -80, -20, 2.6, 'shell', radius, weapon);
+    else incoming(land, 260, -6, -70, 0.35, 'ap', radius, weapon);
   };
 
   const tankMuzzle = (): void => {
@@ -208,7 +222,7 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
           const H = LAYOUT.house;
           // A roof hit: the dust rolls down the facades in view.
           const p = P(H.x, H.z, H.wall + H.roof + 0.5);
-          r.effects.fire('impact.building', p.x, p.y, p.z, 0.8, hashFinal(hashMix(cycle, 11)));
+          r.effects.fire('blast.building', p.x, p.y, p.z, 0.8, hashFinal(hashMix(cycle, 11)));
           r.effects.sys.decals.stamp(p.x, p.z + 2, 2.5, 0.5, 0.8, cycle);
         }]];
       case 'salvo': {
@@ -226,7 +240,7 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
       case 'water':
         return [0, 1, 2].map((k) => [0.3 + k * 1.2, `w${k}`, () => {
           const p = P(LAYOUT.impact.x + k * 14 - 14, LAYOUT.impact.z + 6, 0);
-          r.effects.fire('impact.water', p.x, p.y, p.z, k === 1 ? 1 : 0.68, hashFinal(hashMix(cycle * 7 + k, 17)));
+          r.effects.fire('blast.splash', p.x, p.y, p.z, k === 1 ? 1 : 0.68, hashFinal(hashMix(cycle * 7 + k, 17)));
         }]);
       case 'town': {
         const H = LAYOUT.house;
@@ -245,6 +259,8 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
         }
         return out;
       }
+      case 'arsenal':
+        return Object.entries(ARSENAL).filter(([, a]) => a.burst).map(([id], i) => [0.3 + i * 5, id, () => arm(id)]);
       case 'smallarms': {
         const out: [number, string, () => void][] = [];
         for (let k = 0; k < 24; k++) {
@@ -311,12 +327,13 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
       const s = shells[i];
       const a = time - s.t0;
       if (a >= s.T) {
-        emit({ t: 'explosion', pos: { ...s.land }, radius: s.radius, kind: s.kind });
+        emit({ t: 'explosion', pos: { ...s.land }, radius: s.radius, kind: s.kind, weapon: s.p.weapon!.id, ...(s.kind === 'shell' ? { burst: s.radius * splash } : {}) });
         shells.splice(i, 1);
         continue;
       }
       const u = a - s.T;
       const p = s.p;
+      p.age = a;
       p.prev = { ...p.pos };
       p.pos = { x: s.land.x + s.v0.x * u, y: s.land.y + s.v0.y * u - 0.5 * G * u * u, z: s.land.z + s.v0.z * u };
       p.vel = { x: s.v0.x, y: s.v0.y - G * u, z: s.v0.z };
@@ -339,6 +356,7 @@ export function attachFxLab(game: Game, search: string): FxLabApi {
     restart,
     play(s: LabShot) { shot = s; restart(); },
     camera,
+    arm,
     stats: () => ({ ...r.effects.sys.liveCounts(), streams: r.effects.streamCount, time }),
   };
   window.addEventListener('keydown', (e) => {

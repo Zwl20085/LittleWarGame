@@ -1,4 +1,4 @@
-import { NEVER, REC, REC_FLOATS } from './layout';
+import { NEVER, packHeat, REC, REC_FLOATS, UPRIGHT } from './layout';
 import { landingTime, positionAt, type Vec3 } from './motion';
 import { ATLAS } from './proceduralAtlas';
 import type { Rng } from './rng';
@@ -201,7 +201,7 @@ function emitStage(st: StageSpec, ctx: SpawnCtx, rng: Rng, sink: SpawnSink, n: n
       rec[REC.vx] = _v0.x; rec[REC.vy] = _v0.y; rec[REC.vz] = _v0.z; rec[REC.life] = life;
       rec[REC.drag] = drag; rec[REC.grav] = grav; rec[REC.wind] = wind; rec[REC.turb] = pick(rng, st.turb ?? [0, 0]) * kPos;
       rec[REC.size0] = pick(rng, st.size0) * kSize * sizeK; rec[REC.size1] = pick(rng, st.size1) * kSize * sizeK;
-      rec[REC.rot] = rng.next() * Math.PI * 2;
+      rec[REC.rot] = st.upright ? UPRIGHT + (rng.next() < 0.5 ? 0 : 1) : rng.next() * Math.PI * 2;
       rec[REC.spin] = pick(rng, st.spin ?? [0, 0]) * (rng.next() < 0.5 ? -1 : 1);
       rec[REC.r0] = c0[0] * j; rec[REC.g0] = c0[1] * j; rec[REC.b0] = c0[2] * j; rec[REC.alpha] = pick(rng, st.alpha) * alphaK;
       rec[REC.r1] = c1[0] * j; rec[REC.g1] = c1[1] * j; rec[REC.b1] = c1[2] * j; rec[REC.colT] = Math.max(1e-3, st.colT ?? life);
@@ -214,7 +214,7 @@ function emitStage(st: StageSpec, ctx: SpawnCtx, rng: Rng, sink: SpawnSink, n: n
         rec[REC.frame] = (st.variant ?? 0) + f0;
         _fps = (st.frames[1] * n - f0 * n) / life;
       } else _fps = st.fps ?? 0;
-      rec[REC.heat] = st.heat ?? 0;
+      rec[REC.heat] = st.pool === 'smoke' && st.heat ? packHeat(st.heat, st.heatS ?? 1) : st.heat ?? 0;
       rec[REC.aux] = st.pool === 'smoke' || st.pool === 'fire' ? _fps : pick(rng, st.aux ?? [0, 0]) * (st.pool === 'debris' ? kSize : 1);
       rec[REC.grow] = (st.grow ?? 1) * (st.nearOnly && st.pool === 'smoke' ? -1 : 1);
       rec[REC.add] = st.add ?? 0;

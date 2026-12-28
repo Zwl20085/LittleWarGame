@@ -67,7 +67,7 @@ export function damageDumps(world: World, at: V2, radius: number, damage: number
     gone = true;
     tallyOf(world, d.owner).lost += d.stock;
     if (d.stock < 1) continue;
-    world.emit({ t: 'explosion', pos: { x: d.pos.x, y: world.terrain.heightAt(d.pos.x, d.pos.z), z: d.pos.z }, radius: DUMP.burstM, kind: 'he' });
+    world.emit({ t: 'explosion', pos: { x: d.pos.x, y: world.terrain.heightAt(d.pos.x, d.pos.z), z: d.pos.z }, radius: DUMP.burstM, kind: 'he', weapon: 'supply_dump' });
     world.note(d.owner, 'log.dumpBlown', {}, 'warn');
   }
   if (gone) s.dumps = s.dumps.filter((d) => d.hp > 0);
