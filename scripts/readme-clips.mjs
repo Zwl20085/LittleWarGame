@@ -208,10 +208,10 @@ async function film(page, war, shot, done) {
         if (m.zoom) rig.setZoom(rig.zoomTarget * m.zoom ** (ms / 1000));
         if (m.x || m.z) { rig.target.x += (m.x ?? 0) * ms / 1000; rig.target.z += (m.z ?? 0) * ms / 1000; }
       }
-      // (for the stills the frames between are simulated and not drawn; effects need a few drawn ones to build up)
+      // (a long lead, and for the stills the frames between, are simulated and not drawn; effects need a few drawn ones to build up)
       if (window.__game) window.__game.renderSuspended = !draw;
       window.__clock.step(ms);
-    }, [i >= 0 ? shot.move : null, 1000 / FPS, !picks || picks.some((p) => i <= p && i > p - 8)]);
+    }, [i >= 0 ? shot.move : null, 1000 / FPS, picks ? picks.some((p) => i <= p && i > p - 8) : i > -20]);
     if (i < 0 || (picks && !picks.includes(i))) continue;
     await page.screenshot({ path: `${dir}/${String(k++).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 94 });
   }

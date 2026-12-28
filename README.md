@@ -40,6 +40,7 @@
 - **Telegrams from the front** scroll by on the right: the troops report what is happening to them.
 - **War report:** six curves for all sides, during the war and after it. **Pacts** are asked for on a card, and only against a side that is clearly stronger.
 - **New infantry models,** and music that follows the war. Economic zones are gone; factories make more munitions instead.
+- **A faster core.** The simulation runs as Rust, compiled from the same rules; a tick of a four-sided war takes about 0.6 times as long as before.
 
 **6.2 — the sea.** Every map is an island with ports. Supply ships carry stocks and trucks to ports that are cut off by land, destroyers escort and intercept, battleships shell the coast. The fleet runs by itself, or you command it.
 
@@ -143,7 +144,7 @@ An attack is an **operation**: it is drawn on the map, announced in the log with
 | | |
 |---|---|
 | **Windows (recommended)** | Download from **[Releases](https://github.com/Zwl20085/LittleWarGame/releases/latest)**. `LittleWar-<version>-portable.exe` is a single file with nothing to install. `LittleWar-<version>-setup.exe` is an installer with Start-menu and desktop shortcuts. |
-| **Any OS, from source** | `npm install` then `npm run dev` and open http://localhost:5173, or `npm run app` for the desktop window. |
+| **Any OS, from source** | Needs Rust ([rustup](https://rustup.rs)). `npm install` then `npm run dev` and open http://localhost:5173, or `npm run app` for the desktop window. |
 
 > [!NOTE]
 > The Windows build is not code-signed, so SmartScreen may warn on first launch. Choose **More info → Run anyway**. You need a GPU with WebGL2 (any graphics card from the last ~8 years). Press **F11** for fullscreen.
@@ -262,6 +263,7 @@ flowchart LR
 ```
 
 - **Deterministic simulation.** Fixed 20 Hz ticks with seeded random numbers: the same seed and the same commands give the same war, and a test checks it. The simulation runs in a Web Worker; the main thread only draws.
+- **Rules in TypeScript, run as Rust.** The build turns `src/sim` into Rust and compiles it to WebAssembly for the two workers; a check compares both and they give the same war bit for bit. A tick of a four-sided war takes about 0.6 times as long as before ([CORE](docs/CORE.md), Chinese).
 - **One command structure for everyone,** the player's side included. The *force plan* looks at the whole line and gives every battle group one task. A *battle group* turns its task into posts and turns for its units: who fires, who moves, when the assault goes. A *unit* weighs its possible actions and does one until it is done or an event replaces it. Your directive, arrows, lines and group tasks go into the same plan as orders it has to respect ([ARCHITECTURE_6](docs/ARCHITECTURE_6.md), Chinese).
 - **The staff thinks in a second worker.** The force plan is made on a copy of the battlefield and handed over a fixed number of ticks later, so a slow machine fights the same war as a fast one.
 - **One tactical template.** Production, investment, the odds for an attack, the odds for staying in it, raids and research are parameters in [rules.json](docs/data/rules.json). A setup changes some of them; there is no second AI ([TACTICAL_TEMPLATE](docs/TACTICAL_TEMPLATE.md), Chinese).
@@ -285,13 +287,13 @@ flowchart LR
 | 6.4 | Archipelago map, long steel bridges, troops by sea | planned |
 | 6.5 | Landings and coast defence | planned |
 | 6.6 | Torpedoes, submarines and aircraft carriers | planned |
-| later | A faster core and larger battles, a smaller download, save and replay | planned |
+| later | Larger battles, a smaller download, save and replay | planned |
 
 Design of 6.4 to 6.6: [ARCHIPELAGO_DESIGN](docs/ARCHIPELAGO_DESIGN.md) (Chinese).
 
 ## Build from source
 
-Requires Node.js 18+.
+Requires Node.js 18+ and Rust with cargo ([rustup](https://rustup.rs)).
 
 ```bash
 npm install
