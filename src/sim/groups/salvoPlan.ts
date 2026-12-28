@@ -166,8 +166,10 @@ const menOf = (world: World, g: BattleGroup): Unit[] => g.members.map((id) => wo
 const middle = (us: readonly Unit[]): V2 => ({ x: us.reduce((a, u) => a + u.pos.x, 0) / us.length, z: us.reduce((a, u) => a + u.pos.z, 0) / us.length });
 const toward = (p: V2, h: number, m: number): V2 => ({ x: p.x + Math.cos(h) * m, z: p.z + Math.sin(h) * m });
 const range = (world: World, arm: SalvoArm): { readonly min: number; readonly max: number } => { const w = world.data.weapons.get(ARMS[arm].weapon)!; return { min: w.minRange, max: w.range }; };
+/** It has a round aboard. */
+const armed = (u: Unit): boolean => u.ammo + 1e-6 >= u.primary!.ammoCost;
 /** Ready to fire where it stands. */
-const ready = (u: Unit): boolean => u.setup === 'set' && !u.moving && !u.mounted && !u.routing && !u.fireOrder && u.ammo + 1e-6 >= u.primary!.ammoCost;
+const ready = (u: Unit): boolean => u.setup === 'set' && !u.moving && !u.mounted && !u.routing && !u.fireOrder && armed(u);
 
 /** Our own troops are kept this far from the aim (m). */
 export const dangerM = (sigma: number, spread: number = ARMS.salvo.spreadM, arm: SalvoArm = 'salvo'): number => indirectRow(ARMS[arm].weapon).safeM + 2.45 * sigma + spread;
@@ -197,6 +199,8 @@ export function beforeMain(f: Faction, p: V2, m: number): boolean {
 const DUMP_UNITS = 3;
 /** (the same for the railway guns: railGuns.ts) */
 export interface Mark { readonly pos: V2; readonly v: number; /** How many units it counts for (ArmRow.minUnits). */ readonly n: number }
+/** Is it one of a crowd for this arm (ArmRow.minUnits)? */
+const counts = (u: Unit, row: Hits): boolean => u.primary !== null && !(u.def.kind === 'vehicle' && row.armourShare < SALVO.armourCounts);
 type Hits = Pick<ArmRow, 'lossShare' | 'armourShare' | 'fullM' | 'noneM'>;
 /** What of his is seen now, and what a salvo would take of it. */
 export function marksOf(world: World, f: number, row: Hits): Mark[] {
@@ -207,7 +211,7 @@ export function marksOf(world: World, f: number, row: Hits): Mark[] {
       if (u.hp <= 0 || u.fixed || u.rail?.stage === 'aboard' || !shellable(world, f, u)) continue;
       const steady = steadyWorth(u);
       const v = unitValue(u) * steady * (u.def.kind === 'vehicle' ? row.armourShare : row.lossShare) * (beforeMain(world.factions[f], u.pos, SALVO.mainM) ? SALVO.mainMul : 1);
-      if (v > 0) out.push({ pos: u.pos, v, n: u.primary && !(u.def.kind === 'vehicle' && row.armourShare < SALVO.armourCounts) ? steady : 0 });
+      if (v > 0) out.push({ pos: u.pos, v, n: counts(u, row) ? steady : 0 });
     }
   }
   for (const { d, v } of dumpTargets(world, f)) out.push({ pos: d.pos, v: v * (beforeMain(world.factions[f], d.pos, SALVO.mainM) ? SALVO.mainMul : 1), n: DUMP_UNITS });
@@ -216,7 +220,7 @@ export function marksOf(world: World, f: number, row: Hits): Mark[] {
 const hitShare = (row: Hits, d: number): number => Math.max(0, Math.min(1, (row.noneM - d) / (row.noneM - row.fullM)));
 export const gainAt = (ms: readonly Mark[], p: V2, row: Hits): number => ms.reduce((n, m) => n + m.v * hitShare(row, dist(m.pos, p)), 0);
 /** Do enough of them stand together round `p` for this arm? */
-const crowdedAt = (ms: readonly Mark[], p: V2, row: ArmRow): boolean => row.minUnits === 0 || ms.reduce((n, m) => n + m.n * hitShare(row, dist(m.pos, p)), 0) >= row.minUnits;
+const crowdedAt = (ms: readonly Mark[], p: V2, row: ArmRow): boolean => ms.reduce((n, m) => n + m.n * hitShare(row, dist(m.pos, p)), 0) >= row.minUnits;
 
 /** The crowds that are known of and that nobody sees now, those with the most units first: where a loaded missile would find its target, were they seen. Counted as marksOf counts what is seen. */
 function hiddenCrowds(world: World, f: Faction, row: ArmRow): Bin[] {
@@ -230,7 +234,7 @@ function hiddenCrowds(world: World, f: Faction, row: ArmRow): Bin[] {
   for (const id of Object.keys(known).map(Number)) {
     const k = known[id];
     const u = world.unitAlive(id);
-    if (!u || u.fixed || k.flees || spares(world, f.id, u.owner)) continue;
+    if (!u || u.fixed || !counts(u, row) || k.flees || spares(world, f.id, u.owner)) continue;
     const m: Known = { pos: { x: k.x, z: k.z }, n: Math.hypot(k.vx, k.vz) > SALVO.goesMps ? ARTY_AIM.movingWorth : 1, seen: vis.has(id) };
     const c = key(cell(k.x), cell(k.z));
     const l = cells.get(c);
@@ -407,8 +411,8 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
   const row = ARMS[arm];
   const ms = marksOf(world, f.id, row);
   // (an arm that is for crowds goes where one is, seen or not: it stands ready when the aircraft finds it)
-  const crowds = row.minUnits > 0 ? ms.filter((m) => crowdedAt(ms, m.pos, row)) : ms;
-  const bs = crowds.length > 0 || row.minUnits === 0 ? bins(crowds) : hiddenCrowds(world, f, row);
+  const crowds = ms.filter((m) => crowdedAt(ms, m.pos, row));
+  const bs = crowds.length > 0 ? bins(crowds) : hiddenCrowds(world, f, row);
   // (one battery is kept for each of the player's salvos; the others go on)
   const held = new Set<number>();
   const open: SalvoAsk[] = [];
@@ -433,7 +437,7 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     const wasOut = t.out;
     // (one launcher alone does not go while another is being built for it)
     const whole = us.length >= coreFull(arm) || !f.orders.some((o) => o.unitId === row.type);
-    if (t.out ? ours.every((u) => u.ammo < u.primary!.ammoCost) : have + 1e-6 >= row.loadedShare && whole) t.out = !t.out;
+    if (t.out ? ours.filter(armed).length < ours.length * SALVO.readyShare : have + 1e-6 >= row.loadedShare && whole) t.out = !t.out;
     if (wasOut !== t.out) t.bad = [];
     if (wasOut && !t.out) t.depot = undefined; // (the nearest from here)
     const at = middle(us);
@@ -456,7 +460,7 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     /** It is on its way to a post or sets up there: it turns to another only when it stands there ready and finds nothing (what is in sight changes from second to second, and each turn costs it half a minute), or can no longer stand there. */
     const depot = placeById(world, t.depot ?? '');
     const bound = safe && ours.filter(ready).length < ours.length * SALVO.readyShare && !(depot && dist(t.spot!, depot.pos) < drawRadius(world, depot));
-    const loaded = u.ammo + 1e-6 >= u.primary!.ammoCost;
+    const loaded = armed(u);
     /** It has a place to fire at these from, or goes to one. */
     const posted = (to: readonly Bin[], stay: boolean, hits: (q: V2) => boolean): boolean => {
       const all = to.reduce((n, x) => n + x.v, 0);

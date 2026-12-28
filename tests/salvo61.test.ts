@@ -50,15 +50,15 @@ beforeEach(() => {
 
 describe('the rockets', () => {
   const want = (n: number, at: Place | null) => (_w: World, f: Faction) => (at && f.id === 0 ? [{ kind: 'salvo' as const, at, n }] : []);
-  it('are made one load at a time out of the stock of the place and the M of the side, up to what is wanted and what it holds', () => {
+  it('are made one load at a time out of the stock of the place and the P of the side, up to what is wanted and what it holds', () => {
     const p = place('west');
     p.stock = 100;
-    const m0 = me.m;
+    const p0 = me.p;
     heavySecond(world, want(2, p));
-    expect([p.stock, m0 - me.m, me.heavyOrders!.length]).toEqual([100 - HEAVY.salvo.sp, 0, 1]);
+    expect([p.stock, p0 - me.p, me.heavyOrders!.length]).toEqual([100 - HEAVY.salvo.sp, 0, 1]);
     for (let s = 0; s < HEAVY.salvo.makeS * 3; s++) heavySecond(world, want(2, p));
     expect(heavyAt(p, 'salvo')).toBe(2);
-    expect(m0 - me.m).toBeCloseTo(2 * HEAVY.salvo.m, 5); // (paid for as they are made)
+    expect(p0 - me.p).toBeCloseTo(2 * HEAVY.salvo.p, 5); // (paid for as they are made)
     expect(me.heavyOrders).toEqual([]);
     for (let s = 0; s < HEAVY.salvo.makeS * 20; s++) { p.stock = 100; heavySecond(world, want(99, p)); }
     expect(heavyAt(p, 'salvo')).toBe(HEAVY.salvo.cap.city);
@@ -262,6 +262,29 @@ describe('the battery', () => {
     settle();
     thinkSalvo(world, me);
     expect(b.spot).not.toEqual(post);
+  });
+  it('goes back to be loaded when most of its launchers are empty: they came to it at the front', () => {
+    const us = battery();
+    crowd(2200, 1500);
+    outNow(us);
+    const b = me.salvo!.by[salvosOf(world, 0)[0].id];
+    for (const u of us) u.fireOrder = undefined;
+    b.out = true;
+    us[1].ammo = us[2].ammo = 0;
+    thinkSalvo(world, me);
+    expect(b.out).toBe(false);
+    expect(b.depot).toBe('west');
+  });
+  it('is not drawn forward by tanks that are known and out of sight', () => {
+    const us = battery(900);
+    const far = Array.from({ length: 6 }, (_, i) => put(1, 'heavy_tank', 2900 + i * 10, 1500));
+    for (const u of far) world.visibleTo[0].add(u.id);
+    settle();
+    for (const u of far) world.visibleTo[0].delete(u.id);
+    settle();
+    thinkSalvo(world, me);
+    thinkSalvo(world, me);
+    expect(Math.abs((me.salvo!.by[salvosOf(world, 0)[0].id].spot ?? us[0].pos).x - 900)).toBeLessThan(150);
   });
   it('does not spend rockets on tanks alone', () => {
     const us = battery();
