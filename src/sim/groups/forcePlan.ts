@@ -195,7 +195,7 @@ export interface PlanMemory {
   /** THE SALLIES UNDER WAY, by the stretch they left from: who, from where, to which ground. */
   sallies?: Record<number, { by: number[]; from: V2; to: V2; at: number; place?: number }>;
   /** A sally that was stopped: ours and his then. Not again at that stretch before the scale has moved. */
-  repelled?: Record<number, { own: number; foe: number }>;
+  repelled?: Record<number, { own: number; foe: number; /** The place that was not reached, with nobody known before it. */ place?: number }>;
   /** The last look left no operation under way: none could be had. */
   still?: boolean;
   /** Limited attacks that took their ground: where it was. It is not the objective of another one while the enemy's ground before that entry is the same. */
@@ -836,8 +836,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // covered. AND WHO HOLDS THE ENTERED STRETCH ITSELF, be it the only one there: he is nearest, and the ground he strikes on is his own, so nothing is
   // uncovered. Only what holds against those who stand before it stays: they must outweigh it as an attack does, `front` / minRatio)
   const besideIt = (pos: V2, but: ReadonlySet<number>, own: Stretch | null = null, front = 0, all = false): BattleGroup[] => {
-    const s0 = own ?? at(pos);
-    if (!s0) return [];
+    const s0 = own ?? (all ? undefined : at(pos));
+    if (!s0 && !all) return [];
     const on = fit.filter((g) => (m.given[g.id] ?? '').startsWith('hold:') && !but.has(g.id));
     let over = on.reduce((n, g) => n + w(g), 0) - stretches.reduce((n, s) => n + (s.id < 0 ? 0 : s.floor), 0);
     const rows = new Map<string, number>();
@@ -848,7 +848,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       const s = at(m.own?.mids[g.id] ?? g.centre);
       const key = m.given[g.id];
       if (own && s === own && stay - w(g) >= front / minRatio - 1e-9) { stay -= w(g); over -= Math.max(0, w(g) - own.floor); rows.set(key, rows.get(key)! - 1); res.push(g); continue; }
-      if (!s || (s !== s0 && ((!all && !beside(s.area, s0.area)) || (s.attacked ?? s.threat >= 2))) || rows.get(key)! < 2 || over < w(g)) continue;
+      if (!s || (s !== s0 && ((!all && !beside(s.area, s0!.area)) || (s.attacked ?? s.threat >= 2))) || rows.get(key)! < 2 || over < w(g)) continue;
       rows.set(key, rows.get(key)! - 1);
       over -= w(g);
       res.push(g);
@@ -996,6 +996,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const goes = ours.filter((g) => sOf(g, key) !== 'blocked');
     const foe = inp.stands?.(s.from, s.to) ?? 0;
     const own = goes.reduce((n, g) => n + w(g), 0);
+    // (A PLACE IS TAKEN BY FOOT, and beside a main effort: with none under way whoever is not in a fight yet is free for the next one)
+    if (s.place !== undefined && (!goes.some((g) => g.kind === 'infantry') || (!m.op && !goes.some((g) => g.state === 'engaged')))) { if (ours.length > goes.length) repelled[k] = { own: ours.reduce((n, g) => n + w(g), 0), foe: 0, place: s.place }; delete sallies[k]; continue; }
     if (byStretch.has(k) && goes.length > 0 && (s.place !== undefined ? !!inp.hisPlace?.(s.place) : foe > 0) && !inp.noAttack && own >= foe * (inp.style?.stay ?? FORCE.loseRatio)) { s.by = ours.map((g) => g.id); send(key, s.by); continue; }
     if (foe > 0 && ours.length > 0 && !inp.noAttack) repelled[k] = { own: ours.reduce((n, g) => n + w(g), 0), foe };
     delete sallies[k];
@@ -1006,22 +1008,25 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (!st || sallies[b.stretch] || entered[b.stretch] || inp.prefer?.stretches?.includes(b.stretch)) continue;
     if (m.op && entriesOf(m.op.option).some((e) => e && (e === st || beside(e.area, st.area)))) continue; // (there the main effort goes in)
     const foe = inp.stands!(b.from, b.pos);
-    // (one body for one place)
-    if (b.place !== undefined && (!press || Object.values(sallies).some((s) => dist(s.to, b.pos) <= FORCE.pinM))) continue;
+    // (one body for one place, and none for the one the main effort goes for)
+    if (b.place !== undefined && (!press || !m.op || [m.op.option.axis, m.op.option.axis2].some((ax) => ax && dist(ax[ax.length - 1], b.pos) <= FORCE.pinM) || Object.values(sallies).some((s) => dist(s.to, b.pos) <= FORCE.pinM))) continue;
     // (where it was thrown back, or stopped, it takes clearly better odds than it had then)
     const was = repelled[b.stretch];
-    const least = Math.max(b.place !== undefined ? meanGroup - slack : 0, foe * Math.max(press ? Math.min(minRatio, FORCE.pressRatio * (inp.style?.ratio ?? 1)) : minRatio, was && was.foe > 0 ? was.own / was.foe / FORCE.againShare : 0));
+    const least = Math.max(b.place !== undefined ? meanGroup - slack : 0, was && was.place !== undefined && was.place === b.place ? was.own / FORCE.againShare : 0, foe * Math.max(press ? Math.min(minRatio, FORCE.pressRatio * (inp.style?.ratio ?? 1)) : minRatio, was && was.foe > 0 ? was.own / was.foe / FORCE.againShare : 0));
     const by: number[] = [];
     let own = 0;
     // (who is soonest there, and nobody from farther than a reserve stands behind the corridor of an effort: called from anywhere, two thirds of those who struck were on the march)
-    for (const h of poolAt(b.pos, st, 0, press).sort((p, q) => p.t - q.t || p.id - q.id)) {
-      if (own >= least || h.t > inTime(press ? FORCE.pressReachM : FORCE.corridorM + FORCE.reserveM)) break;
+    // (who leaves for a place of his no longer stands before his own stretch: only what the line does not need goes there, foot first)
+    const foot = (h: Hand): number => (b.place !== undefined && fit.find((x) => x.id === h.id)!.kind !== 'infantry' ? 1 : 0);
+    for (const h of poolAt(b.pos, b.place !== undefined ? null : st, 0, press).sort((p, q) => foot(p) - foot(q) || p.t - q.t || p.id - q.id)) {
+      if (own >= least) break;
+      if (h.t > inTime(press ? FORCE.pressReachM : FORCE.corridorM + FORCE.reserveM)) continue;
       const g = fit.find((x) => x.id === h.id)!;
       if (g.state === 'blocked' || (inp.way && !inp.way(g, { a: b.pos, b: b.pos, depthM: 150 }))) continue;
       by.push(g.id);
       own += h.worth;
     }
-    if ((foe <= 0 && b.place === undefined) || own < least) continue;
+    if ((foe <= 0 && b.place === undefined) || own < least || (b.place !== undefined && !by.some((id) => fit.find((x) => x.id === id)!.kind === 'infantry'))) continue;
     delete repelled[b.stretch];
     sallies[b.stretch] = { by, from: { ...b.from }, to: { ...b.pos }, at: inp.now, ...(b.place !== undefined ? { place: b.place } : {}) };
     send(`sally:${b.stretch}`, by);
@@ -1029,6 +1034,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   /** What those of the line who strike on their own ground hold there meanwhile: its floor and its hold are met by them as far as they go. */
   const ownHold = new Map<number, number>();
   for (const [key, by] of striking) {
+    if (key.startsWith('sally:') && sallies[Number(key.slice(6))]?.place !== undefined) continue; // (they are gone from it)
     const st = key.startsWith('counter:') || key.startsWith('sally:') ? byStretch.get(Number(key.slice(key.indexOf(':') + 1))) : undefined;
     if (st) ownHold.set(st.id, fit.reduce((n, g) => n + (by.includes(g.id) && at(m.own?.mids[g.id] ?? g.centre) === st ? w(g) : 0), 0));
   }

@@ -944,7 +944,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     options: offered,
     blocks: (id) => blocks.get(id)?.() ?? 0,
     takes: line ? takes.filter((t) => insideLine(line, hq, t.pos)) : takes,
-    entered: ground, relief, before, stands: onAxis, hisPlace: (id) => world.objectives[id].owner >= 0 && world.isHostile(f.id, world.objectives[id].owner),
+    entered: ground, relief, before, stands: onAxis, hisPlace: (id) => world.objectives[id].owner >= 0 && world.isHostile(f.id, world.objectives[id].owner) && !spared(world.objectives[id].owner, id),
     noAttack: lead.kind === 'defend' || lead.kind === 'fortify' || lead.kind === 'contract',
     prefer: means(order && orderLeg ? { option: orderLeg.id, ...(lead.forced ? { force: true } : {}) } : directivePrefer(lead, offered, stretches)),
     goal,
