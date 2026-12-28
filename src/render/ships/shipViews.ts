@@ -200,9 +200,9 @@ export class ShipViews {
         this.fx.burst('vehicle.kill', v.x, this.level + 5, v.z, 2.6);
       }
       v.sinking += dt;
-      if (near) this.wakes.add(v, 0, now);
       const k = v.sinking / SINK_S;
       if (k >= 1) { this.drop(v); continue; }
+      if (near) this.wakes.add(v, 0, now, 1 - k);
       const e = k * k * (3 - 2 * k);
       v.group.position.set(v.x, this.level - e * (v.model.lengthM * 0.24 + 8), v.z);
       v.group.rotation.set(0.75 * e * (id % 2 ? 1 : -1), -v.heading, 0.32 * e, 'YXZ');

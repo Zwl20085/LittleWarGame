@@ -38,12 +38,12 @@ export interface WakeTrack {
 }
 export const newWakeTrack = (): WakeTrack => ({ pts: new Float64Array(TRACK * 5), head: 0, n: 0 });
 
-/** Her stern is at (x, z) at time `now`: a new point when she has gone a step, none kept across a jump. */
+/** Her stern is at (x, z) at time `now`: a new point when she has gone a step, none kept across a jump (in time: more than the tick the drawn time may step back). */
 export function trackWake(t: WakeTrack, x: number, z: number, heading: number, now: number, way: number, lengthM: number): void {
   if (t.n > 0) {
     const o = t.head * 5;
     const d = Math.hypot(x - t.pts[o], z - t.pts[o + 1]);
-    if (d > lengthM * 2 || now < t.pts[o + 3]) t.n = 0;
+    if (d > lengthM * 2 || now < t.pts[o + 3] - 1) t.n = 0;
     else if (d < lengthM * STEP) return;
   }
   t.head = (t.head + 1) % TRACK;
@@ -51,9 +51,19 @@ export function trackWake(t: WakeTrack, x: number, z: number, heading: number, n
   t.pts.set([x, z, heading, now, way], t.head * 5);
 }
 
-/** Tileable foam picture: R torn cells (lace), G broad patches, B fine grain. */
-function foamTexture(): THREE.DataTexture {
-  const N = 256;
+const N = 256;
+let foamPx: Uint8Array | null = null;
+/** How sharply she turned between point `o` of her track and the later place (x, z, heading): 1/m, positive toward the side of growing heading. Her stern slides sideways too, which does not count. */
+function bendOf(x: number, z: number, heading: number, p: Float64Array, o: number): number {
+  const dx = x - p[o];
+  const dz = z - p[o + 1];
+  // (where the two sections across the strip would cross, seen from the one and from the other: the nearer)
+  const along = Math.min(dx * Math.cos(p[o + 2]) + dz * Math.sin(p[o + 2]), dx * Math.cos(heading) + dz * Math.sin(heading));
+  return Math.sin(heading - p[o + 2]) / Math.max(1, along);
+}
+
+/** Tileable foam picture: R torn cells (lace), G broad patches, B fine grain. Worked out once; the texture is each match's own. */
+function foamPixels(): Uint8Array {
   let s = 71;
   const rnd = (): number => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const cells = (n: number): ((u: number, v: number) => number) => {
@@ -109,7 +119,12 @@ function foamTexture(): THREE.DataTexture {
     px[o + 2] = 255 * (grain[0](u, v) * 0.6 + grain[1](u, v) * 0.4);
     px[o + 3] = 255;
   }
-  const t = new THREE.DataTexture(px, N, N, THREE.RGBAFormat);
+  return px;
+}
+
+function foamTexture(): THREE.DataTexture {
+  foamPx ??= foamPixels();
+  const t = new THREE.DataTexture(foamPx, N, N, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -164,7 +179,7 @@ const FRAG = `
     float off = (y - arm - (ragged - 0.5) * wide * 1.6) / wide;
     float armK = exp(-off * off * (off > 0.0 ? 5.0 : 1.3)) * exp(-u * 1.1) * smoothstep(-0.02, 0.03, u) * (1.0 - smoothstep(1.9, 2.6, u));
     // short crests one behind the other inside the arms, at a slant
-    float inside = smoothstep(arm + wide * 0.5, arm - wide, y) * smoothstep(0.25, 0.8, u);
+    float inside = (1.0 - smoothstep(arm - wide, arm + wide * 0.5, y)) * smoothstep(0.25, 0.8, u);
     float phase = (d * 0.74 - y * 1.25) / (L * 0.115);
     float crest = pow(0.5 + 0.5 * sin(phase * 6.2832 + ragged * 3.0), 3.0);
     float outer = smoothstep(arm - wide * 5.0, arm, y);
@@ -174,7 +189,8 @@ const FRAG = `
     // the lane her screws churn
     float lane = B * (0.62 + 0.3 * min(1.0, astern * 2.5) + 0.13 * astern);
     float inLane = 1.0 - smoothstep(0.55, 1.12, y / lane + (ragged - 0.5) * 0.7);
-    float rim = exp(-pow((y / lane - 0.85) * 3.2, 2.0));
+    float edge = (y / lane - 0.85) * 3.2;
+    float rim = exp(-edge * edge);
     float churn = inLane * smoothstep(0.93, 1.02, u) * (exp(-astern * 1.5) * 0.95 + 0.38 * exp(-astern * 0.45) * (0.55 + 0.6 * rim));
     cover = way * (max(max(armK * 1.05, wash), churn) + swell * 0.16) * fresh;
     milk = way * fresh * (max(inLane * smoothstep(0.93, 1.05, u) * exp(-astern * 0.5), wash * 0.7) * 0.42 + swell * 0.14 + exp(-off * off * 0.45) * exp(-u * 1.5) * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(1.9, 2.6, u)) * 0.2);
@@ -278,8 +294,8 @@ export class ShipWakes {
     this.o = o;
   }
 
-  /** The water round one ship going `way` (0..1 of her best speed) at time `now`. */
-  add(s: WakeShip, way: number, now: number): void {
+  /** The water round one ship going `way` (0..1 of her best speed) at time `now`; `left`: how much of what lies behind her is still to be seen (she sinks). */
+  add(s: WakeShip, way: number, now: number, left = 1): void {
     const t = s.track;
     if (way < 0.03 && (t.n === 0 || now - t.pts[t.head * 5 + 3] > FADE_S)) return;
     if (this.n >= this.cap) this.grow(this.cap * 2);
@@ -290,31 +306,39 @@ export class ShipWakes {
     const c = Math.cos(s.heading);
     const n = Math.sin(s.heading);
     const y = this.level + LIFT;
-    const across = (x: number, z: number, cx: number, cz: number, d: number, w: number, age: number): void => {
+    const across = (x: number, z: number, cx: number, cz: number, d: number, w: number, age: number, bend = 0): void => {
       const astern = Math.max(0, d / L - 1);
       const m = b * (1.35 + 0.2 * astern) + 1.5;
       // (the arms have died away two lengths astern)
       const h = m + 1 + Math.max(0, d) * 0.26 * Math.max(0, Math.min(1, 2 - astern));
-      this.vert(x + cz * h, y, z - cx * h, d, h, L, b, w, age, 0, 0);
+      // (in a turn the arm on the inside ends before the middle of the circle, or the strip would fold over itself)
+      const p = bend < 0 ? Math.max(m, Math.min(h, -0.9 / bend)) : h;
+      const q = bend > 0 ? Math.max(m, Math.min(h, 0.9 / bend)) : h;
+      this.vert(x + cz * p, y, z - cx * p, d, p, L, b, w, age, 0, 0);
       this.vert(x + cz * m, y, z - cx * m, d, m, L, b, w, age, 0, 0);
       this.vert(x - cz * m, y, z + cx * m, d, -m, L, b, w, age, 0, 0);
-      this.vert(x - cz * h, y, z + cx * h, d, -h, L, b, w, age, 0, 0);
+      this.vert(x - cz * q, y, z + cx * q, d, -q, L, b, w, age, 0, 0);
     };
     for (const u of HULL) across(s.x + c * L * (0.5 - u), s.z + n * L * (0.5 - u), c, n, u * L, way, 0);
     let px = s.x - c * L * 0.5;
     let pz = s.z - n * L * 0.5;
     let d = L;
+    let older = 0;
     for (let i = 0; i < TRACK; i++) {
       // (short of points: the rest of the strip lies folded up at the last one)
       const at = i < t.n ? ((t.head - i + TRACK) % TRACK) * 5 : -1;
       if (at >= 0) {
         const p = t.pts;
         d += Math.hypot(p[at] - px, p[at + 1] - pz);
+        const newer = i === 0 ? bendOf(px, pz, s.heading, p, at) : older;
+        const next = ((t.head - i - 1 + TRACK) % TRACK) * 5;
+        older = i + 1 < t.n ? bendOf(p[at], p[at + 1], p[at + 2], p, next) : 0;
+        const bend = Math.abs(newer) > Math.abs(older) ? newer : older;
         px = p[at];
         pz = p[at + 1];
         // Towards the end of what is kept it runs out softly.
         const end = Math.min(1, (t.n - 1 - i) / 6);
-        across(px, pz, Math.cos(p[at + 2]), Math.sin(p[at + 2]), d, p[at + 4] * end, now - p[at + 3]);
+        across(px, pz, Math.cos(p[at + 2]), Math.sin(p[at + 2]), d, p[at + 4] * end * left, Math.max(0, now - p[at + 3]), bend);
       } else {
         for (let j = 0; j < ACROSS; j++) this.vert(px, y, pz, d, 0, L, b, 0, FADE_S, 0, 0);
       }
@@ -337,7 +361,8 @@ export class ShipWakes {
 
   end(): void {
     this.mesh.visible = this.n > 0;
-    this.geo.setDrawRange(0, this.n * TRIS * 3);
+    // (never empty: the warm-up draws the hidden meshes once, so that the first ship to sail does not wait for her shader)
+    this.geo.setDrawRange(0, Math.max(1, this.n) * TRIS * 3);
     if (!this.n) return;
     this.buf.clearUpdateRanges();
     this.buf.addUpdateRange(0, this.n * VERTS * FLOATS);

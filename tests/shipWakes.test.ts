@@ -59,6 +59,40 @@ describe('the wakes of the ships', () => {
     expect(s.track.n).toBe(1);
   });
 
+  it('keep what lies there when the drawn time steps back by a tick, and go with a ship that sinks', () => {
+    const s = ship();
+    const now = sail(s, 0, 30, 7);
+    const n = s.track.n;
+    trackWake(s.track, s.x, s.z, 0, now - 0.1, 1, L);
+    expect(s.track.n).toBeGreaterThanOrEqual(n);
+    const w = wakes();
+    const most = (left: number): number => { w.begin(); w.add(s, 0, now, left); w.end(); return Math.max(...drawn(w).map((i) => at(w, 'aFoam').getX(i))); };
+    expect(most(0.25)).toBeCloseTo(most(1) * 0.25);
+  });
+
+  it('do not fold over themselves in the tightest turn, and are drawn once hidden for the warm-up', () => {
+    const w = wakes();
+    w.begin(); w.end();
+    expect(w.mesh.visible).toBe(false);
+    expect(w.mesh.geometry.drawRange.count).toBeGreaterThan(0);
+    for (const turn of [0.21, -0.21, 0.12]) {
+      const s = ship();
+      const now = sail(s, 0, 60, 7, turn); // (12 degrees a second, as a destroyer: a circle of 33 m)
+      w.begin(); w.add(s, 1, now); w.end();
+      const p = at(w, 'position');
+      const d = at(w, 'aAt');
+      const f = at(w, 'aFoam');
+      const i = w.mesh.geometry.index!;
+      let over = 0;
+      for (let k = 0; k < w.mesh.geometry.drawRange.count; k += 3) {
+        const [a, b, c] = [i.getX(k), i.getX(k + 1), i.getX(k + 2)];
+        if ([a, b, c].some((q) => f.getZ(q) > 0 || d.getX(q) < L * 1.3 || f.getX(q) === 0)) continue;
+        if ((p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a)) - (p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) < -1e-3) over++;
+      }
+      expect(over).toBe(0);
+    }
+  });
+
   it('cost little for large fleets', () => {
     const w = wakes();
     const fleet = Array.from({ length: 60 }, ship);
