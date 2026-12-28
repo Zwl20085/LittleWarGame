@@ -1,45 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { BATTLE_RECIPES, COLUMN, NEUTRAL, type BattleLook } from '../src/render/fx/battleLook';
+import { COLUMN } from '../src/render/fx/recipes/columns';
 import { CoverageBudget, lastingCost } from '../src/render/fx/coverageBudget';
 import { expandRecipe, type SpawnCtx, type SpawnSink } from '../src/render/fx/expand';
 import { REC, REC_FLOATS } from '../src/render/fx/layout';
 import { fadeAt, positionAt } from '../src/render/fx/motion';
 import type { Recipe, StageSpec } from '../src/render/fx/recipeTypes';
-import { RECIPES } from '../src/render/fx/recipes';
-import { PAL } from '../src/render/fx/recipes/palette';
+import { RECIPES, RECIPES_WINTER } from '../src/render/fx/recipes';
 import { makeRng } from '../src/render/fx/rng';
 import { FX_LOOK } from '../src/render/fx/materials';
 import { burnEscalateAt, burningBuildings, burnMinAt, columnVariant, flameTongues, shadowSpot, TOWN, TownFires, windowAnchors, type BurnLedger } from '../src/render/fx/towns';
 
 const lum = (c: readonly number[]): number => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const neutral = (c: readonly number[], tol = 0.06): boolean => { const m = (c[0] + c[1] + c[2]) / 3; return c.every((v) => Math.abs(v - m) / m < tol); };
-const stage = (looks: BattleLook, id: string, name: string): StageSpec => {
+const stage = (looks: ReadonlyMap<string, Recipe>, id: string, name: string): StageSpec => {
   const s = looks.get(id)?.stages.find((o) => o.name === name);
   if (!s) throw new Error(`${id}/${name} missing`);
   return s;
 };
 const mid = (r: readonly [number, number]): number => (r[0] + r[1]) / 2;
-const stageOf = (id: string, name: string): StageSpec => stage(BATTLE_RECIPES.new, id, name);
+const stageOf = (id: string, name: string): StageSpec => stage(RECIPES, id, name);
 
-describe('battle smoke looks (new)', () => {
-  const NEW = BATTLE_RECIPES.new;
-  it('keeps the old recipes selectable unchanged for the same-session A/B', () => {
-    expect(BATTLE_RECIPES.old).toBe(RECIPES);
-    for (const id of ['town.smoke', 'town.fire', 'wreck.smoke', 'impact.ground', 'impact.building', 'haze']) expect(NEW.get(id)).not.toBe(RECIPES.get(id));
-    // Everything else is shared.
-    expect(NEW.get('muzzle.rifle')).toBe(RECIPES.get('muzzle.rifle'));
-    expect(BATTLE_RECIPES.newWinter.get('muzzle.tank')).toBe(RECIPES.get('muzzle.tank'));
-    // Plus the new-only ids: town.smoke.tall / .low, town.fire.window / .core and town.embers.
-    expect(NEW.size).toBe(RECIPES.size + 5);
-  });
-
-  it('town and wreck smoke are continuous dark columns: overlap, quick fade-in, slow growth, mid flipbook, lit only at the fire', () => {
+describe('battle smoke looks', () => {
+  it('town and wreck smoke are continuous dark columns: overlap, quick fade-in, slow growth, lit only at the fire', () => {
     for (const [id, rate] of [['town.smoke', COLUMN.townRate], ['wreck.smoke', COLUMN.wreckRate]] as const) {
-      const s = stage(NEW, id, 'column');
+      const s = stage(RECIPES, id, 'column');
       expect(s.grow ?? 1).toBeLessThanOrEqual(1);
       // Town columns fade in over ~1 s from inside the flames (the base blends out of them); wrecks quickly.
       expect(s.fadeIn ?? 0).toBeLessThanOrEqual(id === 'town.smoke' ? 1 : 0.5);
-      expect(s.frames?.[0] ?? 0).toBeGreaterThanOrEqual(0.35);
       // Successive puffs at the emission rate move less than half the visible puff (0.45 of the quad).
       expect(s.speed[1] / rate).toBeLessThan(s.size0[0] * 0.45 * 0.5);
       for (const c of s.color0) expect(lum(c)).toBeLessThan(0.03);
@@ -51,25 +38,14 @@ describe('battle smoke looks (new)', () => {
     }
   });
 
-  it('impact dust settles within 6-10 s in neutral grey; masonry dust stays plaster but <= 0.5 opaque after 1 s; haze is faint and neutral', () => {
-    const settle = stage(NEW, 'impact.ground', 'settle');
-    const linger = stage(NEW, 'impact.ground', 'linger');
-    for (const s of [settle, linger]) {
-      expect(s.life[1]).toBeLessThanOrEqual(10);
-      for (const c of s.color0) expect(neutral(c)).toBe(true);
-      expect(s.grow ?? 1).toBeLessThanOrEqual(1.2);
+  it('smoke that hangs after a burst is thin and gone in a quarter of a minute; haze is faint and neutral', () => {
+    for (const [id, r] of RECIPES) if (id.startsWith('blast.')) for (const q of r.stages.filter((o) => o.name === 'hang')) {
+      expect(q.alpha[1]).toBeLessThanOrEqual(0.46);
+      expect(q.life[1]).toBeLessThanOrEqual(17);
     }
-    expect(linger.alpha[1]).toBeLessThanOrEqual(0.16);
-    expect(linger.size1[1]).toBeLessThanOrEqual(16);
-    const old = RECIPES.get('impact.ground')!.stages.find((o) => o.name === 'linger')!;
-    expect(linger.size1[1] * linger.alpha[1]).toBeLessThan(old.size1[1] * old.alpha[1] * 0.35);
-    const m = stage(NEW, 'impact.building', 'masonryDust');
-    expect(m.alpha[1] * fadeAt(1, mid(m.life), m.fadeIn ?? 0, m.fadeOut ?? 1)).toBeLessThanOrEqual(0.5);
-    expect(m.color0).toContain(PAL.plaster);
-    const h = stage(NEW, 'haze', 'haze');
+    const h = stage(RECIPES, 'haze', 'haze');
     expect(h.alpha[1]).toBeLessThanOrEqual(0.15);
     for (const c of h.color0) expect(neutral(c)).toBe(true);
-    expect(neutral(NEUTRAL.smoke)).toBe(true);
   });
 });
 
@@ -132,7 +108,7 @@ describe('coverage budget', () => {
     expect(b.load(11)).toBeCloseTo(0.06, 5);
   });
   it('costs only long-lived stages, growing with the zoom', () => {
-    const ground = RECIPES.get('impact.ground')!;
+    const ground = RECIPES.get('blast.shell')!;
     const c6 = lastingCost(ground, 1, 6, 1600 * 900);
     const c12 = lastingCost(ground, 1, 12, 1600 * 900);
     expect(c6).toBeGreaterThan(0);
@@ -160,18 +136,17 @@ describe('town fires on real burning buildings', () => {
     expect(burningBuildings(towns[0], buildings, ledger(states), 2)).toEqual(a.slice(0, burningBuildings(towns[0], buildings, ledger(states), 2).length));
   });
 
-  it('emits continuous columns from the burning buildings (new look), the old fixed spots without a ledger', () => {
-    const run = (withLedger: boolean, look: 'old' | 'new'): { recipe: string; x: number; z: number; y: number }[] => {
+  it('emits continuous columns from the burning buildings ; fixed spots without a ledger', () => {
+    const run = (withLedger: boolean): { recipe: string; x: number; z: number; y: number }[] => {
       const t = new TownFires();
       t.setSites([{ x: 5, z: 5, r: 40, y: 0 }]);
-      t.look = look;
       if (withLedger) t.setBurnSource(ledger([1, 0, 2, 1, 1]), buildings);
       t.addHeat(5, 5, 200);
       const out: { recipe: string; x: number; z: number; y: number }[] = [];
       for (let i = 0; i < 400; i++) t.update(0.05, (recipe, x, y, z) => out.push({ recipe: recipe.startsWith('town.smoke') ? 'town.smoke' : recipe, x, z, y }));
       return out;
     };
-    const cols = run(true, 'new').filter((o) => o.recipe === 'town.smoke');
+    const cols = run(true).filter((o) => o.recipe === 'town.smoke');
     const at = new Set(cols.map((o) => `${o.x},${o.z}`));
     for (const key of at) expect(['0,0', '20,0', '0,15']).toContain(key);
     // Per building at the column rate (x 0.8-1.2 per building), after its start delay, over 20 s.
@@ -179,11 +154,9 @@ describe('town fires on real burning buildings', () => {
     // From the roof of the burning building.
     // From the roof of the burning building, the first puffs a little inside the flames.
     for (const o of cols) expect(o.y).toBeGreaterThan(6 - TOWN.columnSink - 1e-6);
-    const spots = run(false, 'new').filter((o) => o.recipe === 'town.smoke');
+    const spots = run(false).filter((o) => o.recipe === 'town.smoke');
     expect(spots.length).toBeGreaterThan(0);
     expect(spots.some((o) => !['0,0', '20,0', '0,15'].includes(`${o.x},${o.z}`))).toBe(true);
-    const old = run(true, 'old').filter((o) => o.recipe === 'town.smoke');
-    expect(old.length).toBeLessThan(cols.length);
   });
 
   it('a burning building shows roof flames and a fire light; a freshly gutted shell smoulders for a while, then stops', () => {
@@ -230,7 +203,7 @@ describe('town fires on real burning buildings', () => {
   });
 
   it('a burning building column climbs 2-3 building heights before it thins', () => {
-    const s = stage(BATTLE_RECIPES.new, 'town.smoke', 'column');
+    const s = stage(RECIPES, 'town.smoke', 'column');
     const p = positionAt({ x: 0, y: 0, z: 0 }, { x: 0, y: mid(s.speed), z: 0 }, { drag: mid(s.drag ?? [0, 0]), grav: s.grav ?? 0, wind: s.wind ?? 0 }, { x: 2.1, y: 0.15, z: 0.8 }, mid(s.life) * 0.6, { x: 0, y: 0, z: 0 });
     expect(p.y).toBeGreaterThanOrEqual(40);
     // Narrow: 3-5 m visible at the base, at most 10 m at the top (visible core 0.45 of the quad).
@@ -242,12 +215,11 @@ describe('town fires on real burning buildings', () => {
     expect(fadeAt(mid(s.life) * 0.6, mid(s.life), s.fadeIn ?? 0, s.fadeOut ?? 1)).toBeGreaterThan(0.5);
   });
 
-  it('summer gun smoke is dust-tan, winter keeps it pale', () => {
-    const blast = (looks: BattleLook): readonly number[] => looks.get('muzzle.tank')!.stages.find((s) => s.name === 'blast')!.color0[0];
-    const s = blast(BATTLE_RECIPES.new);
-    expect(s[0] / s[2]).toBeGreaterThan(1.3);
-    expect(blast(BATTLE_RECIPES.newWinter)).toBe(blast(RECIPES));
-    expect(BATTLE_RECIPES.newWinter.get('town.smoke')).toBe(BATTLE_RECIPES.new.get('town.smoke'));
+  it('in summer guns and shells throw up earth, in winter snow; what burns is the same', () => {
+    const tone = (looks: ReadonlyMap<string, Recipe>, id: string, name: string): readonly number[] => stage(looks, id, name).color0[0];
+    expect(tone(RECIPES, 'blast.shell', 'skirt')[0]).toBeGreaterThan(tone(RECIPES, 'blast.shell', 'skirt')[2] * 1.3);
+    expect(tone(RECIPES_WINTER, 'blast.shell', 'skirt')[0]).toBeLessThan(tone(RECIPES_WINTER, 'blast.shell', 'skirt')[2] * 1.1);
+    expect(RECIPES_WINTER.get('town.smoke')).toBe(RECIPES.get('town.smoke'));
   });
 
   it('columns vary per building (variant, rate, start delay), stably', () => {
@@ -255,7 +227,7 @@ describe('town fires on real burning buildings', () => {
     for (let k = 0; k < 100; k++) {
       const v = columnVariant(k);
       ids.add(v.recipe);
-      expect(BATTLE_RECIPES.new.has(v.recipe)).toBe(true);
+      expect(RECIPES.has(v.recipe)).toBe(true);
       expect(v.rateK).toBeGreaterThanOrEqual(0.8);
       expect(v.rateK).toBeLessThanOrEqual(1.2);
       expect(v.delay).toBeGreaterThanOrEqual(0);
@@ -263,8 +235,8 @@ describe('town fires on real burning buildings', () => {
       expect(columnVariant(k)).toEqual(v);
     }
     expect(ids.size).toBe(3);
-    const tall = stage(BATTLE_RECIPES.new, 'town.smoke.tall', 'column');
-    const base = stage(BATTLE_RECIPES.new, 'town.smoke', 'column');
+    const tall = stage(RECIPES, 'town.smoke.tall', 'column');
+    const base = stage(RECIPES, 'town.smoke', 'column');
     expect(mid(tall.speed)).toBeGreaterThan(mid(base.speed) * 1.2);
   });
 
@@ -298,7 +270,7 @@ describe('town fires on real burning buildings', () => {
     expect(shadows.length).toBeGreaterThan((30 - TOWN.columnDelayS) / TOWN.shadowEveryS - 1);
     for (let i = 1; i < shadows.length; i++) expect(shadows[i] - shadows[i - 1]).toBeGreaterThanOrEqual(TOWN.shadowEveryS - 0.06);
     // Hot flame core: yellow-white (strength >= 5).
-    expect(Math.max(...stage(BATTLE_RECIPES.new, 'town.fire', 'roofFlame').color0[0])).toBeGreaterThanOrEqual(5);
+    expect(Math.max(...stage(RECIPES, 'town.fire', 'roofFlame').color0[0])).toBeGreaterThanOrEqual(5);
   });
 
   it('reports which places are hot (chimneys there stop smoking)', () => {
@@ -376,15 +348,10 @@ describe('burning look of the buildings (BuildingArt.setBurning)', () => {
     expect(last(2)).toBe(2);
   });
 
-  it('stop: when the town cools out every look goes back to 0; switching to the old look or the source also puts them out', () => {
+  it('stop: when the town cools out every look goes back to 0; taking the source away puts them out too', () => {
     const a = setup();
     a.step(400, 0.5);
     for (const k of burning) expect(a.last(k)).toBe(0);
-    const b = setup();
-    b.step(1);
-    b.t.look = 'old';
-    b.step(0.05);
-    for (const k of burning) expect(b.last(k)).toBe(0);
     const c = setup();
     c.step(1);
     c.t.setBurnSource(null, []);
@@ -401,11 +368,12 @@ describe('burning look of the buildings (BuildingArt.setBurning)', () => {
   });
 
   it('re-ignition after a stop starts again at level 1 with a fresh escalation clock', () => {
-    const { t, calls, step, last } = setup();
+    const { t, L, calls, step, last } = setup();
     step(31);
-    t.look = 'old';
+    const look = (t as unknown as { burnLook: unknown }).burnLook as never;
+    t.setBurnSource(null, []);
     step(0.05);
-    t.look = 'new';
+    t.setBurnSource(L, buildings, look);
     const n = calls.length;
     step(0.05);
     for (const k of burning) expect(last(k)).toBe(1);
@@ -506,7 +474,7 @@ describe('sticky fires, debug hold, flame shape (round 4)', () => {
   });
 
   it('window flames start clear of the fire soft-particle fade', () => {
-    const w = stage(BATTLE_RECIPES.new, 'town.fire.window', 'windowFlame');
+    const w = stage(RECIPES, 'town.fire.window', 'windowFlame');
     expect(TOWN.windowOut).toBeGreaterThanOrEqual(FX_LOOK.fireSoftK * w.size0[1] - 1e-9);
     expect(w.size0[0]).toBeGreaterThanOrEqual(2.6);
     expect(w.size0[1]).toBeLessThanOrEqual(3.2);
@@ -580,7 +548,7 @@ describe('sticky fires, debug hold, flame shape (round 4)', () => {
     expect(r.ev.filter((e) => e.recipe === 'town.embers').length).toBeGreaterThan(Math.min(3, TOWN.emberFires) * 10 * TOWN.emberRate * 0.8);
     r.step(25);
     expect(r.ev.some((e) => e.recipe === 'town.fire.core')).toBe(true);
-    const e = stage(BATTLE_RECIPES.new, 'town.embers', 'embers');
+    const e = stage(RECIPES, 'town.embers', 'embers');
     const hi = positionAt({ x: 0, y: e.lift![1], z: 0 }, { x: 0, y: e.speed[1], z: 0 }, { drag: e.drag![0], grav: e.grav ?? 0, wind: e.wind ?? 0 }, { x: 2.1, y: 0.15, z: 0.8 }, e.life[1], { x: 0, y: 0, z: 0 });
     const lo = positionAt({ x: 0, y: 0, z: 0 }, { x: 0, y: e.speed[0], z: 0 }, { drag: e.drag![1], grav: e.grav ?? 0, wind: e.wind ?? 0 }, { x: 2.1, y: 0.15, z: 0.8 }, e.life[0], { x: 0, y: 0, z: 0 });
     expect(hi.y).toBeLessThanOrEqual(12);
@@ -594,9 +562,9 @@ describe('sticky fires, debug hold, flame shape (round 4)', () => {
     // orange-red tip (g/r <= 0.5); slow rise, so the sprites do not smear into a blob.
     const FLAME_W = 0.25;
     const FLAME_H = 0.85;
-    const tall = (id: string, name: string): number => FLAME_H * mid(stage(BATTLE_RECIPES.new, id, name).size0);
+    const tall = (id: string, name: string): number => FLAME_H * mid(stage(RECIPES, id, name).size0);
     for (const [id, name] of [['town.fire', 'roofFlame'], ['town.fire.window', 'windowFlame'], ['town.fire.core', 'coreFlame']] as const) {
-      const s = stage(BATTLE_RECIPES.new, id, name);
+      const s = stage(RECIPES, id, name);
       expect(FLAME_H * s.size0[0]).toBeGreaterThan(2 * FLAME_W * s.size0[1]);
       expect(s.speed[1] * mid(s.life)).toBeLessThan(FLAME_H * s.size0[0]);
       expect(s.variant).toBe(2);
@@ -607,7 +575,7 @@ describe('sticky fires, debug hold, flame shape (round 4)', () => {
     }
     expect(tall('town.fire', 'roofFlame')).toBeGreaterThanOrEqual(2);
     expect(tall('town.fire', 'roofFlame')).toBeLessThanOrEqual(4);
-    expect(FLAME_W * stage(BATTLE_RECIPES.new, 'town.fire', 'roofFlame').size0[1]).toBeLessThanOrEqual(1);
+    expect(FLAME_W * stage(RECIPES, 'town.fire', 'roofFlame').size0[1]).toBeLessThanOrEqual(1);
     expect(tall('town.fire.core', 'coreFlame')).toBeGreaterThan(tall('town.fire', 'roofFlame'));
     expect(tall('town.fire.window', 'windowFlame')).toBeGreaterThanOrEqual(1.5);
     const p = shadowSpot(10, 20, { x: 3, z: -1 }, 0.85);
@@ -615,10 +583,8 @@ describe('sticky fires, debug hold, flame shape (round 4)', () => {
     expect(p.z).toBeCloseTo(20 - 0.85 * TOWN.shadowDriftS, 6);
     expect(TOWN.shadowRadius).toBe(14);
     expect(TOWN.shadowDark).toBe(0.55);
-    const c = stage(BATTLE_RECIPES.new, 'impact.ground', 'clods');
+    const c = stage(RECIPES, 'blast.shell', 'clods');
     expect(c.aux![1]).toBeLessThanOrEqual(c.size0[0] + 0.05);
     expect(c.size0[1] / c.size0[0]).toBeGreaterThanOrEqual(4);
-    // The old look keeps its clods (A/B).
-    expect(stage(BATTLE_RECIPES.old, 'impact.ground', 'clods').aux).not.toEqual(c.aux);
   });
 });

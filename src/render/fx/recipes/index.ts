@@ -1,17 +1,17 @@
 import type { Recipe } from '../recipeTypes';
-import {
-  CHIMNEY, COLLAPSE, GROUND_FIRE, HAZE, IMPACT_BUILDING, INFANTRY_DOWN, SMOULDER, TOWN_FIRE, TOWN_SMOKE, TRACK_DUST, WORK_SITE,
-} from './ambient';
-import { MUZZLE_DUST, MUZZLE_GUN, MUZZLE_HOWITZER, MUZZLE_MG, MUZZLE_MISSILE, MUZZLE_MORTAR, MUZZLE_RIFLE, MUZZLE_SALVO, MUZZLE_TANK } from './guns';
-import { IMPACT_AIR, IMPACT_ARMOUR, IMPACT_FLAK, IMPACT_GROUND, IMPACT_MISSILE, IMPACT_RICOCHET, IMPACT_SMALL, IMPACT_SPLASH, IMPACT_WATER } from './impacts';
-import { VEHICLE_KILL, WRECK_BLAZE, WRECK_FLAME, WRECK_POP, WRECK_SMOKE, WRECK_SMOULDER } from './vehicles';
+import { CHIMNEY, COLLAPSE, GROUND_FIRE, HAZE, INFANTRY_DOWN, SMOULDER, TRACK_DUST, WORK_SITE } from './ambient';
+import { blastRecipes, SOIL } from './blast';
+import { COLUMN_RECIPES } from './columns';
+import { muzzleRecipes } from './guns';
+import { IMPACT_FLAK, IMPACT_RICOCHET, IMPACT_SMALL, IMPACT_SPLASH } from './impacts';
+import { WRECK_BLAZE, WRECK_FLAME, WRECK_POP } from './vehicles';
 
-const ALL: readonly Recipe[] = [
-  IMPACT_GROUND, IMPACT_MISSILE, IMPACT_SMALL, IMPACT_SPLASH, IMPACT_AIR, IMPACT_WATER, IMPACT_ARMOUR, IMPACT_RICOCHET, IMPACT_FLAK, IMPACT_BUILDING, COLLAPSE,
-  MUZZLE_TANK, MUZZLE_GUN, MUZZLE_MORTAR, MUZZLE_HOWITZER, MUZZLE_SALVO, MUZZLE_MISSILE, MUZZLE_DUST, MUZZLE_RIFLE, MUZZLE_MG,
-  VEHICLE_KILL, WRECK_BLAZE, WRECK_FLAME, WRECK_SMOKE, WRECK_SMOULDER, WRECK_POP,
-  GROUND_FIRE, SMOULDER, HAZE, INFANTRY_DOWN, TRACK_DUST, CHIMNEY, WORK_SITE, TOWN_SMOKE, TOWN_FIRE,
-];
+const set = (winter: boolean): ReadonlyMap<string, Recipe> => new Map([
+  ...blastRecipes(winter ? SOIL.winter : SOIL.summer), ...muzzleRecipes(winter), ...COLUMN_RECIPES,
+  IMPACT_SMALL, IMPACT_SPLASH, IMPACT_RICOCHET, IMPACT_FLAK, COLLAPSE,
+  WRECK_BLAZE, WRECK_FLAME, WRECK_POP, GROUND_FIRE, SMOULDER, HAZE, INFANTRY_DOWN, TRACK_DUST, CHIMNEY, WORK_SITE,
+].map((r) => [r.id, r]));
 
-/** Every effect recipe by id. */
-export const RECIPES: ReadonlyMap<string, Recipe> = new Map(ALL.map((r) => [r.id, r]));
+/** Every effect recipe by id, as it looks in summer and over snow. */
+export const RECIPES = set(false);
+export const RECIPES_WINTER = set(true);

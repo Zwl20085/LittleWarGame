@@ -38,8 +38,8 @@ describe('explosion routing', () => {
   it('sends ground bursts to the staged impact with a scar sized by ordnance', () => {
     const big = planExplosion(16, 'shell', 'ground', 0.2);
     const small = planExplosion(3, 'ap', 'ground', 0.2);
-    expect(big.recipe).toBe('impact.ground');
-    expect(small.recipe).toBe('impact.ground');
+    expect(big.recipe).toBe('blast.shell');
+    expect(small.recipe).toBe('blast.shot');
     expect(big.at).toBe('ground');
     expect(big.scar!.radius).toBeGreaterThan(small.scar!.radius);
     expect(big.shake).toBeGreaterThan(0);
@@ -48,15 +48,15 @@ describe('explosion routing', () => {
   });
 
   it('recognises water, building collapses, roof hits, armour and airbursts', () => {
-    expect(planExplosion(11, 'shell', 'water', 0).recipe).toBe('impact.water');
+    expect(planExplosion(11, 'shell', 'water', 0).recipe).toBe('blast.splash');
     expect(planExplosion(12, 'he', 'building', 6).recipe).toBe('collapse');
-    expect(planExplosion(11, 'shell', 'building', 5).recipe).toBe('impact.building');
-    expect(planExplosion(6, 'ap', 'vehicle', 1).recipe).toBe('impact.armour');
-    expect(planExplosion(11, 'shell', 'ground', 4).recipe).toBe('impact.air');
+    expect(planExplosion(11, 'shell', 'building', 5).recipe).toBe('blast.building');
+    expect(planExplosion(6, 'ap', 'vehicle', 1).recipe).toBe('blast.armour');
+    expect(planExplosion(11, 'shell', 'ground', 4).recipe).toBe('blast.air');
     // A shell on the ground next to a building is still a ground burst.
-    expect(planExplosion(11, 'shell', 'building', 0.5).recipe).toBe('impact.ground');
+    expect(planExplosion(11, 'shell', 'building', 0.5).recipe).toBe('blast.mortar');
     // HE on a vehicle (a mine) stays a ground burst: only AP rounds are armour hits.
-    expect(planExplosion(4, 'he', 'vehicle', 0.5).recipe).toBe('impact.ground');
+    expect(planExplosion(4, 'he', 'vehicle', 0.5).recipe).toBe('blast.charge');
   });
 
   it('every planned recipe exists', () => {
@@ -68,7 +68,7 @@ describe('explosion routing', () => {
     for (const w of ['rifle', 'mg', 'coax_mg', 'at_cannon', 'medium_cannon', 'mortar_shell', 'howitzer_shell']) {
       expect(RECIPES.has(planMuzzle(w, w !== 'rifle' && !w.includes('mg')).recipe)).toBe(true);
     }
-    for (const id of ['muzzle.dust', 'vehicle.kill', 'wreck.flame', 'wreck.smoke', 'wreck.smoulder', 'wreck.pop', 'ground.fire', 'smoulder', 'haze',
+    for (const id of ['muzzle.dust', 'blast.vehicle', 'wreck.flame', 'wreck.smoke', 'wreck.smoulder', 'wreck.pop', 'ground.fire', 'smoulder', 'haze',
       'impact.small', 'impact.ricochet', 'infantry.down', 'track.dust', 'chimney', 'work.site', 'town.smoke', 'town.fire']) {
       expect(RECIPES.has(id)).toBe(true);
     }

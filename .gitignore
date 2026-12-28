@@ -40,3 +40,6 @@ assets-src/audio/raw/
 
 # Local texture encoder (KTX-Software, unpacked from the official release; see assets-src/textures/README.md)
 /tools/
+
+# Flipbook baker (assets-src/fx/bake)
+/assets-src/fx/bake/target/
