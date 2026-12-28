@@ -1,6 +1,6 @@
 import { AIR, type PlaneKind } from './airTable';
 import { dived } from './naval/ships';
-import { aaOver, buyPlane, friendsNear, mostPlanes, planesOf, sendPlane, sendRaid, wingOf, type Plane } from './air';
+import { aaOver, buyPlane, friendsNear, mostPlanes, nearestReady, planesFor, planesOf, sendPlane, sendRaid, wingOf, type Plane } from './air';
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
@@ -31,17 +31,21 @@ export function thinkAir(world: World, f: Faction): void {
   const say = f.air;
   payFor(world, f);
   // (his place is for one of them: whichever is ready while none is there)
-  let his = say.recon && !planesOf(world, f.id, 'recon').some((p) => p.ordered && (p.state === 'out' || p.state === 'over')) ? say.recon : null;
+  const scouts = planesFor(world, f.id, 'recon');
+  if (say.recon && !scouts.some((p) => p.ordered && (p.state === 'out' || p.state === 'over'))) {
+    const p = nearestReady(world, scouts, say.recon);
+    if (p) sendPlane(p, say.recon, null, true);
+  }
+  if (say.strike) {
+    const p = nearestReady(world, planesFor(world, f.id, 'attack'), say.strike);
+    if (p) { sendPlane(p, say.strike, null, true); f.air.strike = null; }
+  }
   const pack: Plane[] = [];
   for (const p of planesOf(world, f.id)) {
     if (p.state !== 'ready' || p.kind === 'bomber') continue;
     if (p.kind === 'recon') {
-      const at = his ?? (say.auto ? hiddenPlace(world, f) : null);
-      if (at) sendPlane(p, at, null, his !== null);
-      his = null;
-    } else if (say.strike) {
-      sendPlane(p, say.strike, null, true);
-      f.air.strike = null;
+      const at = say.auto ? hiddenPlace(world, f) : null;
+      if (at) sendPlane(p, at, null, false);
     } else if (say.auto) pack.push(p);
   }
   strikeTogether(world, f, pack);

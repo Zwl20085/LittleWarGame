@@ -2,7 +2,7 @@ import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import type { Danger } from './seaNav';
-import { nearestWater } from './seaNav';
+import { nearestWater, sameSea } from './seaNav';
 import { ownNear } from './navalFire';
 import { batteryAgainst, navyOf, ownWorth, shipWorth, type Squad } from './ships';
 import { spotterOf } from './shipAir';
@@ -60,14 +60,16 @@ export function formSquads(world: World, f: Faction, ships: readonly Unit[], fit
   for (const id of [...free]) if (big(id) && !put(id, (q) => q.ships.filter(big).length < SQUAD.big)) { n.squads.push({ id: n.seq++, ships: [id] }); free.delete(id); }
   for (const id of [...free]) if (typeOf(id) === 'carrier') put(id, (q) => q.ships.some(big) && q.ships.filter((k) => typeOf(k) === 'carrier').length < SQUAD.carriers);
   // Destroyers: some for the trade and to raid, the others round the big ships; without any of those, a flotilla of their own.
-  const small = ships.filter((u) => u.def.id === 'destroyer').length;
-  let over = [...free].filter((id) => typeOf(id) === 'destroyer').length - Math.ceil(small * SQUAD.alone);
-  for (const id of [...free]) {
+  // (those that escort a ship stay with her, and are of those that sail alone)
+  const escorts = (id: number): boolean => world.unitAlive(id)!.ship!.task.kind === 'escort';
+  const small = ships.filter((u) => u.def.id === 'destroyer');
+  const loose = [...free].filter((id) => typeOf(id) === 'destroyer' && !escorts(id));
+  let over = loose.length - Math.max(0, Math.ceil(small.length * SQUAD.alone) - small.filter((u) => escorts(u.id)).length);
+  for (const id of loose) {
     if (over <= 0) break;
-    if (typeOf(id) !== 'destroyer' || world.unitAlive(id)!.ship!.task.kind === 'escort') continue;
     if (put(id, (q) => q.ships.filter((k) => typeOf(k) === 'destroyer').length < SQUAD.small)) over--;
   }
-  if (n.squads.length === 0 && over >= SQUAD.least) n.squads.push({ id: n.seq++, ships: [...free].filter((id) => typeOf(id) === 'destroyer').slice(0, Math.min(over, SQUAD.small)) });
+  if (n.squads.length === 0 && over >= SQUAD.least) n.squads.push({ id: n.seq++, ships: loose.slice(0, Math.min(over, SQUAD.small)) });
 }
 
 export const squadOf = (f: Faction, id: number): Squad | null => navyOf(f).squads.find((q) => q.ships.includes(id)) ?? null;
@@ -109,7 +111,7 @@ export function bestStation(world: World, u: Unit, marks: readonly Mark[], hot: 
     done.push(at);
     tried++;
     // (well inside the reach of the guns where the water is deep enough: then more of the land behind lies in reach too)
-    const near = (share: number): V2 | null => nearestWater(world, at, w.range * share, 40, (q) => dist(q, at) > w.range * 0.4 && !hot.some((d) => dist(d.pos, q) < d.r) && !(u.ship!.noShot && dist(u.ship!.noShot, q) < 300));
+    const near = (share: number): V2 | null => nearestWater(world, at, w.range * share, 40, (q) => dist(q, at) > w.range * 0.4 && sameSea(world, u.pos, q) && !hot.some((d) => dist(d.pos, q) < d.r) && !(u.ship!.noShot && dist(u.ship!.noShot, q) < 300));
     const from = near(0.92);
     if (!from || o.barred(u.pos, from) || o.taken.some((t) => dist(t, from) < 500)) continue;
     let sum = 0;
@@ -128,7 +130,7 @@ export function beat(world: World, from: V2, at: V2, hot: readonly Danger[]): [V
   const d = Math.max(1, dist(from, at));
   const nx = -(at.z - from.z) / d;
   const nz = (at.x - from.x) / d;
-  const end = (s: number): V2 => nearestWater(world, { x: from.x + nx * s, z: from.z + nz * s }, 170, 40, (q) => dist(q, from) < SQUAD.beatM * 1.3 && !hot.some((h) => dist(h.pos, q) < h.r)) ?? from;
+  const end = (s: number): V2 => nearestWater(world, { x: from.x + nx * s, z: from.z + nz * s }, 170, 40, (q) => dist(q, from) < SQUAD.beatM * 1.3 && sameSea(world, from, q) && !hot.some((h) => dist(h.pos, q) < h.r)) ?? from;
   return [end(SQUAD.beatM), end(-SQUAD.beatM)];
 }
 

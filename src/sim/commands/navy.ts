@@ -1,5 +1,5 @@
 import type { Command, CommandOutcome } from '../commands';
-import { firingWater, havenFor, orderShip } from '../naval/fleetPlan';
+import { disband, firingWater, havenFor, orderShip } from '../naval/fleetPlan';
 import { placeOf, setTask } from '../naval/navalExec';
 import { nearestWater } from '../naval/seaNav';
 import { nearHq } from '../naval/shore';
@@ -128,6 +128,7 @@ export function applyNavy(match: Match, f: Faction, c: Extract<Command, { type: 
     case 'setAutoFleet': {
       if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
       n.auto = c.on;
+      if (!c.on) disband(w, f);
       return OK;
     }
   }

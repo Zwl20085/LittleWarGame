@@ -42,8 +42,8 @@ export const isSubmarine = (u: Unit): boolean => u.def.id === 'submarine';
 export const hasTubes = (u: Unit): boolean => loadsOf(u) > 0;
 /** Spreads of torpedoes ship `u` has when she leaves port. */
 export const loadsOf = (u: Unit): number => TORPEDO.loads[u.def.id] ?? 0;
-/** A submarine at sea is under water: no shell harms her, and she is seen only from near by (navy.seaSight). In port she lies on the surface. */
-export const DIVE = { depthM: 4.6, sinkMps: 0.8, seenM: 150, hunterM: 330, loudS: 12, loudM: 420 } as const;
+/** A submarine at sea is under water: no shell harms her, and she is seen only from near by (navy.seaSight). In port (this near it, m: `portM`) she lies on the surface. */
+export const DIVE = { depthM: 4.6, sinkMps: 0.8, seenM: 150, hunterM: 330, loudS: 12, loudM: 420, portM: 330 } as const;
 export const dived = (world: World, u: Unit): boolean => isSubmarine(u) && u.y < world.map.sea!.level - DIVE.depthM / 2;
 export const specOf = (u: Unit): ShipSpec => SHIPS[u.def.id];
 

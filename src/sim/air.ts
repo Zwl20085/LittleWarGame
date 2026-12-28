@@ -100,6 +100,15 @@ export const mostPlanes = (_world: World, _f: number, kind: PlaneKind): number =
 /** The aircraft of the headquarters. */
 export const planesOf = (world: World, f: number, kind?: PlaneKind): Plane[] => world.planes.filter((p) => p.owner === f && p.ship === null && (!kind || p.kind === kind));
 
+/** ... and with them those of its carriers: what the player can send (a battleship's float plane looks for her own guns). */
+export const planesFor = (world: World, f: number, kind: PlaneKind): Plane[] => world.planes.filter((p) => p.owner === f && p.kind === kind && (p.ship === null || world.unitAlive(p.ship)?.def.id === 'carrier'));
+/** The ready aircraft among `ps` whose field is nearest `at`. */
+export function nearestReady(world: World, ps: readonly Plane[], at: V2): Plane | null {
+  let best: Plane | null = null;
+  for (const p of ps) if (p.state === 'ready' && (!best || dist(airfield(world, p), at) < dist(airfield(world, best), at))) best = p;
+  return best;
+}
+
 export type AirFail = 'LOCKED' | 'MAX_LEVEL' | 'INSUFFICIENT_P' | 'INSUFFICIENT_M';
 
 /** Buys one, out of `purse` (the side itself, or what its staff has set aside): it is refitted first, and that first refit is in the price. */

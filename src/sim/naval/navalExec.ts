@@ -4,8 +4,6 @@ import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
 import { SEA_NAV, arrived, halt, nearestWater, sail, topSpeed, type Danger } from './seaNav';
 import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
-import { indirectRow } from '../indirectTable';
-import { ownNear } from './navalFire';
 import { SQUAD, beat, squadOf, squadWorth } from './squads';
 import { approach } from './seaLink';
 import { equip } from './shipAir';
@@ -22,7 +20,7 @@ export const NAVAL_EXEC = {
   repairShare: 0.01,
   /** A warship fights at this share of its range, and looks again where to after this long (s). */
   fightAt: 0.78, steerS: 3,
-  /** Salvos at a place the player has named. */
+  /** Salvos at a place the player has named, before what he has told her to do next. */
   salvos: 14,
   /** An escort keeps this near its ward (m). */
   escortM: 110,
@@ -156,15 +154,15 @@ function leadPace(world: World, u: Unit): number {
   return pace;
 }
 
-/** Under way off a coast: to `at`, then to and fro there with the broadside to `face`. */
-function toAndFro(world: World, u: Unit, at: V2, face: V2, dangers: readonly Danger[]): void {
+/** Under way off a coast: to `at`, then to and fro there with the broadside to `face`; false: no way leads there. */
+function toAndFro(world: World, u: Unit, at: V2, face: V2, dangers: readonly Danger[]): boolean {
   const s = u.ship!;
   const [a, b] = beat(world, at, face, dangers);
   if (dist(u.pos, at) < SQUAD.beatM * 1.6) s.pace = Math.min(s.pace, SQUAD.beatPace);
-  else if (s.goal && !arrived(u) && (dist(s.goal, a) < 40 || dist(s.goal, b) < 40)) return;
-  if (s.goal && !arrived(u) && dist(s.goal, at) < SQUAD.beatM * 1.5) return;
+  else if (s.goal && !arrived(u) && (dist(s.goal, a) < 40 || dist(s.goal, b) < 40)) return true;
+  if (s.goal && !arrived(u) && dist(s.goal, at) < SQUAD.beatM * 1.5) return true;
   const to = dist(u.pos, at) < SQUAD.beatM * 1.6 ? (dist(u.pos, a) > dist(u.pos, b) ? a : b) : (dist(u.pos, a) > dist(u.pos, b) ? b : a);
-  sail(world, u, to, dangers);
+  return sail(world, u, to, dangers);
 }
 
 /** In the squadron: astern of `l`, or at place `k` of the screen round her; faster when behind, slower when near. */
@@ -306,12 +304,12 @@ export function shipSecond(world: World, u: Unit): void {
     }
     case 'blockade': {
       u.status = 'status.shipBlockade';
-      toAndFro(world, u, t.at, harbourOf(world, t.place)!.quay, dangersFor(world, f, false));
+      if (!toAndFro(world, u, t.at, harbourOf(world, t.place)!.quay, dangersFor(world, f, false))) endTask(world, u, s.player);
       return;
     }
     case 'support': {
       u.status = dist(u.pos, t.from) > SQUAD.beatM * 2 ? 'status.shipSailing' : 'status.shipBombard';
-      toAndFro(world, u, t.from, t.at, squadWorth(world, world.factions[f], u) >= SQUAD.bold ? forbidden(world, f) : dangersFor(world, f, false));
+      if (!toAndFro(world, u, t.from, t.at, squadWorth(world, world.factions[f], u) >= SQUAD.bold ? forbidden(world, f) : dangersFor(world, f, false))) endTask(world, u);
       return;
     }
     case 'form': {
@@ -326,9 +324,8 @@ export function shipSecond(world: World, u: Unit): void {
       const near = dist(u.pos, t.at) <= (u.primary?.range ?? 0) * 0.92;
       if (!near && (arrived(u) || !s.goal || dist(s.goal, t.from) > 30)) { if (!sail(world, u, t.from, dangersFor(world, f, false))) endTask(world, u); }
       else if (near && dist(u.pos, t.from) < 60 && !arrived(u)) halt(u);
-      // The place has had its salvos, own troops have come too near, or a hill is in the way.
-      const w = u.primary!;
-      if (near && (t.shots >= NAVAL_EXEC.salvos || (s.noShot && dist(s.noShot, t.at) < 1) || ownNear(world, f, t.at, w.blastRadius + indirectRow(w.id).safeM))) { endTask(world, u); return; }
+      // A hill is in the way; or he has more for her to do, and the place has had its salvos. (While own troops are too near she holds her fire: navalFire.pickTarget.)
+      if (near && ((t.shots >= NAVAL_EXEC.salvos && s.queue.length > 0) || (s.noShot && dist(s.noShot, t.at) < 1))) { endTask(world, u); return; }
       // (his order is over when the magazines are nearly empty: the fleet command takes the ship back and sends it home)
       if (near && u.ammo < (u.primary?.ammoCost ?? 0)) endTask(world, u);
       return;

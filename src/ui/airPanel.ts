@@ -1,4 +1,4 @@
-import { inTheAir, mostPlanes, planesOf, raidsShown, wingOf, type Plane, type PlaneState } from '../sim/air';
+import { inTheAir, mostPlanes, planesFor, planesOf, raidsShown, wingOf, type Plane, type PlaneState } from '../sim/air';
 import { AIR, PLANE_KINDS, type PlaneKind } from '../sim/airTable';
 import type { Faction } from '../sim/types';
 import type { World } from '../sim/world';
@@ -12,7 +12,7 @@ const stateOf = (p: Plane): PlaneState | 'unpaid' => (p.state === 'refit' && !p.
 /** What the row of the aircraft shows (the HQ card redraws when this changes). */
 export function airSig(w: World, f: Faction, ctx: GameContext): unknown[] {
   return [f.air, ctx.mode.kind === 'air' ? ctx.mode.plane : null, PLANE_KINDS.map((k) => [w.time >= AIR.rows[k].unlockS,  f.p >= AIR.rows[k].buyP * wingOf(w, f.id, k) && f.m >= AIR.rows[k].buyM * wingOf(w, f.id, k)]),
-    ...planesOf(w, f.id).map((p) => [p.kind, stateOf(p), p.state === 'refit' ? Math.ceil(p.left / 5) : 0])];
+    ...PLANE_KINDS.flatMap((k) => planesFor(w, f.id, k)).map((p) => [p.kind, stateOf(p), p.state === 'refit' ? Math.ceil(p.left / 5) : 0])];
 }
 
 /** 6.1 the aircraft in the HQ card: who decides, and a button for each kind that buys it, tells its state, and sends it to a place. */
@@ -32,7 +32,7 @@ const ORDER = { recon: { type: 'flyRecon', said: 'recon' }, attack: { type: 'fly
 function planeButton(w: World, f: Faction, ctx: GameContext, kind: PlaneKind): HTMLElement {
   const r = AIR.rows[kind];
   const name = t(`air.${kind}`);
-  const mine = planesOf(w, f.id, kind);
+  const mine = planesFor(w, f.id, kind);
   const n = wingOf(w, f.id, kind);
   if (!mine.length) {
     const open = w.time >= r.unlockS;
@@ -59,7 +59,7 @@ function planeButton(w: World, f: Faction, ctx: GameContext, kind: PlaneKind): H
 function more(w: World, f: Faction, ctx: GameContext, kind: PlaneKind): HTMLElement | null {
   const r = AIR.rows[kind];
   const has = planesOf(w, f.id, kind).length;
-  if (!has || has >= mostPlanes(w, f.id, kind)) return null;
+  if (!planesFor(w, f.id, kind).length || has >= mostPlanes(w, f.id, kind)) return null;
   const n = wingOf(w, f.id, kind);
   const tip = t('air.buyMore', { kind: t(`air.${kind}`), p: r.buyP * n, m: r.buyM * n });
   return h('button', {
