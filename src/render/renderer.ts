@@ -46,6 +46,7 @@ import { StructureViews, type StructureRecord } from './structures';
 import { registerEconModels } from './econModels';
 import { registerWorksModels } from './worksModels';
 import { structureKind } from './structureKinds';
+import { AirHeight } from './airHeight';
 import { PlaneView } from './planes';
 import { GroundRings, type GroundRing } from './groundRings';
 import { isMissile, missileFall, MissileView } from './missiles';
@@ -140,6 +141,8 @@ export class GameRenderer {
   readonly ships: ShipViews;
   private readonly railField: RailField;
   private readonly planes: PlaneView;
+  /** How high the aircraft are drawn, and what is fired at them (airHeight.ts). */
+  private readonly airHeight: AirHeight;
   private missiles!: MissileView;
   private rings!: GroundRings;
   private readonly fall = { x: 0, z: 0, s: 0 };
@@ -400,7 +403,9 @@ export class GameRenderer {
     this.railField.onSteam = (x, y, z) => this.effects.chimneySmoke(x, y, z);
     this.scene.add(this.railField.group);
     // 6.1 aircraft (planes.ts).
-    this.planes = new PlaneView((owner) => w.factions[owner]?.color ?? '#888888');
+    this.airHeight = new AirHeight(w.terrain);
+    this.planes = new PlaneView((owner) => w.factions[owner]?.color ?? '#888888', this.airHeight);
+    this.effects.skyY = (x, y, z) => this.airHeight.drawn(x, y, z);
     this.planes.groundY = (x, z) => w.terrain.heightAt(x, z);
     this.planes.onSmoke = (x, y, z) => this.effects.chimneySmoke(x, y, z);
     this.scene.add(this.planes.group);
@@ -538,6 +543,7 @@ export class GameRenderer {
     this.buildingArt?.uploadHits(this.renderer);
     // 5.0 vegetation: wind clock, shell damage from this frame's explosions, levels on a camera move, canopy reveal over infantry.
     this.terrainView.vegetation?.frame(w.fx, this.rig.camera, ppm, this.rig.distance, realDt, w.aliveUnits, this.rig.shake);
+    this.airHeight.setView(this.rig.halfHeight, this.rig.elevationDeg, this.rig.target.x, this.rig.target.z);
     this.effects.handleAll(w.fx, w.tick);
     w.fx.length = 0;
     this.rig.shake = this.effects.shake;
@@ -644,6 +650,7 @@ export class GameRenderer {
     this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf, this.allyOf, text('pact.tag'));
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
     this.ships.draw(this.overlay, ppm, this.units.markerScale);
+    this.planes.draw(this.overlay, w.planes, alpha, ppm, this.units.markerScale);
     this.groupMark.drawNames(this.overlay, ppm); // (6.0 battle groups: every group's name, in the far view only)
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).
     this.counterMask.update(this.counterBoxes, this.counters.screenBoxes(this.counterBoxes), this.overlay.w, this.overlay.h, this.rig.camera.matrixWorld.elements);
