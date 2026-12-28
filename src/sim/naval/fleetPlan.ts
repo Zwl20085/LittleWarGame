@@ -6,6 +6,7 @@ import { segDist } from '../vec';
 import type { World } from '../world';
 import { hasTroops, landingsOf } from '../groups/landing';
 import { launch, placeOf, setTask } from './navalExec';
+import { SEA_LIFT } from './seaLift';
 import { approach } from './seaLink';
 import { SQUAD, bestStation, formSquads, landMarks, reachable, squadOf, squadWorth } from './squads';
 import { nearestWater, sameSea, seaMiles, type Danger } from './seaNav';
@@ -35,6 +36,8 @@ export const FLEET = {
   secondLiftS: 1200,
   /** Destroyers that go with a troop ship; a squadron on the coast this near by sea to the beach of a landing goes there to shell it (m). */
   landingEscorts: 3, joinM: 2500,
+  /** Hostile warships this near the way of a troop ship count against those that go with her (m). */
+  wayM: 900,
   blockadeWorth: 2,
   /** A port's working battery in a fight at sea, in destroyers; what silencing one gains (as `shellWorth`). */
   batteryShips: 1.2, batteryWorth: 24,
@@ -308,7 +311,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   const reach = base ? gunReach(world, base, f.id) : 0;
   const wards = shipsOf(world, f.id).filter((u) => isSupplyShip(u) || isMerchant(u));
   /** Has she a landing to bring over? */
-  const lifts = (u: Unit): boolean => u.ship!.task.kind === 'lift' && landings.some((g) => g.sea!.ship === u.id && (g.sea!.stage === 'gather' || g.sea!.stage === 'sail'));
+  const lifts = (u: Unit): boolean => u.ship!.task.kind === 'lift' && landings.some((g) => g.sea!.ship === u.id && g.sea!.stage !== 'ashore');
   const landings = landingsOf(world, f.id).filter((g) => g.sea!.stage !== 'port');
   const escortable = (u: Unit): boolean => u.ship!.task.kind === 'haul' || lifts(u) || (u.ship!.task.kind === 'trade' && u.ship!.cameAt === null);
   const taskOf = (u: Unit): string => u.ship!.task.kind;
@@ -321,22 +324,29 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     + (port && dist(port, k.pos) < reach ? FLEET.homeWorth : 0);
   const marks = landMarks(world, f.id, FLEET.batteryWorth);
   const tired = (u: Unit): boolean => u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (u.ship!.task.kind === 'port' && (u.hp < u.def.maxHp * FLEET.fit || u.ammo < FLEET.fit));
-  // A landing sails with destroyers, from the squadrons if need be: the battleships go on shelling. (Those that have turned on an enemy near her are still with her.)
-  if (!n.shelter) for (const g of landings) {
-    const ship = world.unitAlive(g.sea!.ship);
-    if (!ship?.ship || !lifts(ship)) continue;
+  // A landing sails with destroyers of its own (`ward`), from the squadrons if need be, till her craft are ashore: the battleships go on shelling.
+  const crosses = landings.flatMap((g) => { const v = world.unitAlive(g.sea!.ship); return v?.ship && lifts(v) ? [{ ship: v, off: g.sea!.off, goes: g.sea!.stage === 'sail' || (g.sea!.stage === 'gather' && v.ship.aboard.length >= g.members.length * SEA_LIFT.sailShare) }] : []; });
+  for (const u of ships) if (u.ship!.ward !== null && (n.shelter || u.ship!.player || tired(u) || !crosses.some((c) => c.ship.id === u.ship!.ward))) u.ship!.ward = null;
+  if (!n.shelter) for (const { ship } of crosses) {
     const small = ships.filter((u) => u.def.id === 'destroyer' && !u.ship!.player);
-    const have = small.filter((u) => { const t = u.ship!.task; return (t.kind === 'escort' && t.ship === ship.id) || (t.kind === 'attack' && !squadOf(f, u.id) && dist(u.pos, ship.pos) < FLEET.huntM / 2); }).length;
-    const free = small.filter((u) => (RANK[u.ship!.task.kind] ?? 0) < 4 && !tired(u) && !barred(u.pos, ship.pos)).sort((a, b) => seaMiles(world, a.pos, ship.pos) - seaMiles(world, b.pos, ship.pos) || a.id - b.id);
-    for (const u of free.slice(0, Math.max(0, FLEET.landingEscorts - have))) {
-      for (const q of n.squads) q.ships = q.ships.filter((id) => id !== u.id);
-      setTask(world, u, { kind: 'escort', ship: ship.id });
-    }
+    const have = small.filter((u) => u.ship!.ward === ship.id).length;
+    const free = small.filter((u) => u.ship!.ward === null && (RANK[u.ship!.task.kind] ?? 0) < 4 && !tired(u) && !barred(u.pos, ship.pos)).sort((a, b) => seaMiles(world, a.pos, ship.pos) - seaMiles(world, b.pos, ship.pos) || a.id - b.id);
+    for (const u of free.slice(0, Math.max(0, FLEET.landingEscorts - have))) { u.ship!.ward = ship.id; setTask(world, u, { kind: 'escort', ship: ship.id }); }
   }
-  if (n.shelter) n.squads = []; else formSquads(world, f, ships, (u) => !tired(u));
+  if (n.shelter) n.squads = []; else formSquads(world, f, ships.filter((u) => u.ship!.ward === null), (u) => !tired(u));
+  // (against more than those can beat on her way, a squadron that can goes with them: from when her men are aboard till she is off the beach, which it then shells)
+  if (!n.shelter) for (const { ship, off, goes } of crosses) {
+    if (!goes) { for (const q of n.squads) { const l = world.unitAlive(q.ships[0])!; if (l.ship!.task.kind === 'escort' && l.ship!.task.ship === ship.id) setTask(world, l, { kind: 'hold' }); } continue; }
+    const foe = known.reduce((a, k) => a + (k.u.primary && segDist(k.pos, ship.pos, off) < FLEET.wayM ? shipWorth(k.u) : 0), 0);
+    const guard = ships.reduce((a, u) => a + (u.ship!.ward === ship.id ? shipWorth(u) : 0), 0);
+    if (foe <= guard || ships.some((u) => u.ship!.ward === null && u.ship!.task.kind === 'escort' && u.ship!.task.ship === ship.id)) continue;
+    const l = n.squads.map((q) => world.unitAlive(q.ships[0])!).filter((q) => (RANK[q.ship!.task.kind] ?? 0) < 4 && !barred(q.pos, ship.pos) && squadWorth(world, f, q) + guard >= foe)
+      .sort((a, b) => seaMiles(world, a.pos, ship.pos) - seaMiles(world, b.pos, ship.pos) || a.id - b.id)[0];
+    if (l) setTask(world, l, { kind: 'escort', ship: ship.id });
+  }
   const beaches = landings.filter((g) => g.sea!.stage !== 'gather').map((g) => (g.sea!.stage === 'ashore' ? g.sea!.to : g.sea!.beach));
-  /** Is there a beach near by that nobody shells? */
-  const calls = (u: Unit): boolean => u.def.id === 'battleship' && beaches.some((b) => seaMiles(world, u.pos, b) < FLEET.joinM && !ships.some((o) => o.def.id === 'battleship' && o.ship!.task.kind === 'support' && dist(o.ship!.task.from, b) < o.primary!.range));
+  /** A beach near by with something on it to shell, and nobody there to do it. */
+  const calls = (u: Unit): V2 | null => (u.def.id !== 'battleship' ? null : beaches.find((b) => marks.some((k) => dist(k.at, b) < SQUAD.beachM) && seaMiles(world, u.pos, b) < FLEET.joinM && !ships.some((o) => o.def.id === 'battleship' && o.ship!.task.kind === 'support' && dist(o.ship!.task.from, b) < o.primary!.range)) ?? null);
   for (const q of n.squads) followers(world, q, known, never);
   for (const u of ships) {
     const s = u.ship!;
@@ -348,6 +358,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     if (s.task.kind === 'form') setTask(world, u, { kind: 'hold' });
     const t = s.task;
     let rank = RANK[t.kind] ?? 0;
+    let beach: V2 | null = null;
     const home = (): void => {
       // (while the town is fought over nobody lies at its quay, but the guns still cover the water before it)
       if (n.shelter && base && haven && placeContested(world, base)) { if (dist(u.pos, haven.exit) > 250 && s.task.kind !== 'move') setTask(world, u, { kind: 'move', at: haven.exit }); return; }
@@ -373,10 +384,13 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
       const near = reachable(world, u, t.from, marks);
       if (blind) { setTask(world, u, { kind: 'hold' }); rank = 0; }
       // (nothing there just now: she stays for what comes, unless there is a better place)
-      else if (near.length === 0 || calls(u)) rank = 2;
+      else if (near.length === 0) rank = 2;
       else {
         // (those it came for have gone or are done with: the next in reach, and the spotter goes there)
         if (!near.some((k) => dist(k.at, t.at) < SPOT_M)) t.at = { ...near.reduce((a, k) => (k.worth > a.worth ? k : a)).at };
+        // (she leaves them only for that beach)
+        beach = calls(u);
+        if (beach) rank = 2;
       }
     }
     if (t.kind === 'blockade') { const p = placeOf(world, t.place); if (!p || !world.isHostile(f.id, placeOwner(world, p)) || barred(t.at, t.at)) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
@@ -396,9 +410,10 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
       if (best && bs > 0.35) { setTask(world, u, { kind: 'attack', target: best.u.id }); continue; }
     }
     if (n.shelter) { if (rank === 0 && taskOf(u) !== 'port') home(); continue; }
-    // 2. a supply or merchant ship under way, where there is danger
+    // 2. the landing she belongs to; a supply or merchant ship under way, where there is danger
+    if (s.ward !== null) { if (rank < 4) setTask(world, u, { kind: 'escort', ship: s.ward }); continue; }
     if (rank < 4 && u.def.id === 'destroyer' && !squad) {
-      const out = ships.reduce((a, o) => a + (o.ship!.task.kind === 'escort' ? 1 : 0), 0);
+      const out = ships.reduce((a, o) => a + (o.ship!.task.kind === 'escort' && wards.some((q) => o.ship!.task.kind === 'escort' && q.id === o.ship!.task.ship) ? 1 : 0), 0);
       const w = out >= Math.max(1, FLEET.escorts * count(world, f, 'destroyer')) ? undefined : wards.filter((q) => escortable(q) && !barred(u.pos, q.pos) && !ships.some((o) => o !== u && o.ship!.task.kind === 'escort' && (o.ship!.task as { ship: number }).ship === q.id))
         .sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0];
       if (w && (known.some((k) => k.u.primary) || n.lanes.some((l) => l.link === 1)) && dist(w.pos, u.pos) < 2600) { setTask(world, u, { kind: 'escort', ship: w.id }); continue; }
@@ -406,11 +421,11 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     // 3. the land: off the coast where the most of the enemy lies in reach (batteries too: from beyond their range, or with ships enough to silence them)
     if (rank < 3 && u.ammo > 0.5) {
       const strong = squadWorth(world, f, u) >= SQUAD.bold;
-      const st = bestStation(world, u, marks, strong ? never : hot, {
+      const st = bestStation(world, u, beach ? marks.filter((k) => dist(k.at, beach!) < SQUAD.beachM) : marks, strong ? never : hot, {
         least: FLEET.shellWorth, beaches, frontMul: FLEET.frontMul, frontM: FLEET.frontM, far: squad ? FLEET.squadShoreM : FLEET.shoreM, barred,
         taken: ships.filter((o) => o !== u).flatMap((o) => (o.ship!.task.kind === 'support' ? [o.ship!.task.from] : [])),
       });
-      if (st && t.kind === 'support' && s.task === t && dist(st.from, t.from) < SAME_M) continue;
+      if (st && t.kind === 'support' && s.task === t && dist(st.from, t.from) < SAME_M) { t.at = { ...st.at }; continue; }
       if (st) { s.noShot = null; setTask(world, u, { kind: 'support', at: st.at, from: st.from, shots: 0 }); continue; }
     }
     // 4. a hostile port: nothing goes in or out

@@ -108,6 +108,8 @@ export interface ShipState {
   ranged: number;
   /** Where on land they were laid last. */
   laid: V2;
+  /** The troop ship whose landing this destroyer sails with, till it is ashore (fleetPlan.ts). */
+  ward: number | null;
 }
 
 /** Order of one ship in the yard of a port. Not `paid` yet: the player's, which has the slip and waits for its money (`Navy.fund`). */
@@ -153,7 +155,7 @@ export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
  */
 export const TORPEDO = { weapon: 'torpedo', loads: { destroyer: 2, submarine: 5 } as Readonly<Record<string, number | undefined>>, spread: 4, fanDeg: 3.2, launchM: 480, minM: 110, speed: 58, runM: 900, gapS: 45, armM: 60 } as const;
 
-export const newShipState = (now: number, type: string): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null, pace: 1, fish: TORPEDO.loads[type] ?? 0, fishAt: 0, chargeAt: 0, ranged: 0, laid: { x: 0, z: 0 } });
+export const newShipState = (now: number, type: string): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null, pace: 1, fish: TORPEDO.loads[type] ?? 0, fishAt: 0, chargeAt: 0, ranged: 0, laid: { x: 0, z: 0 }, ward: null });
 
 /**
  * The gun battery at the quay of every port: it belongs to whoever holds the town. It delays warships and makes them pay, it does not close the

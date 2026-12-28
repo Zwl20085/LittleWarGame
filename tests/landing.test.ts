@@ -131,6 +131,11 @@ describe('a landing', () => {
     expect(big.ship!.task.kind).not.toBe('escort');
     run(m, 40);
     expect(Math.min(...going.map((u) => dist(u.pos, ship.pos)))).toBeLessThan(300);
+    // (one that turns on an enemy is still hers)
+    going[0].ship!.task = { kind: 'hold' };
+    run(m, 3);
+    expect(going.map((u) => u.ship!.ward)).toEqual([ship.id, ship.id, ship.id]);
+    expect(going[0].ship!.task).toEqual({ kind: 'escort', ship: ship.id });
   }, 120000);
 
   it('goes down with its ship', () => {

@@ -55,12 +55,19 @@ const holds = (world: World, f: number, id: string): boolean => { const p = plac
 /** What port a ship's task is about. */
 const portOfTask = (t: ShipTask): string | null => (t.kind === 'port' || t.kind === 'load' || t.kind === 'unload' || t.kind === 'trade' ? t.place : t.kind === 'haul' ? t.dest : null);
 
+/** The port off which an escort waits while her troop ship takes the men aboard. */
+function gathersAt(world: World, t: ShipTask): string | null {
+  const w = t.kind === 'escort' ? world.unitAlive(t.ship)?.ship?.task : null;
+  const d = w?.kind === 'lift' ? groupById(world, w.group)?.sea : null;
+  return d?.stage === 'gather' ? d.from : null;
+}
+
 /** A place to lie off port `id` (its roads): the ships there side by side. */
 function roads(world: World, u: Unit, id: string): V2 | null {
   const h = harbourOf(world, id);
   if (!h) return null;
   let k = 0;
-  for (const o of world.ships) if (o.id < u.id && o.owner === u.owner && o.hp > 0 && o.ship && portOfTask(o.ship.task) === id) k++;
+  for (const o of world.ships) if (o.id < u.id && o.owner === u.owner && o.hp > 0 && o.ship && (portOfTask(o.ship.task) ?? gathersAt(world, o.ship.task)) === id) k++;
   const a = headingTo(h.quay, h.exit);
   const out = 70 + 75 * (k % 3);
   const side = (k % 2 ? 1 : -1) * 80 * Math.ceil(k / 2);
