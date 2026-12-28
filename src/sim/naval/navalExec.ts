@@ -55,12 +55,19 @@ const holds = (world: World, f: number, id: string): boolean => { const p = plac
 /** What port a ship's task is about. */
 const portOfTask = (t: ShipTask): string | null => (t.kind === 'port' || t.kind === 'load' || t.kind === 'unload' || t.kind === 'trade' ? t.place : t.kind === 'haul' ? t.dest : null);
 
+/** The port off which an escort waits while her troop ship takes the men aboard. */
+function gathersAt(world: World, t: ShipTask): string | null {
+  const w = t.kind === 'escort' ? world.unitAlive(t.ship)?.ship?.task : null;
+  const d = w?.kind === 'lift' ? groupById(world, w.group)?.sea : null;
+  return d?.stage === 'gather' ? d.from : null;
+}
+
 /** A place to lie off port `id` (its roads): the ships there side by side. */
 function roads(world: World, u: Unit, id: string): V2 | null {
   const h = harbourOf(world, id);
   if (!h) return null;
   let k = 0;
-  for (const o of world.ships) if (o.id < u.id && o.owner === u.owner && o.hp > 0 && o.ship && portOfTask(o.ship.task) === id) k++;
+  for (const o of world.ships) if (o.id < u.id && o.owner === u.owner && o.hp > 0 && o.ship && (portOfTask(o.ship.task) ?? gathersAt(world, o.ship.task)) === id) k++;
   const a = headingTo(h.quay, h.exit);
   const out = 70 + 75 * (k % 3);
   const side = (k % 2 ? 1 : -1) * 80 * Math.ceil(k / 2);
@@ -291,7 +298,11 @@ export function shipSecond(world: World, u: Unit): void {
       const w = world.unitAlive(t.ship);
       if (!w) { endTask(world, u); return; }
       u.status = 'status.shipEscort';
-      const ahead = { x: w.pos.x + Math.cos(w.heading) * 90 - Math.sin(w.heading) * 45, z: w.pos.z + Math.sin(w.heading) * 90 + Math.cos(w.heading) * 45 };
+      // (several of them: to either bow, then astern)
+      const k = world.ships.filter((o) => o.id < u.id && o.owner === f && o.hp > 0 && o.ship!.task.kind === 'escort' && o.ship!.task.ship === w.id).length;
+      const a = k < 2 ? 90 : -120;
+      const b = k % 2 ? -45 : 45;
+      const ahead = { x: w.pos.x + Math.cos(w.heading) * a - Math.sin(w.heading) * b, z: w.pos.z + Math.sin(w.heading) * a + Math.cos(w.heading) * b };
       // (while a troop ship takes her men aboard: in the roads, clear of the quay)
       const quay = w.ship!.task.kind === 'lift' ? groupById(world, w.ship!.task.group)?.sea : null;
       const to = (quay?.stage === 'gather' ? roads(world, u, quay.from) : nearestWater(world, ahead, 160, 16)) ?? w.pos;
