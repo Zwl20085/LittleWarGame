@@ -168,9 +168,9 @@ export const dangerM = (sigma: number, spread: number = ARMS.salvo.spreadM, arm:
 
 const SC_OWN: Unit[] = [];
 /** Are we and our allies clear of a salvo at `p`, now and when its last rocket falls? */
-export function clearFor(world: World, f: number, p: V2, r: number, arm: SalvoArm = 'salvo'): boolean {
-  const ahead = ARMS[arm].aheadS;
-  if (friendWithin(world, f, p, r)) return false;
+export const clearFor = (world: World, f: number, p: V2, r: number, arm: SalvoArm = 'salvo'): boolean => !friendWithin(world, f, p, r) && clearAhead(world, f, p, r, ARMS[arm].aheadS);
+/** Will they be, `ahead` seconds from now and half that? */
+export function clearAhead(world: World, f: number, p: V2, r: number, ahead: number): boolean {
   for (const o of world.spatial.query(p.x, p.z, r + ahead * 15, SC_OWN)) {
     if (o.hp <= 0 || !o.moving || (o.owner !== f && world.isHostile(f, o.owner))) continue;
     // (its way, not only its end: a column that will have passed by then is in it meanwhile)
@@ -189,10 +189,11 @@ export function beforeMain(f: Faction, p: V2, m: number): boolean {
 
 /** A forward dump counts for so many units: a target for a tactical missile by itself, for a ballistic one with troops beside it. */
 const DUMP_UNITS = 3;
-interface Mark { readonly pos: V2; readonly v: number; /** How many units it counts for (ArmRow.minUnits). */ readonly n: number }
+/** (the same for the railway guns: railGuns.ts) */
+export interface Mark { readonly pos: V2; readonly v: number; /** How many units it counts for (ArmRow.minUnits). */ readonly n: number }
+type Hits = Pick<ArmRow, 'lossShare' | 'armourShare' | 'fullM' | 'noneM'>;
 /** What of his is seen now, and what a salvo would take of it. */
-function marks(world: World, f: number, arm: SalvoArm): Mark[] {
-  const row = ARMS[arm];
+export function marksOf(world: World, f: number, row: Hits): Mark[] {
   const out: Mark[] = [];
   for (const e of world.factions) {
     if (!e.alive || !world.isHostile(f, e.id) || spares(world, f, e.id)) continue;
@@ -206,12 +207,12 @@ function marks(world: World, f: number, arm: SalvoArm): Mark[] {
   for (const { d, v } of dumpTargets(world, f)) out.push({ pos: d.pos, v: v * (beforeMain(world.factions[f], d.pos, SALVO.mainM) ? SALVO.mainMul : 1), n: DUMP_UNITS });
   return out;
 }
-const hitShare = (row: ArmRow, d: number): number => Math.max(0, Math.min(1, (row.noneM - d) / (row.noneM - row.fullM)));
-const gainAt = (ms: readonly Mark[], p: V2, row: ArmRow): number => ms.reduce((n, m) => n + m.v * hitShare(row, dist(m.pos, p)), 0);
+const hitShare = (row: Hits, d: number): number => Math.max(0, Math.min(1, (row.noneM - d) / (row.noneM - row.fullM)));
+export const gainAt = (ms: readonly Mark[], p: V2, row: Hits): number => ms.reduce((n, m) => n + m.v * hitShare(row, dist(m.pos, p)), 0);
 /** Do enough of them stand together round `p` for this arm? */
 const crowdedAt = (ms: readonly Mark[], p: V2, row: ArmRow): boolean => row.minUnits === 0 || ms.reduce((n, m) => n + m.n * hitShare(row, dist(m.pos, p)), 0) >= row.minUnits;
 
-/** The crowds that are known of and that nobody sees now, those with the most units first: where a loaded missile would find its target, were they seen. Counted as marks() counts what is seen. */
+/** The crowds that are known of and that nobody sees now, those with the most units first: where a loaded missile would find its target, were they seen. Counted as marksOf counts what is seen. */
 function hiddenCrowds(world: World, f: Faction, row: ArmRow): Bin[] {
   const known = knownFoes(world, f, (f.command.defence ??= createDefenceBoard()));
   const vis = world.visibleTo[f.id];
@@ -251,7 +252,7 @@ export function missileLook(world: World, f: Faction, plane: number): { readonly
   const from = t.spot ?? g.centre;
   if (!t.idle) {
     // (on its way: what it goes for is enough, as long as it is seen)
-    const ms = marks(world, f.id, 'missile').filter((m) => inRange(world, 'missile', from, m.pos));
+    const ms = marksOf(world, f.id, row).filter((m) => inRange(world, 'missile', from, m.pos));
     if (ms.some((m) => crowdedAt(ms, m.pos, row))) return null;
   }
   const done = f.salvo!.look?.plane === plane ? f.salvo!.look.at : [];
@@ -397,7 +398,7 @@ export function thinkSalvo(world: World, f: Faction): void {
 
 function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGroup[], arm: SalvoArm): void {
   const row = ARMS[arm];
-  const ms = marks(world, f.id, arm);
+  const ms = marksOf(world, f.id, row);
   // (an arm that is for crowds goes where one is, seen or not: it stands ready when the aircraft finds it)
   const crowds = row.minUnits > 0 ? ms.filter((m) => crowdedAt(ms, m.pos, row)) : ms;
   const bs = crowds.length > 0 || row.minUnits === 0 ? bins(crowds) : hiddenCrowds(world, f, row);

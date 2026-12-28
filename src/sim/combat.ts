@@ -2,6 +2,7 @@ import { homeGrowM } from './capitalSize';
 import { atWindows, faceWindow, housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
 import { arcClear, solveArc } from './ballistics';
+import { railGunRow } from './railGunTable';
 import { COMBAT, DISPERSION, TERRAIN_COMBAT, type CoverLevel } from './config';
 import { addSuppression, coverAgainst, deflectCue, resolveBlast, resolveDirectHit } from './damage';
 import { penAtRange } from './armourFacing';
@@ -307,7 +308,7 @@ function aim(world: World, u: Unit, at: V2): boolean {
 
 /** Per-tick weapon handling for one unit. */
 export function updateWeapons(world: World, u: Unit): void {
-  if (u.hp <= 0 || u.behavior === 'evacuate' || u.mounted || u.ridingTankId != null || world.time < u.mountUntil || u.rail?.stage === 'aboard' || u.rail?.stage === 'craft') return;
+  if (u.hp <= 0 || u.railGun || u.behavior === 'evacuate' || u.mounted || u.ridingTankId != null || world.time < u.mountUntil || u.rail?.stage === 'aboard' || u.rail?.stage === 'craft') return;
   u.cooldown1 = Math.max(0, u.cooldown1 - world.dt);
   u.cooldown2 = Math.max(0, u.cooldown2 - world.dt);
   if (u.routing) { if (u.fireOrder?.burst !== undefined) u.fireOrder = undefined; return; }
@@ -391,6 +392,8 @@ const MISSILE_BACK_M = { missile: 11, tactical: 7.3, salvo: 0 } as const;
 /** (the missile stands behind its truck, which turns toward the place first) */
 const missileAt = (u: Unit, heading: number): V3 => { const back = MISSILE_BACK_M[armOf(u)]; return { x: u.pos.x - Math.cos(heading) * back, y: u.y + 2.2, z: u.pos.z - Math.sin(heading) * back }; };
 function muzzlePos(u: Unit): V3 {
+  const rail = railGunRow(u.def);
+  if (rail) return { x: u.pos.x + Math.cos(u.heading) * rail.muzzleM, y: u.y + rail.muzzleUpM, z: u.pos.z + Math.sin(u.heading) * rail.muzzleM };
   if (isMissile(u)) return missileAt(u, u.heading);
   const off = u.def.kind === 'vehicle' ? 3 : 0.5;
   return { x: u.pos.x + Math.cos(u.turret) * off, y: u.y + muzzleHeight(u), z: u.pos.z + Math.sin(u.turret) * off };
@@ -590,8 +593,12 @@ function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m
 
 /** Whether an indirect weapon has any legal arc to `t` (used by AI to choose firing positions). */
 export function hasIndirectSolution(world: World, u: Unit, w: WeaponDef, at: V2): boolean {
-  const g = world.data.rules.simulation.gravity_mps2;
   const m: V3 = isMissile(u) ? missileAt(u, headingTo(u.pos, at)) : { x: u.pos.x, y: u.y + muzzleHeight(u), z: u.pos.z };
+  return arcFrom(world, w, m, at);
+}
+/** The same from the muzzle `m`. */
+export function arcFrom(world: World, w: WeaponDef, m: V3, at: V2): boolean {
+  const g = world.data.rules.simulation.gravity_mps2;
   const p1: V3 = { x: at.x, y: world.terrain.heightAt(at.x, at.z), z: at.z };
   const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, true);
   if (!res.ok) return false;

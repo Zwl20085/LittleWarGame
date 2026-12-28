@@ -23,7 +23,7 @@ export type ToWorker =
   /** `now`: the game is paused; the command is applied at this tick (as it would be before the next one) and shown at once. */
   | { t: 'cmd'; actor: number; cmd: Command; now?: boolean }
   /** The barrage preview: what an order of this shape would do (answers 'forecast'; changes nothing). */
-  | { t: 'forecast'; actor: number; shape: FireShape; arm: SalvoArm | null }
+  | { t: 'forecast'; actor: number; shape: FireShape; arm: SalvoArm | 'rail' | null }
   | { t: 'advance'; ticks: number; speed?: number }
   | { t: 'ff'; seconds: number; budgetMs: number }
   /** Debug: run to an absolute tick (no-op if already past); replies like 'ff'. */

@@ -36,6 +36,7 @@ const LOD = {
 const SHELL = {
   mortar: { width: 0.3, stretch: 0.012 },
   howitzer: { width: 0.45, stretch: 0.016 },
+  rail: { width: 1, stretch: 0.02 },
   /** A rocket of a salvo, its motor burning. */
   salvo: { width: 0.7, stretch: 0.03 },
   missile: { width: 2.6, stretch: 0.05 },
@@ -43,6 +44,8 @@ const SHELL = {
   /** The head gets brighter as the shell plunges (the "incoming" streak). */
   plungeGain: 0.8,
 } as const;
+
+const RAIL_WEAPONS: ReadonlySet<string> = new Set(['rail_light', 'rail_heavy', 'rail_super']);
 
 const TRAIL_MORTAR: TrailLook = { width: 0.5, grow: 1.1, life: 2.2, alpha: 0.18, spacing: 5, maxGap: 0.05, rise: 0.25, wind: 0.6 };
 const TRAIL_HOWITZER: TrailLook = { width: 0.7, grow: 1.4, life: 3, alpha: 0.2, spacing: 7, maxGap: 0.05, rise: 0.25, wind: 0.6 };
@@ -250,10 +253,10 @@ export class FxRouter {
       }
       this.onBigMuzzle?.(x0, z0);
     }
-    this.fire(plan.recipe, x, y, z, 1, seed, dir, plan.elevation);
+    this.fire(plan.recipe, x, y, z, plan.scale ?? 1, seed, dir, plan.elevation);
     if (plan.dust) {
       const g = this.heightAt(x, z);
-      if (y - g < 6) this.fire('muzzle.dust', x, g, z, 1, hashFinal(hashMix(seed, 1)), dir, 0);
+      if (y - g < 6 || plan.scale) this.fire('muzzle.dust', x, g, z, plan.scale ?? 1, hashFinal(hashMix(seed, 1)), dir, 0);
     }
     if (plan.light) this.fireLights?.muzzle(x, y, z);
   }
@@ -396,7 +399,8 @@ export class FxRouter {
       const howitzer = shell && p.weapon?.id === 'howitzer_shell';
       const salvo = p.weapon?.id === 'salvo_rocket';
       const burns = salvo && p.age < SALVO_BURN_S;
-      const look = !shell ? SHELL.ap : burns ? SHELL.salvo : howitzer ? SHELL.howitzer : SHELL.mortar;
+      const rail = shell && RAIL_WEAPONS.has(p.weapon?.id ?? '');
+      const look = !shell ? SHELL.ap : rail ? SHELL.rail : burns ? SHELL.salvo : howitzer ? SHELL.howitzer : SHELL.mortar;
       const sp = Math.hypot(p.vel.x, p.vel.y, p.vel.z) || 1;
       const plunge = shell && p.vel.y < 0 ? Math.min(1, (-p.vel.y / sp) * 1.4) : 0;
       const gain = 1 + SHELL.plungeGain * plunge;
@@ -410,7 +414,7 @@ export class FxRouter {
       rec[REC.alpha] = 1; rec[REC.colT] = 1; rec[REC.land] = NEVER; rec[REC.fadeOut] = 0;
       rec[REC.aux] = look.stretch * (1 + plunge); rec[REC.grow] = 1; rec[REC.add] = 1;
       if (dt > 0) this.sys.spawn('streak', 'short', rec); // (paused: the last one stays, more would pile up on it)
-      if (this.smokeScale > 0) trails.track(p.id, x, y, z, !shell ? (p.weapon?.id === 'rocket_launcher' ? TRAIL_ROCKET : TRAIL_AP) : burns ? TRAIL_SALVO : salvo ? TRAIL_COAST : howitzer ? TRAIL_HOWITZER : TRAIL_MORTAR, p.id);
+      if (this.smokeScale > 0) trails.track(p.id, x, y, z, !shell ? (p.weapon?.id === 'rocket_launcher' ? TRAIL_ROCKET : TRAIL_AP) : burns ? TRAIL_SALVO : salvo ? TRAIL_COAST : howitzer || rail ? TRAIL_HOWITZER : TRAIL_MORTAR, p.id);
     }
     trails.end();
     if (FX_MARKS_ON) this.markMs += performance.now() - tp;

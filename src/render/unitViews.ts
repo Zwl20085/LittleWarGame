@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { isRailGun, RAIL_GUNS } from '../sim/railGunTable';
+import { drawRailGun, type TrackUnder } from './units/railGunView';
 import { aliveMembers } from '../sim/formulas';
 import { Ground } from '../sim/terrain';
 import type { Unit } from '../sim/types';
@@ -174,6 +176,9 @@ export class UnitViews implements ViewHost {
     b.mesh.name = `unitWarm4x:${key}`;
     return b.mesh;
   }
+
+  /** The drawn track (set by the renderer once the railways are up): railway guns run on it. */
+  trackUnder: TrackUnder | null = null;
 
   /** Bound once (upgrade visuals take a batch getter; no closure per unit per frame). */
   readonly batchOf = (key: string): InstanceBatch => this.batch(key);
@@ -560,7 +565,7 @@ export class UnitViews implements ViewHost {
         if (draw && this.showBlobs && v.spec.foot[0] > 0) this.hullBlobOf(v);
       } else v.tilted = false;
       if (v.recoil > 0) v.recoil = Math.max(0, v.recoil - dt * 2.2);
-      if (draw && v.spec.vehicle && u.moving && this.onTrackDust && Math.random() < dt * 3.5) {
+      if (draw && v.spec.vehicle && !isRailGun(u) && u.moving && this.onTrackDust && Math.random() < dt * 3.5) {
         const g = w.terrain.groundAt(v.x, v.z);
         if (g !== Ground.Road && g !== Ground.Water && g !== Ground.Ford) this.onTrackDust(v.x, v.y, v.z, u.heading);
       }
@@ -568,7 +573,8 @@ export class UnitViews implements ViewHost {
       if (v.spec.body || v.spec.turret) {
         // 6.0 stage E: a limbered gun is the truck with the gun behind it (also while it unhitches).
         const row = TOW.rows[u.def.id];
-        if (row && !row.selfMoved && (u.mounted || (v.mounted && w.time < u.mountUntil))) this.drawTow(v, u, row.hitchS, dt, draw);
+        if (isRailGun(u)) { if (draw) drawRailGun(this, v, u, this.trackUnder); }
+        else if (row && !row.selfMoved && (u.mounted || (v.mounted && w.time < u.mountUntil))) this.drawTow(v, u, row.hitchS, dt, draw);
         else {
           if (v.mounted) this.untow(v);
           drawHardware(this, v, u, dt, draw);
@@ -610,7 +616,7 @@ export class UnitViews implements ViewHost {
         }
       }
       if (draw && this.selected.has(u.id)) {
-        const r = v.spec.vehicle ? RING_VEHICLE : RING_SQUAD;
+        const r = v.spec.vehicle ? Math.max(RING_VEHICLE, v.spec.foot[0] * v.spec.scale) : RING_SQUAD;
         _m.makeScale(r, 1, r).setPosition(v.x, v.y + 0.4, v.z);
         this.rings.push(_m, RING_COLOR);
       }
@@ -747,7 +753,7 @@ export class UnitViews implements ViewHost {
     v.stampView = art.viewStamp;
     if (!held) return;
     const tank = v.spec.vehicle ? art.tankFor(u.def.id) : undefined;
-    const fourX = u.ridingTankId != null || (u.upg !== 0 && v.spec.vehicle && !tank?.loaded.asset.rig.upgrades);
+    const fourX = u.ridingTankId != null || isRailGun(u) || (u.upg !== 0 && v.spec.vehicle && !tank?.loaded.asset.rig.upgrades);
     v.keptOk = !fourX && art.allKept(v.id);
     if (v.keptOk && this.blobs.count > blob0) v.blobSlots = this.blobs.keepBlock(blob0, this.blobs.count - blob0);
   }
@@ -777,7 +783,11 @@ export class UnitViews implements ViewHost {
     let bd = 64;
     for (const v of this.views.values()) {
       if (!v.spec.turret || !v.onScreen) continue;
-      const d = (v.x - x) * (v.x - x) + (v.z - z) * (v.z - z);
+      // (a railway gun's muzzle is a long way from its middle)
+      const fore = RAIL_GUNS[v.unitType]?.muzzleM ?? 0;
+      const dx = v.x + Math.cos(v.heading) * fore - x;
+      const dz = v.z + Math.sin(v.heading) * fore - z;
+      const d = dx * dx + dz * dz;
       if (d < bd) {
         bd = d;
         best = v;

@@ -16,7 +16,7 @@ export const LOD = { far: COUNTER_FADE.farPpm, close: COUNTER_FADE.noneAbovePpm 
 
 /** Priority when one counter stands for an aggregated cell (heavier kit wins). */
 const TYPE_RANK: Record<string, number> = {
-  heavy_tank: 9, medium_tank: 8, light_tank: 7, salvo_launcher: 6, tactical_launcher: 6, missile_launcher: 7, howitzer: 6, at_gun: 5, aa_gun: 5, mortar: 4, mg: 3, motor_inf: 3, infantry: 2, engineer: 2, recon: 1, supply_truck: 0,
+  rail_gun_super: 12, rail_gun_heavy: 11, rail_gun_light: 10,  heavy_tank: 9, medium_tank: 8, light_tank: 7, salvo_launcher: 6, tactical_launcher: 6, missile_launcher: 7, howitzer: 6, at_gun: 5, aa_gun: 5, mortar: 4, mg: 3, motor_inf: 3, infantry: 2, engineer: 2, recon: 1, supply_truck: 0,
 };
 
 interface Cell {

@@ -1,3 +1,4 @@
+import { cancelRail, orderRailFire } from '../railGuns';
 import { allyGround } from '../pactGround';
 import { cancelArrow6, cancelLine6, openArrow6, openLine6, relevel6 } from '../groups/playerOrders';
 import { ENGINEER_JOBS } from '../engineerTable';
@@ -36,6 +37,10 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     }
     case 'orderBarrage': {
       if (finiteV2(c.a) && finiteV2(c.b) && allyGround(w, f.id, { x: (c.a.x + c.b.x) / 2, z: (c.a.z + c.b.z) / 2 })) return fail('ALLY');
+      if (c.arm === 'rail') {
+        const r = finiteV2(c.a) && finiteV2(c.b) ? orderRailFire(w, f, { a: c.a, b: c.b, halfW: c.halfW }) : 'BAD_VALUE';
+        return r === null ? OK : fail(r === 'UNSEEN' ? 'OUT_OF_RANGE' : r);
+      }
       if (c.arm !== undefined) {
         if (!(c.arm in ARMS)) return fail('BAD_VALUE');
         const s = finiteV2(c.a) && finiteV2(c.b) ? orderSalvo(w, f, { a: c.a, b: c.b, halfW: c.halfW }, c.arm) : null;
@@ -46,6 +51,7 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     }
     case 'cancelBarrage':
       if (!Number.isInteger(c.missionId)) return fail('BAD_VALUE');
+      if (c.arm === 'rail') { const had = f.railBooks?.some((b) => b.id === c.missionId) ?? false; cancelRail(f, c.missionId); return had ? OK : fail('NO_ORDER'); }
       return (c.arm !== undefined ? cancelSalvo(f, c.missionId) : cancelMission(w, f, c.missionId)) ? OK : fail('NO_ORDER');
     case 'setAutoArtillery':
       if (typeof c.on !== 'boolean') return fail('BAD_VALUE');

@@ -88,7 +88,7 @@ export function planExplosion(radius: number, kind: BlastKind, surface: Surface,
     return { ...base, recipe: 'impact.water', at: 'ground', scar: null, haze: 0 };
   }
   if (r >= MISSILE_FROM_M) {
-    return { ...base, recipe: 'impact.missile', scale: Math.min(1, r / 65), at: 'ground', scar: { radius: r * 0.45, soot: 1, earth: 1 }, shake: 1.6, townHeat: r * 1.5, haze: 6, groundFire: 1, smoulder: 1 };
+    return { ...base, recipe: 'impact.missile', scale: Math.max(0.55, Math.min(1.5, r / 65)), at: 'ground', scar: { radius: r * 0.45, soot: 1, earth: 1 }, shake: 1.6, townHeat: r * 1.5, haze: 6, groundFire: 1, smoulder: 1 };
   }
   if (kind === 'he' && lift > LIFT.collapse && lift < LIFT.sky) {
     // The sim's building-collapse event (kind 'he' at the building's centre; higher up it is an aircraft shot down).
@@ -119,7 +119,12 @@ export interface MuzzlePlan {
   /** Dust kicked off the ground below (big guns close to the ground). */
   readonly dust: boolean;
   readonly light: boolean;
+  /** Drawn so much larger than its recipe (none: as it is). */
+  readonly scale?: number;
 }
+
+/** The blast at the muzzle of a railway gun, over a howitzer's. */
+const RAIL_BLAST: Readonly<Record<string, number>> = { rail_light: 1.7, rail_heavy: 2.4, rail_super: 4 };
 
 const MG_WEAPONS = new Set(['mg', 'coax_mg', 'pillbox_mg']);
 
@@ -127,6 +132,7 @@ const MG_WEAPONS = new Set(['mg', 'coax_mg', 'pillbox_mg']);
 export function planMuzzle(weapon: string, big: boolean): MuzzlePlan {
   if (weapon === 'mortar_shell') return { recipe: 'muzzle.mortar', elevation: 1.1, dust: true, light: true };
   if (weapon === 'howitzer_shell') return { recipe: 'muzzle.howitzer', elevation: 0.45, dust: true, light: true };
+  if (RAIL_BLAST[weapon]) return { recipe: 'muzzle.howitzer', elevation: 0.7, dust: true, light: true, scale: RAIL_BLAST[weapon] };
   if (weapon === 'salvo_rocket') return { recipe: 'muzzle.salvo', elevation: 0.5, dust: true, light: true };
   if (missileRound(weapon)) return { recipe: 'muzzle.missile', elevation: Math.PI / 2, dust: true, light: true };
   if (weapon === 'rocket_launcher') return { recipe: 'muzzle.gun', elevation: 0.02, dust: true, light: true }; // (its back-blast)
