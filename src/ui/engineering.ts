@@ -5,6 +5,7 @@ import { DEMOLITION, PONTOON_ORDER } from '../sim/engineerTable';
 import { PONTOON } from '../sim/engineering';
 import type { EngineerJobView } from '../sim/engineerJobs';
 import { stationOwner } from '../sim/rail';
+import { RAILHEAD } from '../sim/transportstate';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { h, PressGuard } from './dom';
@@ -12,6 +13,7 @@ import { lang, t } from './i18n';
 
 /** Station label: its settlement's name, or its capital's. */
 export function stationName(w: World, placeIdx: number): string {
+  if (placeIdx === RAILHEAD) return t('eng.railhead');
   if (placeIdx >= 0) return w.objectives[placeIdx]?.name[lang()] ?? '?';
   return w.map.cities[-1 - placeIdx]?.name[lang()] ?? '?';
 }
@@ -29,7 +31,7 @@ function freeEngineers(w: World, owner: number): number {
 
 /**
  * 3.0 Engineering popover (V30_SPEC section 10): build a road (two map points), rebuild a cut own
- * rail line (list), extend the rail from a station to a town (two clicks). The map clicks are
+ * rail line (list), extend the rail from a station to a town or to open ground (two clicks). The map clicks are
  * handled by the input controller through `ctx.mode = { kind: 'engineer', ... }`.
  */
 export class EngineeringPanel {

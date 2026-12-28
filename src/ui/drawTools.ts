@@ -1,4 +1,5 @@
 import type { SalvoArm } from '../sim/indirectTable';
+import { isRailGun, RAIL_GUN } from '../sim/railGunTable';
 import { ARM_KINDS, ARMS, circleOf } from '../sim/groups/salvoPlan';
 import { ARROW6 } from '../sim/groups/playerOrders';
 import { nextLevel, type Level } from '../sim/orderPriority';
@@ -105,7 +106,7 @@ export class DrawTools {
   private forecast: BarrageForecast | null = null;
   private forecastAt = 0;
   /** The barrage is a salvo of rockets, a missile; null: the howitzers. */
-  private arm: SalvoArm | null = null;
+  private arm: SalvoArm | 'rail' | null = null;
 
   /** 6.0 stage C: the engineer tools beside the draw tools (pontoon, demolish a bridge); set by the HUD (ui/engineering.ts pickTool). */
   onEngineerTool: ((tool: 'pontoon' | 'demolish') => void) | null = null;
@@ -391,6 +392,7 @@ export class DrawTools {
   /** A salvo beats a circle, whatever is drawn. */
   private asFired(s: FireShape): FireShape {
     if (!this.arm) return s;
+    if (this.arm === 'rail') return { a: s.a, b: s.b, halfW: Math.min(RAIL_GUN.maxSpreadM, Math.max(20, s.halfW)) };
     const c = circleOf(s, this.arm);
     return { a: c.at, b: { ...c.at }, halfW: c.spread || ARMS[this.arm].beatenM };
   }
@@ -510,7 +512,7 @@ export class DrawTools {
       tool === 'line' ? Math.round(polyLength(this.points)) : 0,
       lines.map((l) => [l.id, l.level]),
       axes.map((a) => [a.id, a.state, a.reason, a.force.length]),
-      fires.map((m) => [m.id, m.state, m.rounds - m.fired]), me?.command.fire?.auto, this.arm, me?.salvo?.asks.map((a) => a.id),
+      fires.map((m) => [m.id, m.state, m.rounds - m.fired]), me?.command.fire?.auto, this.arm, me?.salvo?.asks.map((a) => a.id), me?.railBooks?.map((b) => b.id), this.railGuns() > 0,
       tool === 'barrage' && this.forecast ? [this.forecast.refused, this.forecast.inRange, this.forecast.guns, this.forecast.rounds, Math.round(this.forecast.sigma), this.forecast.seen] : null,
     ]);
     if (sig === this.sig || this.guard.held) return;
@@ -548,15 +550,17 @@ export class DrawTools {
     ];
   }
 
+  private railGuns(): number { return this.ctx.match.world.unitsOf(this.ctx.playerId).filter((u) => isRailGun(u)).length; }
+
   private barragePanel(): HTMLElement[] {
     const c = this.forecast;
-    const arm = h('div', { class: 'row' }, ...[null, ...ARM_KINDS].map((a) => h('button', { class: `btn ${this.arm === a ? 'on' : ''}`, title: t(`draw.arm.${a ?? 'guns'}Tip`), 'aria-pressed': String(this.arm === a), onclick: () => { this.arm = a; this.forecast = null; this.forecastAt = 0; this.sig = ''; this.preview(); } }, t(`draw.arm.${a ?? 'guns'}`))));
+    const arm = h('div', { class: 'row' }, ...[null, ...ARM_KINDS, ...(this.railGuns() > 0 || this.arm === 'rail' ? ['rail' as const] : [])].map((a) => h('button', { class: `btn ${this.arm === a ? 'on' : ''}`, title: t(`draw.arm.${a ?? 'guns'}Tip`), 'aria-pressed': String(this.arm === a), onclick: () => { this.arm = a; this.forecast = null; this.forecastAt = 0; this.sig = ''; this.preview(); } }, t(`draw.arm.${a ?? 'guns'}`))));
     if (!c) return [arm, h('div', { class: 'small' }, t('draw.hintBarrage'))];
     if (c.refused) return [arm, h('div', { class: 'small draw-warn' }, t(`fail.${c.refused}`))]; // (the words the order would be refused with)
     return [
       arm,
-      h('div', { class: `row small num ${c.inRange === 0 ? 'draw-warn' : ''}` }, t(this.arm ? 'draw.fireLaunchers' : 'draw.fireGuns', { n: c.inRange, all: c.guns }) + (c.inRange === 0 ? ` — ${t('draw.fireMoves')}` : '')),
-      h('div', { class: 'row small num' }, t('draw.fireRounds', { n: c.rounds, sp: c.sp.toFixed(1) })),
+      h('div', { class: `row small num ${c.inRange === 0 ? 'draw-warn' : ''}` }, t(this.arm === 'rail' ? 'draw.fireRail' : this.arm ? 'draw.fireLaunchers' : 'draw.fireGuns', { n: c.inRange, all: c.guns }) + (c.inRange === 0 ? ` — ${t('draw.fireMoves')}` : '')),
+      h('div', { class: 'row small num' }, this.arm === 'rail' ? t('draw.railRounds', { n: c.rounds }) : t('draw.fireRounds', { n: c.rounds, sp: c.sp.toFixed(1) })),
       h('div', { class: 'row small num' }, t('draw.fireScatter', { m: Math.round(c.sigma) }) + ` · ${t(c.seen ? 'draw.fireSeen' : 'draw.fireMap')}`),
     ];
   }
@@ -575,8 +579,9 @@ export class DrawTools {
   private fireRows(fires: readonly FireMission[], auto: boolean): HTMLElement[] {
     const d = this.ctx.renderer.drawn;
     const asks = this.ctx.match.world.factions[this.ctx.playerId]?.salvo?.asks ?? [];
-    const out: HTMLElement[] = [h('div', { class: 'title small' }, t('draw.fires'), h('span', { class: 'num draw-n' }, String(fires.length + asks.length)))];
-    if (fires.length + asks.length === 0) out.push(h('div', { class: 'small' }, t('draw.noFires')));
+    const rails = this.ctx.match.world.factions[this.ctx.playerId]?.railBooks ?? [];
+    const out: HTMLElement[] = [h('div', { class: 'title small' }, t('draw.fires'), h('span', { class: 'num draw-n' }, String(fires.length + asks.length + rails.length)))];
+    if (fires.length + asks.length + rails.length === 0) out.push(h('div', { class: 'small' }, t('draw.noFires')));
     for (const m of fires) {
       const on = d.selected?.kind === 'barrage' && d.selected.id === m.id;
       out.push(h('div', { class: `draw-row ${on ? 'on' : ''}`, onclick: () => { d.selected = { kind: 'barrage', id: m.id }; this.sig = ''; this.ctx.renderer.rig.lookAt((m.shape.a.x + m.shape.b.x) / 2, (m.shape.a.z + m.shape.b.z) / 2); } },
@@ -590,6 +595,12 @@ export class DrawTools {
         h('span', { class: 'dr-name' }, t(`draw.arm.${a.arm}`)),
         h('span', { class: 'dr-state' }, t('draw.fireWaiting')),
         h('button', { class: 'btn dr-btn', title: t('draw.fireCancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelBarrage', missionId: a.id, arm: a.arm }); this.sig = ''; } }, t('draw.cancel'))));
+    }
+    for (const b of rails) {
+      out.push(h('div', { class: 'draw-row', onclick: () => this.ctx.renderer.rig.lookAt(b.at.x, b.at.z) },
+        h('span', { class: 'dr-name' }, t('draw.arm.rail')),
+        h('span', { class: 'dr-state' }, t(b.from !== undefined && b.from <= this.ctx.match.world.time ? 'draw.railOn' : 'draw.fireWaiting')),
+        h('button', { class: 'btn dr-btn', title: t('draw.fireCancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelBarrage', missionId: b.id, arm: 'rail' }); this.sig = ''; } }, t('draw.cancel'))));
     }
     out.push(...this.waiting('barrage'));
     out.push(h('button', { class: `btn ${auto ? 'on' : ''}`, title: t('draw.fireAutoTip'), 'aria-pressed': String(auto), onclick: () => { this.ctx.issue({ type: 'setAutoArtillery', on: !auto }); this.sig = ''; } }, t(auto ? 'draw.fireAutoOn' : 'draw.fireAutoOff')));

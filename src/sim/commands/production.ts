@@ -1,4 +1,6 @@
-import { declineOrder, cancelQueued, placeSlots, replan } from '../production';
+import { declineOrder, cancelQueued, placeSlots, replan, unitCount } from '../production';
+import { railYard } from '../railGuns';
+import { RAIL_GUNS } from '../railGunTable';
 import { startBuilding, ECON_KINDS } from '../econ';
 import { placeById, placeOwner } from '../settlements';
 import { releaseFund } from '../econai';
@@ -59,6 +61,11 @@ export function applyQueueUnit(match: Match, f: Faction, c: C<'queueUnit'>, acto
   const w = match.world;
   // Front commanders are appointed by the supreme HQ, never bought.
   if (!w.data.units.get(c.unitId)?.producible || c.unitId === w.data.rules.command.commander_unit) return fail('BAD_VALUE');
+  const rail = RAIL_GUNS[c.unitId];
+  if (rail) {
+    if (!railYard(w, f)) return fail('NO_RAILWAY');
+    if (unitCount(w, f, c.unitId) + f.manualQueue.filter((q) => q.unitId === c.unitId).length >= rail.most) return fail('RAIL_LIMIT');
+  }
   if (c.placeId !== undefined) {
     // 2.2: queue at a chosen place, which must be ours and have a slot of the unit's facility.
     const p = placeById(w, c.placeId);

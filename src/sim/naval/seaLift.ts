@@ -51,14 +51,17 @@ function outweighed(world: World, u: Unit): boolean {
   return foes > ownWorth(world, u.owner, u.pos, SEA_LIFT.mateM);
 }
 
-/** The warship that sails with troop ship `u`: the biggest of those told to. */
-function escortOf(world: World, u: Unit): Unit | null {
-  let best: Unit | null = null;
+/** The warships told to sail with troop ship `u`: how far off the nearest is (Infinity: none is told to), and the pace of the slowest of those that are with it (m/s). */
+function convoy(world: World, u: Unit): { near: number; pace: number } {
+  const out = { near: Infinity, pace: Infinity };
   for (const o of world.ships) {
     const t = o.ship!.task;
-    if (o.owner === u.owner && o.hp > 0 && t.kind === 'escort' && t.ship === u.id && (!best || shipWorth(o) > shipWorth(best))) best = o;
+    if (o.owner !== u.owner || o.hp <= 0 || t.kind !== 'escort' || t.ship !== u.id) continue;
+    const d = dist(o.pos, u.pos);
+    out.near = Math.min(out.near, d);
+    if (d < SEA_LIFT.mateM) out.pace = Math.min(out.pace, topSpeed(world, o) * 0.92);
   }
-  return best;
+  return out;
 }
 
 /** Our guns lie in reach of the beach at `d` and see somebody by it, but have not opened fire yet: the troop ship lets them begin (not for longer than `softenS`, counted from when she got here). */
@@ -100,8 +103,8 @@ export function liftSecond(world: World, u: Unit, t: Extract<ShipTask, { kind: '
     const share = s.aboard.length / Math.max(1, s.aboard.length + left);
     if (left > 0 && !(share >= SEA_LIFT.sailShare && world.time - s.since > SEA_LIFT.waitS)) return;
     if (!d.byPlayer && outweighed(world, u)) return; // (not out into their guns: she waits at the quay)
-    const guard = escortOf(world, u);
-    if (guard && dist(guard.pos, u.pos) > SEA_LIFT.mateM && world.time - s.since < SEA_LIFT.escortS) return;
+    const { near } = convoy(world, u);
+    if (near < Infinity && near > SEA_LIFT.mateM && world.time - s.since < SEA_LIFT.escortS) return;
     // (who is left behind is of another group from now on: this one is where the ship is)
     const stay = g.members.map((id) => world.unitAlive(id)).filter((m): m is Unit => !!m && !s.aboard.includes(m.id));
     if (stay.length > 0) regroup(world, world.factions[f], stay, g.kind);
@@ -112,8 +115,8 @@ export function liftSecond(world: World, u: Unit, t: Extract<ShipTask, { kind: '
   if (d.stage === 'sail') {
     u.status = 'status.shipTroops';
     const togo = dist(u.pos, d.off);
-    const by = escortOf(world, u);
-    s.pace = !by || togo < SEA_LIFT.goOnM ? 1 : dist(by.pos, u.pos) > SEA_LIFT.convoyM ? SEA_LIFT.convoyPace : Math.min(1, (topSpeed(world, by) * 0.92) / topSpeed(world, u));
+    const by = convoy(world, u);
+    s.pace = by.near === Infinity || togo < SEA_LIFT.goOnM ? 1 : by.near > SEA_LIFT.convoyM ? SEA_LIFT.convoyPace : Math.min(1, by.pace / topSpeed(world, u));
     if (togo > SEA_LIFT.goOnM && !d.byPlayer && outweighed(world, u)) { world.note(f, 'log.landingBack', {}, 'warn'); putBack(world, d); endTask(world, u); return; }
     if (d.port) {
       if (!own(world, f, d.goal)) { delete g.sea; endTask(world, u); return; }

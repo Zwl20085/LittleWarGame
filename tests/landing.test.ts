@@ -131,6 +131,28 @@ describe('a landing', () => {
     expect(fired).toBeGreaterThan(0);
     expect(ship.hp).toBeGreaterThan(0);
   }, 90000);
+  it('sails with destroyers while the battleships are left to their own work', () => {
+    const { m, ship, g, beach } = scene();
+    const w = m.world;
+    const port = portsOf(w, 0)[0].id;
+    const big = launch(w, w.factions[0], 'battleship', port)!;
+    const small = Array.from({ length: 5 }, () => launch(w, w.factions[0], 'destroyer', port)!);
+    navyOf(w.factions[0]).auto = true;
+    run(m, 4);
+    expect(order(m, { type: 'landing', pos: beach }).ok).toBe(true);
+    run(m, 200, () => g().sea?.stage === 'sail');
+    expect(g().sea?.stage).toBe('sail');
+    const going = small.filter((u) => u.ship!.task.kind === 'escort' && u.ship!.task.ship === ship.id);
+    expect(going).toHaveLength(3);
+    expect(big.ship!.task.kind).not.toBe('escort');
+    run(m, 40);
+    expect(Math.min(...going.map((u) => dist(u.pos, ship.pos)))).toBeLessThan(300);
+    // (one that turns on an enemy is still hers)
+    going[0].ship!.task = { kind: 'hold' };
+    run(m, 3);
+    expect(going.map((u) => u.ship!.ward)).toEqual([ship.id, ship.id, ship.id]);
+    expect(going[0].ship!.task).toEqual({ kind: 'escort', ship: ship.id });
+  }, 120000);
 
   it('goes down with its ship', () => {
     const { m, ship, men, g, beach } = scene();

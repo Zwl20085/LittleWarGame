@@ -147,7 +147,7 @@ export function supplyStateSecond(world: World): void {
   const now = world.time;
   const fields: (SupplyField | null)[] = world.factions.map((f) => (f.alive ? supplyField(world, f.id) : null));
   for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.fixed) continue;
+    if (u.hp <= 0 || u.fixed || u.railGun) continue;
     const fd = fields[u.owner];
     if (!fd) continue;
     let s = states.get(u);

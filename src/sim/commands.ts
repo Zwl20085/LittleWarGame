@@ -80,8 +80,8 @@ export type Command =
   | { type: 'buildRoad'; a: V2; b: V2 }
   /** 3.0 engineers: rebuild a cut rail line the faction holds at both ends. */
   | { type: 'repairRail'; lineId: number }
-  /** 3.0 engineers: extend the rail from own station `stationIdx` to own town / city `to` (objective index). */
-  | { type: 'extendRail'; stationIdx: number; to: number }
+  /** 3.0 engineers: extend the rail from own station `stationIdx` to own town / city `to` (objective index), or to the place `at` in the open. */
+  | { type: 'extendRail'; stationIdx: number; to: number; at?: V2 }
   /**
    * 6.0 drawn orders (drawnOrders.ts). A defence line the infantry groups near it hold (`flip`: the enemy is on the
    * other side).
@@ -97,8 +97,8 @@ export type Command =
   | { type: 'setPriority'; target: 'arrow' | 'line' | 'barrage' | 'job' | 'unit'; id: number; level: Level; kind?: string; unitIds?: number[] }
   /** 6.0 stage E fire missions (fireMission.ts): a barrage on a line a - b, halfW m to each side (a = b: a circle), `rounds` a gun; cancel one; may the HQ open missions of its own? */
   /** `arm` salvo, missile: all that one battery has aboard (groups/salvoPlan.ts), else the howitzers. */
-  | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number; arm?: SalvoArm }
-  | { type: 'cancelBarrage'; missionId: number; arm?: SalvoArm }
+  | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number; arm?: SalvoArm | 'rail' }
+  | { type: 'cancelBarrage'; missionId: number; arm?: SalvoArm | 'rail' }
   | { type: 'setAutoArtillery'; on: boolean }
   /**
    * 6.0 stage C engineers (demolition.ts, pontoon.ts). Charges on bridge site `site` (`unitIds`: engineers to lay
@@ -124,7 +124,7 @@ export type CommandFail =
   | 'FACTION_DEAD' | 'NOT_OWNER' | 'STALE_TARGET' | 'UNREACHABLE' | 'BAD_VALUE' | 'ROUTING'
   | 'LOCKED' | 'INSUFFICIENT_M' | 'INSUFFICIENT_P' | 'OUT_OF_BOUNDS' | 'NO_ORDER' | 'NO_SLOT' | 'CONTESTED'
   | 'LINE_SHORT' | 'MAX_LEVEL' | 'BUSY'
-  | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'JOB_BUSY' | 'NOT_HELD' | 'NO_SHIP' | 'NO_PORT' | 'NO_BEACH' | 'NO_WAY' | 'HAS_STATION' | 'TRANSPORT_OFF'
+  | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'NO_TRACK' | 'RAIL_LIMIT' | 'NO_RAILWAY' | 'JOB_BUSY' | 'NOT_HELD' | 'NO_SHIP' | 'NO_PORT' | 'NO_BEACH' | 'NO_WAY' | 'HAS_STATION' | 'TRANSPORT_OFF'
   | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT'
   | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR'
   | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF' | 'FIXED_GROUP'

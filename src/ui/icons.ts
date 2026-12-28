@@ -26,6 +26,10 @@ const NATO: Record<string, string> = {
   salvo_launcher: '<circle cx="18" cy="18" r="3" class="f"/><path d="M11 12L18 6L25 12M11 8L18 2L25 8"/>',
   // Ballistic missile: a missile standing on its truck.
   missile_launcher: '<path d="M4 19H32"/><path d="M15 19V8L18 2L21 8V19Z" class="f"/><path d="M15 14L11 18M21 14L25 18"/>',
+  // Railway guns: the gun's dot on a track, one, two or three strokes for its size.
+  rail_gun_light: '<path d="M3 19H33M8 17V21M18 17V21M28 17V21"/><circle cx="18" cy="12" r="3.5" class="f"/><path d="M18 8V3"/>',
+  rail_gun_heavy: '<path d="M3 19H33M8 17V21M18 17V21M28 17V21"/><circle cx="18" cy="12" r="3.5" class="f"/><path d="M15.5 8V3M20.5 8V3"/>',
+  rail_gun_super: '<path d="M3 19H33M8 17V21M18 17V21M28 17V21"/><circle cx="18" cy="12" r="4" class="f"/><path d="M13 8V3M18 7V2M23 8V3"/>',
   supply_truck: '<path d="M3 12H33"/><circle cx="11" cy="18" r="2.5"/><circle cx="25" cy="18" r="2.5"/>',
   // Front commander: headquarters pennant on its staff.
   commander: '<path d="M11 20V4"/><path d="M11 4.5H27L23 8.5L27 12.5H11Z" class="f"/><path d="M7 20H15"/>',
@@ -68,6 +72,12 @@ const SIL: Record<string, string> = {
   missile_launcher:
     '<path d="M10 18h38v4H10z"/><path d="M42 9h8l5 6v7H42z"/><path d="M44 10h5l3 4h-8z" class="cut"/><path d="M10 17L12 4l3-4 3 4 2 13z"/>'
     + '<g class="w"><circle cx="16" cy="23" r="3"/><circle cx="26" cy="23" r="3"/><circle cx="48" cy="23" r="3"/></g>',
+  rail_gun_light:
+    '<path d="M14 16h38v3H14z"/><path d="M26 11h9v5H24z"/><path d="M30 10L54 2l.8 2L32 13z"/><g class="w"><circle cx="19" cy="21.5" r="2.4"/><circle cx="25" cy="21.5" r="2.4"/><circle cx="41" cy="21.5" r="2.4"/><circle cx="47" cy="21.5" r="2.4"/></g><path d="M8 24h50v1H8z"/>',
+  rail_gun_heavy:
+    '<path d="M6 15h14l4 3h16l4-3h14v3H44l-3 3H23l-3-3H6z"/><path d="M22 9h10l4 6H20z"/><path d="M26 8L60 0l.8 2.6L28 12z"/><g class="w"><circle cx="9" cy="21" r="2.2"/><circle cx="14" cy="21" r="2.2"/><circle cx="19" cy="21" r="2.2"/><circle cx="45" cy="21" r="2.2"/><circle cx="50" cy="21" r="2.2"/><circle cx="55" cy="21" r="2.2"/></g><path d="M2 24h60v1H2z"/>',
+  rail_gun_super:
+    '<path d="M2 15h60v4H2z"/><path d="M12 10h34v5H12z"/><path d="M18 5h12l4 5H16z"/><path d="M20 3L61-4l1.2 4.4L23 9z"/><g class="w"><circle cx="5" cy="21.5" r="2"/><circle cx="10" cy="21.5" r="2"/><circle cx="15" cy="21.5" r="2"/><circle cx="20" cy="21.5" r="2"/><circle cx="25" cy="21.5" r="2"/><circle cx="39" cy="21.5" r="2"/><circle cx="44" cy="21.5" r="2"/><circle cx="49" cy="21.5" r="2"/><circle cx="54" cy="21.5" r="2"/><circle cx="59" cy="21.5" r="2"/></g><path d="M0 24h64v1H0z"/>',
   howitzer:
     '<path d="M20 18l30-14 1 2.2-30 14z"/><path d="M14 14h18v6H14z"/><path d="M16 18L4 25l1 1.4L18 20z"/><path d="M24 18l12 7-1 1.4-12-7z"/><circle cx="20" cy="21" r="4.5"/>',
   supply_truck:

@@ -156,14 +156,14 @@ describe('review MED 6: AI road links try every candidate and remember failures'
     thinkTransport(w, f);
     const mine = st.jobs.filter((j) => j.owner === 1);
     expect(mine).toHaveLength(1);
-    expect(dist(mine[0].b, wants[1].to)).toBeLessThan(1);
+    expect(dist(mine[0].pts[1], wants[1].to)).toBeLessThan(1);
     // Both jobs gone: the failed site is still skipped on the next think.
     st.jobs.length = 0;
     w.tick += w.tickHz * 120;
     thinkTransport(w, f);
     const again = st.jobs.filter((j) => j.owner === 1);
     expect(again).toHaveLength(1);
-    expect(dist(again[0].b, wants[1].to)).toBeLessThan(1);
+    expect(dist(again[0].pts[1], wants[1].to)).toBeLessThan(1);
   }, 120_000);
 });
 
@@ -293,8 +293,8 @@ describe('review MED 11: the main thread knows the open engineer jobs', () => {
     const mirror = createMatch(data, opts).world;
     const st = worker.transport!;
     st.jobs.push(
-      { id: 1, owner: 0, kind: 'rail', a: { x: 0, z: 0 }, b: { x: 1, z: 1 }, lineId: 3, fromStation: -1, toPlace: -1, workSeconds: 10, progress: 0, workedAt: 0, worker: 42, startedAt: 0 },
-      { id: 2, owner: 1, kind: 'road', a: { x: 0, z: 0 }, b: { x: 1, z: 1 }, lineId: -1, fromStation: -1, toPlace: -1, workSeconds: 10, progress: 0, workedAt: 0, worker: 43, startedAt: 0 },
+      { id: 1, owner: 0, kind: 'rail', pts: [{ x: 0, z: 0 }, { x: 1, z: 1 }], cum: [0, Math.SQRT2], lineId: 3, fromStation: -1, toPlace: -1, workSeconds: 10, progress: 0, workedAt: 0, worker: 42, startedAt: 0 },
+      { id: 2, owner: 1, kind: 'road', pts: [{ x: 0, z: 0 }, { x: 1, z: 1 }], cum: [0, Math.SQRT2], lineId: -1, fromStation: -1, toPlace: -1, workSeconds: 10, progress: 0, workedAt: 0, worker: 43, startedAt: 0 },
     );
     const cur = { lastLog: null, frontVersion: -1, viewVersion: -1, statusIndex: new Map(), statusSent: 0, sent: 0, defIndex: null, transportVersion: -1 };
     const snap = packTransport(worker, cur, 0)!;
