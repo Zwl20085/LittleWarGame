@@ -2,7 +2,7 @@ import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from '../
 import type { Unit } from '../types';
 import type { World } from '../world';
 import { SEA } from './coast';
-import { DIVE, forbidden, harbourOf, isSubmarine, specOf } from './ships';
+import { DIVE, forbidden, harbourOf, hullGap, isSubmarine, specOf } from './ships';
 
 /**
  * WHERE A SHIP CAN SAIL AND HOW IT GETS THERE. A 16 m grid of the navigable water (`SeaDef.open`) with the room round every cell; ways are
@@ -19,6 +19,10 @@ export const SEA_NAV = {
   lookM: 34, lookS: 3.2,
   /** They keep to the starboard side of their way by this much (m). */
   starboardM: 14,
+  /** Hulls keep this much water between them (m), and are worked apart at no more than this speed (m/s). */
+  hullM: 7, fendMps: 3.5,
+  /** So far ahead a ship sees that she will be on another (s, looked at one after the other), and by how little water she passes one (m). */
+  meetS: [4, 9, 15] as readonly number[], passM: 14,
   arriveM: 20,
   stuckS: 25, checkS: 6,
 } as const;
@@ -275,6 +279,11 @@ function inPort(world: World, u: Unit): boolean {
   return !!h && (dist(h.exit, u.pos) < DIVE.portM || dist(h.berth, u.pos) < DIVE.portM);
 }
 
+/** Do two ships swim at the same depth (a submarine goes under a hull)? */
+const level = (u: Unit, o: Unit): boolean => Math.abs(u.y - o.y) < DIVE.depthM * 0.8;
+/** The distance (m) of two ships that lie bow to stern. */
+const near = (u: Unit, o: Unit): number => (specOf(u).lengthM + specOf(o).lengthM) / 2;
+
 /** One tick of the ship's motion: helm, engines, the water ahead, the other ships. */
 export function sailTick(world: World, u: Unit): void {
   const s = u.ship!;
@@ -300,17 +309,23 @@ export function sailTick(world: World, u: Unit): void {
       const side = { x: wp.x - Math.sin(bearing) * SEA_NAV.starboardM, z: wp.z + Math.cos(bearing) * SEA_NAV.starboardM };
       if (d > 120 && seaRoom(g, side) > SEA_NAV.starboardM * 2) bearing = headingTo(u.pos, side);
       want = top;
-      // Ships ahead: the one that has the other to starboard gives way.
+      // Ships ahead, by where both will be: she passes on the side away from the other; of two that would meet at once the younger waits.
+      const pace = Math.max(u.speedNow, top * 0.4);
       for (const o of world.ships) {
-        if (o === u || o.hp <= 0) continue;
-        const r = dist(o.pos, u.pos);
-        const near = (spec.lengthM + specOf(o).lengthM) / 2;
-        if (r > near + 70) continue;
-        const off = angleDiff(bearing, headingTo(u.pos, o.pos));
-        if (Math.abs(off) > 1.1) continue;
-        const pass = bearing + (off >= 0 && o.id !== u.id ? -1 : 1) * 0.55;
-        if (seaRoom(g, { x: u.pos.x + Math.cos(pass) * 60, z: u.pos.z + Math.sin(pass) * 60 }) > 0) bearing = pass;
-        if (r < near + 12 && Math.abs(off) < 0.7 && o.id < u.id) want = Math.min(want, top * 0.25);
+        if (o === u || o.hp <= 0 || !level(u, o) || dist(o.pos, u.pos) > near(u, o) + (pace + o.speedNow) * SEA_NAV.meetS[SEA_NAV.meetS.length - 1]) continue;
+        const now = hullGap(u, u.pos, u.heading, o, o.pos, SEA_NAV.passM);
+        for (let k = 0; k < SEA_NAV.meetS.length; k++) {
+          const t = SEA_NAV.meetS[k];
+          const p = { x: u.pos.x + Math.cos(bearing) * pace * t, z: u.pos.z + Math.sin(bearing) * pace * t };
+          const q = { x: o.pos.x + Math.cos(o.heading) * o.speedNow * t, z: o.pos.z + Math.sin(o.heading) * o.speedNow * t };
+          const gap = hullGap(u, p, bearing, o, q, SEA_NAV.passM);
+          // (what takes her clear of one she lies against is no danger)
+          if (!gap || (now && gap.m > now.m)) continue;
+          const pass = bearing + (angleDiff(bearing, headingTo(u.pos, q)) >= 0 ? -1 : 1) * 0.55;
+          if (k === 0 && o.id < u.id) want = Math.min(want, top * 0.2);
+          if (seaRoom(g, { x: u.pos.x + Math.cos(pass) * 60, z: u.pos.z + Math.sin(pass) * 60 }) > 0) bearing = pass;
+          break;
+        }
       }
       const turn = angleDiff(u.heading, bearing);
       const grip = 0.45 + 0.55 * Math.min(1, u.speedNow / Math.max(1, top * 0.5));
@@ -338,14 +353,13 @@ export function sailTick(world: World, u: Unit): void {
     u.pos.x = clamp(u.pos.x + Math.cos(dir) * u.speedNow * dt, SEA.borderM, world.terrain.width - SEA.borderM);
     u.pos.z = clamp(u.pos.z + Math.sin(dir) * u.speedNow * dt, SEA.borderM, world.terrain.depth - SEA.borderM);
   }
-  // Hulls do not go through one another.
+  // Hulls do not go through one another: they are worked apart, the smaller ship more than the larger.
   for (const o of world.ships) {
-    if (o === u || o.hp <= 0) continue;
-    const r = dist(o.pos, u.pos);
-    const min = (spec.beamM + specOf(o).beamM) * 0.9 + 8;
-    if (r >= min) continue;
-    const a = r > 0.5 ? headingTo(o.pos, u.pos) : (u.id % 7) * 0.9;
-    const q = { x: u.pos.x + Math.cos(a) * dt * 2.2, z: u.pos.z + Math.sin(a) * dt * 2.2 };
+    if (o === u || o.hp <= 0 || !level(u, o)) continue;
+    const gap = hullGap(u, u.pos, u.heading, o, o.pos, SEA_NAV.hullM);
+    if (!gap) continue;
+    const step = Math.min(SEA_NAV.fendMps, SEA_NAV.hullM - gap.m) * (specOf(o).lengthM / near(u, o)) * dt;
+    const q = { x: u.pos.x + gap.x * step, z: u.pos.z + gap.z * step };
     if (seaRoom(g, q) > 0) { u.pos.x = q.x; u.pos.z = q.z; }
   }
   u.moving = u.speedNow > 0.3;
