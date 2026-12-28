@@ -8,7 +8,9 @@ import { spares } from './pactRules';
 import { backToStock, freeM, freeP, setAside } from './purse';
 import { unitValue } from './strength';
 import { beforeMain } from './groups/salvoPlan';
+import { dumpTargets } from './dumpTargets';
 import { placeOwner } from './settlements';
+import type { Dump } from './supplyDumps';
 import type { Faction, Place, Unit } from './types';
 import { angleDiff, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -50,11 +52,17 @@ function strikeTogether(world: World, f: Faction, pack: readonly Plane[]): void 
   if (pack.length === 0 || pack.length < Math.min(AIR.plan.packN, planesOf(world, f.id, 'attack').length)) return;
   const first = strikeTarget(world, f, pack[0]);
   if (!first) return;
-  sendPlane(pack[0], first.pos, first.id, false);
+  sendAt(pack[0], first);
   for (const p of pack.slice(1)) {
-    const u = strikeTarget(world, f, p, first.pos) ?? first;
-    sendPlane(p, u.pos, u.id, false);
+    // (one is enough for a dump)
+    const u = strikeTarget(world, f, p, first.pos) ?? ('stock' in first ? null : first);
+    if (u) sendAt(p, u);
   }
+}
+function sendAt(p: Plane, t: Unit | Dump): void {
+  const dump = 'stock' in t;
+  sendPlane(p, t.pos, dump ? null : t.id, false);
+  if (dump) p.dump = t.id;
 }
 
 /** The bombers go when all that are left of them are ready, or enough. */
@@ -200,10 +208,10 @@ function takes(world: World, f: number, at: V2): number {
   return v;
 }
 
-/** Whom an attacker goes for: the seen enemy round whom the bombs take the most, if that pays (null: nobody); `near`: not far from there. */
-export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Unit | null {
+/** Whom an attacker goes for: the seen enemy round whom the bombs take the most, or a forward dump of his that is in sight, if that pays (null: nobody); `near`: not far from there. */
+export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Unit | Dump | null {
   const P = AIR.plan;
-  let best: Unit | null = null;
+  let best: Unit | Dump | null = null;
   let bv = AIR.rows.attack.refitM * P.paysMul;
   const going = world.planes.filter((o) => o !== p && o.owner === f.id && o.kind === 'attack' && o.state === 'out' && o.aim);
   // where the most stands together, roughly; only there it is worth looking closely
@@ -223,6 +231,11 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
     if (v <= bv) continue;
     v *= Math.pow(P.aaMul, aaOver(world, f.id, u.pos));
     if (v > bv && !friendsNear(world, f.id, u.pos)) { bv = v; best = u; }
+  }
+  for (const { d, v } of dumpTargets(world, f.id)) {
+    if ((near && dist(near, d.pos) > P.packM) || going.some((o) => dist(o.aim!, d.pos) < AIR.aimReachM)) continue;
+    const s = (v + takes(world, f.id, d.pos)) * Math.pow(P.aaMul, aaOver(world, f.id, d.pos));
+    if (s > bv && !friendsNear(world, f.id, d.pos)) { bv = s; best = d; }
   }
   return best;
 }
