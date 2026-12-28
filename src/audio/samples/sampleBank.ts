@@ -21,7 +21,7 @@ interface Loaded {
 
 const decoded = new Map<string, Promise<AudioBuffer | null>>();
 
-/** Base URL of the shipped audio (relative so the Electron file:// build works). */
+/** Base URL of the shipped audio (relative: the page may lie in any folder). */
 export const AUDIO_BASE = './assets/audio/';
 
 /** Sounds decoded at the same time: the guns must be there when the first shot falls. */

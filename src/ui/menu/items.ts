@@ -7,7 +7,7 @@ export type MenuItemId = 'start' | 'setup' | 'spectate' | 'labs' | 'settings' | 
 export type MenuPanelId = 'setup' | 'labs' | 'settings';
 
 export interface MenuEnv {
-  /** Running inside the desktop shell (Electron): only then can the game quit itself. */
+  /** Running inside the desktop shell: only then can the game quit itself. */
   readonly desktop: boolean;
   /** Developer run (Vite dev server, or `?dev` in the URL): only then is Labs listed. */
   readonly dev: boolean;
