@@ -12,6 +12,7 @@ import { Ground } from './terrain';
 import type { RailLine } from './transportstate';
 import type { Faction, ManualTask, Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, turnToward, type V2 } from './vec';
+import { shellable } from './observation';
 import type { World } from './world';
 
 /**
@@ -107,13 +108,13 @@ function legsTo(world: World, u: Unit, r: Reach, to: TrackPos): TrackPos[] {
 
 // ---------------------------------------------------------------- places
 
-/** Where the middle of the carriage is when it fires from beside metre `s` of the line toward `heading`. */
-export function spurAt(l: RailLine, s: number, heading: number, row: RailGunRow): V2 {
+/** Where the middle of the carriage is when it fires from beside metre `s` of the line toward `heading`: on that side of the track, or (`on`: it stands there already) on the side it is. */
+export function spurAt(l: RailLine, s: number, heading: number, row: RailGunRow, on?: V2): V2 {
   const p = pointAlong(l.pts, l.cum, s);
   const q = pointAlong(l.pts, l.cum, Math.min(l.len, s + 6));
   const o = pointAlong(l.pts, l.cum, Math.max(0, s - 6));
   const along = Math.atan2(q.z - o.z, q.x - o.x);
-  const side = Math.sin(heading - along) >= 0 ? 1 : -1;
+  const side = (on ? Math.cos(along) * (on.z - p.z) - Math.sin(along) * (on.x - p.x) : Math.sin(heading - along)) >= 0 ? 1 : -1;
   const off = RAIL_GUN.spurM + (Math.abs(Math.sin(heading - along)) * row.lengthM) / 2;
   return { x: p.x - Math.sin(along) * off * side, z: p.z + Math.cos(along) * off * side };
 }
@@ -184,13 +185,26 @@ function bestPost(world: World, u: Unit, r: Reach, ms: readonly Goal[], away: bo
     const to = ms.find((m) => inRange(u, q.p, m.pos))!;
     const heading = headingTo(q.p, to.pos);
     const p = spurAt(world.transport!.lines[q.line], q.s, heading, row);
-    if (standsFree(world, p, heading, row) && arcFrom(world, u.primary!, muzzleAt(world, row, p, heading), to.pos)) return { line: q.line, s: q.s, heading };
+    // (the range counts from the spur, not from the track beside it)
+    if (inRange(u, p, to.pos) && standsFree(world, p, heading, row) && arcFrom(world, u.primary!, muzzleAt(world, row, p, heading), to.pos)) return { line: q.line, s: q.s, heading };
   }
   return null;
 }
 
 /** The muzzle of a gun that stands at `p` facing `heading`. */
 export const muzzleAt = (world: World, row: RailGunRow, p: V2, heading: number): { x: number; y: number; z: number } => ({ x: p.x + Math.cos(heading) * row.muzzleM, y: world.terrain.heightAt(p.x, p.z) + row.muzzleUpM, z: p.z + Math.sin(heading) * row.muzzleM });
+
+/** A gun on its spur is swung round as a whole: is there room for it to point at `at`? */
+function canFace(world: World, u: Unit, at: V2): boolean {
+  const g = u.railGun!;
+  const row = rowOf(u);
+  const h = headingTo(u.pos, at);
+  if (Math.abs(angleDiff(u.heading, h)) <= RAIL_GUN.aimDeg * DEG) return true;
+  const p = spurAt(world.transport!.lines[g.line], g.s, h, row, u.pos);
+  return standsFree(world, p, headingTo(p, at), row);
+}
+/** From where it stands it can shell `at`. */
+const bears = (world: World, u: Unit, at: V2): boolean => u.setup === 'set' && inRange(u, u.pos, at) && canFace(world, u, at);
 
 /** Where it stands or is going to stand. */
 function goalPos(world: World, u: Unit): V2 {
@@ -230,11 +244,20 @@ export function railGunTick(world: World, u: Unit): void {
     g.goal = null;
     return;
   }
-  if (u.setup === 'set' || g.legs.length === 0) return;
+  if (u.setup === 'set') {
+    const h = g.aim ? headingTo(u.pos, g.aim) : g.face ?? u.heading;
+    const off = angleDiff(u.heading, h);
+    if (Math.abs(off) < 0.002) return;
+    const to = turnToward(u.heading, h, RAIL_GUN.swingDeg * DEG * world.dt);
+    const p = spurAt(l, g.s, to, rowOf(u), u.pos);
+    place(world, u, p, to);
+    return;
+  }
+  if (g.legs.length === 0) return;
   const leg = g.legs[0];
   const on = st.lines[leg.line];
   // (the line ahead was cut or lost: it stands until there is another way)
-  if (on.owner !== u.owner) { g.legs = []; g.goal = null; g.lookAt = world.time; return; }
+  if (on.owner !== u.owner) { halt(world, u); return; }
   if (leg.line !== g.line) { g.s = nearerEnd(on, u.pos); g.line = leg.line; }
   const step = u.def.speed * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * world.dt;
   const left = leg.s - g.s;
@@ -248,8 +271,18 @@ export function railGunTick(world: World, u: Unit): void {
   u.speedNow = u.moving ? u.def.speed : 0;
   if (Math.abs(leg.s - g.s) < 0.01) {
     g.legs.shift();
-    if (g.legs.length === 0 && g.goal) { u.setup = 'setting'; u.setupTimer = u.def.setupSeconds; }
+    if (g.legs.length > 0 || !g.goal) return;
+    if (u.queue.length > 0) g.goal = null; // (the player sends it on from here: it is not laid)
+    else { u.setup = 'setting'; u.setupTimer = u.def.setupSeconds; }
   }
+}
+
+/** It stops on the track. A move of the player's stays his word: `pursue` takes it up again. */
+function halt(world: World, u: Unit): void {
+  const g = u.railGun!;
+  g.legs = [];
+  g.goal = null;
+  g.lookAt = world.time;
 }
 
 const nearerEnd = (l: RailLine, p: V2): number => (dist(l.pts[0], p) <= dist(l.pts[l.pts.length - 1], p) ? 0 : l.len);
@@ -279,6 +312,8 @@ function go(world: World, u: Unit, r: Reach, to: { line: number; s: number; head
   const g = u.railGun!;
   g.legs = legsTo(world, u, r, to);
   g.goal = to;
+  g.aim = null;
+  g.face = null;
   if (u.setup === 'set' || u.setup === 'setting') {
     if (u.setup === 'set' && g.fired > 0) g.used = [...g.used.slice(-2), { ...u.pos }];
     u.setup = 'packing';
@@ -318,6 +353,7 @@ function thinkGun(world: World, f: Faction, u: Unit, marks: (u: Unit) => readonl
     g.s = at.s;
     l = st.lines[g.line];
   }
+  l = seat(world, u, l);
   const linked = l.owner === f.id;
   serve(world, f, u, linked);
   const book = bookFor(world, f, u);
@@ -325,9 +361,10 @@ function thinkGun(world: World, f: Faction, u: Unit, marks: (u: Unit) => readonl
   if (u.setup === 'packed' && g.legs.length > 0) { u.status = 'status.rail.moving'; return; }
   u.status = u.ammo < u.primary!.ammoCost ? 'status.rail.noShells' : u.setup === 'set' ? 'status.rail.ready' : linked ? 'status.rail.waiting' : 'status.rail.cutOff';
 
+  if (pursue(world, u, linked)) return;
   const target = book ? null : focusOf(world, f, u);
   if (u.setup === 'set') {
-    if (u.cooldown1 <= 0 && u.ammo + 1e-6 >= u.primary!.ammoCost && shoot(world, f, u, book, target, marks)) { u.status = 'status.rail.firing'; return; }
+    if (u.cooldown1 <= RAIL_GUN.trainS && u.ammo + 1e-6 >= u.primary!.ammoCost && shoot(world, f, u, book, target, marks)) { u.status = 'status.rail.firing'; return; }
     // Its own word whether to stay: the player's gun does, one with work does.
     if (u.manual?.type === 'move' || u.manual?.type === 'hold') return;
   }
@@ -336,7 +373,7 @@ function thinkGun(world: World, f: Faction, u: Unit, marks: (u: Unit) => readonl
   const r = reachOf(world, u);
   if (book || target) {
     const at = book ? book.at : target!.pos;
-    if (u.setup === 'set' && inRange(u, u.pos, at)) return;
+    if (bears(world, u, at)) return;
     const to = bestPost(world, u, r, [{ pos: at, v: 1 }], false);
     if (to) go(world, u, r, to);
     return;
@@ -385,33 +422,84 @@ function serve(world: World, f: Faction, u: Unit, linked: boolean): void {
   if (u.hp < u.def.maxHp && u.setup !== 'set' && world.transport!.stations.some((s) => dist(s.pos, u.pos) < RAIL_GUN.stationM && stationOwner(world, s) === f.id)) u.hp = Math.min(u.def.maxHp, u.hp + u.def.maxHp * RAIL_GUN.mendShare);
 }
 
-/** What the player has told it to shell, while it is known. */
+/** What the player has told it to shell, while it is known; the order stands as long as the target lives (it is fired at only when one of ours sees it: `shoot`). */
 function focusOf(world: World, f: Faction, u: Unit): Unit | null {
   if (u.manual?.type !== 'focus') return null;
   const t = world.unitAlive(u.manual.targetId);
-  if (t && world.knows(f.id, t)) return t;
-  u.manual = null;
-  return null;
+  if (!t || world.inPact(f.id, t.owner)) { u.manual = null; return null; }
+  return world.knows(f.id, t) ? t : null;
 }
 
-/** One shell, if there is anything it is worth. */
+/** A line is lost while the gun stands in a station of it: it is on the next line there that is still ours. */
+function seat(world: World, u: Unit, l: RailLine): RailLine {
+  const st = world.transport!;
+  const g = u.railGun!;
+  if (l.owner === u.owner || (g.s > 1 && g.s < l.len - 1)) return l;
+  const at = g.s <= 1 ? l.a : l.b;
+  const id = st.stations[at].lines.find((x) => st.lines[x].owner === u.owner);
+  if (id === undefined) return l;
+  g.line = id;
+  g.s = st.lines[id].a === at ? 0 : st.lines[id].len;
+  return st.lines[id];
+}
+
+/** The player's way is gone on with: after a line on it was cut, or from one named place to the next. True: it is under way. */
+function pursue(world: World, u: Unit, linked: boolean): boolean {
+  const g = u.railGun!;
+  const t = u.manual;
+  if (!linked || world.time < g.lookAt) return false;
+  let next: ManualTask | null = null;
+  if (t?.type === 'move' || t?.type === 'retreat') {
+    const yard = t.type === 'retreat' ? railYard(world, world.factions[u.owner]) : null;
+    const to = t.type === 'move' ? t.dest : yard;
+    if (!to) return false;
+    if (dist(u.pos, to) > RAIL_GUN.thereM) next = t;
+    else if (u.queue.length > 0) next = u.queue.shift()!;
+    else if (t.type === 'retreat') u.manual = { type: 'hold', pos: { ...u.pos } };
+    else if (u.setup === 'packed') next = t;
+  } else if (u.queue.length > 0 && t?.type !== 'focus') next = u.queue.shift()!;
+  if (!next) return false;
+  g.lookAt = world.time + RAIL_GUN.lookS;
+  u.manual = next;
+  return carryOut(world, u, next, []);
+}
+
+/** The gun is swung to what is worth a shell, and fires when it points there. */
 function shoot(world: World, f: Faction, u: Unit, book: RailBook | null, target: Unit | null, marks: (u: Unit) => readonly Mark[]): boolean {
+  const g = u.railGun!;
   const row = rowOf(u);
+  const was = g.aim;
   let at: V2 | null = null;
+  g.aim = null;
   if (book) {
-    if (book.from === undefined || world.time < book.from) { u.status = 'status.rail.booked'; return false; }
-    const a = world.rngScatter.range(0, Math.PI * 2);
-    const d = book.spread * Math.sqrt(world.rngScatter.range(0, 1));
-    const p = { x: book.at.x + Math.cos(a) * d, z: book.at.z + Math.sin(a) * d };
-    if (inRange(u, u.pos, p) && safe(world, f, u, p)) at = p;
+    const wait = book.from === undefined || world.time < book.from;
+    const can = (p: V2): boolean => bears(world, u, p) && safe(world, f, u, p);
+    if (wait) {
+      if (canFace(world, u, book.at)) g.aim = { ...book.at };
+      u.status = 'status.rail.booked';
+      return false;
+    }
+    // (the place in the circle it is swinging to, else another)
+    if (was && dist(was, book.at) <= book.spread && can(was)) at = was;
+    else {
+      const a = world.rngScatter.range(0, Math.PI * 2);
+      const d = book.spread * Math.sqrt(world.rngScatter.range(0, 1));
+      const p = { x: book.at.x + Math.cos(a) * d, z: book.at.z + Math.sin(a) * d };
+      if (can(p)) at = p;
+    }
   } else if (target) {
-    if (inRange(u, u.pos, target.pos) && safe(world, f, u, target.pos)) at = target.pos;
+    // (only at what one of ours sees, as everybody: a target that is out of sight keeps the order waiting)
+    if (shellable(world, f.id, target) && bears(world, u, target.pos) && safe(world, f, u, target.pos)) at = { ...target.pos };
   } else at = bestAim(world, f, u, row, marks(u));
   if (!at) return false;
+  g.aim = at;
+  g.face = null;
+  if (u.cooldown1 > 0 || Math.abs(angleDiff(u.heading, headingTo(u.pos, at))) > RAIL_GUN.aimDeg * DEG) return false;
   const seen = placeSeen(world, f.id, at);
   if (!fireAtPlace(world, u, u.primary!, { ...at }, placeSigma(dist(u.pos, at), seen, false, 0, u.primary!.id))) return false;
   u.cooldown1 = u.primary!.interval;
-  u.railGun!.fired++;
+  g.fired++;
+  g.aim = null;
   return true;
 }
 
@@ -427,24 +515,31 @@ function bestAim(world: World, f: Faction, u: Unit, row: RailGunRow, all: readon
     let x = 0;
     let z = 0;
     for (const o of ms) if (Math.abs(o.pos.x - m.pos.x) < row.noneM && dist(o.pos, m.pos) < row.noneM) { v += o.v; x += o.pos.x * o.v; z += o.pos.z * o.v; }
-    if (v >= row.minWorth) tries.push({ p: { x: x / v, z: z / v }, v });
+    // (what lies ahead of the barrel first: it does not swing to and fro)
+    if (v >= row.minWorth) { const p = { x: x / v, z: z / v }; tries.push({ p, v: v * (1 - (RAIL_GUN.swingCost * Math.abs(angleDiff(u.heading, headingTo(u.pos, p)))) / Math.PI) }); }
   }
   tries.sort((a, b) => b.v - a.v || a.p.x - b.p.x || a.p.z - b.p.z);
   let n = 0;
   for (const t of tries) {
     if (n++ >= RAIL_GUN.tries) break;
-    if (gainAt(ms, t.p, row) >= row.minWorth && safe(world, f, u, t.p) && arcFrom(world, u.primary!, muzzleAt(world, row, u.pos, headingTo(u.pos, t.p)), t.p)) return t.p;
+    if (gainAt(ms, t.p, row) >= row.minWorth && canFace(world, u, t.p) && safe(world, f, u, t.p) && arcFrom(world, u.primary!, muzzleAt(world, row, u.pos, headingTo(u.pos, t.p)), t.p)) return t.p;
   }
   return null;
 }
 
 // ---------------------------------------------------------------- bookings
 
-/** The booking this gun serves: those of the player first, then the oldest; one it can not reach is not for it. */
+/**
+ * The booking this gun serves: those of the player first, then the one it is on, then the oldest; one it can not reach is not for it. A gun he
+ * has placed, or told to hold, serves only his own, from where it stands; one he has given another order serves none.
+ */
 function bookFor(world: World, f: Faction, u: Unit): RailBook | null {
   const g = u.railGun!;
-  const list = u.manual ? [] : f.railBooks ?? [];
-  const b = list.find((x) => x.id === g.book) ?? [...list].sort((p, q) => Number(q.byPlayer ?? false) - Number(p.byPlayer ?? false) || p.id - q.id).find((x) => secondsTo(world, u, x.at) < x.until - world.time) ?? null;
+  const placed = u.manual?.type === 'move' || u.manual?.type === 'hold';
+  const list = (f.railBooks ?? []).filter((b) => !u.manual || (placed && b.byPlayer));
+  const rank = (b: RailBook): number => (b.byPlayer ? 0 : 2) + (b.id === g.book ? 0 : 1);
+  list.sort((p, q) => rank(p) - rank(q) || Math.abs(p.id) - Math.abs(q.id));
+  const b = list.find((x) => (x.id === g.book && !placed) || secondsTo(world, u, x.at) < x.until - world.time) ?? null;
   if ((b?.id ?? 0) !== g.book) { g.book = b?.id ?? 0; g.lookAt = 0; }
   return b;
 }
@@ -454,7 +549,8 @@ function secondsTo(world: World, u: Unit, at: V2): number {
   const g = u.railGun!;
   if (g.line < 0) return Infinity;
   const shells = u.ammo + 1e-6 >= u.primary!.ammoCost ? u.cooldown1 : u.primary!.interval;
-  if (u.setup === 'set' && inRange(u, u.pos, at)) return shells;
+  if (bears(world, u, at)) return Math.max(shells, Math.abs(angleDiff(u.heading, headingTo(u.pos, at))) / (RAIL_GUN.swingDeg * DEG));
+  if (u.manual) return Infinity; // (the player has placed it)
   const r = reachOf(world, u);
   const to = bestPost(world, u, r, [{ pos: at, v: 1 }], false);
   if (!to) return Infinity;
@@ -462,9 +558,9 @@ function secondsTo(world: World, u: Unit, at: V2): number {
   return (u.setup === 'packed' ? 0 : u.def.packSeconds) + wayM(world, u, r, to) / Math.max(0.1, speed) + u.def.setupSeconds;
 }
 
-/** What each gun of the side could do at `at`: for whoever plans a preparation. Those the player leads are left out. */
-export function railCan(world: World, f: Faction, at: V2): RailCan[] {
-  return railGunsOf(world, f.id).filter((u) => !u.manual).map((u) => ({
+/** What each gun of the side could do at `at`: for whoever plans a preparation. Those the player leads are left out, but for his own circle (`own`): it is also for those he has placed. */
+export function railCan(world: World, f: Faction, at: V2, own = false): RailCan[] {
+  return railGunsOf(world, f.id).filter((u) => !u.manual || (own && (u.manual.type === 'move' || u.manual.type === 'hold'))).map((u) => ({
     unit: u.id, inS: secondsTo(world, u, at), everyS: u.primary!.interval, rounds: Math.floor(u.ammo / u.primary!.ammoCost + 1e-6), damage: u.primary!.damage, blastM: u.primary!.blastRadius,
   })).filter((c) => c.inS < Infinity);
 }
@@ -482,7 +578,7 @@ export function railForecast(world: World, f: Faction, s: FireShape): BarrageFor
   const at = { x: (s.a.x + s.b.x) / 2, z: (s.a.z + s.b.z) / 2 };
   const spread = Math.min(RAIL_GUN.maxSpreadM, Math.max(s.halfW, dist(s.a, s.b) / 2));
   const guns = railGunsOf(world, f.id);
-  const can = railCan(world, f, at);
+  const can = railCan(world, f, at, true);
   const near = guns.filter((u) => can.some((c) => c.unit === u.id));
   const danger = near.reduce((m, u) => Math.min(m, railDangerM(u, dist(u.pos, at))), Infinity);
   const refused: FireFail | null = guns.length === 0 ? 'NO_GUNS' : can.length === 0 ? 'OUT_OF_RANGE' : friendWithin(world, f.id, at, danger) ? 'TOO_CLOSE' : null;
@@ -506,37 +602,78 @@ export function orderRailFire(world: World, f: Faction, s: FireShape): FireFail 
 
 // ---------------------------------------------------------------- the player's hand, and the HQ's number
 
-/** An order to guns: a place on the line near the click (they stand there and fire at what they reach), the yard, or back to the HQ. Returns how many can not. */
-export function orderRailGuns(world: World, guns: readonly Unit[], order: 'move' | 'hold' | 'retreat' | 'resume', pos?: V2): number {
+/** An order of the player's to guns; `queue`: after what they are at. Returns how many can not. */
+export function orderRailGuns(world: World, guns: readonly Unit[], order: 'move' | 'hold' | 'face' | 'retreat' | 'resume', pos?: V2, queue = false): number {
   let left = 0;
   const taken: V2[] = [];
   for (const u of guns) {
     const g = u.railGun!;
-    if (order === 'resume') { u.manual = null; g.lookAt = 0; continue; }
-    if (order === 'hold') { u.manual = { type: 'hold', pos: { ...u.pos } }; continue; }
-    const f = world.factions[u.owner];
-    const r = g.line >= 0 ? reachOf(world, u) : null;
-    const yard = order === 'retreat' ? yardPos(world, f) : null;
-    if (!r || (order === 'retreat' && !yard)) { left++; continue; }
-    if (yard) {
-      if (wayM(world, u, r, yard) === Infinity) { left++; continue; }
-      goPlain(world, u, r, yard);
-      const l = world.transport!.lines[yard.line];
-      u.manual = { type: 'hold', pos: pointAlong(l.pts, l.cum, yard.s) };
-      continue;
-    }
-    // (the places beside the track, nearest to the click first: each gun its own)
-    const row = rowOf(u);
-    const to = postsOf(world).filter((q) => pos && dist(q.p, pos) <= RAIL_GUN.clickM && wayM(world, u, r, q) < Infinity && !taken.some((t) => dist(t, q.p) < RAIL_GUN.apartM * 0.6))
-      .sort((a, b) => dist(a.p, pos!) - dist(b.p, pos!)).map((q) => ({ q, heading: facing(world, u, q.p) })).find(({ q, heading }) => standsFree(world, spurAt(world.transport!.lines[q.line], q.s, heading, row), heading, row));
-    if (!to) { left++; continue; }
-    taken.push(to.q.p);
-    go(world, u, r, { line: to.q.line, s: to.q.s, heading: to.heading });
-    const task: ManualTask = { type: 'move', dest: { ...to.q.p }, arrivedAt: null, hold: true };
+    if (order === 'resume') { u.manual = null; u.queue = []; g.face = null; g.lookAt = 0; continue; }
+    const task: ManualTask = order === 'move' && pos ? { type: 'move', dest: { ...pos }, arrivedAt: null, hold: true }
+      : order === 'retreat' ? { type: 'retreat' }
+      : order === 'face' && pos ? { type: 'hold', pos: { ...u.pos }, facing: headingTo(u.pos, pos) }
+      : { type: 'hold', pos: { ...u.pos } };
+    if (queue && u.manual && u.queue.length < world.data.rules.manual_control.max_queued_commands) { u.queue.push(task); continue; }
+    if (!carryOut(world, u, task, taken)) { left++; continue; }
     u.manual = task;
+    u.queue = [];
     g.lookAt = 0;
   }
   return left;
+}
+
+/** The gun sets about `task`; false: it can not (nothing has changed then). A place becomes the one on the line it goes to; `taken`: those of the others it was ordered with. */
+function carryOut(world: World, u: Unit, task: ManualTask, taken: V2[]): boolean {
+  const g = u.railGun!;
+  const f = world.factions[u.owner];
+  const l = world.transport?.lines[g.line];
+  if (!l) return false;
+  seat(world, u, l);
+  if (task.type === 'hold') {
+    settle(world, u, task.facing);
+    return true;
+  }
+  const r = reachOf(world, u);
+  if (task.type === 'retreat') {
+    const yard = yardPos(world, f);
+    if (!yard || wayM(world, u, r, yard) === Infinity) return false;
+    goPlain(world, u, r, yard);
+    return true;
+  }
+  if (task.type !== 'move') return false;
+  // (the places beside the track, nearest to the click first: each gun its own)
+  const row = rowOf(u);
+  const near = postsOf(world).filter((q) => dist(q.p, task.dest) <= RAIL_GUN.clickM && wayM(world, u, r, q) < Infinity && !taken.some((t) => dist(t, q.p) < RAIL_GUN.apartM * 0.6));
+  near.sort((a, b) => dist(a.p, task.dest) - dist(b.p, task.dest) || a.line - b.line || a.s - b.s);
+  for (const q of near) {
+    const heading = facing(world, u, q.p);
+    if (!standsFree(world, spurAt(world.transport!.lines[q.line], q.s, heading, row), heading, row)) continue;
+    taken.push(q.p);
+    go(world, u, r, { line: q.line, s: q.s, heading });
+    task.dest = { ...q.p };
+    return true;
+  }
+  return false;
+}
+
+/** It stops where it is, and is laid there if there is room beside the track (else it waits on the rails); one that is laid swings to `toward`. */
+function settle(world: World, u: Unit, toward?: number): void {
+  const g = u.railGun!;
+  const row = rowOf(u);
+  const l = world.transport!.lines[g.line];
+  if (u.setup === 'set') {
+    if (toward === undefined) return;
+    g.aim = null;
+    g.face = standsFree(world, spurAt(l, g.s, toward, row, u.pos), toward, row) ? toward : null;
+    return;
+  }
+  const heading = toward ?? (u.setup === 'setting' && g.goal ? g.goal.heading : facing(world, u, u.pos));
+  const free = standsFree(world, spurAt(l, g.s, heading, row), heading, row);
+  if (u.setup === 'setting' && !free) return; // (it is being laid the way it was)
+  halt(world, u);
+  if (!free) return;
+  g.goal = { line: g.line, s: g.s, heading };
+  if (u.setup !== 'setting') g.legs = [{ line: g.line, s: g.s }];
 }
 
 /** The way a gun at `p` faces when nobody says where: the nearest place of an enemy's. */

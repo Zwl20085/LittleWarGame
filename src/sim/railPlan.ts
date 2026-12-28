@@ -18,6 +18,8 @@ export const TRACK = {
   townCost: 12, besideCost: 5, borderCost: 40, borderM: 64,
   /** Round its ends a track may pass houses (it stands in the town). */
   endM: 40,
+  /** Half the width the track takes up (m). */
+  halfW: 2.5,
   /** The far end stands on ground no steeper than this (deg). */
   endGradeDeg: 10,
 } as const;
@@ -98,17 +100,27 @@ export function planTrack(world: World, a: V2, b: V2, maxM: number): TrackPlan {
   if (!way) return { ok: false, reason: 'NO_WAY' };
   const raw = way.map((p) => ({ x: p.x + x0, z: p.z + z0 }));
   const rough = [a, ...raw.slice(1, -1), b];
-  const smooth = chaikin(simplify(rough, 8), 2);
-  const pts = dry(world, smooth) ? smooth : rough;
+  // (the roundest one that keeps clear of water and houses)
+  const pts = [chaikin(simplify(rough, 8), 2), chaikin(simplify(rough, 3), 2), chaikin(rough, 1), rough].find((x) => clear(world, x, a, b));
+  if (!pts) return { ok: false, reason: 'NO_WAY' };
   const len = trackLen(pts);
   return len > maxM ? { ok: false, reason: 'LENGTH' } : { ok: true, pts: pts.map((p) => ({ ...p })), len };
 }
 
-/** Does the whole curve keep to dry land (rounding a corner may cut across a bend of a stream)? */
-function dry(world: World, pts: readonly V2[]): boolean {
+/** Does the whole curve keep to dry land and off the houses (rounding a corner may cut across a bend of a stream)? */
+function clear(world: World, pts: readonly V2[], a: V2, b: V2): boolean {
+  const t = world.terrain;
   for (let k = 1; k < pts.length; k++) {
-    const n = Math.max(1, Math.ceil(dist(pts[k - 1], pts[k]) / 4));
-    for (let s = 0; s <= n; s++) if (wet(world, pts[k - 1].x + ((pts[k].x - pts[k - 1].x) * s) / n, pts[k - 1].z + ((pts[k].z - pts[k - 1].z) * s) / n)) return false;
+    const [p, q] = [pts[k - 1], pts[k]];
+    const d = dist(p, q);
+    const n = Math.max(1, Math.ceil(d / 4));
+    for (let s = 0; s <= n; s++) {
+      const x = p.x + ((q.x - p.x) * s) / n;
+      const z = p.z + ((q.z - p.z) * s) / n;
+      if (wet(world, x, z)) return false;
+      if (d < 0.01 || dist({ x, z }, a) < TRACK.endM || dist({ x, z }, b) < TRACK.endM) continue;
+      for (const w of [-TRACK.halfW, 0, TRACK.halfW]) if (t.buildingH(x - ((q.z - p.z) / d) * w, z + ((q.x - p.x) / d) * w) > 0) return false;
+    }
   }
   return true;
 }

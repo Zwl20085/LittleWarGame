@@ -120,7 +120,7 @@ function tellEnd(w: World, st: PactState, reason: EndReason): void {
 function strangers(w: World, members: readonly number[]): { u: Unit; host: number }[] {
   const out: { u: Unit; host: number }[] = [];
   for (const m of members) for (const u of w.unitsOf(m)) {
-    if (u.hp <= 0 || u.fixed) continue;
+    if (u.hp <= 0 || u.fixed || u.railGun) continue; // (a railway gun stands on its own side's line)
     const host = groundOf(w, u.pos);
     if (host !== m && members.includes(host)) out.push({ u, host });
   }

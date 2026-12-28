@@ -50,6 +50,15 @@ export const RAIL_GUN = {
   lookS: 6,
   idleS: 25,
   reach: 0.96,
+  /** The whole carriage is swung on its spur at so many deg/s, from `trainS` before the next shell is ready; it fires within `aimDeg`. A target right behind it counts for `swingCost` less. */
+  swingDeg: 5,
+  trainS: 12,
+  aimDeg: 3,
+  swingCost: 0.5,
+  /** So near to where the player sent it (m) it is there: the spur stands off the track. */
+  thereM: 45,
+  /** A finished gun without a railway to leave by is given back after so long (s). */
+  noYardS: 60,
   /** What a place that is far away along the line costs in the choice: one whole target share for so many metres. */
   travelM: 5000,
   /** It comes back to a place it has fired from only when nothing else serves (that share is taken off). */
@@ -82,11 +91,14 @@ export interface RailGunState {
   /** Places it has fired from, the last ones. */
   used: V2[];
   lookAt: number;
+  /** On its spur it is swung to point at this place (it fires when it does), or the way the player has said. */
+  aim: V2 | null;
+  face: number | null;
   /** The booking it is kept for (RailBook.id); 0: none. */
   book: number;
 }
 /** A new one: it looks for the track under it in its first second. */
-export const newRailGun = (): RailGunState => ({ line: -1, s: 0, legs: [], goal: null, since: 0, fired: 0, used: [], lookAt: 0, book: 0 });
+export const newRailGun = (): RailGunState => ({ line: -1, s: 0, legs: [], goal: null, since: 0, fired: 0, used: [], lookAt: 0, aim: null, face: null, book: 0 });
 
 /** A place that is to be shelled at a time (bookRail): by the artillery preparation, or the player. */
 export interface RailBook {

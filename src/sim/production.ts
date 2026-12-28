@@ -15,7 +15,7 @@ import { fillRounds } from './rounds';
 import { PRODUCTION6, standing, surplus, targetArmy, trucksNeeded, weightMul } from './groups/groupProduction';
 import { trucksAsked } from './convoy';
 import { railYard } from './railGuns';
-import { RAIL_GUNS, railGunRow } from './railGunTable';
+import { RAIL_GUN, RAIL_GUNS, railGunRow } from './railGunTable';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -231,7 +231,7 @@ interface Claim { readonly unitId: string; readonly p: number; readonly m: numbe
  * its whole price and its population alone. One that is locked or has no slot claims nothing. Each that waits is told why
  * (`why`).
  */
-function ownOrders(world: World, f: Faction): Claim | null {
+export function ownOrders(world: World, f: Faction): Claim | null {
   let claim: Claim | null = null;
   f.manualQueue = f.manualQueue.filter((q) => {
     const def = world.data.units.get(q.unitId)!;
@@ -251,6 +251,9 @@ function ownOrders(world: World, f: Faction): Claim | null {
     } else at = pickPlace(world, f, def.facility);
     if (!unlocked(world, def)) return wait('locked');
     if (contested) return wait('contested');
+    const rail = railGunRow(def);
+    if (rail && !railYard(world, f)) return wait('noRail');
+    if (rail && unitCount(world, f, def.id) >= rail.most) return wait('most');
     if (!at) return wait(q.placeId ? 'slot' : noPlace(world, f, def));
     const block = canStart(world, f, def, true, claim ?? undefined, claim?.pop ?? 0);
     if (block === null) return buy(world, f, def, at, true) ? false : wait('start');
@@ -326,7 +329,7 @@ function missingUnits(world: World, f: Faction, rows: readonly { readonly id: st
 /** Why the automatic does not build a type now, as the scheduler found it (Faction.why; the cards and the lab show it). `for`: the unit that has the room or the money. */
 export type Why =
   | 'start' | 'enough' | 'cap' | 'off' | 'declined' | 'guns' | 'truckCap' | 'locked' | 'supply' | 'slot' | 'threat'
-  | 'contested' | 'room' | 'popFull' | 'saving' | 'savingFor' | 'shells' | 'noP' | 'noM';
+  | 'contested' | 'most' | 'noRail' | 'room' | 'popFull' | 'saving' | 'savingFor' | 'shells' | 'noP' | 'noM';
 
 /** One look of the automatic: orders for what is furthest below its number, and why the rest waits. */
 function automatic(world: World, f: Faction, claim: Claim | null): void {
@@ -508,7 +511,13 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
     if (o.unitId in RAIL_GUNS) {
       const yard = railYard(world, f);
       o.blocked = !yard;
-      if (!yard) continue;
+      if (!yard) {
+        o.noYardSince ??= world.time;
+        if (world.time - o.noYardSince >= RAIL_GUN.noYardS) { world.note(f.id, 'log.queueLost', { unit: o.unitId, point: o.placeId }, 'warn'); cancelOrder(world, f, o.id); }
+        continue;
+      }
+      o.noYardSince = undefined;
+      if (siegeBlocked(world, f, o, yard)) continue;
       spawnOrder(world, f, o, yard).ammo = 1;
       f.orders.splice(f.orders.indexOf(o), 1);
       continue;

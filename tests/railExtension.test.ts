@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { cutLine, railRoute, railSecond, stationOwner } from '../src/sim/rail';
-import { planTrack, trackEndOk } from '../src/sim/railPlan';
+import { planTrack, TRACK, trackEndOk } from '../src/sim/railPlan';
 import { createMatch, type Match } from '../src/sim/sim';
 import { newCursor, type SnapshotCursor } from '../src/sim/snapshot';
 import { Ground } from '../src/sim/terrain';
-import { completeJob, jobFront, needTracks, startRailExtension, startRailRepair, transportDuty, transportNeeds } from '../src/sim/transportjobs';
+import { completeJob, jobFront, needTracks, startRailExtension, startRailRepair, thinkTransport, transportDuty, transportNeeds, transportSecond } from '../src/sim/transportjobs';
 import { applyTransport, packTransport } from '../src/sim/transportsnap';
 import { RAILHEAD } from '../src/sim/transportstate';
 import { setDuty } from '../src/sim/engineerDuty';
@@ -39,6 +39,10 @@ describe('engineers extend the railway', () => {
     expect(way.pts[0]).toEqual(station().pos);
     expect(dist(way.pts[way.pts.length - 1], at)).toBe(0);
     expect(way.len).toBeGreaterThanOrEqual(dist(station().pos, at) - 1e-6);
+    for (const [a, b] of [[station().pos, at], [at, station().pos]]) {
+      const q = planTrack(w, a, b, 1500);
+      if (q.ok) for (const p of q.pts) if (dist(p, a) > TRACK.endM && dist(p, b) > TRACK.endM) expect(w.terrain.buildingH(p.x, p.z)).toBe(0);
+    }
     for (let k = 1; k < way.pts.length; k++) for (const t of [0, 0.5]) {
       const x = way.pts[k - 1].x + (way.pts[k].x - way.pts[k - 1].x) * t;
       const z = way.pts[k - 1].z + (way.pts[k].z - way.pts[k - 1].z) * t;
@@ -109,6 +113,30 @@ describe('engineers extend the railway', () => {
     if (!mid.ok) throw new Error(mid.reason);
     expect(dist(jobFront(mid.job), head.pos)).toBeGreaterThan(200);
     completeJob(w, mid.job);
+  });
+
+  it('a torn line is mended while new track is being laid; the new track ends with the station it leaves from', () => {
+    const st = w.transport!;
+    const f = w.factions[0];
+    const head = st.stations.find((s) => s.placeIdx === RAILHEAD)!;
+    const res = startRailExtension(w, 0, head.id, openPlace(w, head.pos, 400));
+    if (!res.ok) throw new Error(res.reason);
+    cutLine(w, st.lines[head.lines[0]], 300, 'log.railCutRaid');
+    w.tick += 200 * w.tickHz;
+    thinkTransport(w, f);
+    const mend = st.jobs.find((j) => j.owner === 0 && j.lineId >= 0);
+    expect(mend).toBeDefined();
+    const needs = transportNeeds(w).filter((n) => n.owner === 0 && n.kind === 'rail');
+    expect(needs[0].targets[0].id).toBe(mend!.id);
+    expect(needs[0].want).toBeGreaterThan(needs[1].want);
+    completeJob(w, mend!);
+    res.job.workedAt = w.time;
+    transportSecond(w);
+    expect(st.jobs).toContain(res.job);
+    head.held = 1;
+    transportSecond(w);
+    expect(st.jobs).not.toContain(res.job);
+    head.held = 0;
   });
 
   it('the side wants tracks to its own towns without a station, never one the enemy stands at', () => {

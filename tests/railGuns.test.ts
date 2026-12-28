@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
+import { onBridgeDestroyed } from '../src/sim/bridgeCut';
+import { ledger } from '../src/sim/bridgeLedger';
+import { ownOrders } from '../src/sim/production';
 import { cutLine, pathS, pointAlong } from '../src/sim/rail';
 import { bookRail, cancelRail, orderRailFire, railCan, railDangerM, railGunSecond, railGunTick, railGunsOf, railGunsWanted, railYard } from '../src/sim/railGuns';
 import { RAIL_GUN, RAIL_GUN_IDS, RAIL_GUNS } from '../src/sim/railGunTable';
@@ -128,6 +131,165 @@ describe('railway guns', () => {
     expect(u.ammo).toBeCloseTo(0.2, 6);
     expect(u.status).toBe('status.rail.cutOff');
     l.cut = false;
+  });
+
+  const move = (u: Unit, pos: V2, queue = false): CommandOutcome => tell({ type: 'unitOrder', unitIds: [u.id], order: 'move', pos, queue });
+  const lineOf = (u: Unit) => w.transport!.lines[u.railGun!.line];
+
+  it('an order outlives a cut: once the line is mended it goes on to where the player sent it', () => {
+    clear();
+    const u = gun();
+    const l = lineOf(u);
+    expect(move(u, pointAlong(l.pts, l.cum, l.len * 0.6)).ok).toBe(true);
+    const to = { ...(u.manual as { dest: V2 }).dest };
+    run(w, 4);
+    expect(u.setup).toBe('packed');
+    for (let i = 0; i < 200; i++) { w.tick++; for (const x of w.transport!.lines) x.owner = -1; railGunTick(w, u); if (i % 20 === 0) railGunSecond(w); }
+    const p = { ...u.pos };
+    expect(dist(p, to)).toBeGreaterThan(50);
+    expect(u.manual?.type).toBe('move');
+    run(w, l.len / u.def.speed + 40);
+    expect(u.setup).toBe('set');
+    expect(dist(u.pos, to)).toBeLessThan(RAIL_GUN.thereM);
+  });
+
+  it('told to hold on its way it stops there; told to face it swings round on its spur; an order that waits its turn comes after the first', () => {
+    clear();
+    const u = gun();
+    const l = lineOf(u);
+    move(u, pointAlong(l.pts, l.cum, l.len * 0.8));
+    run(w, 30);
+    const p = { ...u.pos };
+    expect(tell({ type: 'unitOrder', unitIds: [u.id], order: 'hold' }).ok).toBe(true);
+    run(w, 30);
+    expect(dist(u.pos, p)).toBeLessThan(RAIL_GUN.thereM);
+    expect(u.manual?.type).toBe('hold');
+    clear();
+    const v = gun();
+    move(v, pointAlong(l.pts, l.cum, l.len * 0.3));
+    const first = { ...(v.manual as { dest: V2 }).dest };
+    move(v, pointAlong(l.pts, l.cum, l.len * 0.7), true);
+    expect((v.manual as { dest: V2 }).dest).toEqual(first);
+    let by = Infinity;
+    run(w, l.len / v.def.speed + 60, () => { by = Math.min(by, dist(v.pos, first)); });
+    expect(by).toBeLessThan(5);
+    expect(v.setup).toBe('set');
+    expect(dist(v.pos, first)).toBeGreaterThan(100);
+    // (a way it has room for)
+    let turned = false;
+    for (let k = 1; k < 12 && !turned; k++) {
+      const h = v.heading + k * 0.5;
+      tell({ type: 'unitOrder', unitIds: [v.id], order: 'face', pos: { x: v.pos.x + Math.cos(h) * 300, z: v.pos.z + Math.sin(h) * 300 } });
+      if (v.railGun!.face === null) continue;
+      const want = v.railGun!.face;
+      run(w, 50);
+      expect(Math.cos(v.heading - want)).toBeGreaterThan(0.999);
+      turned = true;
+    }
+    expect(turned).toBe(true);
+  });
+
+  it('in a station whose line is lost it takes the next line there that is ours', () => {
+    clear();
+    const st = w.transport!;
+    const s = st.stations.find((x) => x.lines.length >= 2)!;
+    expect(s).toBeDefined();
+    const u = gun();
+    const [a, b] = s.lines;
+    u.railGun!.line = a;
+    u.railGun!.s = st.lines[a].a === s.id ? 0 : st.lines[a].len;
+    st.lines[a].owner = 1;
+    railGunSecond(w);
+    expect(u.railGun!.line).not.toBe(a);
+    expect(s.lines).toContain(u.railGun!.line);
+    expect(b).toBeDefined();
+    own(w);
+  });
+
+  it('what the player names is shelled only while one of ours sees it, and the order waits meanwhile', () => {
+    clear();
+    const u = gun();
+    const e = w.spawnUnit(1, 'infantry', target(u));
+    w.visibleTo[0].delete(e.id);
+    expect(tell({ type: 'focus', unitIds: [u.id], targetId: e.id }).ok).toBe(true);
+    const n = w.projectiles.length;
+    run(w, 400, () => { e.hp = e.def.maxHp; });
+    expect(u.setup).toBe('set');
+    expect(w.projectiles.length).toBe(n);
+    expect(u.manual?.type).toBe('focus');
+    run(w, 40, () => { e.hp = e.def.maxHp; w.visibleTo[0].add(e.id); });
+    expect(w.projectiles.length).toBeGreaterThan(n);
+    e.hp = 0;
+    w.units.delete(e.id);
+  });
+
+  it('a gun the player has placed serves his circle from where it stands, and no booking of the HQ', () => {
+    clear();
+    const u = gun();
+    const f = w.factions[0];
+    const at = target(u);
+    const l = lineOf(u);
+    move(u, pointAlong(l.pts, l.cum, 120));
+    run(w, 90);
+    expect(u.setup).toBe('set');
+    expect(railCan(w, f, at)).toHaveLength(0);
+    expect(railCan(w, f, at, true)).toHaveLength(1);
+    const p = { ...u.pos };
+    expect(orderRailFire(w, f, { a: at, b: at, halfW: 30 })).toBeNull();
+    const n = w.projectiles.length;
+    run(w, 90);
+    expect(w.projectiles.length).toBeGreaterThan(n);
+    expect(dist(u.pos, p)).toBeLessThan(RAIL_GUN.thereM);
+  });
+
+  it('an aim just inside its least range does not send it from spur to spur', () => {
+    clear();
+    const u = gun();
+    const f = w.factions[0];
+    const l = lineOf(u);
+    const from = pointAlong(l.pts, l.cum, l.len / 2);
+    const r = u.primary!.minRange * 1.03;
+    const at = Array.from({ length: 24 }, (_, k) => ({ x: from.x + Math.cos(k / 3.8) * r, z: from.z + Math.sin(k / 3.8) * r })).find((p) => w.terrain.inBounds(p.x, p.z) && railCan(w, f, p).length > 0)!;
+    bookRail(w, f, { id: 3, at, spread: 1, until: w.time + 2000 });
+    let laid = 0;
+    let was = u.setup;
+    run(w, 900, () => { if (u.setup === 'setting' && was !== 'setting') laid++; was = u.setup; });
+    expect(laid).toBe(1);
+    expect(u.setup).toBe('set');
+  });
+
+  it('a railway gun that can not be built takes no stock from the others, and says why', () => {
+    clear();
+    const f = w.factions[0];
+    w.tick = Math.max(w.tick, 1200 * w.tickHz);
+    for (let k = 0; k < RAIL_GUNS.rail_gun_super!.most; k++) w.spawnUnit(0, 'rail_gun_super', yard);
+    expect(tell({ type: 'queueUnit', unitId: 'rail_gun_super' })).toEqual({ ok: false, reason: 'RAIL_LIMIT' });
+    f.manualQueue = [{ id: w.newId(), unitId: 'rail_gun_super' }];
+    expect(ownOrders(w, f)).toBeNull();
+    expect(f.manualQueue[0].why).toEqual({ k: 'most' });
+    for (const l of w.transport!.lines) l.owner = -1;
+    expect(ownOrders(w, f)).toBeNull();
+    expect(f.manualQueue[0].why).toEqual({ k: 'noRail' });
+    expect(tell({ type: 'queueUnit', unitId: 'rail_gun_light' })).toEqual({ ok: false, reason: 'NO_RAILWAY' });
+    f.manualQueue = [];
+    own(w);
+  });
+
+  it('goes down with a railway bridge it stands on', () => {
+    clear();
+    const sites = ledger(w).sites;
+    const i = sites.findIndex((s) => s.kind === 'rail');
+    expect(i).toBeGreaterThanOrEqual(0);
+    const u = gun();
+    const s = sites[i];
+    const l = w.transport!.lines[s.line];
+    u.railGun!.line = l.id;
+    u.railGun!.s = pathS(l.pts, l.cum, s);
+    u.setup = 'packed';
+    Object.assign(u.pos, pointAlong(l.pts, l.cum, u.railGun!.s));
+    w.removeDead();
+    onBridgeDestroyed(w, i, 1);
+    expect(u.hp).toBe(0);
   });
 
   it('after a volley it is somewhere else', () => {

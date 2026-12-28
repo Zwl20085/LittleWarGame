@@ -236,6 +236,8 @@ export interface ProductionOrder {
   blocked: boolean;
   /** Finished, and held back because the capital is besieged (production.ts). */
   besieged?: boolean;
+  /** A finished railway gun has had no railway to leave by since then (production.ts). */
+  noYardSince?: number;
   /** Where the finished unit rolls out (its production place). */
   readonly spawn: V2;
   /** 2.2: production place (Place.id) whose queue and slot this order occupies. */

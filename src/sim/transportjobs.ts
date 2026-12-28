@@ -152,9 +152,12 @@ export function startRailExtension(world: World, f: number, stationId: number, t
     if (trackEndOk(world, to)) end = to;
   }
   if (!end) return { ok: false, reason: 'SLOPE' };
+  const price = (len: number): number => (r.extend.cost_m_k_per_100m * armyScale(world) * len) / 100;
+  // (it is no shorter than the straight way: without the stock for that nobody looks for it)
+  if (freeM(world.factions[f]) < price(dist(s.pos, end)) * RAIL_BEGIN) return { ok: false, reason: 'NO_BUDGET' };
   const way = planTrack(world, s.pos, end, r.extend.max_len_m);
   if (!way.ok) return { ok: false, reason: way.reason };
-  const m = (r.extend.cost_m_k_per_100m * armyScale(world) * way.len) / 100;
+  const m = price(way.len);
   if (freeM(world.factions[f]) < m * RAIL_BEGIN) return { ok: false, reason: 'NO_BUDGET' };
   world.note(f, 'log.railJob', {}, 'info');
   return { ok: true, job: newJob(world, f, 'rail', way.pts, (r.extend.seconds_per_100m * way.len) / 100, { p: 0, m: 0 }, -1, stationId, place, m) };
@@ -263,8 +266,15 @@ export function paintRoad(world: World, a: V2, b: V2, w: number): void {
 
 /** Engineers wanted: one on a road, several on a railway (they work side by side, each adds his pace). */
 const CREW: Readonly<Record<TransportJobKind, number>> = { road: 1, rail: 4 };
-export const transportNeeds = (world: World): Need[] => (world.transport?.jobs ?? [])
-  .map((j) => ({ kind: j.kind, owner: j.owner, targets: [{ id: j.id, pos: jobFront(j) }], want: CREW[j.kind], reachM: ASSIGN_RADIUS_M }));
+/** (A torn line is mended before a new one is laid: its crew is taken from there. Nobody is sent to lay rails on ground the enemy holds: they wait until it is taken back.) */
+export function transportNeeds(world: World): Need[] {
+  const jobs = (world.transport?.jobs ?? []).filter((j) => j.kind !== 'rail' || enemyDistance(world, j.owner, jobFront(j)) > 0);
+  const torn = (f: number): boolean => jobs.some((j) => j.owner === f && mends(j));
+  return [...jobs.filter(mends), ...jobs.filter((j) => !mends(j))]
+    .map((j) => ({ kind: j.kind, owner: j.owner, targets: [{ id: j.id, pos: jobFront(j) }], want: laysTrack(j) && torn(j.owner) ? 1 : CREW[j.kind], reachM: ASSIGN_RADIUS_M }));
+}
+const mends = (j: TransportJob): boolean => j.kind === 'rail' && j.lineId >= 0;
+const laysTrack = (j: TransportJob): boolean => j.kind === 'rail' && j.lineId < 0;
 
 /** After the deal: who is on each job, for the snapshot and the panel. */
 export function noteJobWorkers(world: World): void {
@@ -399,8 +409,9 @@ function engineeringThink(world: World, f: Faction): string {
   const st = world.transport;
   if (!st) return 'eng.why.none';
   const open = st.jobs.filter((j) => j.owner === f.id);
-  if (open.some((j) => j.kind === 'rail')) return 'eng.why.busy';
-  if (!freeEngineer(world, f.id)) return 'eng.why.noEngineer';
+  if (open.some(mends)) return 'eng.why.busy';
+  // (those who lay new track can be called to a torn line)
+  if (!open.some(laysTrack) && !freeEngineer(world, f.id)) return 'eng.why.noEngineer';
   const cut = st.lines.find((l) => l.cut && stationOwner(world, st.stations[l.a]) === f.id && stationOwner(world, st.stations[l.b]) === f.id);
   if (cut && railRules(world) && startRailRepair(world, f.id, cut.id).ok) return 'eng.why.rail';
   const road = roadRules(world);
@@ -451,7 +462,9 @@ export function transportSecond(world: World): void {
   for (let i = st.jobs.length - 1; i >= 0; i--) {
     const j = st.jobs[i];
     const owner = world.factions[j.owner];
-    if (owner?.alive && world.time - j.workedAt <= STALE_S) continue;
+    // (new track ends with the station it leaves from, or the town it is for)
+    const lost = laysTrack(j) && (stationOwner(world, st.stations[j.fromStation]) !== j.owner || (j.toPlace >= 0 && world.objectives[j.toPlace].owner !== j.owner));
+    if (owner?.alive && !lost && world.time - j.workedAt <= STALE_S) continue;
     st.jobs.splice(i, 1);
     if (!owner?.alive) continue;
     // Review MEDIUM 7: say so, and give the stock back when not a metre was built.

@@ -7,7 +7,7 @@ import { haltTrainsAt } from './rail';
 import { arcOf, widthAtS } from './riverProfile';
 import { Ground } from './terrain';
 import type { Unit } from './types';
-import type { V2 } from './vec';
+import { dist, type V2 } from './vec';
 import type { World } from './world';
 
 /**
@@ -318,6 +318,11 @@ export function onBridgeDestroyed(world: World, i: number, attacker: number): vo
   if (s.kind === 'rail') {
     cutCrossing(world, i);
     haltTrainsAt(world, s.line, { x: s.x, z: s.z }, s.length / 2);
+    // (a railway gun on the span goes down with it)
+    for (const u of world.aliveUnits) if (u.railGun?.line === s.line && u.hp > 0 && u.setup === 'packed' && dist(u.pos, s) <= s.length / 2) {
+      u.y = world.terrain.heightAt(u.pos.x, u.pos.z);
+      applyDamage(world, u, u.hp, attacker, 'collapse');
+    }
     return;
   }
   cutCrossing(world, i);
