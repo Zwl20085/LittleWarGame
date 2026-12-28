@@ -242,7 +242,7 @@ export class VegetationArt implements TownTreeSink {
     }
     if (this.town.length > 0 && this.active.trees) {
       const used = new Set<string>(this.town.map((p) => p.sp));
-      this.townField = this.makeField(this.town, [...TREE_SPECIES, ...(this.tier.hedges ? HEDGE_SPECIES : [])].filter((s) => used.has(s)), 'town', this.townGeo);
+      this.townField = this.makeField(this.town, [...TREE_SPECIES, ...HEDGE_SPECIES].filter((s) => used.has(s)), 'town', this.townGeo);
     }
     this.dirty = true;
   }

@@ -47,11 +47,11 @@ describe('objective markers', () => {
   it('an arc is drawn only for a capture under way, and nothing is uploaded while nothing changes', () => {
     const { m, im: [, flags, , arcs] } = make();
     const cam = cameraOver(1500, 0);
-    (os[2] as { progress: Record<number, number> }).progress = { 1: 5 };
+    (os[2] as { progress: Record<number, number> }).progress = { 1: 3 };
     m.sync(os, factions, () => 10);
     m.cull(cam);
     expect(arcs.count).toBe(1);
-    expect((arcs.geometry.getAttribute('aFrac') as THREE.BufferAttribute).getX(0)).toBeCloseTo(0.5);
+    expect((arcs.geometry.getAttribute('aFrac') as THREE.BufferAttribute).getX(0)).toBeCloseTo(0.3);
     const v = flags.instanceMatrix.version;
     m.sync(os, factions, () => 10);
     m.cull(cam);
@@ -99,6 +99,31 @@ describe('merged water', () => {
   it('covers the same ground, the same way up, with a fraction of the triangles', () => {
     expect(few.index.length).toBeLessThan(full.index.length * 0.6);
     expect(area(few)).toBeCloseTo(area(full), 3);
+  });
+
+  it('keeps surface, depth, flow and shore distance where cells were merged', () => {
+    // Every vertex of the full sheet, interpolated in the merged triangle over it.
+    const worst = { y: 0, depth: 0, flow: 0, shore: 0 };
+    const V = (k: number, n: number): number => few.index[k + n];
+    for (let k = 0; k < few.index.length; k += 3) {
+      const [a, b, c] = [V(k, 0), V(k, 1), V(k, 2)];
+      const X = (v: number): number => few.position[v * 3], Z = (v: number): number => few.position[v * 3 + 2];
+      const den = (Z(b) - Z(c)) * (X(a) - X(c)) + (X(c) - X(b)) * (Z(a) - Z(c));
+      for (let v = 0; v < full.vertexCount; v++) {
+        const x = full.position[v * 3], z = full.position[v * 3 + 2];
+        const p = ((Z(b) - Z(c)) * (x - X(c)) + (X(c) - X(b)) * (z - Z(c))) / den, q = ((Z(c) - Z(a)) * (x - X(c)) + (X(a) - X(c)) * (z - Z(c))) / den;
+        if (p < -1e-6 || q < -1e-6 || p + q > 1 + 1e-6) continue;
+        const off = (d: 'position' | 'info' | 'flow', s: number, o: number): number => Math.abs(few[d][a * s + o] * p + few[d][b * s + o] * q + few[d][c * s + o] * (1 - p - q) - full[d][v * s + o]);
+        worst.y = Math.max(worst.y, off('position', 3, 1));
+        worst.depth = Math.max(worst.depth, off('info', 4, 0));
+        worst.flow = Math.max(worst.flow, off('flow', 2, 0), off('flow', 2, 1));
+        worst.shore = Math.max(worst.shore, off('info', 4, 2));
+      }
+    }
+    expect(worst.y).toBeLessThan(0.05);
+    expect(worst.depth).toBeLessThan(1);
+    expect(worst.flow).toBeLessThan(0.07);
+    expect(worst.shore).toBeLessThan(1.6);
   });
 
   it('leaves no gap: every edge inside the sheet belongs to two triangles', () => {

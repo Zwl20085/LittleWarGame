@@ -111,7 +111,8 @@ export class ObjectiveMarkers {
         const v = o.progress[k as unknown as number];
         if (v > best) { best = v; leader = Number(k); }
       }
-      const frac = leader >= 0 ? Math.min(1, best / captureSecondsOf(o)) : 0;
+      // (as stored, in single precision: else most values would never compare equal)
+      const frac = Math.fround(leader >= 0 ? Math.min(1, best / captureSecondsOf(o)) : 0);
       if (frac !== this.lastFrac[i]) {
         this.lastFrac[i] = frac;
         this.dirty = true;

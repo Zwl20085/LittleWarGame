@@ -208,7 +208,8 @@ export class WaterSurface {
       g.boundingSphere = indexedSphere(a.position, index);
       const mesh = new THREE.Mesh(g, mat);
       mesh.name = 'water';
-      mesh.renderOrder = 1;
+      // After the ground decals (1), all of them: scorch marks lie under every tile and in the screen copy.
+      mesh.renderOrder = 1.5;
       mesh.receiveShadow = true;
       mesh.onBeforeRender = beforeRender;
       this.tiles.push(mesh);

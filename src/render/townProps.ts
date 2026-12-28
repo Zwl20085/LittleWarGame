@@ -176,6 +176,13 @@ export interface TownTrees {
 
 let treeTiles: Tiles | null = null;
 let treePoints: TownTreePoint[] = [];
+/** The map's rail lines as segments (x0, z0, x1, z1): no tree or hedge stands on a track bed. */
+let railSegs: number[] = [];
+
+function onRails(x: number, z: number): boolean {
+  for (let k = 0; k < railSegs.length; k += 4) if (segDist(railSegs, k, x, z) < 4.5) return true;
+  return false;
+}
 let lastTrees: TownTrees = { points: [], tiles: new Map() };
 
 export function townTrees(): TownTrees {
@@ -191,6 +198,7 @@ const TREE_R = 2.2;
  */
 function greenery(f: Frame, x: number, z: number, scale: number, kind: TownTreeKind, draw: (g: Frame, gx: number, gz: number) => void): void {
   const w = f.point(x, 0, z);
+  if (onRails(w.x, w.z)) return;
   treePoints.push({ x: w.x, z: w.z, scale, kind });
   if (treeTiles) draw(frameAt(treeTiles.at(w.x, w.z), w.x, w.z, f.yaw), 0, 0);
   else draw(f, x, z);
@@ -199,6 +207,7 @@ function greenery(f: Frame, x: number, z: number, scale: number, kind: TownTreeK
 /** A tree at local (x, z) of frame f, trunk height `trunk`, crown radius r. */
 function tree(f: Frame, x: number, y: number, z: number, r: number, trunk: number, leaf: THREE.Color, kind: TownTreeKind): void {
   const w = f.point(x, 0, z);
+  if (onRails(w.x, w.z)) return;
   treePoints.push({ x: w.x, z: w.z, scale: Math.max(0.35, Math.min(1.7, r / TREE_R)), kind });
   const t = treeTiles ? frameAt(treeTiles.at(w.x, w.z), w.x, w.z, 0) : f;
   const [tx, tz] = treeTiles ? [0, 0] : [x, z];
@@ -319,7 +328,7 @@ function hedgeRun(f: Frame, x0: number, z0: number, x1: number, z1: number): voi
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
     const w = f.point(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t);
-    treePoints.push({ x: w.x, z: w.z, scale: 0.95 + 0.25 * hash(w.x, w.z, 71), kind: 'hedge' });
+    if (!onRails(w.x, w.z)) treePoints.push({ x: w.x, z: w.z, scale: 0.95 + 0.25 * hash(w.x, w.z, 71), kind: 'hedge' });
   }
 }
 
@@ -932,6 +941,7 @@ export function buildTownProps(t: Terrain, grids: readonly TownGrid[], ground: G
   const tiles = new Tiles(tile);
   treeTiles = new Tiles(tile);
   treePoints = [];
+  railSegs = (t.def.rails ?? []).flatMap((l) => l.pts.slice(1).flatMap((p, k) => [l.pts[k].x, l.pts[k].z, p.x, p.z]));
   propTiles = new Tiles(tile);
   propRecords = [];
   for (const g of grids) gridTown(tiles, t, g, ground);

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { generateMap } from '../src/sim/mapgen';
 import { Terrain } from '../src/sim/terrain';
 import { buildTownProps, townTrees } from '../src/render/townProps';
-import { townGrids } from '../src/render/townPlan';
+import { segDist, townGrids } from '../src/render/townPlan';
 import { buildSettlements } from '../src/render/settlements';
 
 describe('town trees go to the vegetation, with the 4.x ones kept apart', () => {
@@ -24,6 +24,12 @@ describe('town trees go to the vegetation, with the 4.x ones kept apart', () => 
     expect(new Set(trees.points.map((p) => p.kind)).size).toBeGreaterThan(1);
     // Garden shrubs go to the vegetation too (no 4.x blob left under the authored trees).
     expect(trees.points.some((p) => p.kind === 'yard' && p.scale < 0.4)).toBe(true);
+  });
+
+  it('plants nothing on a track bed', () => {
+    const rails = (t.def.rails ?? []).flatMap((l) => l.pts.slice(1).map((p, k) => [l.pts[k].x, l.pts[k].z, p.x, p.z]));
+    expect(rails.length).toBeGreaterThan(0);
+    expect(trees.points.filter((p) => rails.some((s) => segDist(s, 0, p.x, p.z) < 3))).toEqual([]);
   });
 
   it('draws the 4.x tree geometry in its own tiles, not in the props', () => {
