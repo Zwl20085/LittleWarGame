@@ -242,7 +242,34 @@ describe('the battery', () => {
     expect(b.out).toBe(true);
     const d = Math.hypot(b.spot!.x - 2600, b.spot!.z - 1500);
     expect(d).toBeGreaterThan(350);
-    expect(d).toBeLessThan(950);
+    expect(d).toBeLessThan(data.weapons.get('salvo_rocket')!.range);
+  });
+  it('keeps to the post it is on its way to while the crowd it goes for changes, and thinks again once it stands there ready', () => {
+    const us = battery(900);
+    const first = crowd(2900, 1500);
+    outNow(us);
+    const b = me.salvo!.by[salvosOf(world, 0)[0].id];
+    const post = { ...b.spot! };
+    for (const u of first) world.visibleTo[0].delete(u.id);
+    for (const u of crowd(2600, 600)) world.visibleTo[0].add(u.id);
+    for (const u of us) { u.pos = { x: 1200, z: u.pos.z }; u.setup = 'packed'; }
+    settle();
+    thinkSalvo(world, me);
+    expect(b.spot).toEqual(post);
+    // (there, and it finds nothing in reach)
+    for (const [i, u] of us.entries()) { u.pos = { x: post.x, z: post.z + (i - 1) * 30 }; u.setup = 'set'; u.moving = false; }
+    for (const u of world.aliveUnits) if (u.owner === 1) u.pos = { x: u.pos.x + 1200, z: u.pos.z };
+    settle();
+    thinkSalvo(world, me);
+    expect(b.spot).not.toEqual(post);
+  });
+  it('does not spend rockets on tanks alone', () => {
+    const us = battery();
+    outNow(us);
+    for (let i = 0; i < 6; i++) world.visibleTo[0].add(put(1, 'heavy_tank', 2200 + i * 10, 1500).id);
+    settle();
+    thinkSalvo(world, me);
+    expect(orders(us)).toBe(0);
   });
   it('waits in the city while nothing is known', () => {
     const us = battery(300, 1500);
@@ -297,7 +324,7 @@ describe('the player', () => {
     expect(orderSalvo(world, me, at).ok).toBe(true);
     thinkSalvo(world, me);
     expect(orders(us)).toBe(0);
-    expect(Math.hypot(b.spot!.x - 2200, b.spot!.z - 1500)).toBeLessThan(950);
+    expect(Math.hypot(b.spot!.x - 2200, b.spot!.z - 1500)).toBeLessThan(data.weapons.get('salvo_rocket')!.range);
   });
   it('his commands: the salvo, calling it off, the number of batteries; bad values are refused', () => {
     battery(300, 1500);

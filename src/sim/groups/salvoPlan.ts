@@ -81,8 +81,8 @@ export interface ArmRow {
 export const ARMS: Readonly<Record<SalvoArm, ArmRow>> = {
   salvo: {
     type: 'salvo_launcher', weapon: 'salvo_rocket', spreadM: 48, maxSpreadM: 85, beatenM: 62, loadedShare: 2 / 3, enemyM: 200, back: [0.6, 0.75, 0.9],
-    lossShare: 0.75, armourShare: 0.15, fullM: 45, noneM: 75, minGain: 0.6, minUnits: 0, aheadS: 20, sameM: 120, againS: 25,
-    footFrom: 3, footPerBattery: 6, most: 3, playerMost: 6, moreFrom: 3, start: 1,
+    lossShare: 0.75, armourShare: 0.05, fullM: 45, noneM: 75, minGain: 0.6, minUnits: 3, aheadS: 21, sameM: 120, againS: 25,
+    footFrom: 3, footPerBattery: 4, most: 4, playerMost: 6, moreFrom: 1, start: 1,
   },
   // (each truck a battery of its own: many of them, each at a target of its own)
   tactical: {
@@ -124,6 +124,8 @@ export const SALVO = {
   tries: 12,
   /** The houses of a town lie within this of its middle (m). */
   townM: 90,
+  /** An arm that takes less than this of a tank does not count tanks in a crowd (ArmRow.minUnits). */
+  armourCounts: 0.2,
   /** An order of the player's waits this long for a battery (s). */
   orderS: 300,
 } as const;
@@ -205,7 +207,7 @@ export function marksOf(world: World, f: number, row: Hits): Mark[] {
       if (u.hp <= 0 || u.fixed || u.rail?.stage === 'aboard' || !shellable(world, f, u)) continue;
       const steady = steadyWorth(u);
       const v = unitValue(u) * steady * (u.def.kind === 'vehicle' ? row.armourShare : row.lossShare) * (beforeMain(world.factions[f], u.pos, SALVO.mainM) ? SALVO.mainMul : 1);
-      if (v > 0) out.push({ pos: u.pos, v, n: u.primary ? steady : 0 });
+      if (v > 0) out.push({ pos: u.pos, v, n: u.primary && !(u.def.kind === 'vehicle' && row.armourShare < SALVO.armourCounts) ? steady : 0 });
     }
   }
   for (const { d, v } of dumpTargets(world, f)) out.push({ pos: d.pos, v: v * (beforeMain(world.factions[f], d.pos, SALVO.mainM) ? SALVO.mainMul : 1), n: DUMP_UNITS });
@@ -451,9 +453,12 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     const safe = t.spot !== null && enemyDistance(world, f.id, t.spot) >= row.enemyM * 0.6;
     const u = ours[0];
     const own = middle(ours);
+    /** It is on its way to a post or sets up there: it turns to another only when it stands there ready and finds nothing (what is in sight changes from second to second, and each turn costs it half a minute), or can no longer stand there. */
+    const depot = placeById(world, t.depot ?? '');
+    const bound = safe && ours.filter(ready).length < ours.length * SALVO.readyShare && !(depot && dist(t.spot!, depot.pos) < drawRadius(world, depot));
     const loaded = u.ammo + 1e-6 >= u.primary!.ammoCost;
     /** It has a place to fire at these from, or goes to one. */
-    const posted = (to: readonly Bin[], hits: (q: V2) => boolean): boolean => {
+    const posted = (to: readonly Bin[], stay: boolean, hits: (q: V2) => boolean): boolean => {
       const all = to.reduce((n, x) => n + x.v, 0);
       if (all <= 0) return safe;
       // (from where it is, when there is something worth a salvo: it does not drive on past it to a post farther away)
@@ -461,15 +466,15 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
         const here = standsAt(world, f, own, null, row.enemyM);
         if (here && dist(here, own) <= SALVO.gapM * 2 && ![...t.bad, ...othersAt(b, g.id)].some((x) => dist(x, here) < 100) && hits(here)) { go(b, t, here, headingTo(here, to[0].p)); return true; }
       }
-      if (safe && laysOnAny(world, arm, u, post, to)) return true;
+      if (stay || (safe && laysOnAny(world, arm, u, post, to))) return true;
       if (safe && ready(u) && covered(world, arm, to, t.spot!) > 0) t.bad = [...t.bad.slice(-5), t.spot!]; // (in range, and the way up is barred)
       const p = layPost(world, f, arm, u, at, to, [...t.bad, ...othersAt(b, g.id)]);
       if (!p || (safe && covered(world, arm, to, p) < all * SALVO.relayShare)) return false;
       go(b, t, p, headingTo(p, to[0].p));
       return true;
     };
-    if (guard && posted([sea.bin], (q) => laysOn(world, arm, u, q, sea.bin.p))) continue;
-    if (!posted(bs, (q) => bestAim(world, f, arm, b, ours, q, ms, (p) => laysOn(world, arm, u, q, p)) !== null) && !safe) goLoad(world, f, g.id, arm, b, t, at); // (nowhere to fire from: it waits in the city)
+    if (guard && posted([sea.bin], false, (q) => laysOn(world, arm, u, q, sea.bin.p))) continue;
+    if (!posted(bs, bound, (q) => bestAim(world, f, arm, b, ours, q, ms, (p) => laysOn(world, arm, u, q, p)) !== null) && !safe) goLoad(world, f, g.id, arm, b, t, at); // (nowhere to fire from: it waits in the city)
   }
 }
 
