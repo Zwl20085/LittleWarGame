@@ -41,7 +41,7 @@ import { TERRAIN_CHANGE_PAD_M, World } from './world';
  *   everywhere else the same thread, at once (labs, tests, headless wars, or where a second thread cannot be had).
  * Both do the same with the same data: the judgement ALWAYS runs on a copy (`StaffCopy`), a World with navigation grids and caches of its own,
  * brought up to the look by the ask alone. So the same seed gives the same war with and without the thread, and if the answer is not
- * there at the order the war waits for it (`staffWait`) and never goes on without.
+ * there at the order the war waits for it (`staffMissing`) and never goes on without.
  *
  * What the plan reads and the ask does not carry is wrong on the copy: who adds a reading adds it here (tests/staff61.test.ts
  * holds the judgements of short wars on the copy against those on the war itself: it finds what matters there, not everything).
@@ -113,13 +113,13 @@ export interface StaffDesk {
 
 /** What the copy has been told already of the things that seldom change. */
 interface Told { changes: number; bridges: number; cuts: number; collapsed: number; trenches: number; objectives: number; lines: number; readonly front: (FrontInfo | undefined)[] }
-interface Office { desk: StaffDesk; told: Told; readonly open: Map<number, { readonly tick: number; answer?: StaffAnswer }>; wake: (() => void) | null }
+interface Office { desk: StaffDesk; told: Told; readonly open: Map<number, { readonly tick: number; answer?: StaffAnswer }> }
 const offices = new WeakMap<World, Office>();
 const nothingTold = (): Told => ({ changes: 0, bridges: 0, cuts: 0, collapsed: 0, trenches: 0, objectives: -1, lines: -1, front: [] });
 
 /** Who judges for this war from now on (before its first look; without it: the same thread, on a copy of this world). */
 export function setStaff(world: World, desk: StaffDesk): void {
-  offices.set(world, { desk, told: nothingTold(), open: new Map(), wake: null });
+  offices.set(world, { desk, told: nothingTold(), open: new Map() });
 }
 
 function officeOf(world: World): Office {
@@ -138,7 +138,6 @@ export function askStaff(world: World, f: Faction, m: PlanMemory): void {
   o.open.set(f.id, job);
   o.desk.send(packAsk(world, f, m, o.told, o.desk.ownGround), (a) => {
     job.answer = a;
-    o.wake?.();
   });
 }
 
@@ -147,22 +146,12 @@ export function takeStaff(world: World, f: Faction): StaffAnswer | null {
   const o = offices.get(world);
   const job = o?.open.get(f.id);
   if (!o || !job) return null;
-  if (!job.answer) throw new Error('staff: the order came before the answer (staffWait was not asked)');
+  if (!job.answer) throw new Error('staff: the order came before the answer (staffMissing was not asked)');
   o.open.delete(f.id);
   return job.answer;
 }
 
-/**
- * Does the next tick need an answer that is not there yet? Then the promise of it: whoever steps a war whose staff is a thread of
- * its own waits for it before he steps on. `needs`: the sides that order at that tick (command6.commandWait).
- */
-export function staffWait(world: World, needs: (side: number) => boolean): Promise<void> | null {
-  if (!staffMissing(world, needs)) return null;
-  const o = offices.get(world)!;
-  return new Promise((resolve) => { o.wake = () => { if (staffMissing(world, needs)) return; o.wake = null; resolve(); }; });
-}
-
-/** Is an answer missing that one of these sides needs? */
+/** Is an answer missing that one of these sides needs? Then whoever steps a war whose staff is a thread of its own waits for it before he steps on (war.warWaits). `needs`: the sides that order at the next tick. */
 export function staffMissing(world: World, needs: (side: number) => boolean): boolean {
   const o = offices.get(world);
   if (!o) return false;
@@ -472,41 +461,6 @@ export function deskHere(world: World): StaffDesk {
 }
 
 // ------------------------------------------------------------------------------------------------ the thread
-
-export type ToStaff = { t: 'open'; config: MatchConfig } | { t: 'ask'; ask: StaffAsk };
-export type FromStaff = { t: 'answer'; answer: StaffAnswer } | { t: 'error'; message: string };
-
-/** The staff in a thread of its own. When the thread fails its work is done here from then on (the copy starts anew: what it is asked is the same,
- * but what it keeps by age, sight and the enemy's field, is fresh; so after a failure the war may differ from one without). */
-export function deskThere(worker: Worker, world: World, onFail: (message: string) => void): StaffDesk & { giveUp(why: string): void } {
-  const waiting = new Map<number, { ask: StaffAsk; done: (a: StaffAnswer) => void }>();
-  let here: StaffDesk | null = null;
-  const fail = (message: string): void => {
-    if (here) return;
-    onFail(message);
-    worker.terminate();
-    here = deskHere(world);
-    for (const { ask, done } of waiting.values()) here.send(ask, done);
-    waiting.clear();
-  };
-  worker.onmessage = (e: MessageEvent<FromStaff>) => {
-    const msg = e.data;
-    if (msg.t === 'error') { fail(msg.message); return; }
-    const w = waiting.get(msg.answer.side);
-    waiting.delete(msg.answer.side);
-    w?.done(msg.answer);
-  };
-  worker.onerror = (e) => fail(e.message);
-  return {
-    ownGround: true,
-    giveUp: fail,
-    send: (ask, done) => {
-      if (here) { here.send(ask, done); return; }
-      waiting.set(ask.side, { ask, done });
-      worker.postMessage({ t: 'ask', ask } satisfies ToStaff);
-    },
-  };
-}
 
 /** The copy in the thread (staff.worker.ts): made from the config as the match itself is. */
 export const openCopy = (base: GameData, config: MatchConfig, map?: MapDef): StaffCopy => new StaffCopy(matchData(base, config), config, undefined, map);

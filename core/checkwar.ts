@@ -1,7 +1,7 @@
 // One war in both cores: the same state after every tick, or where they part.
 //   core/run.sh checkwar [seconds] [sides] [seed] [medium|large] [open|fog] [both|ts|rs]
 // PLAYER=n: a player who orders n times a second at random. SNAP=n: what the page would get, compared every n ticks. APART=1: the staff of the Rust
-// core is a second instance. FULL=n: the whole state compared every n ticks. PROFILE: which build. WRITE=file: only what examples/native.rs starts from.
+// core is a second instance. WATCH=1: what a war without a screen tells (scripts/quickwar) as well. FULL=n: the whole state compared every n ticks. PROFILE: which build. WRITE=file: only what examples/native.rs starts from.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { type Core, STEP } from '../src/core/core';
 import { pack, unpack } from '../src/core/wire';
@@ -10,6 +10,7 @@ import { createMatch } from '../src/sim/sim';
 import { applySnapshot, type Snapshot } from '../src/sim/snapshot';
 import { openWar, takeResults, warCommand, warOpened, warOver, warSnapshot, warStep } from '../src/sim/war';
 import { makeMap, type World } from '../src/sim/world';
+import { WATCH, watchResult, watchSecond, watchWar } from '../scripts/quickwar/watched';
 import { differ, loadCore } from './differ';
 import { player } from './player';
 
@@ -84,5 +85,13 @@ for (let i = 1; i <= n; i++) {
     if (warOver(war)) { console.log(`over at ${i / 20} s:`, JSON.stringify(w.result)); break; }
   } else { if (war) war.match.world.fx.length = 0; core?.blind(); }
   if (i % 1200 === 0) { console.log(`${i / 20} s: ${war ? war.match.world.aliveUnits.length : ''} units, TypeScript ${(a / 1200).toFixed(2)}, Rust ${(b / 1200).toFixed(2)} ms/tick, ${core ? core.bytes / 2 ** 20 | 0 : 0} MiB${orders ? `, ${orders} orders, ${refused} refused` : ''}${c ? `, a snapshot ${(c / 1200 * every('SNAP')).toFixed(2)} ms` : ''}`); a = b = c = 0; }
+}
+if (war && core && every('WATCH')) {
+  const until = war.match.world.time + 30;
+  const x = watchWar(war, until, true, 10);
+  core.call('watch', until, true, 10);
+  for (;;) { const did = watchSecond(x, until); if (did !== core.call('watchSecond', until)) stop('one watches longer than the other'); if (did === WATCH.over) break; }
+  const d = differ(watchResult(x, 1), core.call('watchResult', 1), true, 'watched');
+  if (d.length) stop('they tell different things of it', d);
 }
 if (war && core) { const d = compare(war.match.world, core); console.log(`at the end: ${d.length} differences`); d.forEach((x) => console.log('  ', x)); if (d.length) process.exit(1); }

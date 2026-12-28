@@ -1,16 +1,18 @@
 // Translates what the entry functions reach.  node core/compile.mjs [--check]
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import ts from 'typescript';
 import { Compiler, fnDecl } from './emit';
 import { Ints } from './ints';
-import { root, SRC, Types } from './types';
+import { ours, root, Types } from './types';
 
 /** What the host calls (core/rust/src/lib.rs): the border of the core, and the map alone. */
-const ENTRIES = [...['openWar', 'warOpened', 'warCommand', 'warFlush', 'warWaits', 'warTick', 'warOver', 'warStep', 'warSkip', 'warRunTo', 'warSnapshot', 'takeResults', 'warForecast', 'takeAsks', 'answerStaff', 'staffHere', 'openStaff', 'judge'].map((n) => `sim/war:${n}`), 'sim/mapgen:generateMap'].join(',');
+const ENTRIES = [...['openWar', 'warOpened', 'warCommand', 'warFlush', 'warWaits', 'warTick', 'warOver', 'warStep', 'warSkip', 'warRunTo', 'warSnapshot', 'takeResults', 'warForecast', 'warAsked', 'takeAsks', 'answerStaff', 'staffHere', 'openStaff', 'judge'].map((n) => `sim/war:${n}`), 'sim/mapgen:generateMap', ...['watchWar', 'watchSecond', 'watchResult'].map((n) => `../scripts/quickwar/watched:${n}`)].join(',');
+const fileOf = (f: string): string => resolve(`${root}/src/${f}.ts`).replaceAll('\\', '/');
 const cfg = ts.parseJsonConfigFileContent(ts.readConfigFile(`${root}/tsconfig.json`, ts.sys.readFile).config, ts.sys, root);
 const entries = (process.env.ENTRY ?? ENTRIES).split(',').map((x) => x.split(':') as [string, string]);
 const t0 = Date.now();
-const program = ts.createProgram([...new Set(entries.map(([f]) => `${root}/src/${f}.ts`))], { ...cfg.options, noEmit: true });
+const program = ts.createProgram([...new Set(entries.map(([f]) => fileOf(f)))], { ...cfg.options, noEmit: true });
 const checker = program.getTypeChecker();
 const types = new Types(checker);
 /** Fields that are filled from the data files: nobody here knows what is written there. */
@@ -28,7 +30,7 @@ const visit = (sf: ts.SourceFile): void => {
   for (const s of sf.statements) {
     if ((ts.isImportDeclaration(s) && !s.importClause?.isTypeOnly || ts.isExportDeclaration(s)) && s.moduleSpecifier) {
       const m = checker.getSymbolAtLocation(s.moduleSpecifier)?.valueDeclaration;
-      if (m && ts.isSourceFile(m) && m.fileName.startsWith(SRC)) visit(m);
+      if (m && ts.isSourceFile(m) && ours(m.fileName)) visit(m);
     }
   }
   order.set(sf.fileName, [...order.values()].filter((v) => v >= 0).length);
@@ -44,7 +46,7 @@ do {
   g = new Compiler(checker, types, ints);
   made = [];
   for (const [f, n] of entries) {
-    const sf = program.getSourceFile(`${root}/src/${f}.ts`)!;
+    const sf = program.getSourceFile(fileOf(f))!;
     visit(sf);
     const s = checker.getExportsOfModule(checker.getSymbolAtLocation(sf)!).find((x) => x.name === n)!;
     made.push({ name: n, f: g.fn(fnDecl(s)!, n, sf.fileName, [], new Map()) });
@@ -64,8 +66,11 @@ for (const [m, l] of g.out) files.set(`${m}.rs`, `${head}use super::shapes::*;\n
 const seen = new Set<string>();
 const text = [...files.values()].join('\n');
 let shapes = `${head}use super::*;\nuse crate::shape;\n\n`;
-const byName = new Map([...types.shapes.values()].filter((s) => types.root(s) === s).map((s) => [s.name, s]));
+const named = () => new Map([...types.shapes.values()].filter((s) => types.root(s) === s).map((s) => [s.name, s]));
+let byName = named(), known = types.shapes.size;
 const want = (code: string): void => {
+  // (the fields of a shape written last may have named new ones)
+  if (types.shapes.size !== known) { known = types.shapes.size; byName = named(); }
   for (const [w] of code.matchAll(/\b[A-Za-z_]\w*\b/g)) {
     const s = byName.get(w);
     if (!s || seen.has(w)) continue;

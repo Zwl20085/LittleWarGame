@@ -95,6 +95,16 @@ impl Str {
     pub fn split(self, by: Str) -> Arr<Str> {
         Arr::of(self.0.s.split(&by.0.s).map(s).collect())
     }
+    pub fn code_at(self, i: f64) -> f64 {
+        self.0.s.encode_utf16().nth(i as usize).map_or(f64::NAN, |c| c as f64)
+    }
+    pub fn pad_start(self, n: f64, by: Str) -> Str {
+        let mut t = String::new();
+        while t.len() + self.0.s.len() < n as usize {
+            t.push_str(&by.0.s)
+        }
+        s(&(t + &self.0.s))
+    }
     pub fn char_at(self, i: f64) -> Str {
         self.slice(i, Some(i + 1.0))
     }
