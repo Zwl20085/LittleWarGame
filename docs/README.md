@@ -22,6 +22,7 @@ you found wrong; do not check the others.
 | Formulas; the last balance round | [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese); its number tables and section 6 are out of date, 11.4 is the plan |
 | Game rules as a player sees them | [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese); 2.1.1 wins over its older text |
 | Tactical template, upgrades, music | [TACTICAL_TEMPLATE.md](./TACTICAL_TEMPLATE.md), [UPGRADES.md](./UPGRADES.md), [MUSIC.md](./MUSIC.md) |
+| What each release up to 5.1 changed (6.x: the two READMEs) | [CHANGELOG.md](./CHANGELOG.md) |
 | Look and UI direction | [VISUAL_UX.md](./VISUAL_UX.md) (Chinese) |
 | Building a release, the updater | [UPDATER.md](./UPDATER.md) |
 | A performance or balance question | [PERFORMANCE.md](./PERFORMANCE.md), [LABS.md](./LABS.md) |
@@ -60,4 +61,5 @@ now under `archive/`, as are `AI_DESIGN.md` and `COMMAND_V2.md`.
 
 ## Media
 
-`media/` holds the images and clips used by the two READMEs.
+`media/` holds the images and clips used by the two READMEs. `scripts/readme-clips.mjs` films them again from real wars; what it
+films is listed in `scripts/readme-shots.mjs`.

@@ -1,0 +1,261 @@
+// Films the clips of the two READMEs from real wars. A war is played twice: the first time only its events are noted
+// (salvos, missiles, raids, ships' guns, fights: readme-notes.js); the second time the same seed is played again and filmed
+// at the best of them, on a clock the script steps, so a machine without a graphics card films as smoothly as a fast one.
+// What is filmed, and which clip is cut from which shots: readme-shots.mjs.
+//
+//   npm run build && node scripts/readme-clips.mjs [clip ...]
+//     --stills       one sheet with three pictures of every shot instead (media/readme/stills/): to look at the framing
+//     --war <name>   only the shots of this war (several wars can be filmed side by side), no cutting
+//     --cut          only cut the clips from the frames there are
+//
+// Notes and frames are kept in media/readme/ and used again: delete that folder after a change of the game.
+// Needs ffmpeg with libwebp. BROWSER_EXE names another browser than Playwright's own.
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { CLIPS, WARS } from './readme-shots.mjs';
+
+const args = process.argv.slice(2);
+const opt = (name, or) => (args.includes(name) ? args[args.indexOf(name) + 1] : or);
+const OUT = opt('--out', 'docs/media');
+const DIST = opt('--dist', 'dist');
+const onlyWar = opt('--war', null);
+const stills = args.includes('--stills');
+const wanted = args.filter((a, i) => !a.startsWith('--') && !['--war', '--out', '--dist'].includes(args[i - 1]));
+const TMP = 'media/readme';
+/** 20 frames a second: one tick of the simulation each, so nothing judders. */
+const FPS = 20;
+/** Seconds of war run before the first frame of a shot. */
+const LEAD = 0.5;
+const VIEW = { width: 1280, height: 720 };
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml' };
+const server = createServer(async (req, res) => {
+  const asked = decodeURIComponent(req.url.split('?')[0]);
+  const path = asked === '/' ? '/index.html' : asked;
+  try {
+    const body = await readFile(join(DIST, normalize(path)));
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+/** The page's clock under our hand: time moves, and animation frames run, only when we step. */
+const CLOCK = () => {
+  const realNow = performance.now.bind(performance);
+  const realRaf = window.requestAnimationFrame.bind(window);
+  let manual = false;
+  let at = 0;
+  let queue = [];
+  performance.now = () => (manual ? at : realNow());
+  window.requestAnimationFrame = (cb) => (manual ? queue.push(cb) : realRaf(cb));
+  window.__clock = {
+    hold() { if (!manual) { at = realNow(); manual = true; } },
+    step(ms) { at += ms; const q = queue; queue = []; for (const cb of q) cb(at); },
+  };
+};
+
+const { chromium } = await import('playwright').catch(() => import('playwright-core'));
+const browser = await chromium.launch({
+  ...(process.env.BROWSER_EXE ? { executablePath: process.env.BROWSER_EXE } : {}),
+  args: ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
+});
+
+async function open(war, lang) {
+  const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: 1 });
+  page.on('pageerror', (e) => console.error(`[${war.name}] ${e.message}`));
+  await page.addInitScript(CLOCK);
+  await page.addInitScript((l) => localStorage.setItem('lwg.lang', l), lang);
+  await page.goto(`${base}/?${war.query}`);
+  if (war.title) { // the title screen: its battle warms up by itself
+    await page.waitForTimeout(war.title * 1000);
+    await page.evaluate(() => window.__clock.hold());
+    return page;
+  }
+  await page.waitForFunction(() => window.__game?.host?.ready && window.__game.renderer.startReady && !window.__game.startOverlay, null, { timeout: 300000 });
+  await page.evaluate(() => {
+    const g = window.__game;
+    g.ctx.paused = true;
+    g.renderer.setQualityMode('high');
+    Object.defineProperty(g.renderer.effects, 'shake', { get: () => 0, set: () => undefined });
+    window.__clock.hold();
+  });
+  return page;
+}
+
+/** First time through: what happened, where and when. `notes.js` runs in the page after every half second of war. */
+async function notesOf(war) {
+  if (!war.until) return null;
+  const file = `${TMP}/${war.name}.json`;
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+  const page = await open(war, 'en');
+  await page.addScriptTag({ path: 'scripts/readme-notes.js' });
+  const t0 = Date.now();
+  const notes = await page.evaluate(async (until) => {
+    const g = window.__game;
+    const w = g.match.world;
+    while (w.time < until && !w.result) {
+      await g.fastForwardTo(w.time + 0.5);
+      window.__note(w);
+    }
+    return { events: window.__events, until: w.time, map: { w: w.terrain.width, d: w.terrain.depth, features: w.map.features, cities: w.map.cities } };
+  }, war.until);
+  await page.close();
+  writeFileSync(file, JSON.stringify(notes));
+  console.log(`[${war.name}] ${notes.until.toFixed(0)} s of war, ${notes.events.length} events, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  return notes;
+}
+
+const idle = (page) => page.waitForFunction(() => !window.__game || !window.__game.host.busy, null, { timeout: 60000, polling: 5 });
+
+/** A pointer to be seen in clips of the interface (the browser draws none into its pictures). */
+const POINTER = () => {
+  const el = document.createElement('div');
+  el.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 2l15 11-7 1 4 7-3 1.5-4-7-5 5z" fill="#fff" stroke="#111" stroke-width="1.4"/></svg>';
+  el.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;pointer-events:none';
+  document.body.append(el);
+  window.addEventListener('mousemove', (e) => { el.style.transform = `translate(${e.clientX - 4}px,${e.clientY - 2}px)`; }, true);
+};
+
+/** Film one shot into `dir`: the war stands at its time already. */
+async function film(page, war, shot, dir) {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  if (!war.title) await page.evaluate((s) => {
+    const g = window.__game;
+    const w = g.match.world;
+    const rig = g.renderer.rig;
+    const at = s.spot ? new Function('w', 'g', s.spot)(w, g) : s;
+    g.ctx.hudHidden = !s.hud;
+    g.hud.hiddenHint.style.visibility = 'hidden';
+    g.renderer.setDiorama(!s.ink);
+    g.renderer.day.hold = s.day ?? 0.8;
+    rig.minElevation = 12;
+    rig.lookAt(at.x, at.z);
+    rig.setZoom(s.zoom);
+    rig.setElevation(s.elev ?? 38);
+    rig.setYawGoal(s.yaw ?? at.yaw ?? rig.yaw);
+    const of = s.follow;
+    rig.follow = of ? () => { const p = of.plane ? w.planes.find((o) => o.id === of.plane) : w.units.get(of.unit); return p ? { x: p.pos?.x ?? p.x, z: p.pos?.z ?? p.z } : null; } : null;
+    rig.zoom = rig.zoomTarget;
+    rig.elevationDeg = rig.elevationGoal;
+    rig.yaw = rig.yawTarget;
+    // (standing still: shadows, art and ground of the new place arrive)
+    for (let i = 0; i < 6; i++) window.__clock.step(50);
+    g.host.unranTicks = 0;
+    g.acc = 0;
+    g.ctx.speed = s.speed ?? 1;
+    g.ctx.paused = false;
+  }, shot);
+  if (shot.acts) await page.evaluate(POINTER);
+  const lead = Math.round((shot.lead ?? LEAD) * FPS);
+  const n = Math.round(shot.secs * FPS);
+  const picks = stills ? [0, Math.floor(n / 2), n - 1] : null;
+  let mouse = { x: VIEW.width * 0.5, y: VIEW.height * 0.6 };
+  let k = 0;
+  for (let i = -lead; i < n; i++) {
+    await idle(page);
+    for (const a of shot.acts ?? []) {
+      const from = Math.round(a.at * FPS);
+      const steps = 14; // the pointer glides there, then clicks
+      if (i < from || i > from + steps) continue;
+      if (i === from) a.to = await page.evaluate((js) => { const p = new Function('g', 'w', js)(window.__game, window.__game.match.world); if (p instanceof Element) { const b = p.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } return p; }, a.on);
+      if (!a.to) continue;
+      const u = 1 - (1 - (i - from) / steps) ** 2;
+      if (i === from) a.was = mouse;
+      mouse = { x: a.was.x + (a.to.x - a.was.x) * u, y: a.was.y + (a.to.y - a.was.y) * u };
+      await page.mouse.move(mouse.x, mouse.y);
+      if (i === from + steps && !a.hover) await page.mouse.click(mouse.x, mouse.y);
+    }
+    await page.evaluate(([m, ms, draw]) => {
+      const rig = window.__game?.renderer.rig;
+      if (m && rig) {
+        if (m.yaw) { rig.yaw += m.yaw * ms / 1000; rig.setYawGoal(rig.yaw); }
+        if (m.zoom) rig.setZoom(rig.zoomTarget * m.zoom ** (ms / 1000));
+        if (m.x || m.z) { rig.target.x += (m.x ?? 0) * ms / 1000; rig.target.z += (m.z ?? 0) * ms / 1000; }
+      }
+      // (for the stills the frames between are simulated and not drawn; effects need a few drawn ones to build up)
+      if (window.__game) window.__game.renderSuspended = !draw;
+      window.__clock.step(ms);
+    }, [i >= 0 ? shot.move : null, 1000 / FPS, !picks || picks.some((p) => i <= p && i > p - 8)]);
+    if (i < 0 || (picks && !picks.includes(i))) continue;
+    await page.screenshot({ path: `${dir}/${String(k++).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 94 });
+  }
+  await idle(page);
+  if (!war.title) await page.evaluate(() => { window.__game.ctx.paused = true; });
+  if (stills) sheet(`${dir}/%04d.jpg`, `${TMP}/stills/${dir.split('/').pop()}.jpg`);
+}
+
+const ffmpeg = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: 'inherit' });
+const sheet = (from, to) => ffmpeg('-i', from, '-vf', 'scale=640:-1,tile=3x1', '-frames:v', '1', '-q:v', '3', to);
+const framesOf = (shot, lang) => `${TMP}/${stills ? 'peek' : 'frames'}/${shot}${lang === 'zh' ? '-zh' : ''}`;
+const SHOTS = new Map(WARS.flatMap((w) => Object.keys(w.shots).map((name) => [name, w])));
+const inLang = (shot) => (typeof SHOTS.get(shot).shots[shot] === 'object' && SHOTS.get(shot).shots[shot].hud) || SHOTS.get(shot).title;
+
+/** Cut a clip from the frames of its shots: parts are [shot, from second, seconds]. */
+function cut(clip) {
+  const langs = clip.parts.some(([s]) => inLang(s)) ? ['en', 'zh'] : ['en'];
+  for (const lang of langs) {
+    const dir = `${TMP}/cut-${clip.name}`;
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    let k = 0;
+    for (const [shot, from = 0, secs = Infinity] of clip.parts) {
+      const src = framesOf(shot, inLang(shot) ? lang : 'en');
+      const files = existsSync(src) ? readdirSync(src).sort().slice(Math.round(from * FPS), Math.round((from + secs) * FPS)) : [];
+      if (!files.length) { console.log(`${clip.name}: no frames of ${shot}`); return; }
+      for (const f of files) copyFileSync(`${src}/${f}`, `${dir}/${String(k++).padStart(4, '0')}.jpg`);
+    }
+    const name = `${OUT}/${clip.name}${lang === 'zh' ? '-zh' : ''}`;
+    if (clip.still) ffmpeg('-i', `${dir}/${String(k - 1).padStart(4, '0')}.jpg`, '-q:v', '3', `${name}.jpg`);
+    else {
+      ffmpeg('-framerate', String(FPS), '-i', `${dir}/%04d.jpg`, '-vf', `scale=${clip.width ?? 800}:-1:flags=lanczos`,
+        '-c:v', 'libwebp_anim', '-lossless', '0', '-quality', String(clip.quality ?? 55), '-compression_level', '4', '-loop', '0', `${name}.webp`);
+      console.log(`${name}.webp ${(statSync(`${name}.webp`).size / 1048576).toFixed(2)} MB, ${(k / FPS).toFixed(1)} s`);
+    }
+    rmSync(dir, { recursive: true });
+  }
+}
+
+const clips = CLIPS.filter((c) => !wanted.length || wanted.includes(c.name));
+const needed = new Set(clips.flatMap((c) => c.parts.map(([s]) => s)));
+mkdirSync(`${TMP}/stills`, { recursive: true });
+mkdirSync(OUT, { recursive: true });
+if (!args.includes('--cut')) {
+  for (const war of WARS) {
+    if (onlyWar && war.name !== onlyWar) continue;
+    const mine = Object.keys(war.shots).filter((s) => needed.has(s));
+    const todo = (lang) => mine.filter((s) => (lang === 'en' || inLang(s)) && (stills || !existsSync(framesOf(s, lang))));
+    if (!todo('en').length && !todo('zh').length) continue;
+    const notes = await notesOf(war);
+    for (const lang of ['en', 'zh']) {
+      if (lang === 'zh' && stills) continue;
+      const queue = [];
+      for (const name of todo(lang)) {
+        const s = typeof war.shots[name] === 'function' ? war.shots[name](notes) : war.shots[name];
+        if (s) queue.push([name, s]);
+        else console.log(`[${war.name}] ${name}: nothing of the kind in this war`);
+      }
+      if (!queue.length) continue;
+      queue.sort((a, b) => a[1].at - b[1].at);
+      const page = await open(war, lang);
+      for (const [name, s] of queue) {
+        const t0 = Date.now();
+        const at = war.title ? 0 : await page.evaluate(async (t) => { await window.__game.fastForwardTo(t); return window.__game.match.world.time; }, s.at - (s.lead ?? LEAD) * (s.speed ?? 1));
+        const t1 = Date.now();
+        await film(page, war, s, framesOf(name, lang));
+        console.log(`[${war.name}] ${name} at ${at.toFixed(1)} s${at > s.at ? ' (LATE: overlaps the shot before)' : ''}: ${((t1 - t0) / 1000).toFixed(0)} s to get there, ${((Date.now() - t1) / 1000).toFixed(0)} s to film`);
+      }
+      await page.close();
+    }
+  }
+}
+await browser.close();
+server.close();
+if (!stills && !onlyWar) for (const c of clips) cut(c);

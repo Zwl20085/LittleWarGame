@@ -1,4 +1,4 @@
-// Records cinematic gameplay clips from the game canvas (no HUD) for the trailer and README GIFs.
+// Records cinematic gameplay clips from the game canvas (no HUD) for the trailer (the README: readme-clips.mjs).
 // Usage: node scripts/capture.mjs [shotName ...]   (dev server must run on :5173)
 // Output: media/clips/<shot>.webm  (media/ is gitignored)
 import { chromium } from 'playwright-core';
