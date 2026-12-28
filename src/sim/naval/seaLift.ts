@@ -8,7 +8,7 @@ import type { World } from '../world';
 import { endTask, placeOf, setTask, toBerth } from './navalExec';
 import { arrived, halt, sail } from './seaNav';
 import { SEA_SUPPLY, board, dangersFor, shipCapacity } from './seaSupply';
-import { knownShips, ownWorth, shipWorth, type ShipTask } from './ships';
+import { forbidden, knownShips, ownWorth, shipWorth, type ShipTask } from './ships';
 
 /**
  * TROOPS OVER THE SEA (docs/ARCHIPELAGO_DESIGN.md 6): what a troop ship does with the battle group it carries. Whether there is a landing, whose and
@@ -35,6 +35,18 @@ export const SEA_LIFT = {
 export const landingStore = (group: number): string => `sea:${group}`;
 
 const own = (world: World, f: number, id: string): boolean => { const p = placeOf(world, id); return !!p && placeOwner(world, p) === f; };
+
+/** Hostile warships near troop ship `u` outweigh what is with it. */
+function outweighed(world: World, u: Unit): boolean {
+  let foes = 0;
+  for (const k of knownShips(world, u.owner)) if (k.u.primary && dist(k.pos, u.pos) <= SEA_LIFT.foeM) foes += shipWorth(k.u);
+  return foes > ownWorth(world, u.owner, u.pos, SEA_LIFT.foeM);
+}
+
+/** Back to the port, to try again from there: the ship is told by its task's end, and the group waits for the next chance. */
+export function putBack(world: World, d: SeaDuty): void {
+  d.stage = 'port'; d.since = world.time; d.ship = -1; d.goal = ''; d.held = false; d.port = false;
+}
 
 /** One second of a troop ship under way with a group (navalExec.shipSecond). */
 export function liftSecond(world: World, u: Unit, t: Extract<ShipTask, { kind: 'lift' }>): void {
@@ -64,6 +76,7 @@ export function liftSecond(world: World, u: Unit, t: Extract<ShipTask, { kind: '
     if (left === 0 && s.aboard.length === 0) { endTask(world, u); return; } // (nobody to take)
     const share = s.aboard.length / Math.max(1, s.aboard.length + left);
     if (left > 0 && !(share >= SEA_LIFT.sailShare && world.time - s.since > SEA_LIFT.waitS)) return;
+    if (!d.byPlayer && outweighed(world, u)) return; // (not out into their guns: she waits at the quay)
     // (who is left behind is of another group from now on: this one is where the ship is)
     const stay = g.members.map((id) => world.unitAlive(id)).filter((m): m is Unit => !!m && !s.aboard.includes(m.id));
     if (stay.length > 0) regroup(world, world.factions[f], stay, g.kind);
@@ -74,11 +87,7 @@ export function liftSecond(world: World, u: Unit, t: Extract<ShipTask, { kind: '
   if (d.stage === 'sail') {
     u.status = 'status.shipTroops';
     const togo = dist(u.pos, d.off);
-    if (togo > SEA_LIFT.goOnM && !d.byPlayer) {
-      let foes = 0;
-      for (const k of knownShips(world, f)) if (k.u.primary && dist(k.pos, u.pos) <= SEA_LIFT.foeM) foes += shipWorth(k.u);
-      if (foes > ownWorth(world, f, u.pos, SEA_LIFT.foeM)) { world.note(f, 'log.landingBack', {}, 'warn'); delete g.sea; endTask(world, u); return; }
-    }
+    if (togo > SEA_LIFT.goOnM && !d.byPlayer && outweighed(world, u)) { world.note(f, 'log.landingBack', {}, 'warn'); putBack(world, d); endTask(world, u); return; }
     if (d.port) {
       if (!own(world, f, d.goal)) { delete g.sea; endTask(world, u); return; }
       if (!toBerth(world, u, d.goal) || placeContested(world, placeOf(world, d.goal)!)) return;
@@ -92,7 +101,7 @@ export function liftSecond(world: World, u: Unit, t: Extract<ShipTask, { kind: '
       return;
     }
     if (togo > SEA_LIFT.offM) {
-      if ((arrived(u) || !s.goal || dist(s.goal, d.off) > 40) && !sail(world, u, d.off, dangersFor(world, f)) && togo > SEA_LIFT.goOnM) { delete g.sea; endTask(world, u); }
+      if ((arrived(u) || !s.goal || dist(s.goal, d.off) > 40) && !sail(world, u, d.off, dangersFor(world, f)) && !sail(world, u, d.off, forbidden(world, f)) && togo > SEA_LIFT.goOnM) { delete g.sea; endTask(world, u); }
       return;
     }
     halt(u);

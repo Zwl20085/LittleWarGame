@@ -371,7 +371,8 @@ function troopShip(): Omit<ShipModel, 'far'> {
 export function landingCraft(): { foot: THREE.BufferGeometry; wheels: THREE.BufferGeometry; band: THREE.BufferGeometry } {
   const shell = (): Kit => {
     const k = new Kit();
-    k.box(11, 0.5, 3.6, 0, 0.25, 0, C.dark);
+    // (the floor lies above the foam she makes)
+    k.box(11.4, 1.1, 3.6, 0.1, 0.55, 0, C.dark);
     for (const s of [1, -1]) { k.box(11.6, 1.9, 0.3, 0.2, 0.9, s * 1.9, C.steel); k.box(11.6, 0.18, 0.5, 0.2, 1.9, s * 1.9, C.hull); }
     // the ramp, leaning forward, and the engine box with the man at the wheel
     k.box(0.3, 2.5, 3.6, 6.2, 1.2, 0, C.hull, 0, 0, 0, -0.3);
@@ -381,9 +382,9 @@ export function landingCraft(): { foot: THREE.BufferGeometry; wheels: THREE.Buff
     return k;
   };
   const a = shell();
-  for (let i = 0; i < 5; i++) for (const z of [-1.1, 0, 1.1]) { const x = 3.9 - i * 1.4 + (z === 0 ? 0.4 : 0); a.box(0.5, 0.9, 0.6, x, 1.1, z, C.canvas); a.geo(sphereGeo(0.32, 8, 6), trs(x, 1.75, z), C.cargo); }
+  for (let i = 0; i < 5; i++) for (const z of [-1.1, 0, 1.1]) { const x = 3.9 - i * 1.4 + (z === 0 ? 0.4 : 0); a.box(0.5, 0.9, 0.6, x, 1.5, z, C.canvas); a.geo(sphereGeo(0.32, 8, 6), trs(x, 2.15, z), C.cargo); }
   const b = shell();
-  b.box(6, 1.4, 2.6, 1.2, 1.3, 0, C.cargo); b.box(3, 1, 2, 0.6, 2.4, 0, C.canvas); b.rod(0.12, 3.4, 6, 3.6, 2.4, 0, C.dark);
+  b.box(6, 1.4, 2.6, 1.2, 1.8, 0, C.cargo); b.box(3, 1, 2, 0.6, 2.9, 0, C.canvas); b.rod(0.12, 3.4, 6, 3.6, 2.9, 0, C.dark);
   const c = new Kit();
   c.box(0.2, 0.9, 2.6, -5.8, 1.5, 0, C.white); c.box(1.4, 0.1, 1.4, -5, 1.9, -0.7, C.white);
   return { foot: a.build(), wheels: b.build(), band: c.build() };

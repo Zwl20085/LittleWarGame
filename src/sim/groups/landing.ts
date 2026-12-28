@@ -1,6 +1,7 @@
 import { autoCommandActive } from '../directive';
 import { approach, laneFoes } from '../naval/seaLink';
 import { seaWay, nearestWater } from '../naval/seaNav';
+import { putBack } from '../naval/seaLift';
 import { byLand, portsOf } from '../naval/seaSupply';
 import { setTask as setShipTask } from '../naval/navalExec';
 import { forbidden, gunReach, harbourOf, homeWorks, isTroopShip, navyOf, shipWorth, shipsOf } from '../naval/ships';
@@ -189,7 +190,7 @@ function goOn(world: World, f: Faction, g: BattleGroup, d: SeaDuty, own: boolean
     if (d.byPlayer) { end(world, g); return; }
     if (turnTo(world, f, g, d)) return;
     if (d.stage === 'sail') world.note(f.id, 'log.landingOff', {}, 'warn');
-    d.stage = 'port'; d.since = world.time; d.ship = -1; d.goal = ''; d.held = false; d.port = false; // (the ship puts back: seaLift.ts)
+    putBack(world, d);
     return;
   }
   if (d.stage === 'assault') return;
