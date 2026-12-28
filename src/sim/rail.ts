@@ -501,5 +501,5 @@ export function pointAlong(pts: readonly V2[], cum: readonly number[], s: number
   return { x: pts[lo].x + (pts[hi].x - pts[lo].x) * t, z: pts[lo].z + (pts[hi].z - pts[lo].z) * t };
 }
 
-/** Is the unit aboard a train (hidden, carried; no thinking, moving or firing)? */
-export const aboard = (u: Unit): boolean => u.rail !== null && u.rail.stage === 'aboard';
+/** Is the unit carried, by a train or a ship (hidden) or by a landing craft (in the open): no thinking, moving or firing? */
+export const aboard = (u: Unit): boolean => u.rail !== null && (u.rail.stage === 'aboard' || u.rail.stage === 'craft');

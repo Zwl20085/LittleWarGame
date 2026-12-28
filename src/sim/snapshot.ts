@@ -200,7 +200,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
       ((SETUP_IDX[u.setup] & 3) << 8) | ((MORALE_IDX[u.moraleState] & 3) << 10) |
       ((BEHAVIOR_IDX[u.behavior] & 7) << 12) | ((TRUCK_IDX[u.truckState] & 3) << 15) |
       (u.ridingTankId != null ? (1 << 17) : 0) |
-      (u.combat ? COMBAT_STATES.indexOf(u.combat) << 18 : 0) | (u.coverKind ? COVER_KINDS.indexOf(u.coverKind) << 21 : 0);
+      (u.combat ? COMBAT_STATES.indexOf(u.combat) << 18 : 0) | (u.coverKind ? COVER_KINDS.indexOf(u.coverKind) << 21 : 0) | (u.rail?.stage === 'craft' ? 1 << 24 : 0);
     buf[o + F.target] = u.targetId ?? -1; buf[o + F.cargo] = u.cargo;
     buf[o + F.fort] = u.fortId ?? -1; buf[o + F.cover] = u.cover;
     buf[o + F.vseed] = u.vseed; buf[o + F.lastDamaged] = u.lastDamagedAt; buf[o + F.lastFired] = u.lastFiredAt;
@@ -321,7 +321,8 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     const movedBatch = multi && had && batchDist > 0.04 && batchDist < 45;
     u.moving = (fl & 1) !== 0 || movedBatch; u.routing = (fl & 2) !== 0; u.wavering = (fl & 4) !== 0; u.supplied = (fl & 8) !== 0; u.pathFailed = (fl & 32) !== 0; u.mounted = (fl & 64) !== 0;
     u.ridingTankId = (fl & (1 << 17)) !== 0 ? 1 : null;
-    u.rail = (fl & 128) !== 0 ? (u.rail ?? mirrorRide(u)) : null;
+    u.rail = (fl & (128 | (1 << 24))) !== 0 ? (u.rail ?? mirrorRide(u)) : null;
+    if (u.rail) u.rail.stage = (fl & 128) !== 0 ? 'aboard' : 'craft';
     u.moraleState = MORALE[(fl >> 10) & 3] ?? 'normal'; u.behavior = BEHAVIOR[(fl >> 12) & 7] ?? 'advance';
     u.targetId = buf[o + F.target] < 0 ? null : buf[o + F.target]; u.cargo = buf[o + F.cargo];
     u.truckState = TRUCK[(fl >> 15) & 3] ?? 'load'; u.fortId = buf[o + F.fort] < 0 ? null : buf[o + F.fort];

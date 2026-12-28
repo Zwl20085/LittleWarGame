@@ -5,13 +5,14 @@ import type { Faction, Place, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import { segDist } from '../works';
 import type { World } from '../world';
+import { hasTroops } from '../groups/landing';
 import { launch, placeOf, setTask } from './navalExec';
 import { approach } from './seaLink';
 import { SHORE, shoreMarks, type Mark } from './shore';
 import { nearestWater } from './seaNav';
 import { byLand, dangersFor, planLanes, portsOf } from './seaSupply';
 import { NAVAL_FIRE, ownNear } from './navalFire';
-import { batteryAgainst, forbidden, gunReach, harbourOf, homeWorks, isMerchant, isSupplyShip, isWarship, knownShips, navyOf, ownWorth, shipWorth, shipsOf, specOf, type KnownShip, type ShipOrder, type ShipType } from './ships';
+import { batteryAgainst, forbidden, gunReach, harbourOf, homeWorks, isMerchant, isSupplyShip, isTroopShip, isWarship, knownShips, navyOf, ownWorth, shipWorth, shipsOf, specOf, type KnownShip, type ShipOrder, type ShipType } from './ships';
 
 /**
  * THE FLEET COMMAND of a side (docs/NAVAL_DESIGN.md 2.5): which ships are built, and what each does. A ship keeps its task until the task is
@@ -19,7 +20,7 @@ import { batteryAgainst, forbidden, gunReach, harbourOf, homeWorks, isMerchant, 
  */
 export const FLEET = {
   /** Supply ships at most, destroyers and battleships at most. */
-  most: { supply_ship: 4, destroyer: 8, battleship: 4 } as Readonly<Record<ShipType, number>>,
+  most: { supply_ship: 4, troop_ship: 2, destroyer: 8, battleship: 4 } as Readonly<Record<ShipType, number>>,
   /** A ship goes home at this share of its strength or load, and stays until it is back at `fit`. */
   tired: 0.42, dryAmmo: 0.12, fit: 0.9,
   /** It gives battle when its side is worth this much of the enemy there, and breaks off below `flee`. */
@@ -29,6 +30,8 @@ export const FLEET = {
   escorts: 0.5,
   /** Shelling the land: the least worth of a mark (shore.ts) a ship is sent for, x `frontMul` where own troops are near; salvos at one place; how far a ship goes for troops (m). */
   shellWorth: { destroyer: 14, battleship: 14 } as Readonly<Record<string, number>>, frontMul: 1.7, frontM: 320, salvos: 14, shoreM: 1600,
+  /** From this game second on it keeps two troop ships. */
+  secondLiftS: 1200,
   blockadeWorth: 2,
   /** A port's working battery in a fight at sea, in destroyers; what a battleship gains by silencing one (as `shellWorth`). */
   batteryShips: 1.2, batteryWorth: 24,
@@ -51,6 +54,9 @@ export function nextShip(world: World, f: Faction): ShipType | null {
   if (may('supply_ship', (ports.length > 1 ? 1 : 0) + (cut > 0 ? 1 : 0) + (n.lanes.length > 1 && world.time > 900 ? 1 : 0))) return 'supply_ship';
   const foes = knownShips(world, f.id).reduce((a, k) => a + specOf(k.u).worth, 0);
   const own = shipsOf(world, f.id).reduce((a, u) => a + specOf(u).worth, 0);
+  // One troop ship when there are escorts and an army to land, a second one later (groups/landing.ts).
+  const troops = count(world, f, 'destroyer') < 2 || !hasTroops(world, f.id) ? 0 : world.time < FLEET.secondLiftS ? 1 : 2;
+  if (may('troop_ship', troops)) return 'troop_ship';
   // Two destroyers for the trade, then the battle fleet: a battleship to every two or three of them.
   const big = count(world, f, 'battleship');
   if (may('destroyer', Math.min(2 + 2 * big + (foes > own ? 1 : 0), FLEET.most.destroyer))) return 'destroyer';
@@ -192,6 +198,18 @@ function supplyShips(world: World, f: Faction, ships: readonly Unit[]): void {
   }
 }
 
+/** Troop ships without a landing: what is still aboard is put ashore at home, then they lie in port. */
+function troopShips(world: World, f: Faction, ships: readonly Unit[]): void {
+  for (const u of ships) {
+    const s = u.ship!;
+    if (s.player || (s.task.kind !== 'hold' && s.task.kind !== 'port')) continue;
+    const p = havenFor(world, f.id, u.pos);
+    if (!p) continue;
+    if (s.aboard.length > 0) setTask(world, u, { kind: 'unload', place: p.id });
+    else if (s.task.kind !== 'port' || s.task.place !== p.id) setTask(world, u, { kind: 'port', place: p.id });
+  }
+}
+
 /** Where a ship lies to shell `at`: the water nearest it from which its guns reach; out of the shot of batteries, unless there are ships enough to silence them; never under the guns of a home port, unless it is `his` order. */
 export function firingWater(world: World, u: Unit, at: V2, his = false): V2 | null {
   const r = (u.primary?.range ?? 0) * 0.88;
@@ -327,5 +345,6 @@ export function fleetSecond(world: World, f: Faction): void {
   planLanes(world, f);
   const own = shipsOf(world, f.id);
   supplyShips(world, f, own.filter(isSupplyShip));
+  troopShips(world, f, own.filter(isTroopShip));
   if (navyOf(f).auto) warships(world, f, own.filter(isWarship));
 }

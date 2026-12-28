@@ -119,6 +119,10 @@ export class InputController {
       this.ctx.issue({ type: 'groupTask', groupId: m.groupId, task: m.task, pos: p });
       this.ctx.renderer.orderMarker(p, m.task === 'attack' ? '#e08050' : '#7fb0d8');
     }
+    if (m.kind === 'landing') {
+      this.ctx.issue({ type: 'landing', pos: p, unitIds: [...this.ctx.renderer.units.selected] });
+      this.ctx.renderer.orderMarker(p, '#e08050');
+    }
     if (m.kind === 'attackMove') {
       const ids = [...this.ctx.renderer.units.selected];
       this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: 'attackMove', pos: p, queue: e.shiftKey });
@@ -401,6 +405,9 @@ export class InputController {
         break;
       case 'a':
         if (ids.length > 0 && !this.ctx.spectator) this.ctx.mode = { kind: 'attackMove' };
+        break;
+      case 'l':
+        if (ids.length > 0 && !this.ctx.spectator && this.ctx.match.world.map.sea && !ids.some((id) => this.ctx.match.world.unitAlive(id)?.ship)) this.ctx.mode = { kind: 'landing' };
         break;
       case 'h':
         if (ids.length) this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: 'hold' });

@@ -2,11 +2,13 @@ import { placeContested, placeOwner, stockCap } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
+import { groupById } from '../groups/battleGroups';
 import { SEA_NAV, arrived, halt, nearestWater, sail, type Danger } from './seaNav';
 import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
 import { indirectRow } from '../indirectTable';
 import { ownNear } from './navalFire';
 import { approach } from './seaLink';
+import { liftSecond } from './seaLift';
 import { SEA_TRADE, leaveMap, unloadTrade } from './seaTrade';
 import { BATTERY, forbidden, harbourOf, navyOf, type ShipTask } from './ships';
 
@@ -63,13 +65,21 @@ function roads(world: World, u: Unit, id: string): V2 | null {
   return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24);
 }
 
+/** The port at whose berth ship `u` wants to lie (null: at none). */
+function waitsAt(world: World, u: Unit): string | null {
+  const t = u.ship!.task;
+  if (t.kind !== 'lift') return t.kind === 'load' || t.kind === 'unload' || t.kind === 'trade' ? t.place : null;
+  const d = groupById(world, t.group)?.sea;
+  return !d ? null : d.stage === 'gather' ? d.from : d.port && d.stage === 'sail' ? d.goal : null;
+}
+
 /** May ship `u` go to the berth of port `id` (one ship at a time: who came to it first)? */
 function berthFree(world: World, u: Unit, id: string): boolean {
   const h = harbourOf(world, id)!;
   for (const o of world.ships) {
     if (o === u || o.hp <= 0) continue;
     if (dist(o.pos, h.berth) < NAVAL_EXEC.berthM + 20) return false;
-    if (o.owner !== u.owner || !o.ship || (o.ship.task.kind !== 'load' && o.ship.task.kind !== 'unload' && o.ship.task.kind !== 'trade') || o.ship.task.place !== id) continue;
+    if (o.owner !== u.owner || !o.ship || waitsAt(world, o) !== id) continue;
     const his = o.ship.cameAt ?? Infinity;
     const mine = u.ship!.cameAt ?? Infinity;
     if (his < mine || (his === mine && o.id < u.id)) return false;
@@ -78,7 +88,7 @@ function berthFree(world: World, u: Unit, id: string): boolean {
 }
 
 /** Brings `u` to the berth of `id`; true when it lies there. */
-function toBerth(world: World, u: Unit, id: string): boolean {
+export function toBerth(world: World, u: Unit, id: string): boolean {
   const h = harbourOf(world, id)!;
   if (dist(u.pos, h.berth) < NAVAL_EXEC.waitingM) u.ship!.cameAt ??= world.time;
   if (dist(u.pos, h.berth) < NAVAL_EXEC.berthM) { if (arrived(u)) return true; return u.speedNow < 1.5; }
@@ -175,6 +185,9 @@ export function shipSecond(world: World, u: Unit): void {
       else if (take <= 0.01 && !dry && s.called.length === 0) endTask(world, u);
       return;
     }
+    case 'lift':
+      liftSecond(world, u, t);
+      return;
     case 'haul': {
       u.status = 'status.shipHauling';
       if (!holds(world, f, t.dest) || (!s.player && approach(world, f, f, t.dest) === 2)) {

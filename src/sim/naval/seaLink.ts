@@ -2,6 +2,7 @@ import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { placeOwner } from '../settlements';
+import { dumpsOf } from '../supplyDumps';
 import { gunReach, harbourOf, homeWorks, isSupplyShip, knownShips, ownWorth, shipWorth } from './ships';
 
 /**
@@ -76,7 +77,7 @@ export function seaLink(world: World, subject: number, viewer: number, place: st
   return 2;
 }
 
-/** The pieces of ground without a way home by land (`compAt`: the component at a point, -1 none) that a port with an open lane feeds. */
+/** The pieces of ground without a way home by land (`compAt`: the component at a point, -1 none) that a port with an open lane feeds, or the stores a landing brought ashore (seaLift.ts) while they last. */
 export function fedBySea(world: World, subject: number, viewer: number, home: number, compAt: (p: V2) => number): ReadonlySet<number> {
   const out = new Set<number>();
   for (const h of world.map.sea?.harbours ?? []) {
@@ -85,6 +86,11 @@ export function fedBySea(world: World, subject: number, viewer: number, home: nu
     if (!p || !o || o.owner !== subject || o.contested) continue;
     const c = compAt(p.pos);
     if (c >= 0 && c !== home && !out.has(c) && seaLink(world, subject, viewer, h.place) < 2) out.add(c);
+  }
+  for (const d of dumpsOf(world)) {
+    if (d.owner !== subject || d.stock < 1 || !d.key.startsWith('sea:')) continue;
+    const c = compAt(d.pos);
+    if (c >= 0 && c !== home) out.add(c);
   }
   return out;
 }

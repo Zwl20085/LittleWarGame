@@ -159,7 +159,7 @@ export function board(world: World, ship: Unit, u: Unit): void {
   u.moving = false;
 }
 
-/** The trucks aboard drive off at the quay of `place`. */
+/** The trucks (or the troops) aboard go off at the quay of `place`. Returns how many trucks they were. */
 export function landTrucks(world: World, ship: Unit, place: string): number {
   const s = ship.ship!;
   const h = harbourOf(world, place)!;
@@ -179,7 +179,7 @@ export function landTrucks(world: World, ship: Unit, place: string): number {
     u.dest = null;
     u.path = [];
     u.thinkAt = 0;
-    n++;
+    if (isSupplyTruck(u.def)) n++;
   });
   s.aboard = [];
   return n;

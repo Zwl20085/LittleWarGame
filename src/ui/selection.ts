@@ -1,6 +1,7 @@
 import { LEVELS } from '../sim/orderPriority';
 import { shipCapacity } from '../sim/naval/seaSupply';
-import { isMerchant, isSupplyShip, isWarship } from '../sim/naval/ships';
+import { groupOf } from '../sim/groups/battleGroups';
+import { isMerchant, isSupplyShip, isTroopShip, isWarship } from '../sim/naval/ships';
 import { aliveMembers } from '../sim/formulas';
 import { packRounds, roundsMax, type RoundKind } from '../sim/rounds';
 import { tows } from '../sim/tow';
@@ -68,7 +69,7 @@ export class SelectionPanel {
     }
     this.el.style.display = '';
     const units = sel.length > 0 ? sel : [enemy!];
-    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.ship ? [Math.round(u.ship.sp), u.ship.aboard.length, u.ship.player, u.ship.task.kind] : 0, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.orderLevel, [bodyLabel(this.ctx.match.world, u), bodyOrder(this.ctx.match.world, u)], u.routing, u.moraleState, packRounds(u) + (u.noTow ? 1024 : 0)]));
+    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.ship ? [Math.round(u.ship.sp), u.ship.aboard.length, u.ship.player, u.ship.task.kind] : 0, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.orderLevel, [bodyLabel(this.ctx.match.world, u), bodyOrder(this.ctx.match.world, u), groupOf(w, u)?.sea?.stage, groupOf(w, u)?.sea?.held], u.routing, u.moraleState, packRounds(u) + (u.noTow ? 1024 : 0)]));
     if (sig === this.sig) return;
     this.sig = sig;
     this.el.innerHTML = '';
@@ -120,6 +121,7 @@ export class SelectionPanel {
     const s = u.ship!;
     const kv = (label: string, v: string, cls = ''): HTMLElement => h('div', { class: 'kv' }, h('span', {}, label), h('b', { class: cls }, v));
     if (isSupplyShip(u)) this.el.append(this.meter(t('ship.cargo'), s.sp, shipCapacity(w)), kv(t('ship.trucks'), String(s.aboard.length)));
+    if (isTroopShip(u)) this.el.append(kv(t('ship.men'), String(s.aboard.length)));
     if (s.task.kind === 'trade') this.el.append(this.meter(t('ship.goods'), s.task.left * 100, 100));
     const to = s.task.kind === 'haul' ? s.task.dest : s.task.kind === 'port' || s.task.kind === 'unload' || s.task.kind === 'blockade' || s.task.kind === 'trade' ? s.task.place : s.task.kind === 'load' ? s.task.dest : null;
     if (to) this.el.append(kv(t('ship.to'), objectiveLabel(w, to)));
@@ -137,7 +139,7 @@ export class SelectionPanel {
         h('button', { class: 'btn', onclick: () => order('hold') }, t('ship.stop')),
         h('button', { class: 'btn', onclick: () => order('retreat') }, t('ship.home')),
         h('button', { class: 'btn primary', onclick: () => order('resume') }, t('ship.free'))),
-      h('div', { class: 'hint' }, t(units.every(isSupplyShip) ? 'ship.hintSupply' : 'ship.hintWar')));
+      h('div', { class: 'hint' }, t(units.every(isSupplyShip) ? 'ship.hintSupply' : units.every(isTroopShip) ? 'ship.hintTroops' : 'ship.hintWar')));
   }
 
   private multi(units: Unit[]): void {
@@ -163,6 +165,18 @@ export class SelectionPanel {
     return [h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'holdRockets', unitIds: own.map((u) => u.id), on }) }, t(on ? 'cmd.holdRockets' : 'cmd.freeRockets'))];
   }
 
+  /** The battle group of those selected: send it over the sea, or call that off. */
+  private landingButton(ids: number[]): HTMLElement[] {
+    const w = this.ctx.match.world;
+    if (!w.map.sea || !w.ships.some((u) => u.owner === this.ctx.playerId && u.hp > 0 && isTroopShip(u))) return [];
+    const g = ids.map((id) => w.unitAlive(id)).map((u) => (u && u.owner === this.ctx.playerId ? groupOf(w, u) : null)).find((q) => q && (q.kind === 'infantry' || q.kind === 'armour'));
+    if (!g) return [];
+    if (!g.sea) return [h('button', { class: 'btn', onclick: () => (this.ctx.mode = { kind: 'landing' }) }, t('cmd.land'))];
+    const off = g.sea.stage === 'gather' || g.sea.stage === 'sail';
+    return [h('div', { class: 'kv' }, h('span', {}, t('sel.landing')), h('b', {}, t(g.sea.held && g.sea.stage === 'ashore' ? 'landing.held' : `landing.${g.sea.stage}`))),
+      ...(off ? [h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'callOffLanding', groupId: g.id }) }, t('landing.cancel'))] : [])];
+  }
+
   /** Towed guns among those selected: forbid the truck, or allow it again. */
   private towButton(ids: number[]): HTMLElement[] {
     const w = this.ctx.match.world;
@@ -185,6 +199,7 @@ export class SelectionPanel {
         h('button', { class: 'btn primary', onclick: () => order('resume') }, t('cmd.resume'))),
       ...this.holdButton(ids),
       ...this.towButton(ids),
+      ...this.landingButton(ids),
       h('div', { class: 'hint' }, t('cmd.hint')),
     );
   }

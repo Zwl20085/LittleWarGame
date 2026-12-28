@@ -190,7 +190,8 @@ export interface Unit {
  * naval/seaSupply.board): `aboard` from the quay to the quay, no stations, `trainId` = -(id of the ship).
  */
 export interface RailRide {
-  stage: 'toStation' | 'waiting' | 'aboard';
+  /** `craft`: in a landing craft on its way from the ship to the beach (naval/seaLift.ts): in the open, to be seen and shot at. */
+  stage: 'toStation' | 'waiting' | 'aboard' | 'craft';
   readonly from: number;
   readonly to: number;
   /** Final destination (updated when a new order arrives while aboard). */

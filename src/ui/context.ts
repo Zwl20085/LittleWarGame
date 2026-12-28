@@ -11,6 +11,8 @@ import type { V2 } from '../sim/vec';
 export type InputMode =
   | { kind: 'normal' }
   | { kind: 'attackMove' }
+  /** The coast where the selected battle group is to land (sim/groups/landing.ts). */
+  | { kind: 'landing' }
   /** 6.0 battle groups: a task of the selected group waits for its place on the map (ui/groupsPanel.ts). */
   | { kind: 'groupTask'; groupId: number; task: 'hold' | 'attack' | 'reserve' | 'withdraw' }
   /**

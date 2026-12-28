@@ -185,7 +185,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       if (!u || u.hp <= 0) continue;
       v += unitValue(u) * fireShare(world, u); // (who has no round left attacks nobody and holds nothing: groupAmmo.ts)
       units++;
-      if (!g.task?.byPlayer && (g.kind === 'infantry' || g.kind === 'armour')) force.push(u);
+      if (!g.task?.byPlayer && !g.sea && (g.kind === 'infantry' || g.kind === 'armour')) force.push(u);
     }
     worthOf.set(g.id, v);
     value += v;
@@ -316,7 +316,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     // (who can help: whoever is not held where he is by a fight, or stands at the capital already)
     // (… or, whatever it is, at the post itself. Raiders come for a siege alone, guns and guards for nothing, and the player's groups go where he says:
     // counted as help, they kept the alarm from ringing)
-    const comes = (g: BattleGroup): boolean => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer;
+    const comes = (g: BattleGroup): boolean => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer && !g.sea;
     const near = groups.filter((g) => dist(g.centre, hqAt) <= FORCE_IN.homeDepthM || (comes(g) && (dist(g.centre, hqAt) <= homeM || (g.state !== 'engaged' && g.state !== 'cut' && g.state !== 'spent'))));
     const lost = (by: readonly BattleGroup[]): boolean => homeRace(now, by.map((g) => ({ t: arrive(g, hqAt), worth: worthOf.get(g.id) ?? 0 })), BODY_UNITS);
     let there = 0; // (what stands in the circle of the command post, able to fight)
@@ -408,7 +408,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     for (const r of placed) if (r.p && Math.abs(r.p.x - g.area.a.x) <= far && Math.abs(r.p.z - g.area.a.z) <= far && onIt(r.p, g) && who(r.p)) { n++; v += r.v; x += r.p.x * r.v; z += r.p.z * r.v; }
     return { n, v, pos: v > 0 ? { x: x / v, z: z / v } : null };
   };
-  const mans = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && g.state !== 'spent' && g.state !== 'cut');
+  const mans = groups.filter((g) => !g.sea && (g.kind === 'infantry' || g.kind === 'armour') && g.state !== 'spent' && g.state !== 'cut');
   const open0 = keepEntered(m.entered ?? {}, events as readonly StretchEvent[], [], () => false, world.time);
   const onOpen = (p: V2): boolean => Object.values(open0).some((e) => onIt(p, e));
   const came = Object.values(led).filter((r) => r.p && r.in && (lies.get(r) ?? 0) < 0 && facesUs(r.p) && !onOpen(r.p)).map((r) => r.p!);
@@ -451,7 +451,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const placesOf = new Map<number, number>();
   // (a) THE PRICE OF AN ENTRY: what the defender can bring to it in the time our approach takes — the enemy known
   // within `entryM` of the ground before it, widened by `reachShare` of the way our nearest groups have to it.
-  const freeG = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer);
+  const freeG = groups.filter((g) => !g.sea && (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer);
   // His units entered at ANOTHER stretch of ours are needed there (what our line holds cannot come), so they are not in
   // the price unless they stand within `entryM` already.
   // THE COMMAND POST IS A FLOOR OF THE PLAN IN PEACE TOO: it asks for the least body that comes through unreported (rearAnswer
@@ -831,7 +831,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const worthAt = (p: V2): number => { let n = 0; for (let i = 0; i < placedV.length; i++) if (placedWithin(i, p, FORCE_IN.takeAtM)) n += placedV[i]; return n; };
   const allTakes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner })).filter((o) => o.owner < 0 && m.op?.option.id !== o.id /* (the effort goes for it) */).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((o) => ({ id: o.id, pos: { ...o.pos } })).concat(walkIns).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((t) => ({ ...t, far: rivals.some((at) => dist(at, t.pos) < dist(hq, t.pos)), enemy: worthAt(t.pos) }));
   // (A PLACE NOBODY HAS A WAY TO RESTS, whatever the reason: no bridge, a bridge blown. It is back when the nav grid says so)
-  const goers = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && g.members.length > 0);
+  const goers = groups.filter((g) => !g.sea && (g.kind === 'infantry' || g.kind === 'armour') && g.members.length > 0);
   const noWay = goers.length === 0 ? [] : allTakes.filter((o) => !goers.some((g) => wayTo(world, g, { a: o.pos, b: o.pos, depthM: 0 }))).map((o) => o.id);
   const takes = allTakes.filter((o) => !noWay.includes(o.id));
   // the ground he has entered, each with who stands on it and who marches to it, and when he is there. (Not who stands opposite: an attack walks
@@ -887,7 +887,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   let held = stretches.filter((s) => s.id < 0 || !abroad(ids.indexOf(s.id)));
   const lead = leading(f);
   if (lead.kind === 'contract') {
-    const width = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut').reduce((n, g) => n + frontage(g), 0);
+    const width = groups.filter((g) => !g.sea && (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut').reduce((n, g) => n + frontage(g), 0);
     m.line = contractLine(held, hq, width, FORCE.reserveShare * style.reserve, m.line);
     held = layOnLine(held, m.line, hq);
   } else delete m.line;
@@ -1054,7 +1054,7 @@ export function orderForce(world: World, f: Faction): void {
  */
 export function sizeArrow(world: World, f: Faction, tail: V2, tip: V2, free: (g: BattleGroup) => boolean = (g) => !g.task?.byPlayer): BattleGroup[] {
   const enemy = strengthAt(world, f.id, tip, 600);
-  const cand = groupsOf(world, f.id).filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && free(g as BattleGroup) && g.state !== 'spent' && g.state !== 'cut' && g.members.length > 0)
+  const cand = groupsOf(world, f.id).filter((g) => !g.sea && (g.kind === 'infantry' || g.kind === 'armour') && free(g as BattleGroup) && g.state !== 'spent' && g.state !== 'cut' && g.members.length > 0)
     .sort((p, q) => dist(p.centre, tail) - dist(q.centre, tail) || p.id - q.id);
   const out: BattleGroup[] = [];
   let got = 0;

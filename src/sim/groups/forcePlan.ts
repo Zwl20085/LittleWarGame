@@ -500,6 +500,16 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       keyed.push([g, `salvo:${s?.spotId ?? 0}`, need({ key: '', kind: 'reserve', area: { a: { ...at }, b: { ...at }, depthM: 60 }, facing: s?.facing ?? 0, level: 1, why: 'plan.salvo' })]);
       continue;
     }
+    if (g.sea) {
+      // A LANDING (landing.ts): to the quay, then from the beach against its goal, then it holds what it took. No row counts it.
+      const d = g.sea;
+      const facing = Math.atan2(d.to.z - d.beach.z, d.to.x - d.beach.x);
+      const spot = (p: V2, m: number): Area => ({ a: { ...p }, b: { ...p }, depthM: m });
+      keyed.push(d.stage === 'gather' || d.stage === 'sail' ? [g, `embark:${g.id}`, need({ key: '', kind: 'reserve', area: spot(d.quay, 60), facing, level: 1, why: 'plan.embark' })]
+        : d.held ? [g, `landed:${g.id}`, need({ key: '', kind: 'hold', area: spot(d.to, 200), facing, level: 2, why: 'plan.landed' })]
+          : [g, `landing:${g.id}`, need({ key: '', kind: 'attack', area: spot(d.to, FORCE.attackDepthM), facing, axis: [{ ...d.beach }, { ...d.to }], level: 2, why: 'plan.landing' })]);
+      continue;
+    }
     free.push(g);
   }
   const guns = free.filter((g) => g.kind === 'artillery');
@@ -2164,7 +2174,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // once it is full, and with less weight it waited as long as the effort lost anybody)
   const refill = new Map<number, number>();
   const worn = new Set(groups.filter((g) => g.state === 'spent' || refit[g.id]).map((g) => g.id));
-  for (const [id, t] of tasks) refill.set(id, worn.has(id) ? FORCE.refillMain : t.kind === 'attack' && t.level >= 2 ? FORCE.refillMain : t.kind === 'exploit' || ((t.kind === 'hold' || t.kind === 'block') && t.level >= 2) ? FORCE.refillHot : t.kind === 'garrison' ? FORCE.refillGuard : 1);
+  const atSea = new Set(groups.filter((g) => g.sea).map((g) => g.id)); // (nobody can come after them)
+  for (const [id, t] of tasks) refill.set(id, atSea.has(id) ? 0 : worn.has(id) ? FORCE.refillMain : t.kind === 'attack' && t.level >= 2 ? FORCE.refillMain : t.kind === 'exploit' || ((t.kind === 'hold' || t.kind === 'block') && t.level >= 2) ? FORCE.refillHot : t.kind === 'garrison' ? FORCE.refillGuard : 1);
   // (WHO COULD RAID AS WELL: an effort is under way, it and the reserve have what they want, and a row has fast groups beyond its own need)
   delete m.over;
   m.short = !op || firstNeeds.some((n) => n.got < n.want - slack);

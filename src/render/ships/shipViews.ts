@@ -7,7 +7,7 @@ import { dist } from '../../sim/vec';
 import type { World } from '../../sim/world';
 import type { ScreenOverlay } from '../screenOverlay';
 import { hardwareSurface } from '../hardwareSurface';
-import { coastalGun, homeGun, shipModel, type ShipModel } from './shipModels';
+import { coastalGun, homeGun, landingCraft, shipModel, type ShipModel } from './shipModels';
 import { drawAnchor, drawShipGlyph } from './shipGlyph';
 
 /** Radians a second a turret trains. */
@@ -46,6 +46,8 @@ interface GunView { readonly group: THREE.Group; readonly gun: THREE.Mesh; yaw: 
 /** The heavy guns of a home port: their bases stand, the guns train together. */
 interface HeavyRow { readonly group: THREE.Group; readonly guns: THREE.InstancedMesh }
 const ONE = new THREE.Vector3(1, 1, 1);
+/** So many landing craft are drawn at most. */
+const CRAFT_MOST = 96;
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const turn = (from: number, to: number, step: number): number => from + Math.max(-step, Math.min(step, wrap(to - from)));
@@ -106,6 +108,10 @@ export class ShipViews {
   private readonly level: number;
   private readonly v3 = new THREE.Vector3();
   private readonly P = { x: 0, y: 0 };
+  /** The landing craft (units whose `rail` is at stage `craft`): made when the first is seen. */
+  private craft: { readonly foot: THREE.InstancedMesh; readonly wheels: THREE.InstancedMesh; readonly band: THREE.InstancedMesh } | null = null;
+  private afloat = new Map<number, { x: number; z: number }>();
+  private readonly tint = new THREE.Color();
   private readonly m4 = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly euler = new THREE.Euler();
@@ -202,6 +208,52 @@ export class ShipViews {
     }
     this.sink(dt);
     this.coast(dt, near);
+    this.boats(alpha, dt, playerId, fogOn);
+  }
+
+  /** Whoever is on the way to a beach is drawn as a landing craft (unitViews.ts leaves it out). */
+  private boats(alpha: number, dt: number, playerId: number, fogOn: boolean): void {
+    const w = this.world;
+    const was = this.afloat;
+    const now = new Map<number, { x: number; z: number }>();
+    let foot = 0;
+    let wheels = 0;
+    for (const u of w.aliveUnits) {
+      if (u.rail?.stage !== 'craft' || u.hp <= 0 || (fogOn && !w.shown(playerId, u)) || now.size >= CRAFT_MOST) continue;
+      const c = (this.craft ??= this.makeCraft());
+      const x = u.prev.x + (u.pos.x - u.prev.x) * alpha;
+      const z = u.prev.z + (u.pos.z - u.prev.z) * alpha;
+      const t = w.time + alpha * w.dt + u.id * 1.7;
+      const y = Math.max(this.level + Math.sin(t * 1.6) * 0.18, w.terrain.heightAt(x, z) + 0.1);
+      this.m4.compose(this.v3.set(x, y, z), this.q.setFromEuler(this.euler.set(Math.sin(t * 1.3) * 0.05, -u.heading, Math.sin(t * 1.1 + 1) * 0.04 + 0.03, 'YXZ')), ONE);
+      if (u.def.kind === 'infantry') c.foot.setMatrixAt(foot++, this.m4); else c.wheels.setMatrixAt(wheels++, this.m4);
+      c.band.setMatrixAt(now.size, this.m4);
+      c.band.setColorAt(now.size, this.tint.set(w.factions[u.owner].color));
+      now.set(u.id, { x, z });
+      if (dt > 0 && Math.random() < dt * 3) this.fx.burst('impact.splash', x + Math.cos(u.heading) * 6, this.level, z + Math.sin(u.heading) * 6, 0.35);
+    }
+    for (const [id, at] of was) if (!now.has(id) && !(w.units.get(id)?.hp ?? 0)) { this.fx.burst('vehicle.kill', at.x, this.level + 1, at.z, 0.8); this.fx.burst('impact.splash', at.x, this.level, at.z, 1.6); }
+    this.afloat = now;
+    const c = this.craft;
+    if (!c) return;
+    for (const [m, n] of [[c.foot, foot], [c.wheels, wheels], [c.band, now.size]] as const) {
+      m.count = n;
+      m.visible = n > 0;
+      m.instanceMatrix.needsUpdate = n > 0;
+    }
+    if (c.band.instanceColor) c.band.instanceColor.needsUpdate = now.size > 0;
+  }
+
+  private makeCraft(): NonNullable<ShipViews['craft']> {
+    const art = landingCraft();
+    const make = (g: THREE.BufferGeometry, mat: THREE.Material): THREE.InstancedMesh => {
+      const m = new THREE.InstancedMesh(g, mat, CRAFT_MOST);
+      m.frustumCulled = false;
+      m.castShadow = m.receiveShadow = true;
+      this.group.add(m);
+      return m;
+    };
+    return { foot: make(art.foot, this.fitMat), wheels: make(art.wheels, this.fitMat), band: make(art.band, new THREE.MeshStandardMaterial({ roughness: 0.7 })) };
   }
 
   /** Smoke of the funnels, thicker under way; black smoke amidships when she is badly hit. */
@@ -347,6 +399,15 @@ export class ShipViews {
       const p = this.world.places.find((q) => q.id === h.place);
       const owner = p ? placeOwner(this.world, p) : -1;
       drawAnchor(g, this.P.x, this.P.y, 17 * scale, owner >= 0 ? this.world.factions[owner].color : '#cfc8b4');
+    }
+    // Landing craft: a dot in the side's colour while they are too small to be seen.
+    if (ppm < PORT_UNTIL_PPM) for (const [id, at] of this.afloat) {
+      const u = this.world.units.get(id);
+      if (!u || !o.project(at.x, this.level + 1, at.z, this.P) || !o.onScreen(this.P)) continue;
+      g.fillStyle = '#1c1a17';
+      g.fillRect(this.P.x - 4 * scale, this.P.y - 3 * scale, 8 * scale, 6 * scale);
+      g.fillStyle = this.world.factions[u.owner].color;
+      g.fillRect(this.P.x - 3 * scale, this.P.y - 2 * scale, 6 * scale, 4 * scale);
     }
     for (const v of this.views.values()) {
       const u = this.world.units.get(v.id);

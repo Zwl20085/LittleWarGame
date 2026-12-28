@@ -248,7 +248,7 @@ export function resolveBlast(
   const from = at.y + (worksR >= WIDE_BLAST_M ? 15 : 1);
   const hits = world.spatial.query(at.x, at.z, radius + 4 + FRONTAGE.frontageM / 2, SC_BLAST);
   for (const u of hits) {
-    if (u.id === exclude || u.hp <= 0 || (u.rail && u.rail.trainId < -1)) continue; // (in the hold of a ship: with it or not at all)
+    if (u.id === exclude || u.hp <= 0 || (u.rail && u.rail.trainId < -1 && u.rail.stage === 'aboard')) continue; // (in the hold of a ship: with it or not at all)
     const d = Math.hypot(u.pos.x - at.x, u.pos.z - at.z, u.y - at.y);
     let fall = blastFalloff(d, radius);
     if (u.frontageM) {
