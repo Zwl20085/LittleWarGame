@@ -6,7 +6,7 @@ import { bombAtSea, ownHullNear, seaAaOver, seenHull, shipsUnder } from './naval
 import { spares } from './pactRules';
 import { allyGround } from './pactGround';
 import { placeOwner } from './settlements';
-import { dumpsOf } from './supplyDumps';
+import { dumpTargets } from './dumpTargets';
 import { Ground } from './terrain';
 import type { Faction, Unit } from './types';
 import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from './vec';
@@ -260,6 +260,9 @@ function land(world: World, p: Plane, base: V2): void {
 
 const SC: Unit[] = [];
 
+/** Is the forward dump it goes for still one to be bombed: in sight, with something in it, of a side that is not spared? */
+const dumpThere = (world: World, p: Plane): boolean => p.dump !== null && dumpTargets(world, p.owner).some(({ d }) => d.id === p.dump);
+
 /** The enemy an attacker still finds at its aim: his own target, else whoever is seen there. */
 function stillThere(world: World, p: Plane): Unit | null {
   const own = p.targetId !== null ? world.unitAlive(p.targetId) : null;
@@ -284,7 +287,8 @@ export function friendsNear(world: World, f: number, at: V2): boolean {
 function attack(world: World, p: Plane): V2 {
   const aim = p.aim!;
   const r = AIR.rows.attack;
-  if (!p.ordered && (world.tick + p.id) % 10 === 0 && !dumpsOf(world).some((x) => x.id === p.dump)) {
+  if (!p.ordered && (world.tick + p.id) % 10 === 0 && !dumpThere(world, p)) {
+    p.dump = null;
     const u = stillThere(world, p);
     if (!u) { p.state = 'home'; return aim; }
     p.targetId = u.id;

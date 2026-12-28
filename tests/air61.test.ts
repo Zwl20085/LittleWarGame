@@ -167,6 +167,31 @@ describe('6.1 aircraft', () => {
     expect(dumpsOf(w)).toEqual([]);
   });
 
+  it('turns back from a dump that nobody sees any more, that is empty, or whose side is spared by now; one aircraft goes for it, not two', () => {
+    for (const how of ['unseen', 'empty', 'spared'] as const) {
+      const x = fresh();
+      const w = x.world;
+      const [p, q] = [ready(x, 'attack'), ready(x, 'attack')];
+      const d = dumpAt(w, 1, 'lab', field, 1);
+      d.stock = dumpCap(w, 1);
+      for (let k = 0; k < 16 && !placeSeen(w, 0, field); k++) {
+        for (const u of w.unitsOf(0)) u.hp = 0;
+        put(x, 0, 'infantry', field, Math.cos(k * 0.393) * 84, Math.sin(k * 0.393) * 84);
+        w.spatial.rebuild(w.aliveUnits);
+      }
+      w.factions[0].air.auto = true;
+      thinkAir(w, w.factions[0]);
+      expect([p, q].map((a) => a.state).sort(), how).toEqual(['out', 'ready']);
+      w.factions[0].air.auto = false;
+      if (how === 'unseen') for (const u of w.unitsOf(0)) u.hp = 0;
+      else if (how === 'empty') d.stock = 0;
+      else w.hostile[0][1] = w.hostile[1][0] = false;
+      const up = p.state === 'out' ? p : q;
+      fly(x, 100, () => up.state === 'refit' || up.state === 'home');
+      expect([up.state === 'out', up.bombs, dumpsOf(w).length], how).toEqual([false, AIR.bombs, 1]);
+    }
+  }, 60_000);
+
   it('takes its bombs home when the enemy is gone or our own men are beside him, also at the place the player named', () => {
     const x = fresh();
     const w = x.world;

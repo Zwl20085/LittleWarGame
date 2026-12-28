@@ -54,8 +54,9 @@ function strikeTogether(world: World, f: Faction, pack: readonly Plane[]): void 
   if (!first) return;
   sendAt(pack[0], first);
   for (const p of pack.slice(1)) {
-    const u = strikeTarget(world, f, p, first.pos) ?? first;
-    sendAt(p, u);
+    // (one is enough for a dump)
+    const u = strikeTarget(world, f, p, first.pos) ?? ('stock' in first ? null : first);
+    if (u) sendAt(p, u);
   }
 }
 function sendAt(p: Plane, t: Unit | Dump): void {
