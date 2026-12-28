@@ -19,11 +19,14 @@ const WEATHER = /下雨|雨水|雨夜|大雨|暴雨|淋雨|下雪|大雪|雪地|
 /** Moments only a ship writes from, and those a ship may write from too. */
 const SEA = /^(sea|sub|carrier|convoy|troopSea|tradeSea|shoreFire)/;
 const SEA_TOO = /^(kill|loss\w*Ship)/;
+/** Moments only men on foot write from, and those of men on foot and tanks. */
+const FOOT = /^(rout|rally|hitFoot|critFoot|ammoLow|ammoOut|resupplied|pactMade|pactEnd|sideOut|woodQuiet|fieldQuiet|houseQuiet|garrison|advance)$/;
+const NO_GUNS = /^(refit|heavyHelp)$/;
 const PLACE = /\{p\}(城里|街上|镇上|镇里)/;
 
 const slotFree = (line: string): string => bare(line).replace(/\{\w\}/g, '');
 const pairs = (s: string): Set<string> => { const c = slotFree(s).replace(/[，。！？：；、“”…—\s]/g, ''); return new Set(Array.from({ length: Math.max(0, c.length - 1) }, (_, i) => c.slice(i, i + 2))); };
-const alike = (a: Set<string>, b: Set<string>): number => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / Math.max(1, Math.min(a.size, b.size)); };
+const alike = (a: Set<string>, b: Set<string>): number => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / Math.max(1, a.size, b.size); };
 
 /** Why this line cannot go into the pack of `key` (null: it can). */
 function fault(key: MomentKey, line: string): string | null {
@@ -31,7 +34,7 @@ function fault(key: MomentKey, line: string): string | null {
   const alien = [...line.matchAll(/\{(\w)\}/g)].map((m) => m[1]).filter((s) => !`pha${own.replace(/[BR]/g, '')}`.includes(s));
   if (alien.length > 0) return `占位符不能用：${alien.join(' ')}`;
   const tag = /^([FTGSLBR]):/.exec(line)?.[1];
-  if (tag && !(SEA.test(key) ? 'S' : `FTGL${SEA_TOO.test(key) ? 'S' : ''}${own.replace(/[^BR]/g, '')}`).includes(tag)) return `这个时机用不了标记 ${tag}:`;
+  if (tag && !(SEA.test(key) ? 'S' : `${FOOT.test(key) ? 'FL' : NO_GUNS.test(key) ? 'FTL' : 'FTGL'}${SEA_TOO.test(key) ? 'S' : ''}${own.replace(/[^BR]/g, '')}`).includes(tag)) return `这个时机用不了标记 ${tag}:`;
   if (/[{}]/.test(line.replace(/\{\w\}/g, ''))) return '花括号写坏了';
   if (/[`\\$]/.test(line)) return '有反引号、反斜杠或美元符号';
   if (/^[A-Z][：:]/.test(bare(line)) || /^[A-Z]：/.test(line)) return '行首标记写错';
@@ -66,7 +69,7 @@ function main(): void {
   for (const { key, line } of lines) {
     const why = !(key in MOMENTS) ? '没有这个时机' : fault(key as MomentKey, line);
     const p = pairs(line);
-    const twin = why ? undefined : known.find((k) => bare(k.l) === bare(line) || (p.size >= 4 && k.p.size >= 4 && alike(p, k.p) >= 0.75));
+    const twin = why ? undefined : known.find((k) => bare(k.l) === bare(line) || (p.size >= 4 && k.p.size >= 4 && alike(p, k.p) >= 0.6));
     if (why || twin) { bad.push(`${key}: ${line}\n    ${why ?? `和已有的太像：${twin!.l}`}`); continue; }
     known.push({ l: line, p });
     (good[key] ??= []).push(line);
