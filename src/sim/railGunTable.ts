@@ -26,9 +26,9 @@ export interface RailGunRow {
   readonly muzzleUpM: number;
 }
 export const RAIL_GUNS: Readonly<Record<string, RailGunRow>> = {
-  rail_gun_light: { most: 4, auto: 2, shellM: 12, enemyM: 320, volley: 14, lossShare: 0.7, armourShare: 0.2, fullM: 18, noneM: 30, minWorth: 60, aheadS: 14, lengthM: 17, muzzleM: 7.5, muzzleUpM: 11 },
-  rail_gun_heavy: { most: 3, auto: 1, shellM: 45, enemyM: 520, volley: 8, lossShare: 0.8, armourShare: 0.35, fullM: 28, noneM: 45, minWorth: 200, aheadS: 20, lengthM: 27, muzzleM: 13, muzzleUpM: 18 },
-  rail_gun_super: { most: 1, auto: 1, shellM: 260, enemyM: 900, volley: 4, lossShare: 0.9, armourShare: 0.6, fullM: 80, noneM: 120, minWorth: 900, aheadS: 26, lengthM: 42, muzzleM: 19, muzzleUpM: 29 },
+  rail_gun_light: { most: 4, auto: 2, shellM: 12, enemyM: 320, volley: 14, lossShare: 0.7, armourShare: 0.2, fullM: 16, noneM: 26, minWorth: 40, aheadS: 14, lengthM: 17, muzzleM: 7.5, muzzleUpM: 11 },
+  rail_gun_heavy: { most: 3, auto: 1, shellM: 45, enemyM: 520, volley: 8, lossShare: 0.8, armourShare: 0.35, fullM: 28, noneM: 45, minWorth: 130, aheadS: 20, lengthM: 27, muzzleM: 13, muzzleUpM: 18 },
+  rail_gun_super: { most: 1, auto: 1, shellM: 260, enemyM: 900, volley: 4, lossShare: 0.9, armourShare: 0.6, fullM: 80, noneM: 120, minWorth: 600, aheadS: 26, lengthM: 42, muzzleM: 19, muzzleUpM: 29 },
 };
 export const RAIL_GUN_IDS = Object.keys(RAIL_GUNS);
 export const railGunRow = (d: UnitDef): RailGunRow | undefined => RAIL_GUNS[d.id];

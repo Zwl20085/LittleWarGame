@@ -27,7 +27,7 @@ const ROWS: Readonly<Record<string, IndirectRow>> = {
   // The railway guns (railGuns.ts).
   rail_light: { sigma: { base: 8, perRange: 0.012 }, high: false, safeM: 45 },
   rail_heavy: { sigma: { base: 10, perRange: 0.011 }, high: false, safeM: 65 },
-  rail_super: { sigma: { base: 14, perRange: 0.01 }, high: false, safeM: 140 },
+  rail_super: { sigma: { base: 14, perRange: 0.01 }, high: false, safeM: 115 },
   salvo_rocket: { sigma: DISPERSION.salvo_rocket, high: false, safeM: 15 },
   // (thrown up steeply; its blast reaches 90 m, and next to nothing of it the last fifteen)
   missile: { sigma: { base: 6, perRange: 0.004 }, high: true, safeM: 75 },
