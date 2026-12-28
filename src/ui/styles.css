@@ -542,7 +542,8 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .rep-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(300px * var(--ui)), 1fr)); gap: 6px 14px; margin: 4px 0 8px; }
 .rep-chart { width: 100%; display: block; background: rgba(255, 252, 242, 0.55); border: 1px solid rgba(90, 74, 50, 0.25); border-radius: 3px; cursor: crosshair; }
 .rep-chart-head { display: flex; white-space: nowrap; align-items: baseline; justify-content: space-between; gap: 8px; min-height: 1.5em; }
-.rep-read { display: inline-flex; gap: 8px; font-size: var(--fs-s); color: var(--ink); white-space: nowrap; }
+.rep-chart-head .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rep-read { flex: none; display: inline-flex; gap: 8px; font-size: var(--fs-s); color: var(--ink); white-space: nowrap; }
 .rep-read i { display: inline-block; width: 8px; height: 8px; margin-right: 3px; }
 .rep-legends { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; }
 .rep-legend { font-size: var(--fs-s); color: var(--ink); white-space: nowrap; }

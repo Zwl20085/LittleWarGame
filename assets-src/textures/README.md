@@ -21,12 +21,10 @@ KTX-Software v4.4.2 (Khronos Group), Windows x64, unpacked (not installed) into 
 
 Transcoder worker: three's KTX2Loader normally starts its workers from a Blob, which inherits the
 page's Content Security Policy; the transcoder's emscripten bindings build functions from strings,
-which the Electron shell's page policy forbids. So the Vite plugin writes the worker as a real file,
+which the desktop page's policy (`src-tauri/tauri.conf.json`) forbids. So the Vite plugin writes the worker as a real file,
 `basis/basis_worker.js` (three's KTX2Loader worker body plus basis_transcoder.js, assembled as
-KTX2Loader does), `src/render/textures/workerKtx2Loader.ts` starts the workers from it, and
-`electron/appProtocol.cjs` serves that one exact URL with its own policy
-(`default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'`). The page and every other
-response keep the strict policy. At start-up an embedded 8 x 8 KTX2 is transcoded as a probe; if it
+KTX2Loader does), and `src/render/textures/workerKtx2Loader.ts` starts the workers from it: a worker from
+a file is not bound by the page's policy. At start-up an embedded 8 x 8 KTX2 is transcoded as a probe; if it
 fails (blocked worker, a three upgrade that changed KTX2Loader's internals), every texture loads as
 its image. `tests/basisWorker.test.ts` pins those internals.
 

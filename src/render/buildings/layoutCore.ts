@@ -145,8 +145,10 @@ export function blockRows(H: number, t: TownDims): Rows {
 /** Roof rise: 32-60 % of the depth for houses (pitch 33-50 degrees), steeper mansards. */
 export function roofRise(b: Building, seed: number, archetype: Archetype, roof: RoofType): number {
   if (roof === 'flat') return 0;
+  // (a tower's roof stays one storey high whatever its depth: more read as a tent on the facade)
+  if (archetype === 'tower') return Math.min(b.w, b.d) * ((roof === 'mansard' ? 0.34 : 0.24) + rand(seed, 10) * 0.08);
   if (roof === 'mansard') return b.d * (0.5 + rand(seed, 10) * 0.1);
-  if (archetype === 'block' || archetype === 'tower') return Math.min(b.w, b.d) * (0.38 + rand(seed, 10) * 0.16);
+  if (archetype === 'block') return Math.min(b.w, b.d) * (0.38 + rand(seed, 10) * 0.16);
   return b.d * (0.32 + rand(seed, 10) * 0.28);
 }
 

@@ -15,7 +15,8 @@ export const VEG_LOD = {
   /** Cell side (m). */
   cell: 50,
   /** Descending ppm thresholds per group (units/lod.ts pickLod). */
-  tree: [11, 2.6],
+  /** (Trees: an impostor of 60 pixels is not told from the low mesh, which costs 170 to 270 triangles.) */
+  tree: [11, 5.6],
   bush: [5, 2],
   fern: [6.5],
   debris: [4],

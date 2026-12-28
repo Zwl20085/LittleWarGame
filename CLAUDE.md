@@ -1,6 +1,6 @@
 # Little War：给 Claude 的工作说明
 
-二战沙盘即时战斗游戏：TypeScript + Three.js，Electron 打包。`src/sim` 是确定性模拟（20 Hz，跑在 worker 里），`src/render` 画面，`src/ui` 界面，数值在 `docs/data/`（游戏直接读取）。
+二战沙盘即时战斗游戏：TypeScript + Three.js，Tauri 打包。`src/sim` 是确定性模拟（20 Hz），构建时由 `core/` 自动转成 Rust，游戏在 worker 里跑的是转出来的核心（`docs/CORE.md`），`src/render` 画面，`src/ui` 界面，数值在 `docs/data/`（游戏直接读取）。
 
 **这一页是唯一的规则页。** 其他文档说明设计和历史，里面写的流程、门槛、步骤与本页冲突时以本页为准。所有者最新说的话高于一切文档。
 
@@ -18,7 +18,7 @@
 |---|---|
 | 只改文档或注释 | 不用跑测试 |
 | 一般代码 | `npm run typecheck` 加相关的测试文件（`npx vitest run tests/x.test.ts`） |
-| 改了 `src/sim` | 再加 `tests/determinism.test.ts` |
+| 改了 `src/sim` | 再加 `tests/determinism.test.ts` 和 `npm run core:check`（约两分钟） |
 | 改了 `scripts/lab`、`scripts/quickwar` 或 `scripts/battlepack` | 再加 `npx tsc --noEmit -p scripts/lab/tsconfig.json` |
 | 改动面很大、说不清影响哪里 | `npm run test:fast` |
 | 发布前（只在这时） | 全套 `npm test`、`npm run release:check`、`scripts/soak.ts`、所有者试玩 |
@@ -47,6 +47,7 @@
 ## 技术底线（违反会出错）
 
 - `src/sim` 必须确定：不用 `Math.random`、`Date.now`、不依赖运行速度；同种子同结果。
+- `src/sim` 只写 TypeScript，不手写 Rust；要避开的几种写法见 `docs/CORE.md`。
 - 单位的字段在 `world.spawnUnit` 里一次列全，不 `delete`，也不在别处临时加（否则性能明显变差）。
 - 每个作战单位只属于一个战斗群（补给卡车、指挥官、火车、舰艇除外；舰艇在 `world.ships`，归自己一方的舰队），命令只由 `groups/groupExec.ts` 写入；玩家的直接命令优先，不能丢。
 - 指挥决定由事件结束，不用计时器或防抖（结盟的间隔除外）。

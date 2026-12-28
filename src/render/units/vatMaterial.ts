@@ -119,6 +119,7 @@ uniform float uTime;
 uniform float uSinkS;
 uniform float uSinkM;
 uniform float uShrink;
+uniform float uStep;
 uniform vec4 uBoost;
 uniform vec4 uLodEye;
 // 5.1: per-instance size factor from the instance's own pixels per metre (lodTable.ts boostAt).
@@ -141,45 +142,53 @@ vec3 octDecode(vec2 e) {
   n.y += n.y >= 0.0 ? -t : t;
   return normalize(n);
 }
-vec3 vatSample(vec4 c, out vec3 nrm) {
+// The pose of clock c. One texel is enough where nothing moves between two frames (a body that has fallen) or where a
+// frame's step is under a pixel (uStep: the far levels); \`wantN\`: the shadow pass has no use for normals.
+vec3 vatSample(vec4 c, bool wantN, out vec3 nrm) {
   float frames = abs(c.y);
   float lf = vatFrame(c);
   float f0 = floor(lf);
-  float f1 = c.y > 0.0 ? mod(f0 + 1.0, frames) : min(f0 + 1.0, frames - 1.0);
   float k = lf - f0;
   int col = int(aVid + 0.5);
   ivec2 c0 = ivec2(col, int(c.x + f0 + 0.5));
-  ivec2 c1 = ivec2(col, int(c.x + f1 + 0.5));
   vec3 p0 = vec3(texelFetch(uVatPos, c0, 0).xyz);
-  vec3 p1 = vec3(texelFetch(uVatPos, c1, 0).xyz);
-  nrm = mix(octDecode(texelFetch(uVatNrm, c0, 0).xy), octDecode(texelFetch(uVatNrm, c1, 0).xy), k);
-  return uVatMin + mix(p0, p1, k) * uVatStep;
+  nrm = wantN ? octDecode(texelFetch(uVatNrm, c0, 0).xy) : vec3(0.0, 1.0, 0.0);
+  if (k > 0.0 && uStep == 0.0) {
+    float f1 = c.y > 0.0 ? mod(f0 + 1.0, frames) : min(f0 + 1.0, frames - 1.0);
+    ivec2 c1 = ivec2(col, int(c.x + f1 + 0.5));
+    p0 = mix(p0, vec3(texelFetch(uVatPos, c1, 0).xyz), k);
+    if (wantN) nrm = mix(nrm, octDecode(texelFetch(uVatNrm, c1, 0).xy), k);
+  }
+  return uVatMin + p0 * uVatStep;
 }
-void vatPose(out vec3 p, out vec3 n) {
-  p = vatSample(iAnimA, n);
+void vatPose(bool wantN, out vec3 p, out vec3 n) {
+  // Kit this man does not carry collapses to a point: no pose to look up (half the vertices close in).
+  p = vec3(0.0);
+  n = vec3(0.0, 1.0, 0.0);
+  if ((int(aVariant + 0.5) & int(iAnimC.y + 0.5)) == 0) return;
+  p = vatSample(iAnimA, wantN, n);
   float w = clamp((uTime - iAnimC.x) / ${FADE_S.toFixed(3)}, 0.0, 1.0);
   if (w < 0.999) {
     vec3 nb;
-    vec3 pb = vatSample(iAnimB, nb);
+    vec3 pb = vatSample(iAnimB, wantN, nb);
     p = mix(pb, p, w);
     n = mix(nb, n, w);
   }
   n = normalize(n);
   p.y -= clamp((uTime - iAnimC.z) / uSinkS, 0.0, 1.0) * uSinkM;
   p -= n * uShrink;
-  if ((int(aVariant + 0.5) & int(iAnimC.y + 0.5)) == 0) p = vec3(0.0);
 }
 // Posed once per vertex (in beginnormal_vertex) and reused for the position.
 vec3 vatP;
 vec3 vatN;
 `;
 
-function patch(shader: THREE.WebGLProgramParametersWithUniforms, src: VatSource, clock: VatClock, shrink: number, depth: boolean, dirt: THREE.Texture | null): void {
+function patch(shader: THREE.WebGLProgramParametersWithUniforms, src: VatSource, clock: VatClock, step20: boolean, shrink: number, depth: boolean, dirt: THREE.Texture | null): void {
   const step = src.max.map((m, i) => (m - src.min[i]) / 65535);
   Object.assign(shader.uniforms, {
     uVatPos: { value: src.pos }, uVatNrm: { value: src.nrm },
     uVatMin: { value: new THREE.Vector3(...src.min) }, uVatStep: { value: new THREE.Vector3(step[0], step[1], step[2]) },
-    uTime: clock.uTime, uSinkS: clock.uSinkS, uSinkM: clock.uSinkM, uBoost: clock.uBoost, uLodEye: clock.uLodEye, uShrink: { value: shrink }, uDirtMap: { value: dirt },
+    uTime: clock.uTime, uSinkS: clock.uSinkS, uSinkM: clock.uSinkM, uBoost: clock.uBoost, uLodEye: clock.uLodEye, uShrink: { value: shrink }, uStep: { value: step20 ? 1 : 0 }, uDirtMap: { value: dirt },
   });
   if (!depth) shader.uniforms.uSoldierLift = SOLDIER_LIFT_U;
   shader.vertexShader = expandPlaced(shader.vertexShader
@@ -189,13 +198,13 @@ varying vec3 vFaction;
 varying vec2 vVar;`}`));
   if (depth) {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `unitMat = placeMatrix(iPlace, iVar.zw * unitBoost(iPlace.xyz));
-vatPose(vatP, vatN);
+vatPose(uShrink != 0.0, vatP, vatN);
 vec3 transformed = vatP;`);
     return;
   }
   shader.vertexShader = shader.vertexShader
     .replace('#include <beginnormal_vertex>', `unitMat = placeMatrix(iPlace, iVar.zw * unitBoost(iPlace.xyz));
-vatPose(vatP, vatN);
+vatPose(true, vatP, vatN);
 vec3 objectNormal = vatN;
 vFaction = iTint;
 vVar = iVar.xy;`)
@@ -234,17 +243,17 @@ export interface VatMaterials {
   readonly depth: THREE.MeshDepthMaterial;
 }
 
-/** Lit and shadow-depth materials for one level's VAT (`shrink` m inward for shadow proxies). */
-export function vatMaterials(key: string, src: VatSource, atlas: THREE.Texture, dirt: THREE.Texture, clock: VatClock, shrink = 0): VatMaterials {
+/** Lit and shadow-depth materials for one level's VAT (`shrink` m inward for shadow proxies; `step20`: whole frames only, no blend between two). */
+export function vatMaterials(key: string, src: VatSource, atlas: THREE.Texture, dirt: THREE.Texture, clock: VatClock, shrink = 0, step20 = false): VatMaterials {
   const color = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.86, metalness: 0.02 });
-  color.onBeforeCompile = (shader) => patch(shader, src, clock, 0, false, dirt);
+  color.onBeforeCompile = (shader) => patch(shader, src, clock, step20, 0, false, dirt);
   // Units stage 12: keyed on the code only (fps is the one number baked into it; bounds, textures
   // and the proxy shrink are uniforms): every level, proxy and soldier asset at one fps share a program.
   // `key` names the materials for debugging.
   color.name = `unit-vat-${key}`;
   color.customProgramCacheKey = () => `unit-vat-${src.fps.toFixed(1)}`;
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  depth.onBeforeCompile = (shader) => patch(shader, src, clock, shrink, true, null);
+  depth.onBeforeCompile = (shader) => patch(shader, src, clock, step20, shrink, true, null);
   depth.name = `unit-vat-depth-${key}`;
   depth.customProgramCacheKey = () => `unit-vat-depth-${src.fps.toFixed(1)}`;
   return { color, depth };

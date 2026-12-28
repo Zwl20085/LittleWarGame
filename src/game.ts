@@ -3,12 +3,11 @@ import type { GameData } from './data/types';
 import { GameRenderer } from './render/renderer';
 import { StartGate } from './render/perceptual/startGate';
 import { fogVeilOn } from './render/fogVeil';
-import { CommandBus, type CommandFail } from './sim/commands';
-import { createMatch, openMatch, step, type Match } from './sim/sim';
-import { barrageForecast } from './sim/fireMission';
-import { salvoForecast } from './sim/groups/salvoPlan';
-import { runToTick } from './sim/fastForward';
+import type { CommandFail } from './sim/commands';
+import { createMatch, type Match } from './sim/sim';
 import { SimHost } from './simhost';
+import { pack } from './core/wire';
+import { makeMap } from './sim/world';
 import type { MatchConfig } from './sim/types';
 import { DEG } from './sim/vec';
 import type { GameContext } from './ui/context';
@@ -25,8 +24,6 @@ import { StatsOverlay } from './ui/statsOverlay';
 import { onSettingsChange, prefersReducedMotion, settings, type Settings } from './ui/settings';
 
 const MAX_TICKS_PER_FRAME = 36;
-/** Max milliseconds of simulation per rendered frame. */
-const SIM_BUDGET_MS = 14;
 
 export interface GameOptions {
   /**
@@ -49,9 +46,7 @@ export class Game {
   lagTicks = 0;
   private slowSmoothed = 0;
   private readonly slowBadge = h('div', { class: 'sim-slow-badge' }, t('hud.simSlow'));
-  private readonly bus = new CommandBus();
-  /** Simulation worker (null = run the sim on this thread, e.g. without Worker support). */
-  private readonly host: SimHost | null;
+  private readonly host: SimHost;
   private readonly hud: Hud | null;
   private readonly input: InputController | null;
   /** 3.0 camera modes (null in attract mode, where the cinematic director drives the camera). */
@@ -80,10 +75,10 @@ export class Game {
     this.slowBadge.style.display = 'none';
     root.append(this.slowBadge);
     // The main thread builds the same deterministic match (terrain for rendering + the mirror
-    // world); the worker builds its own copy and becomes authoritative.
-    this.match = createMatch(data, config);
-    this.host = typeof Worker !== 'undefined' ? new SimHost(this.match, config, config.playerSlot) : null;
-    if (!this.host) openMatch(this.match); // (else the worker does)
+    // world) on the same map; the worker's becomes authoritative.
+    const map = makeMap(config), packed = pack(map);
+    this.match = createMatch(data, config, map);
+    this.host = new SimHost(this.match, config, packed, config.playerSlot);
     this.renderer = new GameRenderer(this.canvas, this.match);
     const spectator = !!config.spectate || this.attract;
     this.audio = audio.session({ attract: this.attract, playerId: config.playerSlot, spectator });
@@ -95,33 +90,25 @@ export class Game {
     this.renderer.onQualityChange = () => this.hud?.toast(t('hud.qualityLowered'), 'warn');
     const self = this;
     this.ctx = {
-      match: this.match, bus: this.bus, renderer: this.renderer, playerId: config.playerSlot, spectator,
+      match: this.match, renderer: this.renderer, playerId: config.playerSlot, spectator,
       speed: 1, paused: false, mode: { kind: 'normal' }, hudHidden: false, openPanel: null,
       issue(cmd) {
         const still = self.ctx.paused || self.startHeld;
-        if (self.host) self.host.issue(config.playerSlot, cmd, still);
-        else {
-          self.bus.issue(self.match, config.playerSlot, cmd);
-          if (still) self.bus.flush(self.match);
-        }
+        self.host.issue(config.playerSlot, cmd, still);
       },
       barrageForecast(shape, arm, done) {
-        if (self.host) self.host.forecast(config.playerSlot, shape, arm, done);
-        else done(arm ? salvoForecast(self.match.world, self.match.world.factions[config.playerSlot], shape, arm) : barrageForecast(self.match.world, self.match.world.factions[config.playerSlot], shape));
+        self.host.forecast(config.playerSlot, shape, arm, done);
       },
       toast(text, sev) { self.hud?.toast(text, sev); },
     };
-    this.bus.onResult = (env, out) => {
+    this.host.onCommandResult = (env, out) => {
       if (!out.ok && env.actor === config.playerSlot) this.hud?.toast(t(`fail.${out.reason as CommandFail}`), 'warn');
       // 6.0: a group order part of the group could not obey says how many (never silent).
       else if (out.ok && out.skipped && env.actor === config.playerSlot) this.hud?.toast(orderSkippedText(out.skipped), 'warn');
       if (env.actor === config.playerSlot && !spectator) this.audio.order(env.cmd, out.ok);
     };
-    if (this.host) {
-      this.host.onCommandResult = this.bus.onResult;
-      this.host.onError = (m, at) => this.showError(m, at);
-      this.host.onReadyForMore = () => this.pumpWorker();
-    }
+    this.host.onError = (m, at) => this.showError(m, at);
+    this.host.onReadyForMore = () => this.pumpWorker();
     if (this.attract) {
       this.hud = null;
       this.input = null;
@@ -214,7 +201,7 @@ export class Game {
   }
 
   private pumpWorker(): void {
-    if (!this.host || this.ctx.paused || this.startHeld || this.match.world.result) return;
+    if (this.ctx.paused || this.startHeld || this.match.world.result) return;
     const w = this.match.world;
     if (this.host.unranTicks > 0) {
       this.acc = Math.min(this.acc + this.host.unranTicks * w.dt, w.dt * MAX_TICKS_PER_FRAME);
@@ -232,7 +219,7 @@ export class Game {
     const w = this.match.world;
     const ctx = this.ctx;
     if (this.startGate?.held) {
-      const st = this.startGate.update(now, this.renderer.startReady, !this.host || this.host.ready || this.host.failed);
+      const st = this.startGate.update(now, this.renderer.startReady, this.host.ready || this.host.failed);
       if (st === 'timeout') console.warn(`[start gate] released after ${this.startGate.waitedMs.toFixed(0)} ms without art/shader warm done (timeout)`);
       if (st !== 'hold') {
         this.startOverlay?.remove();
@@ -242,45 +229,25 @@ export class Game {
     const held = this.startHeld;
     // (commands given in a pause are applied at the tick it stands at and shown at once: ctx.issue)
     let alpha = 1;
-    if (this.host) {
-      if (!ctx.paused && !held && !w.result) {
-        if (this.host.unranTicks > 0) {
-          this.acc += this.host.unranTicks * w.dt;
-          this.host.unranTicks = 0;
-        }
-        this.acc = Math.min(this.acc + dtReal * ctx.speed, w.dt * MAX_TICKS_PER_FRAME);
-        this.pumpWorker();
-        // Behind = requested time keeps piling up because the worker cannot keep pace.
-        const behind = this.acc >= w.dt * (MAX_TICKS_PER_FRAME - 1);
-        this.lagTicks = behind ? Math.round(this.acc / w.dt) : 0;
-        this.slowSmoothed = this.slowSmoothed * 0.9 + (behind ? 1 : 0) * 0.1;
-        this.slowBadge.style.display = this.slowSmoothed > 0.5 && !this.attract ? '' : 'none';
-        // Interpolate across the last batch over the time the batch is expected to take.
-        const span = (this.host.lastBatch * w.dt * 1000) / Math.max(0.25, ctx.speed);
-        alpha = Math.min(1, (now - this.host.lastSnapAt) / Math.max(16, span));
+    if (!ctx.paused && !held && !w.result) {
+      if (this.host.unranTicks > 0) {
+        this.acc += this.host.unranTicks * w.dt;
+        this.host.unranTicks = 0;
       }
-    } else if (!ctx.paused && !held && !w.result) {
-      this.acc += dtReal * ctx.speed;
-      let n = 0;
-      // Time-box the simulation per frame so rendering/input stay responsive. If the sim cannot
-      // keep up, the game runs slower than requested instead of freezing (shown in the HUD).
-      const t0 = performance.now();
-      while (this.acc >= w.dt && n < MAX_TICKS_PER_FRAME && (n === 0 || performance.now() - t0 < SIM_BUDGET_MS)) {
-        this.bus.flush(this.match);
-        step(this.match);
-        this.acc -= w.dt;
-        n++;
-      }
-      const behind = this.acc > w.dt * 2;
+      this.acc = Math.min(this.acc + dtReal * ctx.speed, w.dt * MAX_TICKS_PER_FRAME);
+      this.pumpWorker();
+      // Behind = requested time keeps piling up because the worker cannot keep pace.
+      const behind = this.acc >= w.dt * (MAX_TICKS_PER_FRAME - 1);
       this.lagTicks = behind ? Math.round(this.acc / w.dt) : 0;
-      if (behind) this.acc = w.dt * 2;
       this.slowSmoothed = this.slowSmoothed * 0.9 + (behind ? 1 : 0) * 0.1;
       this.slowBadge.style.display = this.slowSmoothed > 0.5 && !this.attract ? '' : 'none';
+      // Interpolate across the last batch over the time the batch is expected to take.
+      const span = (this.host.lastBatch * w.dt * 1000) / Math.max(0.25, ctx.speed);
+      alpha = Math.min(1, (now - this.host.lastSnapAt) / Math.max(16, span));
     }
     this.input?.update(dtReal);
     this.camera?.update(dtReal);
     this.onFrame?.(dtReal);
-    if (!this.host) alpha = ctx.paused ? 1 : Math.min(1, this.acc / w.dt);
     // Audio reads world.fx before the renderer consumes it.
     this.audio.update(dtReal, w, this.renderer.rig, ctx.paused || held, !this.renderSuspended, ctx.speed);
     this.stats?.begin();
@@ -310,17 +277,7 @@ export class Game {
 
   /** Run the simulation forward without rendering (QA helper; also warms up the title battle). */
   async fastForward(seconds: number, budgetMs = 60000): Promise<void> {
-    if (this.host) {
-      await this.host.fastForward(seconds, budgetMs);
-      return;
-    }
-    const w = this.match.world;
-    const n = Math.round(seconds * w.tickHz);
-    for (let i = 0; i < n && !w.result; i++) {
-      this.bus.flush(this.match);
-      step(this.match);
-      if (w.fx.length > 3000) w.fx.length = 0;
-    }
+    await this.host.fastForward(seconds, budgetMs);
   }
 
   /**
@@ -336,8 +293,7 @@ export class Game {
     while (w.tick < target && !w.result && performance.now() - t0 < budgetMs) {
       const before = w.tick;
       const left = budgetMs - (performance.now() - t0);
-      if (this.host) await this.host.fastForwardTo(target, Math.min(left, 60000));
-      else runToTick(this.match, this.bus, target, left);
+      await this.host.fastForwardTo(target, Math.min(left, 60000));
       if (w.tick === before) break; // no progress (match over or worker stalled)
     }
     return w.tick;
@@ -347,7 +303,7 @@ export class Game {
     cancelAnimationFrame(this.raf);
     this.startOverlay?.remove();
     this.audio.dispose();
-    this.host?.dispose();
+    this.host.dispose();
     window.removeEventListener('resize', this.onResize);
     this.offSettings();
     this.pauseMenu?.();

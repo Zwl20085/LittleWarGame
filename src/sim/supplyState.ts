@@ -118,7 +118,7 @@ export function noFuelStop(world: World, u: Unit, wantsMove: boolean): boolean {
   u.status = 'status.noFuel';
   const told = dryTold.get(u);
   const dest = wantsMove || u.dest ? u.dest : null;
-  if (told === undefined || (dest && (!told || dist(told, dest) > 20))) {
+  if (!dryTold.has(u) || (dest && (!told || dist(told, dest) > 20))) {
     dryTold.set(u, dest ? { x: dest.x, z: dest.z } : (told ?? null));
     world.note(u.owner, 'log.noFuel', { x: Math.round(u.pos.x), z: Math.round(u.pos.z) }, 'warn');
   }

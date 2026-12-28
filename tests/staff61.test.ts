@@ -4,13 +4,14 @@ import { bridgesBlockMovement, ledger } from '../src/sim/bridgeLedger';
 import { cutCrossing, restoreCrossing } from '../src/sim/bridgeCut';
 import { noteBuildingHit, razedOf } from '../src/sim/buildings';
 import { groupsHash } from '../src/sim/groups/battleGroups';
-import { commandWait } from '../src/sim/groups/command6';
 import { judgeForce } from '../src/sim/groups/forcePlanInput';
 import { trenchMask } from '../src/sim/navWorks';
 import { liftDeck, layDeck } from '../src/sim/pontoonDeck';
-import { createMatch, openMatch, step, type Match } from '../src/sim/sim';
-import { deskThere, openCopy, setStaff, type StaffAnswer, type StaffAsk, type StaffDesk, type ToStaff } from '../src/sim/staff';
+import { createMatch, step, type Match } from '../src/sim/sim';
+import { openCopy, setStaff, type StaffAnswer, type StaffAsk, type StaffDesk } from '../src/sim/staff';
 import type { MatchConfig } from '../src/sim/types';
+import { answerStaff, judge, openStaff, openWar, staffHere, takeAsks, warOpened, warStep, warWaits } from '../src/sim/war';
+import { makeMap } from '../src/sim/world';
 
 /** 6.1 THE STAFF (staff.ts): the force plans are judged on a copy of the war, on its thread or beside it, and the war is the same. */
 const data = loadGameData();
@@ -98,50 +99,47 @@ describe('the staff', () => {
     if (sides === 4) expect(ops).toBeGreaterThan(0); // (an operation under way is judged as well)
   });
 
-  it('an answer that comes late is waited for at the order, and the war is the same; a thread that fails is done without', async () => {
+  it('an answer that comes late is waited for at the order, and the war is the same; a thread that fails is done without', () => {
     const c = config('open', 2, 5);
     const here = createMatch(data, c);
     for (let i = 0; i < 200; i++) step(here);
-    // (a thread that answers when it likes, and falls over at the tenth ask)
-    const run = async (failsAt: number, silent = false): Promise<{ m: Match; waited: number; told: string[] }> => {
-      const m = createMatch(data, c);
-      let copy = null as ReturnType<typeof openCopy> | null;
+    // (a staff that answers only when it is waited for, and is given up at the ask `failsAt`: what sim.worker.ts does)
+    const run = (failsAt: number): { m: Match; waited: number } => {
+      const war = openWar(data, c, true, makeMap(c));
+      const copy = openStaff(data, c, makeMap(c));
+      const asked: StaffAsk[] = [];
+      const w = war.match.world;
       let n = 0;
-      const told: string[] = [];
-      const worker = {
-        onmessage: null as ((e: { data: unknown }) => void) | null, onerror: null, terminate: () => { told.push('ended'); },
-        postMessage: (msg: ToStaff) => {
-          const got = structuredClone(msg);
-          setTimeout(() => {
-            if (got.t === 'open') copy = openCopy(data, got.config);
-            else if (++n >= failsAt && silent) desk.giveUp('silent'); // (what the simulation's worker does when no answer comes: sim.worker.ts)
-            else worker.onmessage!({ data: n >= failsAt ? { t: 'error', message: 'down' } : { t: 'answer', answer: structuredClone(copy!.judge(got.ask)) } });
-          }, 5);
-        },
-      };
-      worker.postMessage({ t: 'open', config: c });
-      const desk = deskThere(worker as unknown as Worker, m.world, (why) => told.push(why));
-      setStaff(m.world, desk);
       let waited = 0;
-      openMatch(m);
-      expect(m.world.tick).toBe(9); // (the first order: it is not stepped over)
-      while (m.world.tick < 200) {
-        const wait = commandWait(m.world);
-        if (wait) { waited++; await wait; }
-        step(m);
+      expect(warOpened(war)).toBe(false);
+      expect(w.tick).toBe(9); // (the first order: it is not stepped over)
+      while (w.tick < 200) {
+        asked.push(...structuredClone(takeAsks(war)));
+        if (!warWaits(war)) { warStep(war); continue; }
+        waited++;
+        for (const ask of asked.splice(0)) {
+          if (++n < failsAt) answerStaff(war, structuredClone(judge(copy, ask)));
+          else if (n === failsAt) staffHere(war);
+        }
       }
-      return { m, waited, told };
+      return { m: war.match, waited };
     };
-    const late = await run(Infinity);
+    const late = run(Infinity);
     expect(late.waited).toBeGreaterThan(0);
-    expect(late.told).toEqual([]);
     expect(hash(late.m)).toBe(hash(here));
-    const failed = await run(10);
-    expect(failed.told).toEqual(['down', 'ended']);
-    expect(failed.m.world.tick).toBe(200);
+    const failed = run(10);
+    expect(failed.waited).toBeLessThan(late.waited); // (from then on it is judged at once)
     expect(failed.m.world.factions.every((f) => (f.groups?.list ?? []).some((g) => g.task))).toBe(true);
-    const silent = await run(10, true);
-    expect(silent.told).toEqual(['silent', 'ended']);
-    expect(silent.m.world.tick).toBe(200);
-  }, 60_000); // (it plays three war stretches and waits on timers in them: nearly 5 s on an idle machine)
+  }, 60_000);
+
+  it('is asked about the war as it was at the look, however late the question is fetched', () => {
+    const c = config('open', 2, 5);
+    const war = openWar(data, c, true, makeMap(c));
+    warOpened(war);
+    const w = war.match.world;
+    const [ask] = war.asks;
+    for (const k of ['planes', 'econ', 'hostile', 'dumps'] as const) expect(ask[k], k).not.toBe((w as unknown as Record<string, unknown>)[k]);
+    expect(ask.own.groups).not.toBe(w.factions[ask.side].groups);
+    expect(ask.factions[ask.side].trucksUnderFire).not.toBe(w.factions[ask.side].trucksUnderFire);
+  });
 });

@@ -6,9 +6,9 @@ import { WaterClock } from './waterClock';
 /**
  * Reed clumps and bank stones (water stage 2): instanced meshes, one per 512 m tile and kind so
  * the camera culls them by tile; reeds sway in the wind (vertex shader), nothing casts a shadow.
- * Shown from SHORE_VIEW.*Ppm pixels per metre; the medium tier draws half the reeds, low none.
+ * Shown from SHORE_VIEW.*Ppm pixels per metre, with few broad blades and coarse stones under nearPpm; the medium tier draws half the reeds, low none.
  */
-export const SHORE_VIEW = { tile: 512, reedPpm: 3, stonePpm: 3 } as const;
+export const SHORE_VIEW = { tile: 512, reedPpm: 3, stonePpm: 3, nearPpm: 10 } as const;
 
 function rnd(seed: number): () => number {
   let a = seed >>> 0;
@@ -25,9 +25,10 @@ const WINTER_REED = { width: 0.6, lean: [0.45, 0.9], broken: 0.4, base: [0.2, 0.
 
 /**
  * One reed clump (about 1.6 m): tapered, bending blades shading from dark base to straw tips, a few
- * seed heads. `winter`: the dead stand (WINTER_REED); the summer clump is unchanged.
+ * seed heads. `winter`: the dead stand (WINTER_REED); the summer clump is unchanged. `far`: straight
+ * blades of two triangles, broader to keep the cover, no seed heads (a clump of some 15 pixels).
  */
-export function reedClumpGeometry(blades = 12, seed = 7, winter = false): THREE.BufferGeometry {
+export function reedClumpGeometry(blades = 12, seed = 7, winter = false, far = false): THREE.BufferGeometry {
   const r = rnd(seed);
   const pos: number[] = [];
   const col: number[] = [];
@@ -46,7 +47,7 @@ export function reedClumpGeometry(blades = 12, seed = 7, winter = false): THREE.
     const a = r() * Math.PI * 2;
     const lean0 = 0.15 + r() * 0.45;
     const h = 1.2 + r() * 0.9;
-    const w = (0.035 + r() * 0.025) * (winter ? W.width : 1);
+    const w = (0.035 + r() * 0.025) * (winter ? W.width : 1) * (far ? 2.4 : 1);
     // Winter: leaning further, and some stems snapped so their top half hangs down.
     const lean = winter ? W.lean[0] + (lean0 - 0.15) / 0.45 * (W.lean[1] - W.lean[0]) : lean0;
     const snapped = winter && r() < W.broken;
@@ -58,7 +59,7 @@ export function reedClumpGeometry(blades = 12, seed = 7, winter = false): THREE.
     const sx = -dz;
     const sz = dx;
     const v0 = pos.length / 3;
-    const segs = 2;
+    const segs = far ? 1 : 2;
     for (let s = 0; s <= segs; s++) {
       const t = s / segs;
       const bend = lean * t * t * h;
@@ -84,7 +85,7 @@ export function reedClumpGeometry(blades = 12, seed = 7, winter = false): THREE.
     }
   }
   // Seed heads: a short dark brown spindle near the top of three stems.
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < (far ? 0 : 3); k++) {
     const x = (r() - 0.5) * 0.3;
     const z = (r() - 0.5) * 0.3;
     const y0 = 1.3 + r() * 0.4;
@@ -116,9 +117,9 @@ export function reedClumpGeometry(blades = 12, seed = 7, winter = false): THREE.
  * noise (lumps and a flatter, broken face), squashed and sunk at its base, shared normals for
  * rounded shading, mottled grey-brown with a darker damp underside.
  */
-export function stoneGeometry(seed = 3): THREE.BufferGeometry {
+export function stoneGeometry(seed = 3, detail = 1): THREE.BufferGeometry {
   const r = rnd(seed);
-  const ico = new THREE.IcosahedronGeometry(0.5, 1);
+  const ico = new THREE.IcosahedronGeometry(0.5, detail);
   ico.deleteAttribute('normal');
   ico.deleteAttribute('uv');
   const g = mergeVertices(ico);
@@ -172,6 +173,9 @@ export class ShorePropsView {
   readonly group = new THREE.Group();
   private readonly reedMeshes: THREE.InstancedMesh[] = [];
   private readonly stoneMeshes: THREE.InstancedMesh[] = [];
+  /** [near, far] shapes; the tiles' instances are the same for both. */
+  private readonly reedGeos: readonly THREE.BufferGeometry[];
+  private readonly stoneGeos: readonly THREE.BufferGeometry[];
   /** Reed sway clock (uWindTime), pinned with the water's (setTime). */
   private readonly clock = new WaterClock();
   private readonly wind = this.clock.uniform;
@@ -191,14 +195,14 @@ export class ShorePropsView {
     };
     for (const p of reeds) tileOf(p).reeds.push(p);
     for (const p of stones) tileOf(p).stones.push(p);
-    const reedGeo = reedClumpGeometry(12, 7, winter);
+    this.reedGeos = [reedClumpGeometry(12, 7, winter), reedClumpGeometry(5, 7, winter, true)];
     const reedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
     reedMat.onBeforeCompile = (sh) => {
       sh.uniforms.uWindTime = this.wind;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWindTime;').replace('#include <begin_vertex>', SWAY);
     };
     reedMat.customProgramCacheKey = () => 'water-reeds';
-    const stoneGeo = stoneGeometry();
+    this.stoneGeos = [stoneGeometry(), stoneGeometry(3, 0)];
     const stoneMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0 });
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -226,12 +230,12 @@ export class ShorePropsView {
       t.reeds.sort((a, b) => a.v - b.v);
       if (t.reeds.length) {
         const tint = winter ? (p: ShoreProp) => c.setRGB(0.85 + 0.3 * p.v, 0.83 + 0.27 * p.v, 0.8 + 0.25 * p.v) : (p: ShoreProp) => c.setRGB(0.85 + 0.3 * p.v, 0.9 + 0.2 * p.v, 0.8 + 0.25 * (1 - p.v));
-        const im = fill(reedGeo, reedMat, t.reeds, tint, 1);
+        const im = fill(this.reedGeos[0], reedMat, t.reeds, tint, 1);
         this.reedMeshes.push(im);
         this.group.add(im);
       }
       if (t.stones.length) {
-        const im = fill(stoneGeo, stoneMat, t.stones, (p) => c.setRGB(0.8 + 0.35 * p.v, 0.78 + 0.3 * p.v, 0.74 + 0.3 * p.v), 1);
+        const im = fill(this.stoneGeos[0], stoneMat, t.stones, (p) => c.setRGB(0.8 + 0.35 * p.v, 0.78 + 0.3 * p.v, 0.74 + 0.3 * p.v), 1);
         this.stoneMeshes.push(im);
         this.group.add(im);
       }
@@ -262,8 +266,9 @@ export class ShorePropsView {
     this.clock.advance(dt);
     const reeds = ppm >= SHORE_VIEW.reedPpm && this.tier < 2;
     const stones = ppm >= SHORE_VIEW.stonePpm;
-    for (const im of this.reedMeshes) im.visible = reeds;
-    for (const im of this.stoneMeshes) im.visible = stones;
+    const lod = ppm >= SHORE_VIEW.nearPpm ? 0 : 1;
+    for (const im of this.reedMeshes) { im.visible = reeds; im.geometry = this.reedGeos[lod]; }
+    for (const im of this.stoneMeshes) { im.visible = stones; im.geometry = this.stoneGeos[lod]; }
   }
 
   setVisible(on: boolean): void {

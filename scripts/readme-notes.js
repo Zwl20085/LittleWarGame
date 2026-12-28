@@ -1,0 +1,75 @@
+// Runs in the page during the first playing of a war (readme-clips.mjs): notes what is worth filming.
+// An event: { k: kind, t: seconds, x, z: where, n: how much of it, ... }. The later playing films from its time on.
+(() => {
+  const events = (window.__events = []);
+  const seen = new Set();
+  const r = Math.round;
+  let nextFight = 0;
+  /** Not in the woods and not at sea or on a bridge (ground 2, 5 and up). */
+  const inOpen = (w, x, z) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([dx, dz]) => ![2, 5, 6].includes(w.terrain.groundAt(x + dx, z + dz)));
+  const landing = (w, p) => {
+    const gy = w.terrain.heightAt(p.pos.x, p.pos.z);
+    const s = (p.vel.y + Math.sqrt(Math.max(0, p.vel.y * p.vel.y + 2 * 9.81 * (p.pos.y - gy)))) / 9.81;
+    return { x: p.pos.x + p.vel.x * s, z: p.pos.z + p.vel.z * s, s };
+  };
+  window.__note = (w) => {
+    const t = w.time;
+    // Heavy weapons, by the shells in the air: one event a volley.
+    for (const p of w.projectiles) {
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      const id = p.weapon?.id;
+      if (id !== 'salvo_rocket' && id !== 'missile' && id !== 'battleship_gun' && id !== 'howitzer_shell' && id !== 'destroyer_gun') continue;
+      const src = w.units.get(p.sourceId);
+      if (!src) continue;
+      const to = landing(w, p);
+      const last = events.findLast((e) => e.k === id && e.owner === p.owner && Math.hypot(e.x - src.pos.x, e.z - src.pos.z) < 150 && Math.hypot(e.tx - to.x, e.tz - to.z) < 160 && t - e.last < 4);
+      if (last) { last.n++; last.last = t; last.end = Math.max(last.end, t + to.s); last.tx += (to.x - last.tx) / last.n; last.tz += (to.z - last.tz) / last.n; continue; }
+      const near = w.spatial.query(to.x, to.z, 90).filter((u) => u.hp > 0 && w.isHostile(p.owner, u.owner)).length;
+      events.push({ k: id, t, last: t, owner: p.owner, unit: p.sourceId, x: src.pos.x, z: src.pos.z, tx: to.x, tz: to.z, land: t + to.s, end: t + to.s, n: 1, foes: near, open: inOpen(w, src.pos.x, src.pos.z) && inOpen(w, to.x, to.z) });
+    }
+    // Bombs: one event a raid over one place.
+    for (const b of w.bombs) {
+      const key = `b${b.owner}:${r(b.x)}:${r(b.z)}:${r(b.at)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const at = typeof b.at === 'number' ? b.at : t;
+      const last = events.findLast((e) => e.k === 'bombs' && e.owner === b.owner && Math.hypot(e.x - b.x, e.z - b.z) < 260 && t - e.last < 6);
+      if (last) { last.n++; last.last = t; last.x += (b.x - last.x) / last.n; last.z += (b.z - last.z) / last.n; continue; }
+      events.push({ k: 'bombs', t, last: t, owner: b.owner, x: b.x, z: b.z, heading: b.heading, at, n: 1 });
+    }
+    // Bombers in formation before a town of their raid.
+    for (const p of w.planes) {
+      if (p.kind !== 'bomber' || p.state !== 'out' || !p.raid) continue;
+      const stop = p.raid.stops[p.raid.leg];
+      const key = `r${p.owner}:${p.raid.leg}:${stop && r(stop.x)}:${stop && r(stop.z)}`;
+      if (!stop || seen.has(key) || Math.hypot(stop.x - p.x, stop.z - p.z) > 420) continue;
+      seen.add(key);
+      events.push({ k: 'raid', t, owner: p.owner, x: stop.x, z: stop.z, heading: p.heading, n: w.planes.filter((o) => o.owner === p.owner && o.kind === 'bomber' && o.state === 'out').length });
+    }
+    if (t < nextFight) return;
+    nextFight = t + 5;
+    // Fights: where most squads, guns and tanks of two sides have just fired, by the ground they are on.
+    const firing = [...w.units.values()].filter((u) => u.hp > 0 && !u.fixed && !u.ship && t - u.lastFiredAt < 4);
+    let best = null;
+    for (const u of firing) {
+      const near = firing.filter((o) => Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z) < 90);
+      const sides = new Set(near.map((o) => o.owner)).size;
+      if (sides < 2) continue;
+      if (!best || near.length > best.n) best = { n: near.length, x: near.reduce((s, o) => s + o.pos.x, 0) / near.length, z: near.reduce((s, o) => s + o.pos.z, 0) / near.length, tanks: near.filter((o) => /tank/.test(o.def.id)).length };
+    }
+    if (best) events.push({ k: 'fight', t, ground: w.terrain.groundAt(best.x, best.z), ...best });
+    // Tanks on the move together.
+    let col = null;
+    for (const u of w.units.values()) {
+      if (u.hp <= 0 || !/tank/.test(u.def.id) || !(u.speedNow > 1)) continue;
+      const near = w.spatial.query(u.pos.x, u.pos.z, 70).filter((o) => o.owner === u.owner && o.hp > 0);
+      const tanks = near.filter((o) => /tank/.test(o.def.id) && o.speedNow > 1).length;
+      const foot = near.filter((o) => o.def.id === 'infantry').length;
+      if (!col || tanks * 2 + Math.min(foot, 4) > col.n) col = { n: tanks * 2 + Math.min(foot, 4), x: u.pos.x, z: u.pos.z, heading: u.heading, tanks, foot, unit: u.id };
+    }
+    if (col) events.push({ k: 'tanks', t, ...col });
+    // Ships under way and ships together.
+    for (const s of w.ships) if (s.hp > 0 && s.def.id !== 'merchant_ship' && w.ships.filter((o) => o.hp > 0 && o.owner === s.owner && Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < 260).length >= 3) { events.push({ k: 'fleet', t, x: s.pos.x, z: s.pos.z, heading: s.heading, id: s.def.id, unit: s.id, n: w.ships.filter((o) => o.owner === s.owner && Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < 260).length }); break; }
+  };
+})();

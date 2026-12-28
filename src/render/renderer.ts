@@ -480,6 +480,7 @@ export class GameRenderer {
     const rules = w.data.rules;
     // Capture time depends on the settlement kind (the arc used to assume the point rule).
     this.objectiveMarkers.sync(w.objectives, w.factions, (o) => rules.territory?.capture_seconds[o.kind] ?? rules.victory.point_capture_seconds);
+    this.objectiveMarkers.cull(this.rig.camera);
   }
 
   private syncForts(dt: number): void {

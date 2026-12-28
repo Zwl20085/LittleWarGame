@@ -1,0 +1,75 @@
+// What readme-clips.mjs films. WARS: the wars, and the shots taken in each; a shot is fixed, or a function of the notes of
+// the war (readme-notes.js) that picks the best event of its kind. CLIPS: which clip is cut from which shots.
+//
+// A shot: `at` (second of the war), `secs`, `x` and `z` or `spot` (page code that returns them), `zoom`, `elev` and `yaw` of the camera,
+// `follow` (the id of a unit), `move` (a second: yaw, x, z; zoom as a factor), `ink` (arrows, lines and labels), `rings` (the red danger rings), `hud`,
+// `clear` (turn the camera to a side from which no house or wood hides the place),
+// `speed`, `day` (0 dawn to 1 dusk), `acts` (what the pointer clicks, or `hover`: `on` is page code that returns an element or a place on the screen).
+
+const best = (notes, k, worth) => notes.events.filter((e) => e.k === k && worth(e) > 0).sort((a, b) => worth(b) - worth(a))[0];
+/** Camera behind a thing that points along `heading`, `turn` to its side. */
+const behind = (heading, turn = 0) => heading + Math.PI + turn;
+const toward = (e) => Math.atan2(e.tz - e.z, e.tx - e.x);
+
+const salvo = (n) => best(n, 'salvo_rocket', (e) => Math.min(e.n, 72) * (1 + Math.min(e.foes, 12)));
+const missile = (n) => best(n, 'missile', (e) => 1 + e.foes);
+const raid = (n) => best(n, 'raid', (e) => e.n);
+const ship = (n) => best(n, 'battleship_gun', (e) => e.n * (1 + Math.min(e.foes, 4)));
+const guns = (n) => best(n, 'howitzer_shell', (e) => (e.t > 500 && e.open ? e.n * e.n * (1 + e.foes) : 0));
+
+export const WARS = [
+  {
+    name: 'two', query: 'quick&map=gen&seed=7&factions=2&spectate', until: 1900,
+    shots: {
+      'rockets-fire': (n) => { const e = salvo(n); return e && { at: e.t, x: e.x, z: e.z, zoom: 3.2, elev: 24, yaw: behind(toward(e), 0.7), clear: true, secs: 3.5 }; },
+      'rockets-land': (n) => { const e = salvo(n); return e && { at: e.land - 0.6, x: e.tx, z: e.tz, zoom: 1.5, elev: 32, secs: 6, move: { yaw: 0.03 } }; },
+      'missile-fire': (n) => { const e = missile(n); return e && { at: e.t - 7, x: e.x, z: e.z, zoom: 4.2, elev: 18, yaw: behind(toward(e), 1), clear: true, secs: 9.5 }; },
+      'missile-land': (n) => { const e = missile(n); return e && { at: e.land - 2, x: e.tx, z: e.tz, zoom: 1.1, elev: 30, secs: 6, rings: true }; },
+      bombers: (n) => { const e = raid(n); return e && { at: e.t, x: e.x, z: e.z, zoom: 1.0, elev: 34, yaw: behind(e.heading, 0.6), secs: 11 }; },
+      'ship-fire': (n) => { const e = ship(n); return e && { at: e.t - 1.2, x: e.x, z: e.z, zoom: 3.4, elev: 20, yaw: behind(toward(e), 0.8), secs: 2.4 }; },
+      'ship-land': (n) => { const e = ship(n); return e && { at: e.land - 0.7, x: e.tx, z: e.tz, zoom: 1.6, elev: 34, secs: 4 }; },
+      assault: (n) => { const e = best(n, 'fight', (f) => (f.t > 400 ? f.n - f.tanks * 2 : 0)); return e && { at: e.t, x: e.x, z: e.z, zoom: 3.8, elev: 30, secs: 7, move: { yaw: 0.03 } }; },
+      armour: (n) => { const e = best(n, 'tanks', (f) => f.n); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 2.8, elev: 28, yaw: behind(e.heading, 0.6), secs: 7 }; },
+      'guns-fire': (n) => { const e = guns(n); return e && { at: e.t - 0.6, x: e.x, z: e.z, zoom: 4, elev: 24, yaw: behind(toward(e), 0.7), clear: true, secs: 3 }; },
+      'guns-land': (n) => { const e = guns(n); return e && { at: e.land - 0.8, x: e.tx, z: e.tz, zoom: 2, elev: 34, secs: 4.5 }; },
+      overview: (n) => ({ at: 900, x: n.map.w / 2, z: n.map.d / 2, zoom: 0.11, elev: 56, yaw: Math.PI / 2, ink: true, secs: 7, move: { zoom: 1.09 } }),
+    },
+  },
+  { name: 'ring', query: 'quick&map=gen&seed=2&factions=4&spectate', shots: { ring: { at: 240, spot: WONDER(), zoom: 0.95, elev: 22, day: 0.95, secs: 6, move: { yaw: 0.07 } } } },
+  { name: 'dragon', query: 'quick&map=gen&seed=9&factions=4&spectate', shots: { dragon: { at: 240, spot: WONDER(), zoom: 0.8, elev: 30, day: 0.75, secs: 5, move: { yaw: 0.07 } } } },
+  { name: 'peaks', query: 'quick&map=gen&seed=1&factions=4&land=mountains&spectate', shots: { peaks: { at: 200, spot: WONDER(), zoom: 0.36, elev: 17, day: 0.9, secs: 7, move: { yaw: 0.05 } } } },
+  {
+    name: 'mine', query: 'quick&map=gen&seed=7&factions=4&fog&pacts', view: { width: 1600, height: 900 },
+    shots: {
+      'war-room': {
+        at: 720, hud: true, ink: true, lead: 24, zoom: 0.7, elev: 46, secs: 11,
+        spot: 'const u = w.unitsOf(0).filter((o) => o.hp > 0 && !o.fixed && w.time - o.lastFiredAt < 8)[0]; return u ? { x: u.pos.x, z: u.pos.z } : w.hqPos(0);',
+        acts: [
+          { at: 2, on: "return document.querySelector('.directive-palette .obtn');" },
+          { at: 4, on: 'return { x: 980, y: 260 };' },
+        ],
+      },
+      report: { at: 1500, hud: true, ink: true, lead: 1, zoom: 0.6, elev: 45, secs: 2, spot: 'g.hud.report.toggle(); return w.hqPos(0);', acts: [{ at: 0, on: "const s = document.querySelector('.pact-slip'); return s?.offsetParent ? s.querySelector('.btn:last-child') : null;" }, { at: 1, hover: true, on: "const c = document.querySelector('.rep-chart'); if (!c) return null; const b = c.getBoundingClientRect(); return { x: b.x + b.width * 0.7, y: b.y + b.height * 0.5 };" }] },
+    },
+  },
+  { name: 'title', query: '', title: 45, shots: { title: { at: 0, secs: 2.6 } } },
+];
+
+/** Page code: the great landmark of the map, seen from the side the sun lights. */
+function WONDER() { return "const f = w.map.features.find((o) => o.kind === 'wonder'); return { x: f.pos.x, z: f.pos.z, yaw: 1.1 };"; }
+
+export const CLIPS = [
+  { name: 'hero', every: 1, quality: 40, parts: [['overview', 0, 1.4], ['armour', 1.8, 1.4], ['rockets-fire', 0.6, 1.4], ['rockets-land', 1.2, 1.6], ['ship-fire', 0.8, 1.3], ['bombers', 7.2, 1.8], ['ring', 0, 1.4], ['missile-fire', 6.4, 1.8], ['missile-land', 1.7, 1.8], ['title', 0, 2.6]] },
+  { name: 'war-room', width: 1120, quality: 40, every: 4, parts: [['war-room']] },
+  { name: 'rockets', parts: [['rockets-fire'], ['rockets-land']] },
+  { name: 'missile', parts: [['missile-fire'], ['missile-land']] },
+  { name: 'bombers', parts: [['bombers']] },
+  { name: 'battleships', parts: [['ship-fire'], ['ship-land']] },
+  { name: 'assault', parts: [['assault']] },
+  { name: 'armour', parts: [['armour']] },
+  { name: 'mountains', parts: [['peaks']] },
+  { name: 'wonder', parts: [['ring', 0, 4], ['dragon', 0, 4]] },
+  { name: 'overview', parts: [['overview']] },
+  { name: 'howitzers', parts: [['guns-fire'], ['guns-land']] },
+  { name: 'report', still: true, parts: [['report']] },
+];

@@ -47,6 +47,13 @@ export const TERRAIN_CHANGE_PAD_M = 24;
 export const FACTION_COLORS =['#3D78A8', '#BA7D34', '#856DA8', '#3F8B83', '#A8457A', '#5FA8B8'];
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
+/** The map the config asks for: the same one every time. */
+export function makeMap(config: MatchConfig): MapDef {
+  return config.mapId === 'generated'
+    ? generateMap({ seed: config.seed, factions: config.factions, size: config.mapSize ?? 'medium', land: config.land })
+    : MAPS[config.mapId]();
+}
+
 /**
  * Authoritative match state. Systems (economy, combat, ai …) mutate it only inside
  * `step()` at fixed ticks; UI reads it and issues commands through the CommandBus.
@@ -126,14 +133,12 @@ export class World {
   private nextId = 1;
   private readonly navCache = new Map<number, NavGrid>();
 
-  /** `of`: a second world over the same ground (staff.ts); without it the map is made from the config. */
-  constructor(readonly data: GameData, readonly config: MatchConfig, of?: { readonly map: MapDef; readonly terrain: Terrain }) {
+  /** `of`: a map that has been made (makeMap), or, for a second world over the same ground (staff.ts), its terrain as well. */
+  constructor(readonly data: GameData, readonly config: MatchConfig, of?: { readonly map: MapDef; readonly terrain?: Terrain }) {
     this.tickHz = data.rules.simulation.tick_hz;
     this.dt = 1 / this.tickHz;
-    this.map = of ? of.map : config.mapId === 'generated'
-      ? generateMap({ seed: config.seed, factions: config.factions, size: config.mapSize ?? 'medium', land: config.land })
-      : MAPS[config.mapId]();
-    this.terrain = of ? of.terrain : new Terrain(this.map);
+    this.map = of?.map ?? makeMap(config);
+    this.terrain = of?.terrain ?? new Terrain(this.map);
     this.spatial.setBounds(this.terrain.width, this.terrain.depth);
     this.rngCombat = new Rng(config.seed);
     this.rngScatter = new Rng(config.seed ^ 0x9e3779b9);

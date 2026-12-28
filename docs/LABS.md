@@ -346,6 +346,10 @@ The recorder listens where damage is applied (`World.tap`, `src/sim/warTap.ts`: 
 samples every unit once a second. It only reads: a war with and without it ends in the same state
 (`tests/warRecord.test.ts`; `hash` in `--json` is the end state's hash). Cost: 2 to 3 % of a war's time.
 
+The war runs in the Rust core (docs/CORE.md), 1.3 to 1.4 times as fast and the same war: as it was built last, or built first (two minutes) when the
+runs are long enough to win that back. In TypeScript run: a variant that changes a table (`RAID.guardR=300`; units, weapons and rules may be
+changed in either), `--fires`, `--profile`, a machine without cargo. `--core rust|ts` says which.
+
 ```
 npm run quickwar -- duel                              # two sides, a quarter of the armies, 15 minutes: the fastest whole war
 npm run quickwar -- smoke                             # summary, casualty matrix, table per class; files

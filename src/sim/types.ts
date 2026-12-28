@@ -218,6 +218,8 @@ export interface Directive {
   readonly manual: boolean;
   /** 3.0 (compliance.ts): the player insisted (re-issued within insist_window_s, or the Force toggle): a binding order. */
   readonly forced?: boolean;
+  /** A stance only: the side is so much the stronger that its whole line goes forward (groups/stance.ts, template `press_above`). */
+  readonly press?: boolean;
   /** 6.0 what the force plan makes of the direction the player named, or why it does not go there (groups/directiveAnswer.ts). */
   readonly answer?: { readonly key: string; readonly params: Record<string, string | number> };
 }
