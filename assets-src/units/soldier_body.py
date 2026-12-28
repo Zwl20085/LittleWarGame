@@ -403,7 +403,7 @@ def far_parts():
     return [
         bx('torso', 'pack', (0.17, 0.33, 0.36), (-0.215, 0, 0.29), var=RIFLE | LAUNCHER | GUNNER | ENGINEER),
         bx('gun', 'wood', (0.94, 0.045, 0.06), (0.14, 0, 0.0), var=RIFLED | GUNNER | LAUNCHER),
-        bx('head', 'cap', (0.23 * s, 0.22 * s, 0.09 * s), (0, 0, 0.27 * s - HEAD_DROP), var=LEADER | OFFICER | RECON, taper=(1.15, 1.15)),
+        bx('head', 'cap', (0.22 * s, 0.215 * s, 0.085 * s), (0, 0, 0.268 * s - HEAD_DROP), var=LEADER | OFFICER | RECON, taper=(1.08, 1.12)),
     ]
 
 

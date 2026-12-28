@@ -111,8 +111,10 @@ varying vec3 vFaction;
 ${wreck ? `varying vec3 vBurnP;\nvarying float vRust;\n${NOISE_GLSL}` : ''}`)
     .replace('#include <map_fragment>', `#include <map_fragment>
 ${wreck ? BURN_GLSL : `{
+  // Near black from the camera's height as baked: iron and planks lighter, the livery strong enough to tell whose train it is.
+  diffuseColor.rgb = diffuseColor.rgb * 1.35 + 0.014;
   float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vFaction * (lum * 1.7 + 0.02), vTintK * step(0.001, dot(vFaction, vec3(1.0))));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vFaction * (lum * 2.6 + 0.05), vTintK * step(0.001, dot(vFaction, vec3(1.0))));
 }`}`)
     .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * texture2D(roughnessMap, vRoughnessMapUv).g${wreck ? ' * 0.0 + 0.95' : ''};`)
     .replace('#include <metalnessmap_fragment>', `float metalnessFactor = metalness * texture2D(metalnessMap, vMetalnessMapUv).b${wreck ? ' * 0.2' : ''};`);

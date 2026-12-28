@@ -893,13 +893,13 @@
    "stamp": "be81e8114119e698"
   },
   "units/rifleman.png": {
-   "bytes": 234608,
+   "bytes": 234655,
    "codec": "etc1s",
    "flipY": false,
    "kind": "albedo",
    "ktx2": "units/rifleman.ktx2",
    "layers": 1,
-   "stamp": "b4cbd532bac4cd04"
+   "stamp": "dce18994303f2849"
   },
   "units/rifleman_dirt.png": {
    "bytes": 32216,

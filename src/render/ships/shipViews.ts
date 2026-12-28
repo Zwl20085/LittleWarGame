@@ -6,6 +6,7 @@ import type { Unit, V3 } from '../../sim/types';
 import { dist } from '../../sim/vec';
 import type { World } from '../../sim/world';
 import type { ScreenOverlay } from '../screenOverlay';
+import { hardwareSurface } from '../hardwareSurface';
 import { coastalGun, homeGun, shipModel, type ShipModel } from './shipModels';
 import { drawAnchor, drawShipGlyph } from './shipGlyph';
 
@@ -15,6 +16,8 @@ const TRAIN = 0.9;
 const SINK_S = 16;
 /** Pixels per metre from which the guns and the wake are drawn, and from which the hull alone does (above: no sign over it). */
 const DETAIL_PPM = 0.35;
+/** Above it the hull is drawn with its small parts (a port is a pixel at 2.4). */
+const FINE_PPM = 1.2;
 const SIGN_UNTIL_PPM = 2.4;
 const PORT_UNTIL_PPM = 1.6;
 
@@ -22,6 +25,7 @@ interface ShipView {
   readonly id: number;
   readonly model: ShipModel;
   readonly group: THREE.Group;
+  readonly hull: THREE.Mesh;
   readonly turrets: THREE.Mesh[];
   readonly yaw: number[];
   readonly wake: THREE.Mesh;
@@ -89,7 +93,7 @@ export class ShipViews {
   readonly group = new THREE.Group();
   private readonly views = new Map<number, ShipView>();
   private readonly guns = new Map<string, GunView>();
-  private readonly mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide });
+  private readonly mat = hardwareSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide }), 'ship');
   private readonly bandMats = new Map<number, THREE.MeshStandardMaterial>();
   private readonly ringMat = new THREE.MeshBasicMaterial({ color: '#f4ecd9', transparent: true, opacity: 0.85, depthWrite: false });
   private readonly wakeTex = wakeTexture();
@@ -126,7 +130,7 @@ export class ShipViews {
       group.add(m);
       return m;
     };
-    add(model.hull, this.mat, true);
+    const hull = add(model.hull, this.mat, true);
     add(model.band, this.band(u.owner), false);
     const turrets = model.turret ? model.mounts.map((mt) => {
       const m = add(model.turret!, this.mat, true);
@@ -146,7 +150,7 @@ export class ShipViews {
     ring.renderOrder = 3;
     ring.visible = false;
     this.group.add(group);
-    const v: ShipView = { id: u.id, model, group, turrets, yaw: model.mounts.map((m) => (m.aft ? Math.PI : 0)), wake, wakeMat, ring, x: u.pos.x, z: u.pos.z, heading: u.heading, speed: u.speedNow, visible: false, leaves: false, sinking: -1, smoke: 0 };
+    const v: ShipView = { id: u.id, model, group, hull, turrets, yaw: model.mounts.map((m) => (m.aft ? Math.PI : 0)), wake, wakeMat, ring, x: u.pos.x, z: u.pos.z, heading: u.heading, speed: u.speedNow, visible: false, leaves: false, sinking: -1, smoke: 0 };
     this.views.set(u.id, v);
     return v;
   }
@@ -169,6 +173,7 @@ export class ShipViews {
       v.heading = wrap(turn(v.heading, u.heading, Math.max(0.02, dt * 1.2)));
       v.speed += (u.speedNow - v.speed) * Math.min(1, dt * 2);
       if (!v.visible) continue;
+      v.hull.geometry = ppm > FINE_PPM ? v.model.hull : v.model.far;
       const t = w.time + alpha * w.dt + u.id;
       const lean = dt > 0 ? Math.max(-0.06, Math.min(0.06, (wrap(v.heading - h0) / dt) * 0.35)) : 0;
       const size = 40 / v.model.lengthM;
