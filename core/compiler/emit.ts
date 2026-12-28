@@ -601,14 +601,30 @@ export class Fn {
     if (r.t.k === 'never') return { c: `each::<()>(${r.c})`, t: NEVER };
     return { c: this.g.err(e, `cannot walk ${this.ty.key(r.t)}`).c, t: NEVER };
   }
+  /** `for (const x of [a, b])`, `for (const [x, y] of [[a, b], [c, d]])` and `for (const x of list ?? [])` make no list for it. */
+  private inPlace(e: ts.Expression, name: ts.BindingName): { c: string; t: T; pair?: undefined; row?: boolean } | null {
+    const x = strip(e);
+    if (ts.isBinaryExpression(x) && x.operatorToken.kind === K.QuestionQuestionToken && ts.isArrayLiteralExpression(strip(x.right)) && !(strip(x.right) as ts.ArrayLiteralExpression).elements.length) {
+      const a = this.exRaw(x.left, true);
+      return a.t.k === 'opt' && a.t.t.k === 'arr' ? { c: `${a.c}.into_iter().flat_map(each)`, t: a.t.t.t } : null;
+    }
+    if (!ts.isArrayLiteralExpression(x) || !x.elements.length || x.elements.some((q) => ts.isSpreadElement(q) || ts.isOmittedExpression(q))) return null;
+    const num = (q: ts.Expression): boolean => !!(this.c.getTypeAtLocation(q).flags & ts.TypeFlags.NumberLike) && !this.mayMiss(q);
+    if (ts.isIdentifier(name)) return x.elements.every(num) ? { c: `[${x.elements.map((q) => this.exAs(q, NUM)).join(', ')}]`, t: NUM } : null;
+    if (!ts.isArrayBindingPattern(name) || name.elements.some((q) => ts.isBindingElement(q) && (q.initializer || q.dotDotDotToken))) return null;
+    const rows = x.elements.map(strip);
+    if (!rows.every((q): q is ts.ArrayLiteralExpression => ts.isArrayLiteralExpression(q) && q.elements.length > 1 && q.elements.length >= name.elements.length && q.elements.every((w) => !ts.isSpreadElement(w) && num(w))) || new Set(rows.map((q) => q.elements.length)).size > 1) return null;
+    return { c: `[${rows.map((q) => `(${q.elements.map((w) => this.exAs(w, NUM)).join(', ')})`).join(', ')}]`, t: NUM, row: true };
+  }
   private forOf(x: ts.ForOfStatement): string {
-    const it = this.iter(x.expression);
     if (!ts.isVariableDeclarationList(x.initializer)) return `${this.g.err(x, 'for of into a variable').c};\n`;
     const d = x.initializer.declarations[0];
+    const it = this.inPlace(x.expression, d.name) ?? this.iter(x.expression);
     const v = this.g.tmp('i');
     return this.loop(x, (b) => {
       let head = '', pat = v;
-      if (it.pair) {
+      if (it.row) (d.name as ts.ArrayBindingPattern).elements.forEach((el, i) => { if (ts.isBindingElement(el)) head += this.bind(el, { c: `${v}.${i}`, t: NUM }); });
+      else if (it.pair) {
         if (ts.isArrayBindingPattern(d.name)) {
           const [a, c] = [this.g.tmp('k'), this.g.tmp('v')];
           pat = `(${a}, ${c})`;

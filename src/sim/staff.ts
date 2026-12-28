@@ -300,10 +300,13 @@ function replace<T>(list: T[], by: readonly T[]): void {
 export class StaffCopy {
   readonly world: World;
   private readonly ownGround: boolean;
+  /** Whose ground this is, where it is not the copy's own. */
+  private readonly shared: Terrain | null;
 
   /** `of`: over the ground of that world (the same thread); else a ground of its own, made from the config. */
   constructor(data: GameData, config: MatchConfig, of?: World, map?: MapDef) {
     this.ownGround = !of;
+    this.shared = of?.terrain ?? null;
     if (of) {
       // (the same cells through another object: grids, fields and all that is kept by terrain are the copy's own)
       const terrain = Object.create(of.terrain) as Terrain;
@@ -341,6 +344,8 @@ export class StaffCopy {
   apply(ask: StaffAsk): void {
     const w = this.world;
     w.tick = ask.tick;
+    // (the cells are the same ones; the counters of their changes are numbers, and each object has its own: core/ copies the object)
+    if (this.shared) { w.terrain.surfaceRev = this.shared.surfaceRev; w.terrain.bridgesRev = this.shared.bridgesRev; }
     for (const row of ask.factions) {
       const f = w.factions[row.id];
       if (f) Object.assign(f, row, { groups: undefined, forcePlan: undefined });
