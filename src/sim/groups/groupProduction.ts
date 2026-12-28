@@ -152,8 +152,8 @@ export function standing(world: World, f: Faction): Map<string, number> {
 }
 
 /**
- * The army `f` builds toward now: units of each type that are to stand. In it: the engineers the waiting works ask for
- * (fortplans.requestEngineers), within his cap; one less of a type for each order of the automatic he has cancelled (production.declineOrder).
+ * The army `f` builds toward now: units of each type that are to stand. In it: the engineers the waiting jobs ask for
+ * (engineerJobs.sendEngineers), within his cap; one less of a type for each order of the automatic he has cancelled (production.declineOrder).
  */
 export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, number> = standing(world, f)): Map<string, number> {
   const data = world.data;

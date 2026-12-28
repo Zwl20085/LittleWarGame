@@ -32,12 +32,6 @@ describe('structure manifest', () => {
     expect(parseFortIndex({ version: 1, assets: ['forts', 'econ'] })).toEqual(['forts', 'econ']);
     expect(() => parseFortIndex({ version: 3, assets: ['forts'] })).toThrow(/version/);
   });
-  it('reads an optional authored footprint', () => {
-    const k = { lods: ['m0', 'm1', 'm2'], ruin: ['r'], ...PB };
-    expect(parseFortAsset(desc({ kinds: { minefield: { ...k, footprint: [18, 48] } } })).kinds.minefield.footprint).toEqual([18, 48]);
-    expect(parseFortAsset(desc()).kinds.pillbox.footprint).toBeNull();
-    expect(() => parseFortAsset(desc({ kinds: { minefield: { ...k, footprint: [0, 48] } } }))).toThrow(/footprint/);
-  });
   it('?forts=old keeps the 4.x structures', () => {
     expect(fortArtEnabled('?forts=old')).toBe(false);
     expect(fortArtEnabled('')).toBe(true);

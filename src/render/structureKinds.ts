@@ -1,9 +1,9 @@
 import type * as THREE from 'three';
-import { BUNKER_SIZE, getStructureParts, PILLBOX_SIZE } from './models';
+import { getStructureParts, PILLBOX_SIZE } from './models';
 
 /**
- * Structure kinds → mesh parts (2.2 hook). Every built structure on the map — the 2.0
- * pillboxes and bunkers today, and the economic buildings (factory, recruitment office, depot)
+ * Structure kinds → mesh parts (2.2 hook). Every built structure on the map — the
+ * pillboxes and strongpoints of the capitals, the economic buildings (factory, recruitment office, depot)
  * and town supply depots the economy wave adds — is drawn by StructureViews from a kind
  * definition registered here: a handful of part geometries shared by every instance of the kind
  * (one InstancedMesh per kind and part), plus the dimensions the construction / damage / ruin
@@ -45,10 +45,10 @@ export function structureKind(kind: string): StructureKindDef | undefined {
   return REGISTRY.get(kind);
 }
 
-/** Construction footing and ruin rubble shared by every kind (unit footprint, scaled). */
-export function sharedStructureParts(): { readonly footing: THREE.BufferGeometry; readonly rubble: THREE.BufferGeometry } {
+/** Construction footing and ruin rubble (unit footprint, scaled) and the owner's pennant, shared by every kind. */
+export function sharedStructureParts(): { readonly footing: THREE.BufferGeometry; readonly rubble: THREE.BufferGeometry; readonly pennant: THREE.BufferGeometry } {
   const p = getStructureParts();
-  return { footing: p.footing, rubble: p.rubble };
+  return { footing: p.footing, rubble: p.rubble, pennant: p.pennant };
 }
 
 let builtins = false;
@@ -60,10 +60,5 @@ function ensureBuiltins(): void {
     body: p.pbBody, roof: p.pbRoof, skirt: p.pbSkirt, height: PILLBOX_SIZE.h,
     footprint: { x: PILLBOX_SIZE.r * 2, z: PILLBOX_SIZE.r * 2 },
     flag: { back: PILLBOX_SIZE.r * 0.6, top: PILLBOX_SIZE.h + 0.3 },
-  });
-  registerStructureKind('bunker', {
-    body: p.bkBody, roof: p.bkRoof, skirt: p.bkBerm, height: BUNKER_SIZE.h,
-    footprint: { x: BUNKER_SIZE.d, z: BUNKER_SIZE.w },
-    flag: { back: BUNKER_SIZE.d * 0.4, top: BUNKER_SIZE.h + 0.4 },
   });
 }

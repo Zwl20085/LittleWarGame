@@ -9,7 +9,7 @@ import type { Match } from '../sim';
 import type { Faction } from '../types';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
 
-/** The engineers the player named for an errand are the player's from now: their mission or works job is told at once. */
+/** The engineers the player named for an errand are the player's from now: what they were on is told at once. */
 function named(w: World, owner: number, ids: readonly number[] | undefined): void {
   for (const id of ids ?? []) { const u = w.unitAlive(id); if (u && u.owner === owner && u.def.id === 'engineer') { clearDuty(u); endSentBack(u); } }
 }

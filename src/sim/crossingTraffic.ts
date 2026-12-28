@@ -324,7 +324,7 @@ function placeBeside(world: World, g: Gate, u: Unit, aheadM: number, deckEnd: V2
     q = { x: p.x, z: p.z };
   }
   const t = world.terrain;
-  // `standsAt`: the very test the move order puts to its goal (standPoint.ts). A place that only looked free (beside a house, on a trench band) was
+  // `standsAt`: the very test the move order puts to its goal (standPoint.ts). A place that only looked free (beside a house) was
   // shifted by the order after the spacing had been checked, onto the next truck's.
   const taken: V2[] = [];
   for (const id of g.holds.keys()) {

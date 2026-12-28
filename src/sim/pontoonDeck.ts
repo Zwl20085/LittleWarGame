@@ -88,7 +88,7 @@ const relist = (world: World): void => { lists.set(world, [...(laid.get(world)?.
 
 export const hasDeck = (world: World, fortId: number): boolean => laid.get(world)?.has(fortId) ?? false;
 
-/** Speed of `u` on a pontoon deck (the pontoon row of crossingTable.ts; 1 off one). Read by the one speed hook (minefields.mineSpeedMul). */
+/** Speed of `u` on a pontoon deck (the pontoon row of crossingTable.ts; 1 off one). */
 export function pontoonSpeedMul(world: World, u: Unit): number {
   const decks = pontoonDecks(world);
   if (decks.length === 0) return 1;

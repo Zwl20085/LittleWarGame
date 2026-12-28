@@ -8,7 +8,7 @@ const RADIO_EVERY_S = 2.5;
 /** Orders given on the map: they have no button that clicks. */
 const FIELD_ORDERS: ReadonlySet<Command['type']> = new Set<Command['type']>([
   'unitOrder', 'focus', 'groupTask', 'drawAttackArrow', 'drawDefenceLine', 'orderBarrage', 'flyStrike', 'flyRaid', 'flyRecon',
-  'buildRoad', 'extendRail', 'buildPontoon', 'prepareDemolition', 'blowBridge', 'layMines',
+  'buildRoad', 'extendRail', 'buildPontoon', 'prepareDemolition', 'blowBridge',
 ]);
 
 /** The player hears an order go out: a key click at once and a short radio call; a refused order is a dull knock. */

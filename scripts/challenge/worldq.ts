@@ -59,23 +59,15 @@ export function isCapital(world: World, o: Objective): boolean {
 
 /**
  * 2.2: the supreme HQ's one universal directive (setDirective) — the strategies' only operational
- * command. Not re-sent while the same directive (kind, axis within 30 m, line) already stands.
+ * command. Not re-sent while the same directive (kind, axis within 30 m) already stands.
  */
-export function directive(ctx: StrategyCtx, kind: DirectiveKind, axis?: V2, line?: { a: V2; b: V2 }): void {
+export function directive(ctx: StrategyCtx, kind: DirectiveKind, axis?: V2): void {
   const cur = faction(ctx).directive;
   const near = (p: V2 | null | undefined, q: V2 | null | undefined): boolean => (!p && !q) || (!!p && !!q && dist(p, q) < 30);
-  if (cur.manual && cur.kind === kind && near(cur.axis, axis) && near(cur.line?.a, line?.a) && near(cur.line?.b, line?.b)) return;
-  ctx.issue({ type: 'setDirective', kind, ...(axis ? { axis: { ...axis } } : {}), ...(line ? { line: { a: { ...line.a }, b: { ...line.b } } } : {}) });
+  if (cur.manual && cur.kind === kind && near(cur.axis, axis)) return;
+  ctx.issue({ type: 'setDirective', kind, ...(axis ? { axis: { ...axis } } : {}) });
 }
 
-/** A line of `len` m centred `r` m out from `from` toward `to`, square to that bearing (a fortify line). */
-export function lineAcross(from: V2, to: V2, r: number, len: number): { a: V2; b: V2 } {
-  const c = towards(from, to, r);
-  const l = Math.max(1e-6, dist(from, to));
-  const nx = -(to.z - from.z) / l;
-  const nz = (to.x - from.x) / l;
-  return { a: { x: c.x + nx * len / 2, z: c.z + nz * len / 2 }, b: { x: c.x - nx * len / 2, z: c.z - nz * len / 2 } };
-}
 
 /**
  * Production mix through setWeight / setCap: every unit not listed gets weight 0 (supply trucks

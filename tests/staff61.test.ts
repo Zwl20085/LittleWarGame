@@ -5,7 +5,6 @@ import { cutCrossing, restoreCrossing } from '../src/sim/bridgeCut';
 import { noteBuildingHit, razedOf } from '../src/sim/buildings';
 import { groupsHash } from '../src/sim/groups/battleGroups';
 import { judgeForce } from '../src/sim/groups/forcePlanInput';
-import { trenchMask } from '../src/sim/navWorks';
 import { liftDeck, layDeck } from '../src/sim/pontoonDeck';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { openCopy, setStaff, type StaffAnswer, type StaffAsk, type StaffDesk } from '../src/sim/staff';
@@ -64,9 +63,7 @@ describe('the staff', () => {
     expect([...razedOf(g)]).toEqual([...razedOf(t)]);
     for (const k of ['ground', 'heights', 'waterSurface', 'bldH'] as const) expect(Buffer.compare(Buffer.from(g[k].buffer), Buffer.from(t[k].buffer)), k).toBe(0);
     expect(g.bridges).toEqual(t.bridges);
-    // (and so are the ways over it: trenches cost vehicles theirs)
-    expect(trenchMask(t).some((x) => x > 0)).toBe(true);
-    expect(Buffer.compare(Buffer.from(trenchMask(g)), Buffer.from(trenchMask(t)))).toBe(0);
+    // (and so are the ways over it)
     for (const wheeled of [true, false]) {
       const [a, b] = [there.world, desk.copy.world].map((w) => w.nav(true, 25, wheeled));
       expect(Buffer.compare(Buffer.from(b.cost.buffer), Buffer.from(a.cost.buffer)), `wheeled: ${wheeled}`).toBe(0);

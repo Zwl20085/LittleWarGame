@@ -22,8 +22,6 @@ export interface TemplateParams {
   /** The HQ draws in below this army ratio (ours / the strongest known), and goes on again above `defend_exit`. */
   readonly defend_below: number;
   readonly defend_exit: number;
-  /** ... and how: hold, or dig in. */
-  readonly defend_kind: 'defend' | 'fortify';
   /** It gives ground below this army ratio (0: never). */
   readonly contract_below: number;
   /** Hit-point share at which a damaged unit leaves the line. */
@@ -66,7 +64,6 @@ export function validateTemplateRules(t: TemplateRules | undefined, units: Reado
     if (!(p.stay_ratio > 0 && p.stay_ratio <= 1)) throw new Error(`${at}.stay_ratio must be in (0, 1]`);
     if (!(p.press_above >= 1)) throw new Error(`${at}.press_above must be >= 1`);
     if (!(p.defend_below >= 0 && p.defend_exit >= p.defend_below)) throw new Error(`${at}: defend_exit must be >= defend_below >= 0`);
-    if (p.defend_kind !== 'defend' && p.defend_kind !== 'fortify') throw new Error(`${at}.defend_kind must be defend | fortify`);
     if (!(p.contract_below >= 0 && p.contract_below <= p.defend_below)) throw new Error(`${at}.contract_below must be in [0, defend_below]`);
     if (!(p.retreat_hp > 0 && p.retreat_hp < 1)) throw new Error(`${at}.retreat_hp out of range`);
     if (!(p.raid_share >= 0 && p.raid_share <= 1)) throw new Error(`${at}.raid_share out of range`);

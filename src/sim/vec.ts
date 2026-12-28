@@ -31,3 +31,12 @@ export function turnToward(cur: number, target: number, maxStep: number): number
 }
 
 export const DEG = Math.PI / 180;
+
+/** Distance from p to the segment a-b. */
+export function segDist(p: V2, a: V2, b: V2): number {
+  const vx = b.x - a.x;
+  const vz = b.z - a.z;
+  const l2 = vx * vx + vz * vz;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / l2)) : 0;
+  return Math.hypot(p.x - (a.x + vx * t), p.z - (a.z + vz * t));
+}

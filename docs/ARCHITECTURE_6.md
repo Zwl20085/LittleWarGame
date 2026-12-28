@@ -197,7 +197,6 @@
 | 3 | `thinkGroupFires` | 炮兵群：打什么，突击前的火力准备（支援哪一处由兵力计划按事实分配：`gunsDeal.ts`） | `groupFires.ts` |
 | 4 | `stepGroups` | 每个群：任务 → 每个成员的 `UnitTask`（写在 `Unit.order6`），状态与原因向上 | `groupExec.ts` |
 | 5 | `thinkCommanders` | 指挥官：谁带哪个群，站在哪里，补缺 | `groupCommanders.ts` |
-| 6 | `thinkGroupWorks` | 群守的地方修什么，哪个工兵去修 | `groupWorks.ts` |
 | 7 | `thinkTransport` | 运输活（卡车与火车不在群里） | `transportjobs.ts` |
 
 单位层（`unitAction.ts`）在单位自己的思考时刻读 `Unit.order6`。

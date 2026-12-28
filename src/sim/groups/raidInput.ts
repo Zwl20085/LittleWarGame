@@ -14,7 +14,7 @@ import { cellOf, nearCell, staticGrid, truckFlood, truckPos, type StaticGrid, ty
 import { SUPPLY_AB } from '../supplyTable';
 import { capitalRoute, fieldFor } from '../supplyNet';
 import { SUPPLY_NET } from '../supplyTable';
-import { segDist } from '../works';
+import { segDist } from '../vec';
 import { ROCKET } from '../rocketTeam';
 import { strengthAt, unitValue } from '../strength';
 import { fuelLeftS } from '../supplyState';

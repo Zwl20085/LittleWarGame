@@ -4,10 +4,7 @@ import { MARCH } from '../src/sim/formationTable';
 import { goalState } from '../src/sim/goalState';
 import { GOAL, MOVE_CONTRACT_AB } from '../src/sim/goalTable';
 import { isMarching, longRouteNav, MARCH_AB } from '../src/sim/march';
-import { moveTo, speedOf } from '../src/sim/movement';
-import { beltRules } from '../src/sim/beltTable';
-import { beltSecond } from '../src/sim/beltWorks';
-import { newBay } from '../src/sim/fieldworks';
+import { moveTo } from '../src/sim/movement';
 import type { NavGrid } from '../src/sim/nav';
 import { completeTail, ROUTE_TAIL_AB } from '../src/sim/routeTail';
 import { createMatch } from '../src/sim/sim';
@@ -124,23 +121,4 @@ describe('enter and leave limits', () => {
     expect(longRouteNav(w, u, own, 900)).toBe(own);
   });
 
-});
-
-describe('wire of a level 4 belt', () => {
-  it('slows a squad and a tank of the enemy by its table values', () => {
-    const p = w.nav(true, 15).nearestPassable({ x: w.terrain.width / 2, z: w.terrain.depth / 2 }, 200)!;
-    const bay = newBay(w, 0, { x: p.x - 8, z: p.z }, { x: p.x + 8, z: p.z }, Math.PI / 2, 1);
-    bay.tier = 3;
-    const wire = beltRules(w)!.levels[3].wire!;
-    const at = { x: bay.pos.x + Math.cos(bay.facing) * wire.front_m, z: bay.pos.z + Math.sin(bay.facing) * wire.front_m };
-    const units = (['infantry', 'medium_tank'] as const).map((k) => spawn(k, at, 1));
-    const before = units.map((u) => speedOf(w, u, 0));
-    w.forts.push(bay);
-    w.spatial.rebuild(w.aliveUnits);
-    beltSecond(w, () => true);
-    expect(wire.foot_mul).toBeLessThan(1);
-    expect(speedOf(w, units[0], 0)).toBeCloseTo(before[0] * wire.foot_mul);
-    expect(speedOf(w, units[1], 0)).toBeCloseTo(before[1] * wire.vehicle_mul);
-    w.forts.splice(w.forts.indexOf(bay), 1);
-  });
 });

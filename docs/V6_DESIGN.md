@@ -520,10 +520,9 @@ pincer is switched off.
 
 ### 4.5 Engineers
 Engineers become the unit that changes the map:
-- build works along drawn lines: trench levels, wire, AT obstacles, MG nests, gun pits, turret groups;
 - build pontoon bridges at fordable stretches and repair blown bridges;
 - **blow bridges** (animation of the span collapsing; the wreck is cleared by rebuilding);
-- clear wire and wrecks during an attack.
+- build and extend railways (section 8, decision 11).
 
 As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGINEER_AB`):
 - **Demolition** (`demolition.ts`): order *prepare* on a held, standing bridge (cost and time from the table, an
@@ -533,15 +532,10 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
 - **Pontoons** (`pontoon.ts`, `pontoonDeck.ts`): at any stretch no wider than `PONTOON_ORDER.maxWidthM` (the narrow,
   fordable class of 5.1); row `pontoon` of the one crossing table (`crossingTable.ts`): slower and half the flow of
   a bridge; 320 HP, sunk by fire.
-- **Wire belt** (`wire.ts`, fort kind `wire`): slows foot and wheels by a speed factor (no cover, absent from the
-  protection table; not a path cost, so nothing routes around it), tracked vehicles crush a section, engineers cut
-  it, blast damage clears it. Drawn-line templates `wire` and `wireTrench`.
-- **Breach** (`breach.ts`): engineers in an axis force go to hostile wire and minefields ahead on the axis.
-- **Jobs** (`engineerJobs.ts`): one ranked list per faction (repair > pontoon > breach > demolition > drawn works >
-  front works > wire > upgrades > rear); idle engineers take the best job in reach; the engineering panel shows it.
+- **Jobs** (`engineerJobs.ts`): one ranked list per faction (repair > pontoon > demolition > rail > road); idle engineers take the best job in reach; the engineering panel shows it.
 
 ### 4.6 Buildings and cities
-- Infantry can garrison buildings (cover like a trench level 2, with firing arcs).
+- Infantry can garrison buildings (with firing arcs).
 - Buildings have hit points, collapse to rubble under artillery, and rubble is still light cover.
 - Cities grow; **streets three times wider** so units can fight inside; city blocks become sectors
   of their own.
@@ -728,6 +722,10 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
    10 - 15, 26 % in 15 - 30 (`BALANCE_SPEC.md` 8.2). LEFT FOR THE BALANCE ROUND (owner, 2026-12-25): no longer a gate for
    any change to the structure, and nothing is tuned for it before that round.
 
+11. **No field works** (owner, 2026-12-28): trenches, pits, wire, mines, belts and fortified zones are gone, dug by engineers or
+   by the infantry; sections above that speak of them are history. The engineers build and extend railways instead. The
+   capitals keep the pillboxes and strongpoints they start with. A drawn defence line is an order to hold there.
+
 ## 9. Risks
 
 - Size: this is several times 5.1. Without stages it cannot be tested under the no-long-runs rule.
@@ -821,7 +819,7 @@ or fire order against an ally is refused with that reason; standing ones are lai
 | `combat.ts`, tasks, missions, shells | a target chosen before the pact; shells in the air | strike targets and missions at the change; shells in the air land |
 | `sectors.ts` `lookSectors` | the line is cut every `recutEveryS` only | cut at once at a change; the plan sees stretches merge or vanish by its usual events |
 | `forcePlanInput.ts` operations | an operation against a new ally | ends as "objective gone" by itself (its test asks `isHostile`); same for raids |
-| `minefields.ts`, `wire.ts`, `demolition.ts` | ask at the moment of the event: right in a pact, deadly at its end | safe conduct, above |
+| `demolition.ts` | ask at the moment of the event: right in a pact, deadly at its end | safe conduct, above |
 | `rail.ts`, `pontoon.ts`, `supplyField.ts` | ask live; an ally's ground and bridges are open, his depots are not ours | nothing (as in 2v2) |
 | `knownFoes.ts`, `capitalCutOff.ts`, `warFocus.ts`, `hostileMask` | ask live, keep nothing | nothing |
 

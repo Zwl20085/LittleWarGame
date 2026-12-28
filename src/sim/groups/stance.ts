@@ -8,7 +8,7 @@ import type { World } from '../world';
 
 /**
  * THE STANCE OF A SIDE'S HQ (Faction.stance): does it attack at all? Read by the force plan while no directive of the player stands
- * (directiveName.leading). Defend, fortify and contract: no operation is begun (and who defends or contracts invests nothing, econai.ts). It names no target: whom the
+ * (directiveName.leading). Defend and contract: no operation is begun (and who defends or contracts invests nothing, econai.ts). It names no target: whom the
  * side goes for is the plan's war goal (campaignGoal.ts).
  */
 function stanceNow(world: World, f: Faction, cur: DirectiveKind): DirectiveKind {
@@ -17,7 +17,7 @@ function stanceNow(world: World, f: Faction, cur: DirectiveKind): DirectiveKind 
   const p = steering(world, f);
   const r = armyRatio(world, f);
   if (r < p.contract_below) return 'contract';
-  return r < p.defend_below || (cur !== 'advance' && r < p.defend_exit) ? p.defend_kind : 'advance';
+  return r < p.defend_below || (cur !== 'advance' && r < p.defend_exit) ? 'defend' : 'advance';
 }
 
 /** Before the plan, at the HQ's rhythm (command6.ts). The directive itself is the plan's name (directiveName.ts). */
@@ -41,5 +41,5 @@ export function thinkStance(world: World, f: Faction): void {
   const kind = stanceNow(world, f, cur.kind);
   // (it stands a while, however the odds go up and down; to draw in as the weaker of a duel is at once)
   if (kind === cur.kind || (cur.issuedAt > 0 && world.time - cur.issuedAt < DIRECTIVE_KEEP_S && !(kind === 'contract' && duelTrailer(world, f)))) return;
-  f.stance = { kind, axis: null, line: null, issuedAt: world.time, manual: false, ...(cur.press ? { press: true } : {}) };
+  f.stance = { kind, axis: null, issuedAt: world.time, manual: false, ...(cur.press ? { press: true } : {}) };
 }

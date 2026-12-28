@@ -25,7 +25,7 @@ import type { V2 } from './vec';
 import { DEG } from './vec';
 import { refitOnSpawn } from './upgradestats';
 import { fillRounds } from './rounds';
-import { MARCH, TRENCH_NAV } from './formationTable';
+import { MARCH } from './formationTable';
 import { isSupplyTruck } from './formulas';
 import { dived, isShip, newShipState } from './naval/ships';
 
@@ -200,7 +200,7 @@ export class World {
     let g = this.navCache.get(key);
     if (!g) {
       // 5.1 `march` (march.ts): same walkability, off-road cells cost at least MARCH.offRoadCost (routes keep to roads).
-      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...(noFord && !vehicle ? { noFord: true } : {}), ...navCostFns(this.data.rules, vehicle, wheeled), ...(march ? { marchCost: wheeled ? MARCH.wheeledOffRoadCost : MARCH.offRoadCost } : {}), ...(vehicle ? { trenchCost: wheeled ? TRENCH_NAV.wheeledCost : TRENCH_NAV.trackedCost } : {}) });
+      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...(noFord && !vehicle ? { noFord: true } : {}), ...navCostFns(this.data.rules, vehicle, wheeled), ...(march ? { marchCost: wheeled ? MARCH.wheeledOffRoadCost : MARCH.offRoadCost } : {}) });
       this.navCache.set(key, g);
     }
     return g;
@@ -355,7 +355,6 @@ export class World {
       slideSide: 1,
       mounted: false,
       mountUntil: 0,
-      worksFacing: null,
       detourAt: 0,
       detours: 0,
       salvos: 0,

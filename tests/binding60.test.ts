@@ -75,7 +75,7 @@ describe('an order of the player binds its group', () => {
 
   it('a defend order: no member off the task while it is attacked, and nobody goes forward after the enemy', () => {
     body(1, { x: 2300, z: 420 }, 12);
-    expect(applyDrawn(match, world.factions[0], { type: 'drawDefenceLine', points: [{ x: 1700, z: 250 }, { x: 1700, z: 650 }], template: 'trench1' })).toEqual({ ok: true });
+    expect(applyDrawn(match, world.factions[0], { type: 'drawDefenceLine', points: [{ x: 1700, z: 250 }, { x: 1700, z: 650 }] })).toEqual({ ok: true });
     g = groupsOf(world, 0).find((x) => x.task?.byPlayer)!;
     expect(g.task!.kind).toBe('hold');
     const r = watch(180, 1700 + g.task!.area.depthM);

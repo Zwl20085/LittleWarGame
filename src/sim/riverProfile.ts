@@ -315,7 +315,7 @@ export function fordStretchAt(def: Pick<MapDef, 'rivers'>, p: V2, maxM = 20): Fo
  * Where a deck (a pontoon) would lie across the river at `p`: the two bank points `bankM` beyond the channel on the
  * line across the river through the nearest centre-line point. `fordable` says whether the water there is a narrow,
  * shallow stretch (the place stage C's pontoons are for). Lay it with `Terrain.addBridge(a, b, width)` + the nav
- * refresh (navWorks / engineering); it then appears in `terrain.bridges` (kind 'pontoon') and every crossing module
+ * refresh (engineering); it then appears in `terrain.bridges` (kind 'pontoon') and every crossing module
  * reads it from there. Null: no river within `maxM`.
  */
 export function deckSiteAt(def: Pick<MapDef, 'rivers'>, p: V2, bankM = 4, maxM = 40): { a: V2; b: V2; lengthM: number; widthM: number; fordable: boolean; river: number; s: number } | null {

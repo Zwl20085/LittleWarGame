@@ -19,7 +19,7 @@ export const SQUAD = {
   /** Ships together worth this much go in under the guns of a battery and silence it. */
   bold: 1.7,
   /** This share of the destroyers sails alone (rounded up). */
-  alone: 0.34,
+  alone: 0.25,
   /** Ships astern of one another (m); the screen: distance from the lead ship and bearings from her bow (rad). */
   sternM: 205, screenM: 235, screen: [0.75, -0.75, 1.9, -1.9] as readonly number[],
   /** The lead ship waits for a ship of her line that is farther off than this (m), at this pace. */

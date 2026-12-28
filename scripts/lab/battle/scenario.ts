@@ -4,7 +4,7 @@ import { choice, known, numberOf, obj, type Obj } from '../core/parse';
 import { TERRAINS, type TerrainKind } from './arena';
 
 /** Scenario files: plain JSON, one scenario or a list per file (scripts/lab/scenarios, .probe/5.2/lab/README.md). */
-export const COVERS = ['open', 'field_cover', 'trench'] as const;
+export const COVERS = ['open', 'wood'] as const;
 export type Cover = (typeof COVERS)[number];
 export const POSTURES = ['attack', 'hold'] as const;
 export type Posture = (typeof POSTURES)[number];
@@ -19,8 +19,6 @@ export interface SideDef {
   readonly mix: Readonly<Record<string, number>>;
   readonly posture: Posture;
   readonly cover: Cover;
-  /** Trench level (Fort.tier): 0 = as dug, 1 = fortified, ... */
-  readonly level: number;
   readonly buildings: readonly Building[];
   /** Ammunition at the start (1 = full load). */
   readonly ammo: number;
@@ -61,7 +59,7 @@ export interface Scenario extends BaseScenario {
 export const LAYOUT = { spacingM: 22, maxUnits: 60 } as const;
 const DEFAULTS = { terrain: 'flat', range: 200, gunsBack: 250, durationS: 240, mode: 'battle' } as const;
 const SCENARIO_KEYS = new Set([...BASE_KEYS, 'mode', 'terrain', 'range', 'gunsBack', 'durationS', 'fires', 'record', 'a', 'b']);
-const SIDE_KEYS = new Set(['units', 'budget', 'mix', 'posture', 'cover', 'level', 'buildings', 'ammo', 'facing', 'flankN', 'flankDeg', 'ready', 'launchers', 'nades', 'suppressed', 'spacingM']);
+const SIDE_KEYS = new Set(['units', 'budget', 'mix', 'posture', 'cover', 'buildings', 'ammo', 'facing', 'flankN', 'flankDeg', 'ready', 'launchers', 'nades', 'suppressed', 'spacingM']);
 
 function counts(o: Obj, key: string, data: GameData, at: string): Record<string, number> {
   const out: Record<string, number> = {};
@@ -99,7 +97,7 @@ function side(v: unknown, data: GameData, posture: Posture, at: string): SideDef
   if (budget === 0 && Object.keys(units).length === 0 && !list.some((b) => b.crew)) throw new Error(`${at}: no units`);
   return {
     units, mix, budget, buildings: list, posture: choice(o, 'posture', posture, POSTURES, at), cover: choice(o, 'cover', 'open', COVERS, at),
-    level: numberOf(o, 'level', 0, 0, 10, at), ammo: numberOf(o, 'ammo', 1, 0, 1, at),
+    ammo: numberOf(o, 'ammo', 1, 0, 1, at),
     facing: numberOf(o, 'facing', 0, -180, 180, at), flankN: numberOf(o, 'flankN', 0, 0, 60, at), flankDeg: numberOf(o, 'flankDeg', 90, -180, 180, at), ready: o.ready === true, launchers: numberOf(o, 'launchers', 0, -1, 60, at), nades: numberOf(o, 'nades', -1, -1, 15, at), suppressed: numberOf(o, 'suppressed', 0, 0, 100, at), spacingM: numberOf(o, 'spacingM', LAYOUT.spacingM, 5, 120, at),
   };
 }

@@ -70,11 +70,10 @@ function filmStrip(r: BtResult): string {
   const hx = Math.min(r.ground.halfX, 900); const hz = Math.min(r.ground.halfZ, r.ground.halfZ > 900 ? 1550 : 760);
   const W = 150; const H = Math.round((W * 2 * hz) / (2 * hx));
   const px = (x: number): number => ((x + hx) / (2 * hx)) * W; const pz = (z: number): number => ((z + hz) / (2 * hz)) * H;
-  const tr = r.ground.trenches; const pl = r.ground.places;
+  const pl = r.ground.places;
   const frames = r.film.filter((f) => f.t % BT.filmS === 0 || f.t === 1).map((f, fi, all) => {
     let s = `<rect width="${W}" height="${H}" fill="#f4f1e6" stroke="#999"/>`;
     s += `<line x1="${px(BT.defLineX)}" x2="${px(BT.defLineX)}" y1="0" y2="${H}" stroke="#c88" stroke-dasharray="2 2"/><line x1="${px(BT.startLineX)}" x2="${px(BT.startLineX)}" y1="0" y2="${H}" stroke="#88c" stroke-dasharray="2 2"/>`;
-    for (let i = 0; i < tr.length; i += 2) s += `<rect x="${px(tr[i]) - 0.6}" y="${pz(tr[i + 1]) - 1}" width="1.2" height="2" fill="#7a5"/>`;
     // places: owner now is not in the frame; show the first owner, and at the last frame the owner at the end
     for (let i = 0; i < pl.length; i += 4) { const o = fi === all.length - 1 ? pl[i + 3] : pl[i + 2]; s += `<rect x="${px(pl[i]) - 3}" y="${pz(pl[i + 1]) - 3}" width="6" height="6" fill="none" stroke="${o === 0 ? '#06c' : '#c30'}" stroke-width="1.2"/>`; }
     // the attack's forward edge per 100 m of the line
@@ -148,7 +147,7 @@ ${chart('存活 / 接触带内进攻单位 / 已分配进攻', s, [{ key: 'alive
 ${chart('接触线局部兵力比（按造价，每100m格及相邻格）与名义兵力比', s, [{ key: 'localMedian', name: '局部中位', color: '#06c' }, { key: 'localMax', name: '局部最高', color: '#393' }, { key: 'nominal', name: '名义', color: '#999' }], true)}
 ${chart('防线缺口宽度 m / 越线单位数×20 ', s.map((x) => ({ ...x, past: x.past * 20 })), [{ key: 'gap', name: '最大缺口', color: '#c30' }, { key: 'past', name: '越线×20', color: '#06c' }], true)}
 ${chart('士气与压制（平均）', s, [{ key: 'moraleA', name: '攻士气', color: '#06c' }, { key: 'suppressionA', name: '攻压制', color: '#7fb2ff' }, { key: 'moraleD', name: '守士气', color: '#c30' }, { key: 'suppressionD', name: '守压制', color: '#ffab99' }], true)}
-${chart('溃逃 / 被压制(pinned) / 侧翼调入突破口的守军 / 战壕内守军', s, [{ key: 'routingA', name: '攻溃逃', color: '#06c' }, { key: 'pinnedA', name: '攻pinned', color: '#7fb2ff' }, { key: 'routingD', name: '守溃逃', color: '#c30' }, { key: 'shifted', name: '守调入', color: '#909' }, { key: 'inTrenchD', name: '战壕内', color: '#7a5' }], true)}
+${chart('溃逃 / 被压制(pinned) / 侧翼调入突破口的守军', s, [{ key: 'routingA', name: '攻溃逃', color: '#06c' }, { key: 'pinnedA', name: '攻pinned', color: '#7fb2ff' }, { key: 'routingD', name: '守溃逃', color: '#c30' }, { key: 'shifted', name: '守调入', color: '#909' }], true)}
 <p>进攻宽度（前半部 10–90%）平均 ${f0(avg(s.map((x) => x.width)))} m。</p>
 <h4>命令变化</h4>
 <p>目标变化 ${f0(avg(rs.map((r) => r.goalChanges)))} 次，其中跳变 &gt;${BT.jumpM} m：${f0(avg(rs.map((r) => r.jumps)))} 次（${f0(avg(rs.map((r) => r.jumpsPerUnitMin)), 2)} 次/单位/分钟）。归属变化：${sumMaps(rs.map((r) => r.ownerChanges)).slice(0, 8).map(([k, v]) => `${esc(k)} ${f0(v, 1)}`).join('，') || '无'}。</p>

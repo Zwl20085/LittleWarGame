@@ -2,7 +2,7 @@ import { backToStock, freeM, freeP, setAside } from '../purse';
 import { placeContested, placeOwner } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
 import { dist, type V2 } from '../vec';
-import { segDist } from '../works';
+import { segDist } from '../vec';
 import type { World } from '../world';
 import { launch, placeOf, setTask } from './navalExec';
 import { approach } from './seaLink';
@@ -22,7 +22,7 @@ export const FLEET = {
   /** A ship goes home at this share of its strength or load, and stays until it is back at `fit`. */
   tired: 0.42, dryAmmo: 0.12, fit: 0.9,
   /** It gives battle when its side is worth this much of the enemy there, and breaks off below `flee`. */
-  dare: 0.85, flee: 0.45,
+  dare: 1.1, flee: 0.65,
   huntM: 2600, bigHuntM: 1800, mateM: 700,
   /** Not more than this share of the destroyers goes with supply and merchant ships. */
   escorts: 0.5,

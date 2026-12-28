@@ -15,7 +15,6 @@ import { sightLine } from './buildings';
 import { garrisonBlind, garrisonRaise, weaponOf } from './structures';
 import { forestConcealed, hasHighObserver, shotTerrainMul } from './terrainrules';
 import { hostileMask } from './spatial';
-import { trenchProtection } from './trenchSlots';
 import { accuracyMul } from './groups/groupCommanders';
 import { angleDiff, DEG, dist, headingTo, turnToward, type V2 } from './vec';
 import type { World } from './world';
@@ -35,7 +34,6 @@ import { chargeMul, closeDefence } from './closeAssault';
 import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
 import { shellable } from './observation';
-import { beltShellBonus } from './beltWorks';
 import { blastAtSea, isTorpedo, runTorpedo, shipInRange } from './naval/navalFire';
 import { hullDist } from './naval/ships';
 import type { FireOrder } from './fireTable';
@@ -183,7 +181,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null, anyWin
       // inside a building or a single vehicle and keep their rounds for exposed concentrations.
       // (Not at an enemy capital: a storm needs every gun on the defenders, sheltered or not.)
       if (shellWorth(suit, housed, cluster) * steadyWorth(t) < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
-      score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + standScore(world, t) + beltShellBonus(world, t);
+      score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + standScore(world, t);
       // 2.2: guns prefer exposed targets over squads sheltering inside intact buildings (shelter.ts).
       if (housed) score -= SHELTER.artyInsidePenalty;
       if (t.id !== u.targetId && score <= bestScore) continue;
@@ -443,7 +441,7 @@ interface Aim { readonly cover: CoverLevel; readonly mul: number }
 function aimOn(world: World, u: Unit, w: WeaponDef, t: Unit, hitscan: boolean): Aim {
   const cover = coverAgainst(world, t, u.pos);
   if (PROTECT_AB.on && t.def.kind !== 'vehicle') return { cover: 0, mul: footHitMul(world, t, u.pos, cover) };
-  return { cover, mul: hitscan ? footTargetMul(w.id, t, cover, trenchProtection(t), groundHitMul(world, t)) : groundHitMul(world, t) };
+  return { cover, mul: hitscan ? footTargetMul(w.id, t, cover, groundHitMul(world, t)) : groundHitMul(world, t) };
 }
 
 function fireHitscan(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {

@@ -1,7 +1,6 @@
 import { waitsForSide } from '../armourFacing';
 import { ARTY_AIM } from '../artilleryAim';
 import { wayPoint } from '../assaultWay';
-import { roundCasemate } from '../beltTactics';
 import { workFrom } from '../combat';
 import { groupOf } from './battleGroups';
 import { canAssault, stepAssault } from '../closeAssault';
@@ -158,8 +157,6 @@ const tank: Proposer = {
   propose: (c): Want | null => {
     const { world, u, target: t } = c;
     if (!isTank(u) || !mayFight(c)) return null;
-    const round = asked(u, () => roundCasemate(world, u));
-    if (round) return { to: round.to, status: round.status, worth: 4, endsOn: ['broken', 'taskChanged'] };
     if (standoff(u, t)) return { to: null, status: 'status.standoff', worth: 3, endsOn: ['broken', 'taskChanged'] };
     const up = asked(u, () => movesUp(world, u, t, c.sn, middle(c.area)));
     if (up?.to && (c.task?.purpose === 'take' || inArea(up.to, c.area))) return { to: up.to, status: up.status, worth: 2, endsOn: ['broken', 'taskChanged'] };

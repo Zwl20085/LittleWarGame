@@ -20,7 +20,7 @@ import { SNOW_TINTS } from '../ground/groundSnowShader';
 export const FORT_ATTRS = [{ name: 'iState', size: 4 }, { name: 'iTint', size: 3 }] as const;
 
 /**
- * Thin parts (5: structure, 6: dressing; the minefield's posts, strands, flags and signs) are held
+ * Thin parts (5: structure, 6: dressing) are held
  * to about `minPx` pixels across when the view is far: each face moves out along its normal, fully
  * below `fullPpm`, fading to nothing at `fadePpm` (no change at close zoom). The GLSL below mirrors
  * thinGrowth(); the view's pixels per metre arrive in FORT_VIEW.ppm (FortArt.setView).

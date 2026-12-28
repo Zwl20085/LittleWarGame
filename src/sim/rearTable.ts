@@ -12,10 +12,7 @@ export const CAPTURE_TASK = {
 
 /** Strength of known units and works at a place (strength.ts). */
 export const STRENGTH = {
-  /** Units with a finished hostile trench within the radius count this much more. */
-  trenchMul: 1.5,
   pillbox: 300,
-  bunker: 550,
   /** A fixed strongpoint's hit points (value is scaled by hp). */
   fixedHp: 1400,
 } as const;

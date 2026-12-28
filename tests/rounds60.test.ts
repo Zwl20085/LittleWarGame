@@ -18,7 +18,7 @@ import type { Unit } from '../src/sim/types';
 import { kitFire } from '../src/sim/upgradekit';
 import { refit, UPG } from '../src/sim/upgradestats';
 import { headingTo } from '../src/sim/vec';
-import { at, clear, openField, squad, tick, work } from './fixtures/firefight';
+import { at, clear, openField, squad, tick, grove } from './fixtures/firefight';
 
 /** 6.0 stage E steps 1 and 4 (docs/STAGE_E_SPEC.md 1-3): round counters, grenades, rocket launchers. */
 const data = loadGameData();
@@ -288,8 +288,8 @@ describe('rocket launchers', () => {
     expect(dangersTo(w, t).length).toBe(0);
     u.launcher = true;
   });
-  it('a squad with a rocket stays and lies in ambush in its trench', () => {
-    work(f, 0, 'trench', at(f, 0), 0, 14);
+  it('a squad with a rocket stays and lies in ambush in its wood', () => {
+    grove(f, at(f, 0));
     const u = carrier(0);
     u.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: at(f, 0), b: at(f, 0), depthM: 10 }, facing: 0, revision: 1 };
     const tank = facing('heavy_tank', 100, 0);
@@ -368,7 +368,7 @@ describe('rocket launchers', () => {
     }
   });
   it('lying in ambush for a tank it does not throw at men 25 m off, only at those upon it', () => {
-    work(f, 0, 'trench', at(f, 0), 0, 14);
+    grove(f, at(f, 0));
     const u = carrier(0);
     u.nades = 6;
     const tank = facing('heavy_tank', 100, 0);

@@ -1,6 +1,4 @@
 import { damageDumps, tallyOf } from './supplyDumps';
-import { worksProtect } from './works';
-import { trenchProtection, trenchSuppressionMul } from './trenchSlots';
 import { smallArmsMul } from './infantryFire';
 import { directDamageMul, flankRow, protectionAgainst, type ProtectionRow } from './protection';
 import { moraleHpLoss, moraleSuppressionLoss } from './squadMorale';
@@ -46,7 +44,7 @@ const SC_BLAST: Unit[] = [];
 const TEAMS: V2[] = [];
 
 /**
- * Effective cover of `u` against an attack coming from `from` (fort cover is directional, 120° front).
+ * Effective cover of `u` against an attack coming from `from` (a fixed crew's is directional, 120° front).
  * A squad next to an intact building that stands between it and `from`: NEAR_COVER.lee (5.1, was 3).
  * `buildings=false` when the blast ray is already blocked by a building (no double counting, §4.3).
  */
@@ -57,18 +55,9 @@ export function coverAgainst(world: World, u: Unit, from: V2 | null, buildings =
   if (inside !== null) return inside;
   // 2.2: sheltering inside a building (shelter.ts): all-round cover while it stands.
   if (housedIn(world, u) >= 0) return 3;
-  // Trench / sandbag line between us and the attacker: best cover.
-  if (worksProtect(u, from)) return 3;
   if (u.fixed) {
     if (!from) return 3;
     return Math.abs(angleDiff(u.fixedFacing, headingTo(u.pos, from))) <= 60 * DEG ? 3 : 0;
-  }
-  if (u.fortId !== null) {
-    const f = world.fortById(u.fortId);
-    if (f && f.progress >= 1 && f.hp > 0) {
-      const lvl: CoverLevel = f.kind === 'mg_bunker' ? 3 : 2;
-      if (!from || Math.abs(angleDiff(f.facing, headingTo(f.pos, from))) <= 60 * DEG) return lvl;
-    }
   }
   if (u.cover === 3 && buildings && from && shieldBuilding(world, u.pos, from) >= 0) return NEAR_COVER.lee;
   return u.cover > NEAR_COVER.terrain ? NEAR_COVER.terrain : u.cover;
@@ -76,8 +65,6 @@ export function coverAgainst(world: World, u: Unit, from: V2 | null, buildings =
 
 /** Add suppression and the morale it costs (§5). */
 export function addSuppression(world: World, u: Unit, amount: number): void {
-  // 5.1 FIELDWORKS hook: a squad in a trench slot takes less suppression (fieldworksTable.ts).
-  amount *= trenchSuppressionMul(u);
   if (amount <= 0 || u.hp <= 0) return;
   const before = u.suppression;
   u.suppression = Math.min(100, u.suppression + amount);
@@ -200,11 +187,11 @@ export function resolveDirectHit(
       world.emit({ t: 'ricochet', pos: { x: target.pos.x, y: target.y + 2, z: target.pos.z } });
     } else dmg *= plate.damageMul;
   } else {
-    // 5.1: small arms kill foot troops in the open faster; cover and trench bays keep that off (5.2: protection.ts).
+    // 5.1: small arms kill foot troops in the open faster; cover keeps that off (5.2: protection.ts).
     if (row) dmg *= directDamageMul(w.id, w.penetration, row) * flank.damage;
     else {
       dmg *= COVER[cover0].direct;
-      dmg *= smallArmsMul(w.id, w.penetration, target, cover0, trenchProtection(target));
+      dmg *= smallArmsMul(w.id, w.penetration, target, cover0);
     }
     if (w.id === 'at_cannon') dmg *= COMBAT.atVsInfantryMul;
     dmg *= scatterMul(target); // 6.0: a broken squad is no knot of men (routTactics.ts)
@@ -268,7 +255,7 @@ export function resolveBlast(
     const kept = footRow(world, u, null, cover) ?? COVER[cover];
     // Inside a building (shelter.ts): reduced blast, the walls take part of it; no double count with the blocked ray.
     const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * heTargetMul(u.def), attackerOwner) : null;
-    const dmg = damage * fall * (garrisonBlastMul(u, d) ?? inside ?? kept.blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
+    const dmg = damage * fall * (garrisonBlastMul(u) ?? inside ?? kept.blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
     const crew = (kind === 'shell' ? crewBlastMul(u) : 1) * scatterMul(u); // 6.0: half the men, half the harm (artilleryAim.ts); men on the run are no knot (routTactics.ts)
     const supMul = armorSuppressionMul(u.def) * (blocked ? 0.5 : 1) * crowdMul * exposureSuppressionMul(world, u);
     addSuppression(world, u, suppression * fall * kept.supp * supMul);
@@ -299,9 +286,6 @@ function damageFort(world: World, f: Fort, at: V3, radius: number, damage: numbe
   if (attackerOwner >= 0) fortHitBy.set(f, attackerOwner);
   if (f.hp <= 0) {
     f.hp = 0;
-    const occ = world.unitAlive(f.occupant);
-    if (occ) occ.fortId = null;
-    f.occupant = null;
     world.emit({ t: 'explosion', pos: { x: f.pos.x, y: world.terrain.heightAt(f.pos.x, f.pos.z), z: f.pos.z }, radius: 6, kind: 'he' });
   }
 }

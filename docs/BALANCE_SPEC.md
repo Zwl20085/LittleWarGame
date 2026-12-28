@@ -344,7 +344,7 @@ damageHE = baseDamage * falloff * coverBlastMul * targetHEMul
 
 ### 4.4 掩体倍率
 
-> **本节掩体表已被取代。** 5.2 起步兵的防护只有一张表：`src/sim/protection.ts` 的 `PROTECTION`（open / light / field / house / work / trench，各有 hit / small / direct / blast / supp），堑壕等级另见 `trenchSlots`。下表与正文中的 .8 / .6 / .45 等数值是 1.x—2.x 的历史记录。
+> **本节掩体表已被取代。** 5.2 起步兵的防护只有一张表：`src/sim/protection.ts` 的 `PROTECTION`（open / light / field / house / work / water，各有 hit / small / direct / blast / supp）。下表与正文中的 .8 / .6 / .45 等数值是 1.x—2.x 的历史记录。
 
 | 掩体 | 直射命中倍率 | 直射伤害倍率 | 爆炸伤害倍率 | 压制倍率 |
 |---|---|---|---|---|
@@ -613,6 +613,8 @@ contribution = sourceWeight * sqrt(HP_ratio) * moraleFactor
 
 ### 10.1 防御建筑：炮楼 / 堡垒（2.0，工兵建造；2.1 永备工事轮）
 
+> **已删除（2026-12-28）：** 堡垒、战壕、筑垒地域、工兵建造和“工事待工”补工兵。只剩首都开局自带的炮楼和支撑点，数值在 `docs/data/rules.json`。下文是旧记录。
+
 用户要求：“增强工兵作用；工兵可以建设筑垒区域、炮楼、堡垒，需要步兵 / 侦察等单位进入驻防，不占人口；首都区域必须有驻防、且必须有工兵建设一道防线”。
 
 | 建筑 | 造价 | 工时（1 工兵） | HP | 容量 | 驻军火力 | 掩体 | 爆炸倍率 | 抬高射点 |
@@ -661,7 +663,7 @@ contribution = sourceWeight * sqrt(HP_ratio) * moraleFactor
 | gun_1–3 坦克火炮 | 每级穿深 +12、伤害 ×1.1、射程 ×1.04 | 城镇换装 |
 | arty_range 炮兵射程 | 迫击炮 / 榴弹炮射程 ×1.2 | 立即 |
 | truck_capacity 卡车载量 | 补给卡车载量 ×1.4 | 立即 |
-| eng_speed 工兵效率 | 工兵施工速度 ×1.5（工事、碉堡、浮桥、道路、铁路、工事升级、雷场） | 立即 |
+| eng_speed 工兵效率 | 工兵施工速度 ×1.5（浮桥、修桥、道路、铁路） | 立即 |
 | staff 参谋部扩编 | 方面军编制门槛 ×0.8 | 立即 |
 
 AI（`ai`）：开局 `start_s` 后、首都无威胁、收入 ≥ `income_floor_k` 且 `trend_window_s` 内下降不超过
