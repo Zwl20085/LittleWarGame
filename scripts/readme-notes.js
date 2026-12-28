@@ -4,7 +4,7 @@
   const events = (window.__events = []);
   const seen = new Set();
   const r = Math.round;
-  const HEAVY = new Set(['salvo_rocket', 'missile', 'battleship_gun', 'howitzer_shell', 'destroyer_gun', 'torpedo', 'rail_light', 'rail_heavy', 'rail_super']);
+  const HEAVY = new Set(['salvo_rocket', 'missile', 'tactical_missile', 'battleship_gun', 'howitzer_shell', 'destroyer_gun', 'torpedo', 'rail_light', 'rail_heavy', 'rail_super']);
   let nextFight = 0;
   /** Not in the woods and not at sea or on a bridge (ground 2, 5 and up). */
   const inOpen = (w, x, z) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([dx, dz]) => ![2, 5, 6].includes(w.terrain.groundAt(x + dx, z + dz)));
@@ -73,11 +73,11 @@
       const key = `${j.owner}:${r(j.way[0])}:${r(j.way[1])}:${j.way.length}:${r(j.way.at(-1))}`;
       let e = events.findLast((o) => o.k === 'track' && o.key === key);
       if (!e) {
-        // (filmed where the fewest houses stand by it: `part` of the way along)
+        // (filmed where the fewest houses and trees stand by it: `part` of the way along)
         const pts = [];
         let long = 0;
         for (let i = 0; i < j.way.length; i += 2) { if (i) long += Math.hypot(j.way[i] - j.way[i - 2], j.way[i + 1] - j.way[i - 1]); pts.push({ x: j.way[i], z: j.way[i + 1], s: long, i }); }
-        const houses = (p) => { let n = 0; for (let dx = -60; dx <= 60; dx += 12) for (let dz = -60; dz <= 60; dz += 12) if (w.terrain.buildingH(p.x + dx, p.z + dz) > 0) n++; return n; };
+        const houses = (p) => { let n = 0; for (let dx = -60; dx <= 60; dx += 12) for (let dz = -60; dz <= 60; dz += 12) if (w.terrain.buildingH(p.x + dx, p.z + dz) > 0 || w.terrain.groundAt(p.x + dx, p.z + dz) === 2) n++; return n; };
         const spot = pts.filter((p) => p.s > long * 0.3 && p.s < long * 0.8).map((p) => ({ ...p, houses: houses(p) })).sort((a, b) => a.houses - b.houses)[0] ?? pts[pts.length >> 1];
         const next = pts[Math.min(pts.length - 1, spot.i / 2 + 1)];
         events.push((e = { k: 'track', key, t, owner: j.owner, x: spot.x, z: spot.z, part: spot.s / long, houses: spot.houses, heading: Math.atan2(next.z - spot.z, next.x - spot.x), n: long, at: [] }));

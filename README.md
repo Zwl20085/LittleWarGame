@@ -35,7 +35,8 @@
 - **Railway guns in three sizes:** 203 mm (range 1,300 m, from minute 8), 280 mm (2,200 m, minute 14) and one 800 mm giant a side (3,000 m, minute 19), whose shell is deadly within 120 m. They run on your own lines only, take up a position on a spur beside the track, fire a volley and move on before the enemy answers.
 - **Landings.** Troop ships carry whole battle groups across the sea, and landing craft put them on the beach. Destroyers escort them and battleships shell the shore.
 - **A navy that fights together.** Battleships, carriers and destroyers sail in squadrons behind a flagship. Battleships shell targets up to 1,200 m away and send up their own spotter plane. Destroyers and submarines fire torpedoes, carriers bring a small airfield along. Every side starts with a battleship and three destroyers.
-- **Missiles come without warning.** The enemy learns nothing of the launch. A missile is spent on a crowd of about four units or more, never on one or two, and a reconnaissance aircraft goes looking for such a crowd.
+- **Tactical missiles,** a smaller and cheaper kind (from minute 13): two on a truck, range 1,700 m, up to twelve trucks a side built by the staff, each with a target of its own.
+- **Missiles come without warning.** The enemy learns nothing of a launch. They are spent on troops that crowd together, never on one or two units; the big ones have a reconnaissance aircraft look for such a crowd.
 - **The army answers its enemy:** many enemy tanks bring more anti-tank guns, few bring more mortars. There are twice as many howitzer batteries, and a main effort with massed guns attacks at lower odds.
 - **Gone with the trenches:** the directive *Fortify and hold* and the fortified zones. Capitals keep their pillboxes and strongpoints, which mend themselves. A drawn defence line is an order to hold it.
 
@@ -75,12 +76,28 @@
 
 <table>
   <tr>
+    <td width="50%"><img src="docs/media/railway-guns.webp" width="100%" alt="Railway guns of three sizes fire from beside the track, then a shell of the largest strikes" /></td>
+    <td width="50%"><img src="docs/media/landing.webp" width="100%" alt="Landing craft run up on a beach and a battle group goes ashore" /></td>
+  </tr>
+  <tr>
+    <td><b>Railway guns.</b> 203, 280 and 800 mm on your own lines. A gun rolls up from the rear, takes up a position on a spur, fires a volley and is gone. The largest reaches 3 km, and there is one to a side.</td>
+    <td><b>Landings.</b> A troop ship brings a battle group across the sea, landing craft run it up on the beach, and it goes for the nearest town or port. The staff looks for weak coasts by itself; you can point at a beach.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/railway.webp" width="100%" alt="Engineers lay new railway track across open country, shown many times faster" /></td>
+    <td width="50%"><img src="docs/media/squadron.webp" width="100%" alt="A squadron under way at sea, then torpedoes strike an enemy ship" /></td>
+  </tr>
+  <tr>
+    <td><b>Railways that follow the front.</b> Engineers lay track to towns and railheads and mend it where it was cut. Troops, shells and railway guns travel on it. (Shown many times faster.)</td>
+    <td><b>Squadrons.</b> Battleships and carriers sail in line behind the flagship with destroyers around them. Torpedoes run straight, leave a wake and may miss.</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/media/rockets.webp" width="100%" alt="Rocket launchers fire a full salvo, then the rockets cover the target area with explosions" /></td>
-    <td width="50%"><img src="docs/media/missile.webp" width="100%" alt="A missile stands up on its truck and launches, then strikes the target" /></td>
+    <td width="50%"><img src="docs/media/missile.webp" width="100%" alt="A tactical missile and a ballistic missile stand up on their trucks, launch, and strike their targets" /></td>
   </tr>
   <tr>
     <td><b>Rocket artillery.</b> A battery of three launchers empties its rails on one place, 36 rockets each, then drives back to the capital or a city for the next load. Nothing in the open survives it, so troops that crowd together pay for it.</td>
-    <td><b>Ballistic missiles.</b> The truck stops, raises its missile and fires. About half a minute later it kills troops in the open within 85 m of the aim and flattens the houses within about 60 m. The enemy is not warned, so the only defence is not to crowd together, or to find the truck first.</td>
+    <td><b>Ballistic missiles.</b> The truck stops, raises its missile and fires. About half a minute later it kills troops in the open within 85 m of the aim and flattens the houses within about 60 m. The smaller <i>tactical missiles</i> come two on a truck and many trucks to a side. The enemy is not warned: do not crowd together, or find the trucks first.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/bombers.webp" width="100%" alt="A formation of heavy bombers flies over a town and its bombs fall all across it" /></td>
@@ -196,7 +213,7 @@ flowchart LR
 | Right click or <kbd>Esc</kbd> | Skip the optional click (the directive stands) |
 | **Force** on the HQ card | An offensive directive with a direction is binding: the HQ begins the operation there even at a bad ratio (shown as a warning) and does not call it off when the enemy reinforces; the capital's guard stays |
 | <kbd>1</kbd>–<kbd>8</kbd> or click a group in the list | Select a battle group; choose a task (hold, attack, support ...), then click its place on the map. The group is yours (★) until you press **Release** |
-| <kbd>L</kbd> <kbd>T</kbd> <kbd>M</kbd> | Draw a defence line, an attack arrow or a barrage (by howitzers, railway guns, a rocket battery or a missile); click a drawn line or arrow to select it, <kbd>Delete</kbd> cancels it |
+| <kbd>L</kbd> <kbd>T</kbd> <kbd>M</kbd> | Draw a defence line, an attack arrow or a barrage (by howitzers, railway guns, a rocket battery or missiles); click a drawn line or arrow to select it, <kbd>Delete</kbd> cancels it |
 | Raiding groups on the HQ card (**−** / **+**) | How many groups of light tanks go raiding; the button in the middle gives the number back to the HQ |
 | Rocket batteries, missile trucks, aircraft and fleet on the HQ card | Set how many are built, choose where aircraft fly, or hand them back to the staff |
 | Click a town or city on the map | Town panel: supply stock, local production queue (queue a unit here), economic buildings (build or rebuild); in a port also ships and supply routes |

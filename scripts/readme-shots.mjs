@@ -13,6 +13,7 @@ const toward = (e) => Math.atan2(e.tz - e.z, e.tx - e.x);
 
 const salvo = (n) => best(n, 'salvo_rocket', (e) => Math.min(e.n, 72) * (1 + Math.min(e.foes, 12)));
 const missile = (n) => best(n, 'missile', (e) => 1 + e.foes);
+const tactical = (n) => best(n, 'tactical_missile', (e) => 1 + e.foes);
 const raid = (n) => best(n, 'raid', (e) => e.n);
 const ship = (n) => best(n, 'battleship_gun', (e) => e.n * (1 + Math.min(e.foes, 4)));
 const guns = (n) => best(n, 'howitzer_shell', (e) => (e.t > 500 && e.open ? e.n * e.n * (1 + e.foes) : 0));
@@ -37,6 +38,8 @@ export const WARS = [
       'rockets-land': (n) => { const e = salvo(n); return e && { at: e.land - 0.6, x: e.tx, z: e.tz, zoom: 1.5, elev: 32, secs: 6, move: { yaw: 0.03 } }; },
       'missile-fire': (n) => { const e = missile(n); return e && { at: e.t - 7, x: e.x, z: e.z, zoom: 4.2, elev: 18, yaw: behind(toward(e), 1), clear: true, secs: 9.5 }; },
       'missile-land': (n) => { const e = missile(n); return e && { at: e.land - 2, x: e.tx, z: e.tz, zoom: 1.1, elev: 30, secs: 6, rings: true }; },
+      'tactical-fire': (n) => { const e = tactical(n); return e && { at: e.t - 3, x: e.x, z: e.z, zoom: 5, elev: 18, yaw: behind(toward(e), 1), clear: true, secs: 8 }; },
+      'tactical-land': (n) => { const e = tactical(n); return e && { at: e.land - 1.5, x: e.tx, z: e.tz, zoom: 2, elev: 30, secs: 6 }; },
       bombers: (n) => { const e = raid(n); return e && { at: e.t, x: e.x, z: e.z, zoom: 1.0, elev: 34, yaw: behind(e.heading, 0.6), secs: 11 }; },
       'ship-fire': (n) => { const e = ship(n); return e && { at: e.t - 1.2, x: e.x, z: e.z, zoom: 3.4, elev: 20, yaw: behind(toward(e), 0.8), secs: 2.4 }; },
       'ship-land': (n) => { const e = ship(n); return e && { at: e.land - 0.7, x: e.tx, z: e.tz, zoom: 1.6, elev: 34, secs: 4 }; },
@@ -50,7 +53,7 @@ export const WARS = [
       'light-fire': gunFires(light, 4.8),
       track: (n) => { const e = track(n); return e && { at: e.from, x: e.x, z: e.z, zoom: 2.2, elev: 32, yaw: behind(e.heading, 0.7), speed: Math.max(1, Math.min(30, e.dur / 8)), secs: 8 }; },
       landing: (n) => { const e = beach(n); return e && { at: e.last - 11, x: e.ex, z: e.ez, follow: e.ids.at(-1), zoom: 2.6, elev: 26, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.7), secs: 11 }; },
-      torpedoes: (n) => { const e = best(n, 'torpedo', (o) => (o.near && o.ex > 250 && o.ez > 250 && o.ex < n.map.w - 250 && o.ez < n.map.d - 250 ? 60 - o.near + o.n : 0)); return e && { at: e.at - 3.5, x: e.ex, z: e.ez, zoom: 2.6, elev: 28, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.6), secs: 6 }; },
+      torpedoes: (n) => { const e = best(n, 'torpedo', (o) => (o.near && o.ex > 250 && o.ez > 250 && o.ex < n.map.w - 250 && o.ez < n.map.d - 250 && o.at - o.t > 2.5 ? 60 - o.near + o.n : 0)); return e && { at: e.at - 3.5, x: e.ex, z: e.ez, zoom: 2.6, elev: 28, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.6), secs: 6 }; },
       squadron: (n) => { const e = best(n, 'fleet', (o) => (o.id === 'battleship' || o.id === 'carrier' ? o.n : 0)); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 1.5, elev: 26, yaw: behind(e.heading, 0.7), secs: 6 }; },
       overview: (n) => ({ at: 900, x: n.map.w / 2, z: n.map.d / 2, zoom: 0.11, elev: 56, yaw: Math.PI / 2, ink: true, secs: 7, move: { zoom: 1.09 } }),
     },
@@ -82,7 +85,7 @@ export const CLIPS = [
   { name: 'hero', every: 1, quality: 40, parts: [['overview', 0, 1.4], ['armour', 1.8, 1.4], ['rockets-fire', 0.6, 1.4], ['rockets-land', 1.2, 1.6], ['ship-fire', 0.8, 1.3], ['bombers', 7.2, 1.8], ['ring', 0, 1.4], ['missile-fire', 6.4, 1.8], ['missile-land', 1.7, 1.8], ['title', 0, 2.6]] },
   { name: 'war-room', width: 1120, quality: 40, every: 4, parts: [['war-room']] },
   { name: 'rockets', parts: [['rockets-fire'], ['rockets-land']] },
-  { name: 'missile', parts: [['missile-fire'], ['missile-land']] },
+  { name: 'missile', parts: [['tactical-fire', 2, 5], ['tactical-land', 0, 5], ['missile-fire', 1], ['missile-land']] },
   { name: 'bombers', parts: [['bombers']] },
   { name: 'battleships', parts: [['ship-fire'], ['ship-land']] },
   { name: 'railway-guns', parts: [['light-fire', 0.6, 2], ['heavy-fire', 0.6, 2.4], ['giant-fire', 0.5, 3], ['giant-land']] },
