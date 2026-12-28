@@ -88,6 +88,13 @@ async function open(war, lang) {
     g.ctx.paused = true;
     g.renderer.setQualityMode('high');
     Object.defineProperty(g.renderer.effects, 'shake', { get: () => 0, set: () => undefined });
+    // The game puts up a few houses a frame after the camera has jumped: here all of them stand in the first picture.
+    const art = g.renderer.buildingArt;
+    const frame = art.frame.bind(art);
+    art.frame = (fx, ...view) => {
+      frame(fx, ...view);
+      for (let i = 0; i < 40 && art.deferred; i++) frame([], ...view);
+    };
     window.__clock.hold();
   });
   return page;

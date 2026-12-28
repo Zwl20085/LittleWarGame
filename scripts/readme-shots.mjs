@@ -26,7 +26,7 @@ export const WARS = [
       'missile-fire': (n) => { const e = missile(n); return e && { at: e.t - 7, x: e.x, z: e.z, zoom: 4.2, elev: 18, yaw: behind(toward(e), 1), clear: true, secs: 9.5 }; },
       'missile-land': (n) => { const e = missile(n); return e && { at: e.land - 2, x: e.tx, z: e.tz, zoom: 1.1, elev: 30, secs: 6, rings: true }; },
       bombers: (n) => { const e = raid(n); return e && { at: e.t, x: e.x, z: e.z, zoom: 1.0, elev: 34, yaw: behind(e.heading, 0.6), secs: 11 }; },
-      'ship-fire': (n) => { const e = ship(n); return e && { at: e.t - 1.2, x: e.x, z: e.z, zoom: 3.2, elev: 22, yaw: behind(toward(e), 0.8), secs: 3.6 }; },
+      'ship-fire': (n) => { const e = ship(n); return e && { at: e.t - 1.2, x: e.x, z: e.z, zoom: 3.4, elev: 15, yaw: behind(toward(e), 0.8), secs: 2.4 }; },
       'ship-land': (n) => { const e = ship(n); return e && { at: e.land - 0.7, x: e.tx, z: e.tz, zoom: 1.6, elev: 34, secs: 4 }; },
       assault: (n) => { const e = best(n, 'fight', (f) => (f.t > 400 ? f.n - f.tanks * 2 : 0)); return e && { at: e.t, x: e.x, z: e.z, zoom: 3.8, elev: 30, secs: 7, move: { yaw: 0.03 } }; },
       armour: (n) => { const e = best(n, 'tanks', (f) => f.n); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 2.8, elev: 28, yaw: behind(e.heading, 0.6), secs: 7 }; },
