@@ -66,7 +66,7 @@ describe('unit asset manifest', () => {
   it('every unit type that takes the field has a shipped model (6.1: the anti-aircraft gun was drawn as a crew without a gun)', () => {
     const read = (f: string): unknown => JSON.parse(readFileSync(`public/assets/units/${f}.json`, 'utf8'));
     const m = assetsByUnit(parseIndex(read('manifest')).assets.map((id) => parseAsset(read(id))));
-    for (const d of loadGameData().units.values()) if (d.id !== 'train' && d.role !== 'ship') expect(m.has(d.id), d.id).toBe(true); // (trains: assets/trains; ships: render/ships/shipModels.ts)
+    for (const d of loadGameData().units.values()) if (d.id !== 'train' && d.role !== 'ship' && d.role !== 'rail') expect(m.has(d.id), d.id).toBe(true); // (trains: assets/trains; ships: render/ships/shipModels.ts; railway guns: render/railGunModels.ts)
   });
 
   it('honours ?units=old', () => {
