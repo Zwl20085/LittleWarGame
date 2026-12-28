@@ -3,8 +3,8 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 /**
  * The Basis transcoder worker as a real file (5.1). KTX2Loader normally builds its worker from a
  * Blob, which inherits the page's Content Security Policy; the transcoder (emscripten embind)
- * builds functions from strings, which the Electron shell's page policy forbids. As a file
- * (`basis/basis_worker.js`) the worker gets its own, narrower policy from electron/appProtocol.cjs.
+ * builds functions from strings, which the desktop page's policy (src-tauri/tauri.conf.json) forbids. A worker
+ * from a file (`basis/basis_worker.js`) is not bound by the page's policy.
  *
  * The file is assembled exactly as KTX2Loader.init() assembles its Blob (three r169): the three
  * format tables, the transcoder script, then the body of KTX2Loader.BasisWorker. It loads and
