@@ -18,6 +18,7 @@ import { thinkGroupFires } from './groupFires';
 import { stepRaids } from './raidInput';
 import { manRaiders } from './raiders';
 import { thinkPrep } from './prepPlan';
+import { thinkLandings } from './landing';
 import { thinkSalvo } from './salvoPlan';
 import { stormsCapital } from './storms';
 
@@ -51,6 +52,7 @@ export function lookCommand(world: World, f: Faction): void {
   manRaiders(world, f); // the side's raiding groups are founded, filled at home and dissolved (raiders.ts)
   thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
   thinkSalvo(world, f); // the rocket batteries: where they stand, what they fire at (salvoPlan.ts)
+  thinkLandings(world, f); // who goes over the sea, and where to (landing.ts)
   thinkStance(world, f);
   askStaff(world, f, lookForce(world, f));
 }
