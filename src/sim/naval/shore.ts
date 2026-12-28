@@ -23,8 +23,8 @@ export const SHORE = {
   lookS: 2, most: 40,
 } as const;
 
-/** `fixed`: it will still be there when a ship has come; `seen`: in sight now (only that is fired at), else known to have been there. */
-export interface Mark { readonly at: V2; readonly worth: number; readonly fixed: boolean; readonly seen: boolean }
+/** `fixed`: it will still be there when a ship has come; `seen`: in sight now (only that is fired at), else known to have been there; `truck`: a missile truck (always in sight). */
+export interface Mark { readonly at: V2; readonly worth: number; readonly fixed: boolean; readonly seen: boolean; readonly truck: boolean }
 
 /** Is `p` too near a headquarters hostile to `f` for the guns of a ship? */
 export const nearHq = (world: World, f: number, p: V2): boolean => world.factions.some((o) => o.alive && world.isHostile(f, o.id) && dist(world.hqPos(o.id), p) < SHORE.hqClearM);
@@ -56,7 +56,7 @@ function look(world: World, f: number): Mark[] {
   for (const u of world.aliveUnits) {
     if (u.hp <= 0 || u.rail || !world.isHostile(f, u.owner) || inland(u.pos)) continue;
     const sees = shellable(world, f, u);
-    if (sees && isMissile(u)) { if (free(u.pos)) trucks.push({ at: { x: u.pos.x, z: u.pos.z }, worth: SHORE.launcher, fixed: false, seen: true }); continue; }
+    if (sees && isMissile(u)) { if (free(u.pos)) trucks.push({ at: { x: u.pos.x, z: u.pos.z }, worth: SHORE.launcher, fixed: false, seen: true, truck: true }); continue; }
     const p = sees || world.knows(f, u) ? u.pos : world.lastSeen[f]?.get(u.id)?.pos;
     if (!p) continue;
     const v = Math.max(1, u.def.population) * (u.fixed || u.fortId !== null ? SHORE.dugIn : u.moving ? SHORE.moving : 1) * (sees ? 1 : SHORE.hidden);
@@ -64,8 +64,8 @@ function look(world: World, f: number): Mark[] {
     const e = cells.get(k);
     if (e) { e.x += p.x * v; e.z += p.z * v; e.v += v; e.n++; } else cells.set(k, { x: p.x * v, z: p.z * v, v, n: 1, seen: sees });
   }
-  for (const e of cells.values()) if (e.n >= SHORE.least && e.v >= SHORE.worth && free({ x: e.x / e.v, z: e.z / e.v })) out.push({ at: { x: e.x / e.v, z: e.z / e.v }, worth: e.v, fixed: false, seen: e.seen });
-  for (const b of world.econ) if (!b.ruined && b.hp > 0 && b.owner >= 0 && world.isHostile(f, b.owner) && !inland(b.pos) && free(b.pos) && inSight(b.pos)) out.push({ at: { x: b.pos.x, z: b.pos.z }, worth: SHORE.works, fixed: true, seen: true });
+  for (const e of cells.values()) if (e.n >= SHORE.least && e.v >= SHORE.worth && free({ x: e.x / e.v, z: e.z / e.v })) out.push({ at: { x: e.x / e.v, z: e.z / e.v }, worth: e.v, fixed: false, seen: e.seen, truck: false });
+  for (const b of world.econ) if (!b.ruined && b.hp > 0 && b.owner >= 0 && world.isHostile(f, b.owner) && !inland(b.pos) && free(b.pos) && inSight(b.pos)) out.push({ at: { x: b.pos.x, z: b.pos.z }, worth: SHORE.works, fixed: true, seen: true, truck: false });
   out.sort((a, b) => b.worth - a.worth);
   // (what nobody sees now does not crowd out what can be fired at)
   return [...trucks, ...out.filter((k) => k.seen).slice(0, SHORE.most), ...out.filter((k) => !k.seen).slice(0, SHORE.most)];

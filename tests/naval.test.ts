@@ -241,6 +241,26 @@ describe('ships', () => {
     expect(strength()).toBeLessThan(had * 0.5);
   }, 90000);
 
+  it('fire at a missile truck in sight before the battery of the port', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    plain(m);
+    const h = harbourOf(w, portOf(m, 0))!;
+    const u = put(m, 1, 'battleship', off(m, 250));
+    setTask(w, u, { kind: 'hold' }, true);
+    const at = w.nav(true, 25).nearestPassable({ x: h.quay.x + 60, z: h.quay.z + 120 }, 200)!;
+    const truck = w.spawnUnit(0, 'tactical_launcher', at);
+    truck.manual = { type: 'hold', pos: { ...at } };
+    const laid = (p: { x: number; z: number }): boolean => dist(u.ship!.laid, p) < 5;
+    run(m, 30, () => laid(truck.pos) || truck.hp <= 0);
+    expect(laid(truck.pos)).toBe(true);
+    run(m, 90, () => truck.hp <= 0);
+    expect(truck.hp).toBeLessThanOrEqual(0);
+    run(m, 20, () => laid(h.quay));
+    expect(laid(h.quay)).toBe(true);
+  }, 90000);
+
   it('silence a battery for minutes, not for a moment', () => {
     const m = match();
     const w = m.world;

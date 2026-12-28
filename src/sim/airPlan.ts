@@ -226,7 +226,7 @@ function takes(world: World, f: number, at: V2): number {
   let v = 0;
   for (const u of world.spatial.query(at.x, at.z, AIR.bombRadiusM + 8, SC)) {
     if (u.hp <= 0 || !world.isHostile(f, u.owner) || !world.visibleTo[f].has(u.id)) continue;
-    v += unitValue(u) * P.takes * (isMissile(u) ? P.worth.launcher : u.def.kind === 'vehicle' ? P.worth.vehicle : u.def.kind === 'crew' && u.def.id !== 'mg' ? P.worth.gun : P.worth.foot);
+    v += unitValue(u) * P.takes * (u.def.kind === 'vehicle' ? P.worth.vehicle : u.def.kind === 'crew' && u.def.id !== 'mg' ? P.worth.gun : P.worth.foot);
   }
   return v;
 }
@@ -250,7 +250,7 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
   }
   for (const u of [...cells.values()].sort((a, b) => b.v - a.v || a.key - b.key).slice(0, P.strikeCells).flatMap((c) => c.units)) {
     if (going.some((o) => dist(o.aim!, u.pos) < AIR.aimReachM)) continue;
-    let v = takes(world, f.id, u.pos) + (u.ship ? takesHull(world, u) : 0);
+    let v = takes(world, f.id, u.pos) + (u.ship ? takesHull(world, u) : isMissile(u) ? unitValue(u) * P.takes * (P.worth.launcher - P.worth.gun) : 0); // (what is more in a missile truck counts for the bombs laid on it, not beside it)
     if (v <= bv) continue;
     v *= Math.pow(P.aaMul, aaOver(world, f.id, u.pos));
     if (v > bv && !friendsNear(world, f.id, u.pos)) { bv = v; best = u; }

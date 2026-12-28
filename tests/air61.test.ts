@@ -157,6 +157,10 @@ describe('6.1 aircraft', () => {
     always.push(truck.id);
     fly(x, 1);
     expect(strikeTarget(w, w.factions[0], p)).toBe(truck);
+    // (nor does it bomb the squad beside the truck, where more stands within the circle)
+    always.push(put(x, 1, 'infantry', field, 220, 26).id, put(x, 1, 'infantry', field, 220, 50).id);
+    fly(x, 1);
+    expect(strikeTarget(w, w.factions[0], p)).toBe(truck);
   });
 
   it('goes for a forward dump of his that is seen, and blows it up', () => {
