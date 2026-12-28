@@ -35,8 +35,8 @@ export class Decks {
   }
 }
 
-/** `F:` before a line: only men on foot may send it (T a tank, G a gun crew, S a ship, L anybody on land). */
-const TAG = /^([FTGSL]):/;
+/** `F:` before a line: only men on foot may send it (T a tank, G a gun crew, S a ship, L anybody on land; B, R: the aircraft is an attacker, a recon aircraft). */
+const TAG = /^([FTGSLBR]):/;
 export const bare = (line: string): string => line.replace(TAG, '');
 /** What a line needs: its slots, and the arm it is kept for. */
 export const slotsOf = (line: string): string[] => [...(TAG.exec(line)?.slice(1) ?? []), ...[...line.matchAll(/\{(\w)\}/g)].map((m) => m[1])];

@@ -145,6 +145,24 @@ describe('6.1 aircraft', () => {
     expect(p.bombs).toBe(0);
   });
 
+  it('goes for a lone missile truck before a battery of guns, once it is seen', () => {
+    const x = fresh();
+    const w = x.world;
+    const guns = [put(x, 1, 'howitzer', field), put(x, 1, 'howitzer', field, 9, 4), put(x, 1, 'howitzer', field, -9, 4)];
+    const truck = put(x, 1, 'tactical_launcher', field, 220, 0);
+    const p = ready(x, 'attack');
+    always = guns.map((g) => g.id);
+    fly(x, 1);
+    expect(always).toContain((strikeTarget(w, w.factions[0], p) as { id: number }).id);
+    always.push(truck.id);
+    fly(x, 1);
+    expect(strikeTarget(w, w.factions[0], p)).toBe(truck);
+    // (nor does it bomb the squad beside the truck, where more stands within the circle)
+    always.push(put(x, 1, 'infantry', field, 220, 26).id, put(x, 1, 'infantry', field, 220, 50).id);
+    fly(x, 1);
+    expect(strikeTarget(w, w.factions[0], p)).toBe(truck);
+  });
+
   it('goes for a forward dump of his that is seen, and blows it up', () => {
     const x = fresh();
     const w = x.world;

@@ -4,7 +4,7 @@ import type { World } from '../world';
 import type { Danger } from './seaNav';
 import { nearestWater, sameSea, seaMiles } from './seaNav';
 import { ownNear } from './navalFire';
-import { batteryAgainst, navyOf, ownWorth, shipWorth, type Squad } from './ships';
+import { batteryAgainst, isSubmarine, navyOf, ownWorth, shipWorth, type Squad } from './ships';
 import { spotterOf } from './shipAir';
 import { shoreMarks, type Mark } from './shore';
 import { placeOwner } from '../settlements';
@@ -86,7 +86,7 @@ export function landMarks(world: World, f: number, batteryWorth: number): Mark[]
   const out: Mark[] = [];
   for (const h of world.map.sea?.harbours ?? []) {
     const p = world.places.find((q) => q.id === h.place)!;
-    if (batteryAgainst(world, f, p, placeOwner(world, p))) out.push({ at: h.quay, worth: batteryWorth, fixed: true, seen: true });
+    if (batteryAgainst(world, f, p, placeOwner(world, p))) out.push({ at: h.quay, worth: batteryWorth, fixed: true, seen: true, truck: false });
   }
   out.push(...shoreMarks(world, f));
   return out;
@@ -158,7 +158,7 @@ export function seaHeld(world: World, f: number, path: readonly V2[], r = 900): 
 
 /** ... and has the fleet done what it can for the landing at `at`: a warship lies in reach of it, and nothing it sees near the beach is left to shell, or it is firing now? */
 export function shelled(world: World, f: number, at: V2, r = 260): boolean {
-  const lies = world.ships.filter((u) => u.owner === f && u.hp > 0 && u.primary && dist(u.pos, at) <= u.primary.range * 0.95);
+  const lies = world.ships.filter((u) => u.owner === f && u.hp > 0 && u.primary && !isSubmarine(u) && dist(u.pos, at) <= u.primary.range * 0.95);
   if (lies.length === 0) return false;
   return lies.some((u) => world.time - u.lastFiredAt < u.primary!.interval * 2) || !shoreMarks(world, f).some((k) => k.seen && dist(k.at, at) < r);
 }
