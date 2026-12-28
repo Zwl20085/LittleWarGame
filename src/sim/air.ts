@@ -6,6 +6,7 @@ import { bombAtSea, ownHullNear, seaAaOver, seenHull, shipsUnder } from './naval
 import { spares } from './pactRules';
 import { allyGround } from './pactGround';
 import { placeOwner } from './settlements';
+import { dumpsOf } from './supplyDumps';
 import { Ground } from './terrain';
 import type { Faction, Unit } from './types';
 import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from './vec';
@@ -55,6 +56,8 @@ export interface Plane {
   aim: V2 | null;
   /** Whom it goes for: the aim follows him while he is seen. */
   targetId: number | null;
+  /** ... or the enemy's forward dump it goes for. */
+  dump: number | null;
   bombs: number;
   /** Enemies killed by its guns on this sortie. */
   killed: number;
@@ -109,7 +112,7 @@ export function buyPlane(world: World, f: Faction, kind: PlaneKind, purse?: { p:
   const y = world.terrain.heightAt(at.x, at.z);
   for (let i = 0; i < n; i++) world.planes.push({
     id: world.planeSeq++, owner: f.id, kind, raid: null, state: 'refit', x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, heading: 0, hp: r.hp, left: r.refitS, paid: true,
-    aim: null, targetId: null, bombs: 0, killed: 0, ordered: false,
+    aim: null, targetId: null, dump: null, bombs: 0, killed: 0, ordered: false,
   });
   return null;
 }
@@ -119,6 +122,7 @@ export function sendPlane(p: Plane, aim: V2, targetId: number | null, ordered: b
   p.state = 'out';
   p.aim = { x: aim.x, z: aim.z };
   p.targetId = targetId;
+  p.dump = null;
   p.ordered = ordered;
   p.killed = 0;
   p.heading = headingTo(p, aim);
@@ -247,6 +251,7 @@ function land(world: World, p: Plane, base: V2): void {
   p.aim = null;
   p.raid = null;
   p.targetId = null;
+  p.dump = null;
   p.ordered = false;
   p.state = 'refit';
   p.paid = false;
@@ -279,7 +284,7 @@ export function friendsNear(world: World, f: number, at: V2): boolean {
 function attack(world: World, p: Plane): V2 {
   const aim = p.aim!;
   const r = AIR.rows.attack;
-  if (!p.ordered && (world.tick + p.id) % 10 === 0) {
+  if (!p.ordered && (world.tick + p.id) % 10 === 0 && !dumpsOf(world).some((x) => x.id === p.dump)) {
     const u = stillThere(world, p);
     if (!u) { p.state = 'home'; return aim; }
     p.targetId = u.id;

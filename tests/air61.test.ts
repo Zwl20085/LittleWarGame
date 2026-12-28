@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { airSecond, airTick, airfield, inTheAir, observePlanes, planeFor, planesOf, raidsShown, sendRaid, sendPlane, type Plane } from '../src/sim/air';
-import { hiddenPlace, raidTarget, strikeTarget } from '../src/sim/airPlan';
+import { dumpCap } from '../src/sim/convoy';
+import { dumpAt, dumpsOf } from '../src/sim/supplyDumps';
+import { hiddenPlace, raidTarget, strikeTarget, thinkAir } from '../src/sim/airPlan';
 import { AIR } from '../src/sim/airTable';
 import { targetArmy } from '../src/sim/groups/groupProduction';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
@@ -141,6 +143,28 @@ describe('6.1 aircraft', () => {
     expect(guns.reduce((n, g) => n + Math.max(0, g.hp), 0)).toBeLessThan(before * 0.6);
     expect(w.factions[0].m).toBeCloseTo(5000 - AIR.rows.attack.buyM - AIR.rows.attack.refitM, 6);
     expect(p.bombs).toBe(0);
+  });
+
+  it('goes for a forward dump of his that is seen, and blows it up', () => {
+    const x = fresh();
+    const w = x.world;
+    const p = ready(x, 'attack');
+    const d = dumpAt(w, 1, 'lab', field, 1);
+    d.stock = dumpCap(w, 1);
+    expect(strikeTarget(w, w.factions[0], p)).toBeNull();
+    // (a squad that sees it, on whichever side the ground does not hide it)
+    for (let k = 0; k < 16 && !placeSeen(w, 0, field); k++) {
+      for (const u of w.unitsOf(0)) u.hp = 0;
+      put(x, 0, 'infantry', field, Math.cos(k * 0.393) * 84, Math.sin(k * 0.393) * 84);
+      w.spatial.rebuild(w.aliveUnits);
+    }
+    expect(placeSeen(w, 0, field)).toBe(true);
+    expect(strikeTarget(w, w.factions[0], p)).toBe(d);
+    w.factions[0].air.auto = true;
+    thinkAir(w, w.factions[0]);
+    expect([p.state, p.dump]).toEqual(['out', d.id]);
+    fly(x, 100, () => p.state === 'refit');
+    expect(dumpsOf(w)).toEqual([]);
   });
 
   it('takes its bombs home when the enemy is gone or our own men are beside him, also at the place the player named', () => {

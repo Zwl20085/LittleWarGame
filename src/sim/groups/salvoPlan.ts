@@ -1,5 +1,6 @@
 import { alongRoute, steadyWorth } from '../artilleryAim';
 import { goalLost } from '../behaviorUtil';
+import { dumpTargets } from '../dumpTargets';
 import type { BarrageForecast } from '../fireMission';
 import { bridgeOnOwnRoute, centreOf, fireBoard, friendWithin, placeSeen, placeSigma, reaches, standsAt } from '../fireMission';
 import type { FireFail, FireShape } from '../fireTable';
@@ -166,7 +167,7 @@ export function beforeMain(f: Faction, p: V2, m: number): boolean {
   return !!op && (dist(op.entry, p) <= m || (!!op.ground && dist(op.ground, p) <= m));
 }
 
-interface Mark { readonly u: Unit; readonly v: number }
+interface Mark { readonly pos: V2; readonly v: number }
 /** What of his is seen now, and what a salvo would take of it. */
 function marks(world: World, f: number, arm: SalvoArm): Mark[] {
   const row = ARMS[arm];
@@ -176,21 +177,22 @@ function marks(world: World, f: number, arm: SalvoArm): Mark[] {
     for (const u of world.unitsOf(e.id)) {
       if (u.hp <= 0 || u.fixed || u.rail?.stage === 'aboard' || !shellable(world, f, u)) continue;
       const v = unitValue(u) * steadyWorth(u) * (u.def.kind === 'vehicle' ? row.armourShare : row.lossShare) * (beforeMain(world.factions[f], u.pos, SALVO.mainM) ? SALVO.mainMul : 1);
-      if (v > 0) out.push({ u, v });
+      if (v > 0) out.push({ pos: u.pos, v });
     }
   }
+  for (const { d, v } of dumpTargets(world, f)) out.push({ pos: d.pos, v: v * (beforeMain(world.factions[f], d.pos, SALVO.mainM) ? SALVO.mainMul : 1) });
   return out;
 }
-const gainAt = (ms: readonly Mark[], p: V2, row: ArmRow): number => ms.reduce((n, m) => n + m.v * Math.max(0, Math.min(1, (row.noneM - dist(m.u.pos, p)) / (row.noneM - row.fullM))), 0);
+const gainAt = (ms: readonly Mark[], p: V2, row: ArmRow): number => ms.reduce((n, m) => n + m.v * Math.max(0, Math.min(1, (row.noneM - dist(m.pos, p)) / (row.noneM - row.fullM))), 0);
 
 interface Bin { readonly p: V2; readonly v: number }
 /** The same by squares, for the choice of a post. */
 function bins(ms: readonly Mark[]): Bin[] {
   const by = new Map<string, { x: number; z: number; v: number }>();
-  for (const { u, v } of ms) {
-    const k = `${Math.floor(u.pos.x / SALVO.binM)},${Math.floor(u.pos.z / SALVO.binM)}`;
+  for (const { pos, v } of ms) {
+    const k = `${Math.floor(pos.x / SALVO.binM)},${Math.floor(pos.z / SALVO.binM)}`;
     const b = by.get(k) ?? { x: 0, z: 0, v: 0 };
-    by.set(k, { x: b.x + u.pos.x * v, z: b.z + u.pos.z * v, v: b.v + v });
+    by.set(k, { x: b.x + pos.x * v, z: b.z + pos.z * v, v: b.v + v });
   }
   return [...by.values()].map((b) => ({ p: { x: b.x / b.v, z: b.z / b.v }, v: b.v })).sort((a, b) => b.v - a.v || a.p.x - b.p.x || a.p.z - b.p.z);
 }
@@ -372,14 +374,14 @@ function fireBest(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, g: Bat
   if (able.length === 0 || able.length < us.length * SALVO.readyShare) return false;
   const price = able.reduce((n, u) => n + u.ammo, 0) * loadPrice(arm) * row.minGain;
   const from = middle(able);
-  const near = ms.filter((m) => inRange(world, arm, from, m.u.pos));
+  const near = ms.filter((m) => inRange(world, arm, from, m.pos));
   const tries: { p: V2; v: number }[] = [];
   for (const m of near) {
-    const by = near.filter((o) => dist(o.u.pos, m.u.pos) <= row.noneM);
+    const by = near.filter((o) => dist(o.pos, m.pos) <= row.noneM);
     const v = by.reduce((n, o) => n + o.v, 0);
     if (v < price) continue; // (all of it, were it on one spot)
     // (the middle of them, and each: one of these may be clear of ours where the middle is not)
-    for (const p of [{ x: by.reduce((n, o) => n + o.u.pos.x * o.v, 0) / v, z: by.reduce((n, o) => n + o.u.pos.z * o.v, 0) / v }, { ...m.u.pos }]) {
+    for (const p of [{ x: by.reduce((n, o) => n + o.pos.x * o.v, 0) / v, z: by.reduce((n, o) => n + o.pos.z * o.v, 0) / v }, { ...m.pos }]) {
       const gain = gainAt(near, p, row);
       if (gain >= price) tries.push({ p, v: gain });
     }
