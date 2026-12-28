@@ -169,7 +169,7 @@
 | 战斗群登记：编制、补充、合并、命名、玩家面板 | `groups/battleGroups.ts` | `frontId`，支援武器的分发与席位，`opRole` |
 | 战斗群执行：任务 → 成员的角色与区域，行军、集结、突击、第二梯队 | `groups/groupExec.ts` | `frontslots`，`supportPosts`，`axisGuns`，`postsOf` 写回，`Unit.slots` |
 | 兵力计划：整张分配表，战役与防区的需求 | `groups/forcePlan.ts` | `attackForce`、预备队与防区的抓取，平级排名，`theatre` 的派兵 |
-| 生产：按人口规划一支常备军，编成取自战斗群，玩家与 AI 方相同（榴弹炮随现有装甲群增加，每个装甲群一个 4 门炮连；BALANCE_SPEC 2.4） | `groups/groupProduction.ts` | AI 方的固定生产比例 |
+| 生产：按人口规划一支常备军，编成取自战斗群，玩家与 AI 方相同（榴弹炮随军队规模增加，站着的步兵和坦克每 80 人口一个 4 门炮连；BALANCE_SPEC 2.4） | `groups/groupProduction.ts` | AI 方的固定生产比例 |
 
 规则：
 1. 上级不得给坐标，下级不得改任务。违反契约的捷径不合入。
@@ -194,7 +194,7 @@
 | 2a | `thinkStance` | 总部打不打、守不守（按兵力比和战术模板），作为计划的输入 | `stance.ts` |
 | 2 | `lookForce`、`askStaff` | 兵力计划，由参谋算（`judgeForce`）：先自己“看”（`lookSectors`：切线、敌情、威胁，不派兵），再定哪个群做哪个任务；只写下来，不告诉任何群 | `forcePlanInput.ts` / `forcePlan.ts` |
 | 2b | `takeStaff`、`takeForce`、`orderForce` | （七个 tick 后）取回计划，把写下的表交给登记册 | `staff.ts` / `forcePlanInput.ts` / `handOver.ts` |
-| 3 | `thinkGroupFires` | 炮兵群：打什么，突击前的火力准备（支援哪一处由兵力计划按事实分配：`gunsDeal.ts`） | `groupFires.ts` |
+| 3 | `thinkGroupFires` | 炮火准备：先由 `prepPlan.ts` 按突破口当面的敌人划出覆盖圈和每圈要打掉多少（`Faction.prep`），再由炮兵群决定打什么（支援哪一处由兵力计划按事实分配：`gunsDeal.ts`） | `groupFires.ts` |
 | 4 | `stepGroups` | 每个群：任务 → 每个成员的 `UnitTask`（写在 `Unit.order6`），状态与原因向上 | `groupExec.ts` |
 | 5 | `thinkCommanders` | 指挥官：谁带哪个群，站在哪里，补缺 | `groupCommanders.ts` |
 | 7 | `thinkTransport` | 运输活（卡车与火车不在群里） | `transportjobs.ts` |

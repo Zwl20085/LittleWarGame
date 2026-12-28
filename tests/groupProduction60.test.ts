@@ -36,10 +36,10 @@ describe('armyTarget', () => {
     expect(a.get('light_tank')! + a.get('medium_tank')!).toBeCloseTo((groups / PRODUCTION6.infantryPerArmour) * est.armour.tank, 6);
     expect(a.get('medium_tank')).toBeCloseTo(3 * a.get('light_tank')!, 6);
   });
-  it('batteries follow the tanks that stand, not the infantry and not the clock', () => {
+  it('batteries follow the size of the army that stands, not the room it has left and not the clock', () => {
     const perBattery = PRODUCTION6.popPerBattery;
     expect(armyTarget(600, all(), 0).get('howitzer')).toBe(0);
-    // (was a gun for each armour group: a battery of one gun is none, coordinator's review B; whole batteries, the first at half the tanks)
+    // (whole batteries, a battery of one gun is none: the first at half of what one goes with)
     expect(armyTarget(600, all(), perBattery / 2 - 1).get('howitzer')).toBe(0);
     expect(armyTarget(600, all(), perBattery / 2).get('howitzer')).toBe(est.artillery.howitzer);
     expect(armyTarget(600, all(), perBattery).get('howitzer')).toBe(est.artillery.howitzer);
