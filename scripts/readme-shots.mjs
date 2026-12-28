@@ -77,7 +77,7 @@ function RIVER_TOWN() { return `const m = w.map; const near = (p, l) => { let b 
   return { x: (t.o.x + t.w.x) / 2, z: (t.o.z + t.w.z) / 2, yaw: Math.atan2(t.w.z - t.o.z, t.w.x - t.o.x) };`; }
 
 export const CLIPS = [
-  { name: 'title', film: 'public/assets/menu', every: 1, crf: 34, parts: [['menu-river'], ['menu-armour'], ['menu-ships'], ['menu-peaks'], ['menu-rockets'], ['menu-bombers']] },
+  { name: 'title', film: 'public/assets/menu', every: 1, crf: 43, parts: [['menu-river'], ['menu-armour'], ['menu-ships'], ['menu-peaks'], ['menu-rockets'], ['menu-bombers']] },
   { name: 'hero', every: 1, quality: 40, parts: [['overview', 0, 1.4], ['armour', 1.8, 1.4], ['rockets-fire', 0.6, 1.4], ['rockets-land', 1.2, 1.6], ['ship-fire', 0.8, 1.3], ['bombers', 7.2, 1.8], ['ring', 0, 1.4], ['missile-fire', 6.4, 1.8], ['missile-land', 1.7, 1.8], ['title', 0, 2.6]] },
   { name: 'war-room', width: 1120, quality: 40, every: 4, parts: [['war-room']] },
   { name: 'rockets', parts: [['rockets-fire'], ['rockets-land']] },

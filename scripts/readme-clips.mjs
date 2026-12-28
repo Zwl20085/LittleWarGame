@@ -3,7 +3,8 @@
 // at the best of them, on a clock the script steps, so a machine without a graphics card films as smoothly as a fast one.
 // What is filmed, and which clip is cut from which shots: readme-shots.mjs.
 //
-//   npm run build && node scripts/readme-clips.mjs [clip ...]      (`title` alone: the film of the start screen, about half an hour)
+//   npm run build && node scripts/readme-clips.mjs [clip ...]      (`title` alone: the film of the start screen, about an hour without a graphics card;
+//     then build again, for the clips that show the start screen)
 //     --stills       one sheet with three pictures of every shot instead (media/readme/stills/): to look at the framing
 //     --war <name>   only the shots of this war (several wars can be filmed side by side), no cutting
 //     --cut          only cut the clips from the frames there are
@@ -77,7 +78,7 @@ async function open(war, lang) {
   await page.addInitScript((l) => localStorage.setItem('lwg.lang', l), lang);
   await page.goto(`${base}/?${war.query}`);
   if (war.title) { // the start screen: its film is stepped too
-    await page.waitForSelector('.mn-film.on');
+    await page.waitForSelector('.mn-film.on'); // (missing: film `title` first, and build again)
     await page.waitForTimeout(2000);
     await page.evaluate(() => { window.__clock.hold(); document.querySelector('.mn-film').pause(); });
     return page;
@@ -156,6 +157,7 @@ async function film(page, war, shot, done, every) {
     }
     g.renderer.day.hold = s.day ?? 0.8;
     rig.minElevation = 12;
+    rig.follow = null; // (of the shot before)
     rig.lookAt(at.x, at.z);
     rig.setZoom(s.zoom);
     rig.setElevation(s.elev ?? 38);

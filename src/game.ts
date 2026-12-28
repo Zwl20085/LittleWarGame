@@ -295,7 +295,7 @@ export class Game {
     this.stats.dispose();
     this.hud.dispose();
     this.renderer.dispose();
-    // Free the WebGL context now: the title screen and matches create one each.
+    // Free the WebGL context now: every match creates one.
     this.renderer.renderer.forceContextLoss();
     this.root.innerHTML = '';
   }

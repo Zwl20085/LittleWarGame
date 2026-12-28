@@ -207,6 +207,7 @@ export class AudioEngine {
   /** Start-screen music, driven by its own timer while no match session runs. Safe before the first gesture; idempotent. */
   playMenuTheme(): void {
     this.install();
+    this.current?.dispose(); // (left behind by a match that failed to start)
     this.menu = true;
     this.startMenu();
   }

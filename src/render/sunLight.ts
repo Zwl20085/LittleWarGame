@@ -2,13 +2,6 @@ import * as THREE from 'three';
 import { LIGHT } from './atmosphere';
 import { PHASE1_LIGHT, POST_TIERS } from './post/postSettings';
 
-/**
- * 5.1 start-screen golden hour: the day phase the menu diorama holds (`DayCycle.hold`). Late in
- * the day the presets' sun is low (about 19-24 degrees) and warm, so shadows run long across the
- * fields; the match itself never uses it.
- */
-export const GOLDEN_HOUR_PHASE = 0.97;
-
 /** Shadow camera half-extent and depth range at start (shadowFit.ts refits it every frame). */
 const SHADOW_BOX = { half: 260, near: 10, far: 1500 } as const;
 
