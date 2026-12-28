@@ -126,7 +126,7 @@ export class GameRenderer {
    * frame pipeline (on by default). `?post=off`: ignored, as the Phase 1a default (no tilt-shift).
    */
   depthBlur = true;
-  /** 5.1 start screen: pure diorama, see setDiorama. */
+  /** Pure diorama for filming, see setDiorama. */
   private diorama = false;
   private cityRings: THREE.Mesh[] = [];
   private readonly objectiveMarkers: ObjectiveMarkers;
@@ -644,7 +644,7 @@ export class GameRenderer {
   }
 
   /**
-   * 5.1 start screen: show the table as a pure diorama: no objective or HQ rings, map labels,
+   * For the filming scripts: show the table as a pure diorama: no objective or HQ rings, map labels,
    * unit counters, front / territory ink or selection overlays. Off restores the defaults.
    */
   setDiorama(on: boolean): void {
