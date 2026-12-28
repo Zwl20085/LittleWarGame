@@ -8,9 +8,12 @@ import { launch, placeOf, setTask } from '../src/sim/naval/navalExec';
 import { approach, seaLink } from '../src/sim/naval/seaLink';
 import { board, byLand, portsOf } from '../src/sim/naval/seaSupply';
 import { nearestWater } from '../src/sim/naval/seaNav';
-import { blastAtSea } from '../src/sim/naval/navalFire';
+import { blastAtSea, isTorpedo } from '../src/sim/naval/navalFire';
+import { equip } from '../src/sim/naval/shipAir';
+import { bestStation, landMarks, seaHeld, shelled } from '../src/sim/naval/squads';
+import { nearHq, shoreMarks } from '../src/sim/naval/shore';
 import { SEA_TRADE, cargoWorth, tradeIncome } from '../src/sim/naval/seaTrade';
-import { BATTERY, gunReach, harbourOf, isMerchant, navyOf } from '../src/sim/naval/ships';
+import { BATTERY, dived, gunReach, harbourOf, isMerchant, navyOf, type ShipType } from '../src/sim/naval/ships';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { Unit } from '../src/sim/types';
@@ -41,7 +44,7 @@ const off = (m: Match, out: number, side = 0): V2 => {
   const a = Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x);
   return nearestWater(m.world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 500, 24)!;
 };
-const put = (m: Match, f: number, type: 'supply_ship' | 'destroyer' | 'battleship', at: V2): Unit => {
+const put = (m: Match, f: number, type: ShipType, at: V2): Unit => {
   const u = launch(m.world, m.world.factions[f], type, portOf(m, f))!;
   u.pos.x = u.prev.x = at.x;
   u.pos.z = u.prev.z = at.z;
@@ -194,9 +197,13 @@ describe('ships', () => {
     const foe = w.spawnUnit(1, 'infantry', { x: at.x + 20, z: at.z });
     foe.manual = { type: 'hold', pos: { ...foe.pos } };
     const b = put(m, 0, 'battleship', off(m, 200));
-    setTask(w, b, { kind: 'bombard', at: { ...at }, from: { ...b.pos }, shots: 0 });
+    setTask(w, b, { kind: 'bombard', at: { ...at }, from: { ...b.pos }, shots: 0 }, true);
     run(m, 3);
-    expect(b.ship!.task).not.toMatchObject({ kind: 'bombard', at });
+    // (his order stands, her guns are silent until his troops are clear)
+    expect(b.ship!.task).toMatchObject({ kind: 'bombard', at, shots: 0 });
+    own.pos = { ...m.world.hqPos(0) };
+    run(m, 40);
+    expect((b.ship!.task as { shots: number }).shots).toBeGreaterThan(0);
   }, 60000);
 
   it('do not hold the quay of a port that has nothing to give', () => {
@@ -323,6 +330,109 @@ describe('the home port', () => {
     run(m, 30);
     expect(navyOf(w.factions[0]).shelter).toBe(true);
   }, 120000);
+});
+
+describe('squadrons', () => {
+  it('sail as one: the battleships in line, destroyers round them; one the player orders about leaves it', () => {
+    const m = match();
+    const w = m.world;
+    navyOf(w.factions[1]).auto = false;
+    const all = [...['battleship', 'battleship'] as const, ...Array.from({ length: 6 }, () => 'destroyer' as const)].map((t, k) => put(m, 0, t, off(m, 150 + 90 * (k % 3), 120 * Math.floor(k / 3))));
+    run(m, 4);
+    const q = navyOf(w.factions[0]).squads;
+    expect(q.length).toBe(1);
+    expect(q[0].ships.slice(0, 2)).toEqual([all[0].id, all[1].id]);
+    expect(q[0].ships.length).toBeGreaterThanOrEqual(5);
+    expect(all[1].ship!.task).toMatchObject({ kind: 'form', after: all[0].id, screen: -1 });
+    run(m, 90);
+    expect(dist(all[1].pos, all[0].pos)).toBeLessThan(520);
+    order(m, { type: 'unitOrder', unitIds: [all[1].id], order: 'hold' });
+    run(m, 4);
+    expect(q.length ? navyOf(w.factions[0]).squads[0].ships : []).not.toContain(all[1].id);
+    expect(all[1].ship!.task.kind).toBe('hold');
+  }, 60000);
+
+  it('go where the enemy stands thick by the coast, their spotter over him, and shell him; never a headquarters', () => {
+    const m = match();
+    const w = m.world;
+    const c = nearestWater(w, off(m, 200), 5000, 60, (q) => dist(q, off(m, 200)) > 900 && [0, 1].every((f) => dist(w.hqPos(f), q) > 1500))!;
+    const nav = w.nav(true, 25);
+    const at = nav.nearestPassable({ x: c.x + Math.sign(w.terrain.width / 2 - c.x) * 420, z: c.z }, 500)!;
+    const foe = Array.from({ length: 20 }, (_, k) => w.spawnUnit(1, 'infantry', nav.nearestPassable({ x: at.x + 18 * (k % 5), z: at.z + 18 * Math.floor(k / 5) }, 100)!));
+    for (const e of foe) e.manual = { type: 'hold', pos: { ...e.pos } };
+    const b = put(m, 0, 'battleship', c);
+    for (const f of w.factions) navyOf(f).auto = false;
+    const st = bestStation(w, b, landMarks(w, 0, 0), [], { least: 7, beaches: [], frontMul: 1, frontM: 300, far: 4000, barred: () => false, taken: [] })!;
+    expect(st).not.toBeNull();
+    expect(dist(st.from, st.at)).toBeLessThan(b.primary!.range);
+    setTask(w, b, { kind: 'support', at: st.at, from: st.from, shots: 0 });
+    let over = false;
+    run(m, 150, () => { over ||= w.planes.some((p) => p.ship === b.id && p.state === 'over'); return over && (b.ship!.task as { shots?: number }).shots! > 0; });
+    expect(over).toBe(true);
+    expect((b.ship!.task as { shots?: number }).shots).toBeGreaterThan(0);
+    expect(shelled(w, 0, st.at)).toBe(true);
+    expect(nearHq(w, 0, w.hqPos(1))).toBe(true);
+    expect(shoreMarks(w, 0).every((k) => dist(k.at, w.hqPos(1)) > 200)).toBe(true);
+    // (the aircraft goes down with the ship)
+    b.hp = 0;
+    run(m, 2);
+    expect(w.planes.some((p) => p.ship === b.id)).toBe(false);
+  }, 60000);
+
+  it('torpedoes strike hulls, are used up, and are taken on again in port', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const u = put(m, 0, 'destroyer', off(m, 250));
+    const e = put(m, 1, 'battleship', off(m, 550));
+    setTask(w, e, { kind: 'hold' });
+    setTask(w, u, { kind: 'attack', target: e.id });
+    let ran = 0;
+    run(m, 60, () => { ran += w.projectiles.filter(isTorpedo).length; return u.ship!.fish < 2 && ran > 0 && !w.projectiles.some(isTorpedo); });
+    expect(ran).toBeGreaterThan(0);
+    expect(u.ship!.fish).toBeLessThan(2);
+    expect(e.hp).toBeLessThan(e.def.maxHp * 0.93);
+    expect(seaHeld(w, 1, [e.pos])).toBe(true);
+    expect(seaHeld(w, 0, [e.pos])).toBe(false);
+  }, 60000);
+
+  it('a submarine at sea is not seen from afar nor harmed by shells; a destroyer over her drops depth charges', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const s = put(m, 1, 'submarine', off(m, 600));
+    setTask(w, s, { kind: 'hold' });
+    run(m, 12);
+    expect(dived(w, s)).toBe(true);
+    const d = put(m, 0, 'destroyer', nearestWater(w, s.pos, 3000, 40, (q) => dist(q, s.pos) > 700)!);
+    run(m, 2);
+    expect(w.visibleTo[0].has(s.id)).toBe(false);
+    blastAtSea(w, { x: s.pos.x, y: 0, z: s.pos.z }, 30, 1e5, 300, 0, 'battleship_gun', 'battleship', null);
+    expect(s.hp).toBe(s.def.maxHp);
+    d.pos.x = d.prev.x = s.pos.x + 60; d.pos.z = d.prev.z = s.pos.z;
+    setTask(w, d, { kind: 'attack', target: s.id });
+    run(m, 60, () => s.hp < s.def.maxHp * 0.5);
+    expect(s.hp).toBeLessThan(s.def.maxHp * 0.5);
+  }, 60000);
+
+  it('a carrier sends her aircraft at a ship and takes them back aboard', () => {
+    const m = match();
+    const w = m.world;
+    const c = put(m, 0, 'carrier', off(m, 200));
+    const e = put(m, 1, 'battleship', off(m, 900));
+    for (const f of w.factions) navyOf(f).auto = false;
+    for (const u of [c, e]) setTask(w, u, { kind: 'hold' });
+    expect(equip(w, c)).toBe(false); // (she was launched with them)
+    const hers = (): typeof w.planes => w.planes.filter((p) => p.ship === c.id);
+    expect(hers().length).toBe(5);
+    for (const p of hers()) p.left = 1;
+    e.hp = e.def.maxHp * 0.6;
+    const hp = e.hp;
+    run(m, 90, () => e.hp < hp * 0.95);
+    expect(e.hp).toBeLessThan(hp * 0.95);
+    run(m, 90, () => hers().every((p) => p.state === 'refit' || p.state === 'ready' || p.kind === 'recon'));
+    for (const p of hers()) if (p.state === 'refit') expect(dist(p, c.pos)).toBeLessThan(80);
+  }, 60000);
 });
 
 describe('trade by sea', () => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BATTERY, harbourOf, homeWorks, specOf } from '../../sim/naval/ships';
+import { BATTERY, dived, harbourOf, homeWorks, specOf } from '../../sim/naval/ships';
 import { SEA_TRADE } from '../../sim/naval/seaTrade';
 import { placeOwner } from '../../sim/settlements';
 import type { Unit, V3 } from '../../sim/types';
@@ -144,7 +144,7 @@ export class ShipViews {
     for (const u of w.ships) {
       if (u.hp <= 0) continue;
       const v = this.views.get(u.id) ?? this.create(u);
-      v.visible = !(fogOn && !w.shown(playerId, u));
+      v.visible = w.shown(playerId, u) || !(fogOn || (dived(w, u) && !w.config.spectate));
       v.group.visible = v.visible;
       const task = u.ship?.task;
       v.leaves = task?.kind === 'leave' && dist(u.pos, task.at) < SEA_TRADE.goneM + 8;
@@ -159,7 +159,7 @@ export class ShipViews {
       const t = now + u.id;
       const lean = dt > 0 ? Math.max(-0.06, Math.min(0.06, (wrap(v.heading - h0) / dt) * 0.35)) : 0;
       const size = 40 / v.model.lengthM;
-      v.group.position.set(v.x, this.level + Math.sin(t * 0.7) * 0.12 * size, v.z);
+      v.group.position.set(v.x, Math.min(this.level, u.y) + Math.sin(t * 0.7) * 0.12 * size, v.z);
       v.group.rotation.set(Math.sin(t * 0.55) * 0.012 * size + lean, -v.heading, Math.sin(t * 0.43 + 1) * 0.008 * size, 'YXZ');
       for (let i = 0; i < v.turrets.length; i++) {
         const m = v.model.mounts[i];
@@ -172,7 +172,8 @@ export class ShipViews {
         v.turrets[i].rotation.y = -v.yaw[i];
         v.turrets[i].visible = near;
       }
-      const way = Math.min(1, v.speed / Math.max(1, u.def.speed));
+      // (under water a submarine leaves no foam: what she drew on the surface fades)
+      const way = dived(w, u) ? 0 : Math.min(1, v.speed / Math.max(1, u.def.speed));
       if (way > 0.03) trackWake(v.track, v.x - Math.cos(v.heading) * v.lengthM * 0.5, v.z - Math.sin(v.heading) * v.lengthM * 0.5, v.heading, now, way, v.lengthM);
       if (near) this.wakes.add(v, way, now);
       v.ring.visible = this.units.selected.has(u.id) || this.units.hovered === u.id;
@@ -394,7 +395,7 @@ export class ShipViews {
       const hurt = u.hp < u.def.maxHp * 0.98;
       if (!sign && !hurt) continue;
       if (!o.project(v.x, this.level + (ppm < 1 ? 0 : v.model.lengthM * 0.24), v.z, this.P) || !o.onScreen(this.P)) continue;
-      const wide = (hi ? 38 : u.def.id === 'battleship' ? 36 : 28) * scale;
+      const wide = (hi ? 38 : u.def.id === 'battleship' || u.def.id === 'carrier' ? 36 : 28) * scale;
       if (sign) drawShipGlyph(g, u.def.id, this.P.x, this.P.y - 4, wide, this.world.factions[u.owner].color, hi ? '#f4ecd9' : '#1c1a17');
       if (hurt || hi) {
         const k = Math.max(0, u.hp / u.def.maxHp);

@@ -9,8 +9,8 @@ import type { Place, Projectile, Unit, V3 } from '../types';
 import { DEG, angleDiff, dist, headingTo, turnToward, type V2 } from '../vec';
 import type { World } from '../world';
 import { takePrize } from './seaTrade';
-import { shoreMarks } from './shore';
-import { BATTERY, HOME_PORT, batteryAgainst, harbourOf, homeWorks, hullDist, isMerchant, navyOf, specOf } from './ships';
+import { nearHq, shoreMarks } from './shore';
+import { BATTERY, HOME_PORT, TORPEDO, batteryAgainst, dived, harbourOf, hasTubes, homeWorks, hullDist, isMerchant, isSubmarine, navyOf, seaRange, specOf } from './ships';
 
 /**
  * GUNS AT SEA: what ships fire at, the batteries of the ports, and what a shell does to a hull. The shells are ordinary projectiles
@@ -25,7 +25,25 @@ export const NAVAL_FIRE = {
   keepAmmo: 0.3,
   /** What stands within `muteM` of a place there was no line of fire to is left alone for this long (s). */
   muteS: 20, muteM: 40,
+  /** Turrets do not fire over the ship's own works: those ahead not this near to dead astern, the one aft not this near to dead ahead (rad). */
+  blindRad: 0.6,
+  /** Scatter grows by this share for every metre a second the target makes. */
+  dodge: 0.02,
+  /** The first salvo at a target falls wide (x), each that follows closer, down to the last; at a new target: from the start. */
+  spread: [1.35, 1.1, 0.9, 0.75, 0.65] as readonly number[],
 } as const;
+
+/** Can gun `k` of the salvo be laid on bearing `want`? */
+function bears(u: Unit, k: number, want: number): boolean {
+  const off = Math.abs(angleDiff(want, u.heading));
+  const n = specOf(u).salvo;
+  if (u.def.id === 'carrier') return true;
+  const aft = u.def.id === 'battleship' ? k >= 6 : k >= n / 2;
+  return aft ? off > NAVAL_FIRE.blindRad : off < Math.PI - NAVAL_FIRE.blindRad;
+}
+
+/** Depth charges: near enough to be over her (m), a pattern of so many, seconds between two, and what one does (before the tempo of the war). */
+const DEPTH = { overM: 70, pattern: 3, gapS: 6, sigmaM: 16, radiusM: 26, damage: 1900 } as const;
 
 const muzzle = (u: Unit, k: number): V3 => {
   const s = specOf(u);
@@ -82,14 +100,14 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
   let best: Unit | null = null;
   let bs = -Infinity;
   for (const t of world.ships) {
-    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.visibleTo[u.owner].has(t.id)) continue;
+    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.visibleTo[u.owner].has(t.id) || dived(world, t)) continue;
     const d = dist(u.pos, t.pos);
-    if (d > w.range || d < w.minRange) continue;
+    if (d > seaRange(u) || d < w.minRange) continue;
     const v = (t.id === told ? 1000 : 0) + specOf(t).worth * 60 + (t.id === u.targetId ? 80 : 0) + (1 - t.hp / t.def.maxHp) * 60 - d * 0.15;
     if (v > bs) { bs = v; best = t; }
   }
   if (best) return { at: lead(best, u.pos, w.muzzleSpeed), ship: best, told: false };
-  const clear = (at: V2): boolean => dist(u.pos, at) <= w.range && !ownNear(world, u.owner, at, w.blastRadius + indirectRow(w.id).safeM);
+  const clear = (at: V2): boolean => dist(u.pos, at) <= w.range && !nearHq(world, u.owner, at) && !ownNear(world, u.owner, at, w.blastRadius + indirectRow(w.id).safeM);
   const free = (at: V2): boolean => !mute.some((q) => dist(q.at, at) < NAVAL_FIRE.muteM) && clear(at);
   const place: Aim | null = s.task.kind === 'bombard' && clear(s.task.at) ? { at: s.task.at, ship: null, told: true } : null;
   if (place && s.player) return place;
@@ -101,8 +119,10 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
     if (p && batteryAgainst(world, u.owner, p, placeOwner(world, p)) && free(h.quay)) return { at: h.quay, ship: null, told: false };
   }
   if (place) return place;
+  const t = s.task;
+  if (t.kind === 'support' && t.shots === 0 && free(t.at) && shoreMarks(world, u.owner).some((k) => k.seen && dist(k.at, t.at) < NAVAL_FIRE.muteM)) return { at: t.at, ship: null, told: false };
   // On any other task: the best of what lies within reach (a ship that waits before a port, or passes the front, does not hold her fire).
-  for (const k of shoreMarks(world, u.owner)) if (dist(u.pos, k.at) >= w.minRange && free(k.at)) return { at: k.at, ship: null, told: false };
+  for (const k of shoreMarks(world, u.owner)) if (k.seen && dist(u.pos, k.at) >= w.minRange && free(k.at)) return { at: k.at, ship: null, told: false };
   return null;
 }
 
@@ -112,6 +132,9 @@ const looks = new WeakMap<Unit, { readonly until: number; readonly aim: Aim | nu
 export function shipGuns(world: World, u: Unit): void {
   const w = u.primary;
   if (!w || u.hp <= 0) return;
+  if (hasTubes(u) && u.ship!.fish > 0) torpedoes(world, u);
+  if (u.def.id === 'destroyer') depthCharges(world, u);
+  if (isSubmarine(u)) { u.turret = u.heading; return; }
   u.cooldown1 = Math.max(0, u.cooldown1 - world.dt);
   let l = looks.get(u);
   if (!l || world.time >= l.until || (l.aim?.ship && l.aim.ship.hp <= 0)) {
@@ -119,8 +142,11 @@ export function shipGuns(world: World, u: Unit): void {
     looks.set(u, (l = { until: world.time + NAVAL_FIRE.lookS, aim: pickTarget(world, u, w, mute), mute }));
   }
   const a = l.aim;
-  u.targetId = a?.ship?.id ?? null;
-  if (!a) {
+  const now = a?.ship?.id ?? null;
+  if (now !== u.targetId || (a && !a.ship && dist(a.at, u.ship!.laid) > 25)) u.ship!.ranged = 0;
+  if (a && !a.ship) u.ship!.laid = { x: a.at.x, z: a.at.z };
+  u.targetId = now;
+    if (!a) {
     u.turret = turnToward(u.turret, u.heading, u.def.turretTurnDegps * DEG * world.dt);
     return;
   }
@@ -130,9 +156,10 @@ export function shipGuns(world: World, u: Unit): void {
   if (u.cooldown1 > 0 || u.ammo + 1e-9 < w.ammoCost || Math.abs(angleDiff(u.turret, want)) > NAVAL_FIRE.laidDeg * DEG) return;
   const s = specOf(u);
   const d = dist(u.pos, at);
-  const sigma = sigmaAt(w.id, d) * (u.speedNow > u.def.speed * 0.6 ? 1.3 : 1);
+  // (a fast ship is harder to hit, however well it is led)
+  const sigma = sigmaAt(w.id, d) * (1 + (a.ship ? a.ship.speedNow * NAVAL_FIRE.dodge : 0)) * NAVAL_FIRE.spread[Math.min(u.ship!.ranged, NAVAL_FIRE.spread.length - 1)];
   let n = 0;
-  for (let k = 0; k < s.salvo; k++) if (shell(world, w, muzzle(u, k), at, sigma, { owner: u.owner, id: u.id, type: u.def.id, power: firepowerScale(u.def, u.hp, u.def.maxHp) })) {
+  for (let k = 0; k < s.salvo; k++) if (bears(u, k, want) && shell(world, w, muzzle(u, k), at, sigma, { owner: u.owner, id: u.id, type: u.def.id, power: firepowerScale(u.def, u.hp, u.def.maxHp) })) {
     world.emit({ t: 'muzzle', pos: muzzle(u, k), dir: u.turret, big: true, weapon: w.id });
     n++;
   }
@@ -144,8 +171,110 @@ export function shipGuns(world: World, u: Unit): void {
   }
   u.ammo = Math.max(0, u.ammo - w.ammoCost);
   u.lastFiredAt = world.time;
+  u.ship!.ranged++;
   recordShot(world.stats, u);
+  if (!a.ship) shellsLand(world, u, a.at);
   if (u.ship!.task.kind === 'bombard' && !a.ship && dist(a.at, u.ship!.task.at) < 1) u.ship!.task.shots++;
+}
+
+/** The first salvo of a ship that has come to shell the coast: both sides hear of it. */
+function shellsLand(world: World, u: Unit, at: V2): void {
+  const t = u.ship!.task;
+  if (t.kind !== 'support' || t.shots++ > 0) return;
+  const args = { unit: u.def.id, x: Math.round(at.x), z: Math.round(at.z) };
+  world.note(u.owner, 'log.fleetShells', args, 'info');
+  const hit = new Set<number>();
+  for (const o of world.spatial.query(at.x, at.z, 120)) if (o.hp > 0 && world.isHostile(u.owner, o.owner)) hit.add(o.owner);
+  for (const f of world.factions) if (hit.has(f.id)) world.note(f.id, 'log.fleetShelled', args, 'warn');
+}
+
+/** Torpedoes at the enemy warship (else any hull) nearest the ship, ahead of where it steams, a fan of them; not with a friend in the way. */
+function torpedoes(world: World, u: Unit): void {
+  const s = u.ship!;
+  if (world.time < s.fishAt || (world.tick + u.id) % world.tickHz !== 0) return;
+  const w = world.data.weapons.get(TORPEDO.weapon)!;
+  let best: Unit | null = null;
+  let bs = -Infinity;
+  for (const t of world.ships) {
+    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.visibleTo[u.owner].has(t.id) || dived(world, t)) continue;
+    const d = dist(u.pos, t.pos);
+    if (d > TORPEDO.launchM || d < TORPEDO.minM) continue;
+    const v = specOf(t).worth * 100 + (t.id === u.targetId ? 60 : 0) - d * 0.2;
+    if (v > bs) { bs = v; best = t; }
+  }
+  if (!best) return;
+  let run = dist(u.pos, best.pos);
+  let at: V2 = best.pos;
+  for (let k = 0; k < 3; k++) {
+    const go = (run / TORPEDO.speed) * best.speedNow;
+    at = { x: best.pos.x + Math.cos(best.heading) * go, z: best.pos.z + Math.sin(best.heading) * go };
+    run = dist(u.pos, at);
+  }
+  const a = headingTo(u.pos, at);
+  if (run > TORPEDO.runM * 0.9 || !waterTo(world, u.pos, at)) return;
+  const fan = (TORPEDO.fanDeg * DEG * (TORPEDO.spread - 1)) / 2;
+  for (const o of world.ships) {
+    if (o === u || o.hp <= 0 || world.isHostile(u.owner, o.owner)) continue;
+    const d = dist(u.pos, o.pos);
+    if (d < TORPEDO.runM && Math.abs(angleDiff(headingTo(u.pos, o.pos), a)) < fan + Math.atan2(specOf(o).lengthM * 0.8, Math.max(20, d))) return;
+  }
+  for (let k = 0; k < TORPEDO.spread; k++) {
+    const b = a - fan + k * TORPEDO.fanDeg * DEG;
+    const pos = { x: u.pos.x + Math.cos(b) * 8, y: world.map.sea!.level, z: u.pos.z + Math.sin(b) * 8 };
+    world.projectiles.push({
+      id: world.newId(), owner: u.owner, weapon: w, kind: 'shell', pos: { ...pos }, prev: { ...pos }, vel: { x: Math.cos(b) * TORPEDO.speed, y: 0, z: Math.sin(b) * TORPEDO.speed }, targetId: null, intendedHit: false,
+      sourceId: u.id, srcType: u.def.id, damage: w.damage, blastRadius: w.blastRadius, suppression: 0, penetration: w.penetration, age: 0, done: false,
+    });
+  }
+  s.fish--;
+  s.fishAt = world.time + TORPEDO.gapS;
+  u.lastFiredAt = world.time;
+}
+
+/** Depth charges: a destroyer over a submarine it knows of drops a pattern astern, again and again. */
+function depthCharges(world: World, u: Unit): void {
+  const s = u.ship!;
+  if (world.time < s.chargeAt || (world.tick + u.id) % 10 !== 0) return;
+  let any: Unit | null = null;
+  for (const t of world.ships) if (t.hp > 0 && world.isHostile(u.owner, t.owner) && dived(world, t) && world.visibleTo[u.owner].has(t.id) && dist(u.pos, t.pos) < DEPTH.overM) any = t;
+  if (!any) return;
+  s.chargeAt = world.time + DEPTH.gapS;
+  for (let k = 0; k < DEPTH.pattern; k++) {
+    const at = { x: any.pos.x + world.rngScatter.normal() * DEPTH.sigmaM, y: world.map.sea!.level, z: any.pos.z + world.rngScatter.normal() * DEPTH.sigmaM };
+    world.emit({ t: 'explosion', pos: at, radius: DEPTH.radiusM * 0.6, kind: 'he' });
+    for (const t of world.ships) {
+      if (t.hp <= 0 || !dived(world, t) || !world.isHostile(u.owner, t.owner)) continue;
+      const d = hullDist(t, at);
+      if (d < DEPTH.radiusM) applyDamage(world, t, DEPTH.damage * (1 - d / DEPTH.radiusM), u.owner, 'depth_charge', u.def.id);
+    }
+  }
+  u.lastFiredAt = world.time;
+}
+
+/** Is there water for a torpedo all the way a - b? */
+function waterTo(world: World, a: V2, b: V2): boolean {
+  const n = Math.ceil(dist(a, b) / 16);
+  for (let k = 1; k <= n; k++) if (!afloat(world, a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n)) return false;
+  return true;
+}
+const afloat = (world: World, x: number, z: number): boolean => world.terrain.inBounds(x, z) && world.terrain.heightAt(x, z) < world.map.sea!.level - 1;
+
+export const isTorpedo = (p: Projectile): boolean => p.weapon?.id === TORPEDO.weapon;
+/** One tick of a torpedo (combat.updateProjectiles): straight on, until it strikes a hull, runs aground or has run its way. */
+export function runTorpedo(world: World, p: Projectile): void {
+  p.prev.x = p.pos.x; p.prev.z = p.pos.z;
+  p.pos.x += p.vel.x * world.dt; p.pos.z += p.vel.z * world.dt;
+  p.age += world.dt;
+  const run = p.age * TORPEDO.speed;
+  if (run > TORPEDO.runM || !afloat(world, p.pos.x, p.pos.z)) { p.done = true; return; }
+  if (run < TORPEDO.armM) return;
+  for (const u of world.ships) {
+    if (u.hp <= 0 || u.id === p.sourceId || dived(world, u) || Math.abs(u.pos.x - p.pos.x) > 70 || Math.abs(u.pos.z - p.pos.z) > 70 || hullDist(u, p.pos) > 1) continue;
+    p.done = true;
+    world.emit({ t: 'explosion', pos: { ...p.pos }, radius: p.blastRadius, kind: 'he' });
+    applyDamage(world, u, p.damage, p.owner, TORPEDO.weapon, p.srcType);
+    return;
+  }
 }
 
 /** One tick of the guns of port `p` (side `owner`): the battery at the quay, or the heavy guns of a home port, one after the other. */
@@ -159,7 +288,7 @@ export function batteryGuns(world: World, p: Place, owner: number): void {
   let best: Unit | null = null;
   let bs = -Infinity;
   for (const t of world.ships) {
-    if (t.hp <= 0 || !world.isHostile(owner, t.owner) || !world.visibleTo[owner].has(t.id)) continue;
+    if (t.hp <= 0 || !world.isHostile(owner, t.owner) || !world.visibleTo[owner].has(t.id) || dived(world, t)) continue;
     const d = dist(h.quay, t.pos);
     if (d > w.range) continue;
     const v = specOf(t).worth * 40 - d * 0.1;
@@ -199,7 +328,7 @@ export function shipSunk(world: World, u: Unit, owner: number): void {
 /** A burst at `at` and the hulls and batteries near it (damage.resolveBlast calls it for every burst). */
 export function blastAtSea(world: World, at: V3, radius: number, damage: number, pen: number, owner: number, weaponId: string, src: string, exclude: number | null): void {
   for (const u of world.ships) {
-    if (u.hp <= 0 || u.id === exclude || Math.abs(u.pos.x - at.x) > 90 || Math.abs(u.pos.z - at.z) > 90) continue;
+    if (u.hp <= 0 || u.id === exclude || dived(world, u) || Math.abs(u.pos.x - at.x) > 90 || Math.abs(u.pos.z - at.z) > 90) continue;
     const d = hullDist(u, at);
     if (d > radius) continue;
     const plate = Math.abs(Math.sin(at.x === u.pos.x && at.z === u.pos.z ? 0 : headingTo(u.pos, at) - u.heading)) > 0.5 ? u.def.armorSide : u.def.armorFront;
@@ -231,7 +360,7 @@ export function shipInRange(world: World, u: Unit, w: WeaponDef): Unit | null {
   let best: Unit | null = null;
   let bd: number = w.range;
   for (const t of world.ships) {
-    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || w.penetration < 0.25 * t.def.armorSide || !world.visibleTo[u.owner].has(t.id)) continue;
+    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || dived(world, t) || w.penetration < 0.25 * t.def.armorSide || !world.visibleTo[u.owner].has(t.id)) continue;
     const d = dist(u.pos, t.pos);
     if (d < bd && d >= w.minRange) { bd = d; best = t; }
   }

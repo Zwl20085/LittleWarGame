@@ -5,7 +5,7 @@ import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { blastAtSea } from './navalFire';
-import { hullDist } from './ships';
+import { dived, hullDist } from './ships';
 
 /**
  * AIRCRAFT AND SHIPS. air.ts and airPlan.ts read the land through the spatial hash, in which no ship stands; this is their
@@ -19,7 +19,7 @@ export const AIR_SEA = {
   /** A ship under steam moves on while the bombs are looked after: its aim is followed in this circle (m). */
   aimReachM: 90,
   /** Anti-aircraft fire of a ship: range over the water (m), damage a second. It is fed from the ship's own stores, not the shells of its guns. */
-  aa: { supply_ship: { rangeM: 180, dps: 2.5 }, troop_ship: { rangeM: 240, dps: 5 }, merchant_ship: { rangeM: 180, dps: 1.5 }, destroyer: { rangeM: 340, dps: 12 }, battleship: { rangeM: 360, dps: 20 } } as Readonly<Record<string, { rangeM: number; dps: number }>>,
+  aa: { supply_ship: { rangeM: 180, dps: 2.5 }, troop_ship: { rangeM: 240, dps: 5 }, merchant_ship: { rangeM: 180, dps: 1.5 }, destroyer: { rangeM: 340, dps: 12 }, battleship: { rangeM: 360, dps: 20 }, carrier: { rangeM: 360, dps: 18 }, submarine: { rangeM: 0, dps: 0 } } as Readonly<Record<string, { rangeM: number; dps: number }>>,
 } as const;
 
 /** The enemy hull of those `f` sees that lies nearest to `at`, in the circle the aim is followed in. */
@@ -27,7 +27,7 @@ export function seenHull(world: World, f: number, at: V2): Unit | null {
   let best: Unit | null = null;
   let bd = AIR_SEA.aimReachM as number;
   for (const u of world.ships) {
-    if (u.hp <= 0 || !world.isHostile(f, u.owner) || spares(world, f, u.owner) || !world.visibleTo[f].has(u.id)) continue;
+    if (u.hp <= 0 || !world.isHostile(f, u.owner) || spares(world, f, u.owner) || !world.visibleTo[f].has(u.id) || dived(world, u)) continue;
     const d = hullDist(u, at);
     if (d < bd) { bd = d; best = u; }
   }
