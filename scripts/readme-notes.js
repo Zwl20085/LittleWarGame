@@ -5,8 +5,8 @@
   const seen = new Set();
   const r = Math.round;
   let nextFight = 0;
-  /** No woods and no houses between the camera and what stands here (ground 2 and 3). */
-  const inOpen = (w, x, z) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([dx, dz]) => ![2, 3].includes(w.terrain.groundAt(x + dx, z + dz)));
+  /** Not in the woods (ground 2). */
+  const inOpen = (w, x, z) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([dx, dz]) => w.terrain.groundAt(x + dx, z + dz) !== 2);
   const landing = (w, p) => {
     const gy = w.terrain.heightAt(p.pos.x, p.pos.z);
     const s = (p.vel.y + Math.sqrt(Math.max(0, p.vel.y * p.vel.y + 2 * 9.81 * (p.pos.y - gy)))) / 9.81;

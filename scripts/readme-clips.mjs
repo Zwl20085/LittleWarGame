@@ -150,6 +150,25 @@ async function film(page, war, shot, dir) {
     rig.zoom = rig.zoomTarget;
     rig.elevationDeg = rig.elevationGoal;
     rig.yaw = rig.yawTarget;
+    if (s.clear) {
+      const el = (rig.elevationDeg * Math.PI) / 180;
+      window.__clock.step(50); // (the distance of the camera)
+      const gy = w.terrain.heightAt(at.x, at.z);
+      const hidden = (yaw) => {
+        let n = 0;
+        for (const side of [-24, -12, 0, 12, 24]) for (let d = 12; d < rig.distance * Math.cos(el); d += 3) {
+          const x = at.x + Math.cos(yaw) * d - Math.sin(yaw) * side;
+          const z = at.z + Math.sin(yaw) * d + Math.cos(yaw) * side;
+          const top = w.terrain.heightAt(x, z) + Math.max(w.terrain.buildingH(x, z), w.terrain.groundAt(x, z) === 2 ? 14 : 0);
+          if (top > gy + 3 + d * Math.tan(el)) n += side ? 1 : 3;
+        }
+        return n;
+      };
+      const turns = Array.from({ length: 24 }, (_, i) => (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12)); // (nearest to the wanted side first)
+      const best = turns.map((a) => ({ a, n: hidden(rig.yaw + a) + Math.abs(a) })).sort((a, b) => a.n - b.n)[0];
+      rig.setYawGoal(rig.yaw + best.a);
+      rig.yaw = rig.yawTarget;
+    }
     // (standing still: shadows, art and ground of the new place arrive)
     for (let i = 0; i < 6; i++) window.__clock.step(50);
     g.host.unranTicks = 0;
@@ -170,7 +189,7 @@ async function film(page, war, shot, dir) {
       const from = Math.round(a.at * FPS);
       const steps = 14; // the pointer glides there, then clicks
       if (i < from || i > from + steps) continue;
-      if (i === from) a.to = await page.evaluate((js) => { const p = new Function('g', 'w', js)(window.__game, window.__game.match.world); if (p instanceof Element) { const b = p.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } return p; }, a.on);
+      if (i === from || a.hover) a.to = await page.evaluate((js) => { const p = new Function('g', 'w', js)(window.__game, window.__game.match.world); if (p instanceof Element) { const b = p.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; } return p; }, a.on);
       if (!a.to) continue;
       const u = 1 - (1 - (i - from) / steps) ** 2;
       if (i === from) a.was = mouse;

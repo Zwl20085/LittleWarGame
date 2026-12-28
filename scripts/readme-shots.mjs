@@ -3,6 +3,7 @@
 //
 // A shot: `at` (second of the war), `secs`, `x` and `z` or `spot` (page code that returns them), `zoom`, `elev` and `yaw` of the camera,
 // `follow` (the id of a unit), `move` (a second: yaw, x, z; zoom as a factor), `ink` (arrows, lines and labels), `rings` (the red danger rings), `hud`,
+// `clear` (turn the camera to a side from which no house or wood hides the place),
 // `speed`, `day` (0 dawn to 1 dusk), `acts` (what the pointer clicks, or `hover`: `on` is page code that returns an element or a place on the screen).
 
 const best = (notes, k, worth) => notes.events.filter((e) => e.k === k && worth(e) > 0).sort((a, b) => worth(b) - worth(a))[0];
@@ -10,8 +11,8 @@ const best = (notes, k, worth) => notes.events.filter((e) => e.k === k && worth(
 const behind = (heading, turn = 0) => heading + Math.PI + turn;
 const toward = (e) => Math.atan2(e.tz - e.z, e.tx - e.x);
 
-const salvo = (n) => best(n, 'salvo_rocket', (e) => (e.open ? Math.min(e.n, 72) * (1 + Math.min(e.foes, 12)) : 0));
-const missile = (n) => best(n, 'missile', (e) => (e.open ? 1 + e.foes : 0));
+const salvo = (n) => best(n, 'salvo_rocket', (e) => Math.min(e.n, 72) * (1 + Math.min(e.foes, 12)));
+const missile = (n) => best(n, 'missile', (e) => 1 + e.foes);
 const raid = (n) => best(n, 'raid', (e) => e.n);
 const ship = (n) => best(n, 'battleship_gun', (e) => e.n * (1 + Math.min(e.foes, 4)));
 const guns = (n) => best(n, 'howitzer_shell', (e) => (e.t > 500 && e.open ? e.n * e.n * (1 + e.foes) : 0));
@@ -20,16 +21,16 @@ export const WARS = [
   {
     name: 'two', query: 'quick&map=gen&seed=7&factions=2&spectate', until: 1900,
     shots: {
-      'rockets-fire': (n) => { const e = salvo(n); return e && { at: e.t, x: e.x, z: e.z, zoom: 3.2, elev: 24, yaw: behind(toward(e), 0.7), secs: 3.5 }; },
+      'rockets-fire': (n) => { const e = salvo(n); return e && { at: e.t, x: e.x, z: e.z, zoom: 3.2, elev: 24, yaw: behind(toward(e), 0.7), clear: true, secs: 3.5 }; },
       'rockets-land': (n) => { const e = salvo(n); return e && { at: e.land - 0.6, x: e.tx, z: e.tz, zoom: 1.5, elev: 32, secs: 6, move: { yaw: 0.03 } }; },
-      'missile-fire': (n) => { const e = missile(n); return e && { at: e.t - 7, x: e.x, z: e.z, zoom: 4.2, elev: 18, yaw: behind(toward(e), 1), secs: 9.5 }; },
+      'missile-fire': (n) => { const e = missile(n); return e && { at: e.t - 7, x: e.x, z: e.z, zoom: 4.2, elev: 18, yaw: behind(toward(e), 1), clear: true, secs: 9.5 }; },
       'missile-land': (n) => { const e = missile(n); return e && { at: e.land - 2, x: e.tx, z: e.tz, zoom: 1.1, elev: 30, secs: 6, rings: true }; },
       bombers: (n) => { const e = raid(n); return e && { at: e.t, x: e.x, z: e.z, zoom: 1.0, elev: 34, yaw: behind(e.heading, 0.6), secs: 11 }; },
       'ship-fire': (n) => { const e = ship(n); return e && { at: e.t - 1.2, x: e.x, z: e.z, zoom: 3.2, elev: 22, yaw: behind(toward(e), 0.8), secs: 3.6 }; },
       'ship-land': (n) => { const e = ship(n); return e && { at: e.land - 0.7, x: e.tx, z: e.tz, zoom: 1.6, elev: 34, secs: 4 }; },
       assault: (n) => { const e = best(n, 'fight', (f) => (f.t > 400 ? f.n - f.tanks * 2 : 0)); return e && { at: e.t, x: e.x, z: e.z, zoom: 3.8, elev: 30, secs: 7, move: { yaw: 0.03 } }; },
       armour: (n) => { const e = best(n, 'tanks', (f) => f.n); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 2.8, elev: 28, yaw: behind(e.heading, 0.6), secs: 7 }; },
-      'guns-fire': (n) => { const e = guns(n); return e && { at: e.t - 0.6, x: e.x, z: e.z, zoom: 4, elev: 24, yaw: behind(toward(e), 0.7), secs: 3 }; },
+      'guns-fire': (n) => { const e = guns(n); return e && { at: e.t - 0.6, x: e.x, z: e.z, zoom: 4, elev: 24, yaw: behind(toward(e), 0.7), clear: true, secs: 3 }; },
       'guns-land': (n) => { const e = guns(n); return e && { at: e.land - 0.8, x: e.tx, z: e.tz, zoom: 2, elev: 34, secs: 4.5 }; },
       overview: (n) => ({ at: 900, x: n.map.w / 2, z: n.map.d / 2, zoom: 0.11, elev: 56, yaw: Math.PI / 2, ink: true, secs: 7, move: { zoom: 1.09 } }),
     },
