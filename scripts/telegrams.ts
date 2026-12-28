@@ -19,9 +19,10 @@ const WEATHER = /下雨|雨水|雨夜|大雨|暴雨|淋雨|下雪|大雪|雪地|
 /** Moments only a ship writes from, and those a ship may write from too. */
 const SEA = /^(sea|sub|carrier|convoy|troopSea|tradeSea|shoreFire)/;
 const SEA_TOO = /^(kill|loss\w*Ship)/;
-/** Moments only men on foot write from, and those of men on foot and tanks. */
-const FOOT = /^(rout|rally|hitFoot|critFoot|ammoLow|ammoOut|resupplied|pactMade|pactEnd|sideOut|woodQuiet|fieldQuiet|houseQuiet|garrison|advance)$/;
-const NO_GUNS = /^(refit|heavyHelp)$/;
+/** Moments only men on foot write from, only tanks, and those guns do not (reporter.ts). */
+const FOOT = /^(rout|rally|hitFoot|critFoot|ammoLow|ammoOut|resupplied|pactMade|pactEnd|sideOut|woodQuiet|fieldQuiet|houseQuiet|garrison|advance|foeFoot|foeTank|assault|mgFire|ride|desant|recon|commander|engRoad|engRail|engBridge)$/;
+const TANK = /^(duel|tankFoot|tankGun|tankMove|tankIdle|hitTank|critTank)$/;
+const NO_GUNS = /^(refit|heavyHelp|spotted|spottedTank)$/;
 const PLACE = /\{p\}(城里|街上|镇上|镇里)/;
 
 const slotFree = (line: string): string => bare(line).replace(/\{\w\}/g, '');
@@ -34,7 +35,7 @@ function fault(key: MomentKey, line: string): string | null {
   const alien = [...line.matchAll(/\{(\w)\}/g)].map((m) => m[1]).filter((s) => !`pha${own.replace(/[BR]/g, '')}`.includes(s));
   if (alien.length > 0) return `占位符不能用：${alien.join(' ')}`;
   const tag = /^([FTGSLBR]):/.exec(line)?.[1];
-  if (tag && !(SEA.test(key) ? 'S' : `${FOOT.test(key) ? 'FL' : NO_GUNS.test(key) ? 'FTL' : 'FTGL'}${SEA_TOO.test(key) ? 'S' : ''}${own.replace(/[^BR]/g, '')}`).includes(tag)) return `这个时机用不了标记 ${tag}:`;
+  if (tag && !(SEA.test(key) ? 'S' : `${FOOT.test(key) ? 'FL' : TANK.test(key) ? 'TL' : NO_GUNS.test(key) ? 'FTL' : 'FTGL'}${SEA_TOO.test(key) ? 'S' : ''}${own.replace(/[^BR]/g, '')}`).includes(tag)) return `这个时机用不了标记 ${tag}:`;
   if (/[{}]/.test(line.replace(/\{\w\}/g, ''))) return '花括号写坏了';
   if (/[`\\$]/.test(line)) return '有反引号、反斜杠或美元符号';
   if (/^[A-Z][：:]/.test(bare(line)) || /^[A-Z]：/.test(line)) return '行首标记写错';
