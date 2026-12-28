@@ -300,16 +300,18 @@ describe('the battery', () => {
     const s = Object.values(me.salvo!.by)[0].spot!;
     expect(Math.min(Math.hypot(s.x - 900, s.z - 1500), Math.hypot(s.x - 60, s.z - 1500))).toBeLessThan(200);
   });
-  it('is built for a side that has its first line, the next only when the first finds work; the player sets the number', () => {
+  it('is built for a side that has its first line, one more only when those it has find work; the player sets the number', () => {
     expect(salvosBuilt(world, me)).toBe(0);
     for (let i = 0; i < 12; i++) for (let k = 0; k < 8; k++) put(0, 'infantry', 600 + k * 12, 200 + i * 210);
     settle();
-    expect(salvosBuilt(world, me)).toBe(1);
-    battery();
+    const row = ARMS.salvo;
+    expect(salvosBuilt(world, me)).toBe(row.start);
+    for (let i = 0; i < row.start; i++) battery(1500, 900 + i * 600);
     settle();
-    expect(salvosBuilt(world, me)).toBe(1);
-    me.salvo = { seq: 1, by: {}, asks: [], shots: [], fired: { salvo: ARMS.salvo.moreFrom, tactical: 0, missile: 0 } };
-    expect(salvosBuilt(world, me)).toBe(2);
+    expect(salvosOf(world, 0).length).toBe(row.start);
+    expect(salvosBuilt(world, me)).toBe(row.start);
+    me.salvo = { seq: 1, by: {}, asks: [], shots: [], fired: { salvo: row.moreFrom * row.start, tactical: 0, missile: 0 } };
+    expect(salvosBuilt(world, me)).toBe(row.start + 1);
     me.salvoGroups = 0;
     expect(salvosBuilt(world, me)).toBe(0);
   });

@@ -82,8 +82,8 @@ export interface ArmRow {
 export const ARMS: Readonly<Record<SalvoArm, ArmRow>> = {
   salvo: {
     type: 'salvo_launcher', weapon: 'salvo_rocket', spreadM: 48, maxSpreadM: 85, beatenM: 62, loadedShare: 2 / 3, enemyM: 200, back: [0.6, 0.75, 0.9],
-    lossShare: 0.75, armourShare: 0.05, fullM: 45, noneM: 75, minGain: 0.6, minUnits: 3, aheadS: 21, sameM: 120, againS: 25,
-    footFrom: 3, footPerBattery: 4, most: 4, playerMost: 6, moreFrom: 1, start: 1,
+    lossShare: 0.75, armourShare: 0.05, fullM: 45, noneM: 75, minGain: 0.6, minUnits: 2, aheadS: 21, sameM: 120, againS: 25,
+    footFrom: 3, footPerBattery: 3, most: 5, playerMost: 6, moreFrom: 1, start: 2,
   },
   // (each truck a battery of its own: many of them, each at a target of its own)
   tactical: {
