@@ -4,6 +4,7 @@
   const events = (window.__events = []);
   const seen = new Set();
   const r = Math.round;
+  const HEAVY = new Set(['salvo_rocket', 'missile', 'battleship_gun', 'howitzer_shell', 'destroyer_gun', 'torpedo', 'rail_light', 'rail_heavy', 'rail_super']);
   let nextFight = 0;
   /** Not in the woods and not at sea or on a bridge (ground 2, 5 and up). */
   const inOpen = (w, x, z) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([dx, dz]) => ![2, 5, 6].includes(w.terrain.groundAt(x + dx, z + dz)));
@@ -19,7 +20,7 @@
       if (seen.has(p.id)) continue;
       seen.add(p.id);
       const id = p.weapon?.id;
-      if (id !== 'salvo_rocket' && id !== 'missile' && id !== 'battleship_gun' && id !== 'howitzer_shell' && id !== 'destroyer_gun') continue;
+      if (!HEAVY.has(id)) continue;
       const src = w.units.get(p.sourceId);
       if (!src) continue;
       const to = landing(w, p);
@@ -46,6 +47,30 @@
       if (!stop || seen.has(key) || Math.hypot(stop.x - p.x, stop.z - p.z) > 420) continue;
       seen.add(key);
       events.push({ k: 'raid', t, owner: p.owner, x: stop.x, z: stop.z, heading: p.heading, n: w.planes.filter((o) => o.owner === p.owner && o.kind === 'bomber' && o.state === 'out').length });
+    }
+    // Landings: one event for each time landing craft put off, counted while they are on the water.
+    for (const u of w.units.values()) {
+      if (u.hp <= 0 || u.rail?.stage !== 'craft') continue;
+      const last = events.findLast((e) => e.k === 'landing' && e.owner === u.owner && t - e.last < 20 && Math.hypot(e.x - u.pos.x, e.z - u.pos.z) < 400);
+      if (!last) { events.push({ k: 'landing', t, last: t, owner: u.owner, x: u.pos.x, z: u.pos.z, heading: u.heading, ex: u.pos.x, ez: u.pos.z, ids: [u.id], n: 1 }); continue; }
+      last.last = t;
+      if (!last.ids.includes(u.id)) { last.ids.push(u.id); last.n++; }
+      last.ex = u.pos.x; last.ez = u.pos.z; // (in the end: where the last of them went ashore)
+    }
+    // New railway track: one event a line, with the time its first and its last length lay.
+    for (const j of w.transport?.jobView ?? []) {
+      if (!j.way || j.kind !== 'rail' || !(j.progress > 0)) continue;
+      const key = `${j.owner}:${r(j.way[0])}:${r(j.way[1])}:${j.way.length}:${r(j.way.at(-1))}`;
+      let e = events.findLast((o) => o.k === 'track' && o.key === key);
+      if (!e) {
+        const half = j.way.length >> 2;
+        let long = 0;
+        for (let i = 2; i < j.way.length; i += 2) long += Math.hypot(j.way[i] - j.way[i - 2], j.way[i + 1] - j.way[i - 1]);
+        events.push((e = { k: 'track', key, t, owner: j.owner, x: j.way[half * 2], z: j.way[half * 2 + 1], ax: j.way[0], az: j.way[1], bx: j.way.at(-2), bz: j.way.at(-1), n: long, at: [] }));
+      }
+      e.last = t;
+      e.done = j.progress;
+      if (j.progress - (e.at.at(-1)?.[1] ?? -1) > 0.05) e.at.push([t, j.progress]);
     }
     if (t < nextFight) return;
     nextFight = t + 5;
