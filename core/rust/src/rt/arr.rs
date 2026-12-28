@@ -77,6 +77,10 @@ pub trait Past: Copy + 'static {
     fn past() -> Self {
         panic!("read past the end")
     }
+    /// What stands between the end and an element written beyond it.
+    fn gap() -> Self {
+        Self::past()
+    }
     /// An element nobody has written: `list[k] ?? 0` takes the 0.
     #[inline(always)]
     fn hole(&self) -> bool {
@@ -105,7 +109,15 @@ impl<T: Copy + 'static> Past for Option<T> {
         None
     }
 }
-impl<T: 'static> Past for P<T> {}
+impl<T: Obj> Past for P<T> {
+    fn gap() -> P<T> {
+        P::unset()
+    }
+    #[inline(always)]
+    fn hole(&self) -> bool {
+        self.is_unset()
+    }
+}
 impl Past for Str {}
 impl Past for Any {}
 impl Past for () {}
@@ -159,7 +171,7 @@ impl<T: Val> P<List<T>> {
         } else {
             let k = i.to();
             while v.len() < k {
-                v.push(T::past())
+                v.push(T::gap())
             }
             v.push(x)
         }
