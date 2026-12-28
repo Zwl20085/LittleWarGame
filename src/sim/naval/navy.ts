@@ -7,7 +7,7 @@ import { dist } from '../vec';
 import type { World } from '../world';
 import { fleetSecond } from './fleetPlan';
 import { batteryGuns, shipGuns } from './navalFire';
-import { batterySecond, carryTrucks, shipSecond } from './navalExec';
+import { batterySecond, carryTrucks, launch, shipSecond } from './navalExec';
 import { shipAirSecond } from './shipAir';
 import { sailTick } from './seaNav';
 import { merchantGone, tradeSecond } from './seaTrade';
@@ -41,7 +41,7 @@ function homeGuns(world: World, h: HarbourDef): V3[] {
   return out;
 }
 
-/** The roster at the start of a match: a battery at every port, the heavy guns at every side's home port. */
+/** The roster at the start of a match: a battery at every port, the heavy guns and the first ships at every side's home port. */
 export function initNavy(world: World): void {
   const all = world.map.sea?.harbours ?? [];
   const ownerOf = (h: HarbourDef): number => world.objectives.find((o) => o.id === h.place)?.owner ?? -1;
@@ -54,6 +54,15 @@ export function initNavy(world: World): void {
     const home = homes.indexOf(h);
     if (p) p.battery = { hp: BATTERY.hp, cooldown: 0, hitAt: -1e9, dir: Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x), home, guns: home >= 0 ? homeGuns(world, h) : [], next: 0 };
   }
+  firstShips(world);
+}
+
+/** Destroyers a side has when the war begins: one to so much of the size of the armies (at the size of the game: 3). */
+const FIRST_PER_SCALE = 12;
+/** ... and she who holds no port has none. */
+function firstShips(world: World): void {
+  const n = Math.floor((world.data.rules.proposed_defaults.army_scale ?? 1) / FIRST_PER_SCALE);
+  for (const p of world.places) if (p.battery && p.battery.home >= 0) for (let k = 0; k < n; k++) launch(world, world.factions[p.battery.home], 'destroyer', p.id, true);
 }
 
 export function seaTick(world: World): void {

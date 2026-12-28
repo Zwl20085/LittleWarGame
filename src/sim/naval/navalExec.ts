@@ -94,8 +94,8 @@ function toBerth(world: World, u: Unit, id: string): boolean {
 /** A ship of side `f` at `at`, its bow toward `to`. */
 export const launchAt = (world: World, f: Faction, type: string, at: V2, to: V2): Unit => world.spawnUnit(f.id, type, at, { facingDeg: (headingTo(at, to) * 180) / Math.PI });
 
-/** Launch a ship at port `id`. */
-export function launch(world: World, f: Faction, type: string, id: string): Unit | null {
+/** Launch a ship at port `id` (`quiet`: nobody is told, the war has not begun). */
+export function launch(world: World, f: Faction, type: string, id: string, quiet = false): Unit | null {
   const h = harbourOf(world, id);
   if (!h) return null;
   const at = nearestWater(world, h.berth, 200) ?? h.berth;
@@ -103,7 +103,7 @@ export function launch(world: World, f: Faction, type: string, id: string): Unit
   setTask(world, u, { kind: 'port', place: id });
   equip(world, u);
   f.producedUnits++;
-  world.note(f.id, 'log.shipLaunched', { unit: type, x: Math.round(at.x), z: Math.round(at.z) }, 'info');
+  if (!quiet) world.note(f.id, 'log.shipLaunched', { unit: type, x: Math.round(at.x), z: Math.round(at.z) }, 'info');
   return u;
 }
 
@@ -172,17 +172,18 @@ function keepStation(world: World, u: Unit, l: Unit, k: number): void {
   const s = u.ship!;
   const top = topSpeed(world, u);
   const d = dist(u.pos, l.pos);
+  const never = forbidden(world, u.owner);
   if (k < 0) {
-    if (d > SQUAD.sternM * 0.8) follow(world, u, l.pos, 50);
+    if (d > SQUAD.sternM * 0.8) follow(world, u, l.pos, 50, never);
     s.pace = Math.max(0, Math.min(1, (l.speedNow + (d - SQUAD.sternM) * 0.05) / top));
     return;
   }
   const a = l.heading + SQUAD.screen[k % SQUAD.screen.length];
   const ahead = l.speedNow * 6;
   const slot = { x: l.pos.x + Math.cos(a) * SQUAD.screenM + Math.cos(l.heading) * ahead, z: l.pos.z + Math.sin(a) * SQUAD.screenM + Math.sin(l.heading) * ahead };
-  const to = nearestWater(world, slot, 240, 32) ?? l.pos;
+  const to = nearestWater(world, slot, 240, 32, (q) => !never.some((h) => dist(h.pos, q) < h.r)) ?? l.pos;
   const off = dist(u.pos, to);
-  if (off > 60) follow(world, u, to, 60);
+  if (off > 60) follow(world, u, to, 60, never);
   s.pace = Math.max(0.15, Math.min(1, (l.speedNow + (off - 40) * 0.05) / top));
 }
 

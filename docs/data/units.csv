@@ -18,7 +18,7 @@ commander,前线指挥官,infantry,barracks,120,40,1,0.5,30,0,2400,4,1.4,170,com
 train,军列,vehicle,vehicle,0,0,0,0,1,0,6000,1,9.6,105,,,40,30,30,6,30,0,0,0,false,transport
 supply_ship,补给船,vehicle,support,200,320,6,10,60,150,9000,1,5,420,,,14,10,10,0,9,0,0,0,false,ship
 merchant_ship,商船,vehicle,support,200,200,0,0,60,0,8000,1,5.5,300,,,14,10,10,0,9,0,0,0,false,ship
-destroyer,驱逐舰,vehicle,support,260,390,12,24,60,180,28000,1,7,600,destroyer_gun,,45,40,30,0,12,20,0,0,false,ship
-submarine,潜艇,vehicle,support,230,360,10,14,70,420,16000,1,5,420,torpedo,,20,16,14,0,10,20,0,0,false,ship
-carrier,航空母舰,vehicle,support,800,1500,40,60,150,1200,110000,1,4.8,900,destroyer_gun,,110,90,70,0,5,14,0,0,false,ship
-battleship,战列舰,vehicle,support,750,1250,40,80,140,720,140000,1,4.6,920,battleship_gun,,220,190,120,0,5,8,0,0,false,ship
+destroyer,驱逐舰,vehicle,support,150,230,8,24,45,180,28000,1,7,600,destroyer_gun,,45,40,30,0,12,20,0,0,false,ship
+submarine,潜艇,vehicle,support,130,210,6,14,50,420,16000,1,5,420,torpedo,,20,16,14,0,10,20,0,0,false,ship
+carrier,航空母舰,vehicle,support,500,900,24,60,110,1080,110000,1,4.8,900,destroyer_gun,,110,90,70,0,5,14,0,0,false,ship
+battleship,战列舰,vehicle,support,420,720,24,80,90,540,140000,1,4.6,920,battleship_gun,,220,190,120,0,5,8,0,0,false,ship

@@ -204,7 +204,7 @@ export function firingWater(world: World, u: Unit, at: V2): V2 | null {
 }
 
 /** What the ships of a squadron do behind their leader: in line and screen; in a fight the destroyers go in with their torpedoes. */
-function followers(world: World, q: Squad, known: readonly KnownShip[]): void {
+function followers(world: World, q: Squad, known: readonly KnownShip[], never: readonly Danger[]): void {
   const l = world.unitAlive(q.ships[0])!;
   const lt = l.ship!.task;
   let line = l.id;
@@ -218,7 +218,7 @@ function followers(world: World, q: Squad, known: readonly KnownShip[]): void {
     if (!small) line = id;
     if (small) {
       const foe = lt.kind === 'attack' ? known.find((e) => e.u.id === lt.target) : known.find((e) => e.u.primary && dist(e.pos, l.pos) < FLEET.chargeM);
-      if (foe && dist(foe.pos, u.pos) < FLEET.chargeM) { if (t.kind !== 'attack' || !known.some((e) => e.u.id === t.target)) setTask(world, u, { kind: 'attack', target: foe.u.id }); continue; }
+      if (foe && dist(foe.pos, u.pos) < FLEET.chargeM && !never.some((h) => segDist(h.pos, u.pos, foe.pos) < h.r)) { if (t.kind !== 'attack' || !known.some((e) => e.u.id === t.target)) setTask(world, u, { kind: 'attack', target: foe.u.id }); continue; }
     }
     if (lt.kind === 'port' || lt.kind === 'hold') { if (t.kind !== lt.kind || (t.kind === 'port' && lt.kind === 'port' && t.place !== lt.place)) setTask(world, u, lt.kind === 'port' ? { kind: 'port', place: lt.place } : { kind: 'hold' }); continue; }
     if (t.kind !== 'form' || t.after !== after || t.screen !== screen) setTask(world, u, { kind: 'form', after, screen });
@@ -283,7 +283,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   const marks = landMarks(world, f.id, FLEET.batteryWorth);
   const tired = (u: Unit): boolean => u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (u.ship!.task.kind === 'port' && (u.hp < u.def.maxHp * FLEET.fit || u.ammo < FLEET.fit));
   if (n.shelter) n.squads = []; else formSquads(world, f, ships, (u) => !tired(u));
-  for (const q of n.squads) followers(world, q, known);
+  for (const q of n.squads) followers(world, q, known, never);
   for (const u of ships) {
     const s = u.ship!;
     if (s.player) continue;
@@ -341,7 +341,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     }
     if (n.shelter) { if (rank === 0 && taskOf(u) !== 'port') home(); continue; }
     // 2. a supply or merchant ship under way, where there is danger
-    if (rank < 4 && u.def.id === 'destroyer') {
+    if (rank < 4 && u.def.id === 'destroyer' && !squad) {
       const out = ships.reduce((a, o) => a + (o.ship!.task.kind === 'escort' ? 1 : 0), 0);
       const w = out >= Math.max(1, FLEET.escorts * count(world, f, 'destroyer')) ? undefined : wards.filter((q) => escortable(q) && !barred(u.pos, q.pos) && !ships.some((o) => o !== u && o.ship!.task.kind === 'escort' && (o.ship!.task as { ship: number }).ship === q.id))
         .sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0];

@@ -17,7 +17,7 @@ describe('unit roles', () => {
     expect(by('supply')).toEqual(['supply_truck']);
     expect(by('command')).toEqual(['commander']);
     expect(by('transport')).toEqual(['train']);
-    expect(by('ship')).toEqual(['supply_ship', 'merchant_ship', 'destroyer', 'battleship']);
+    expect(by('ship')).toEqual(['supply_ship', 'merchant_ship', 'destroyer', 'submarine', 'carrier', 'battleship']);
     expect(by('combat').length).toBe(data.units.size - 7);
     for (const d of data.units.values()) {
       expect(isSupplyTruck(d)).toBe(d.id === 'supply_truck');
