@@ -7,7 +7,7 @@ import { isSalvo } from './indirectTable';
 import { spares } from './pactRules';
 import { backToStock, freeM, freeP, setAside } from './purse';
 import { unitValue } from './strength';
-import { beforeMain, missileLook } from './groups/salvoPlan';
+import { beforeMain, lookSent, missileLook } from './groups/salvoPlan';
 import { dumpTargets } from './dumpTargets';
 import { placeOwner } from './settlements';
 import type { Dump } from './supplyDumps';
@@ -31,14 +31,13 @@ export function thinkAir(world: World, f: Faction): void {
   payFor(world, f);
   // (his place is for one of them: whichever is ready while none is there)
   let his = say.recon && !planesOf(world, f.id, 'recon').some((p) => p.ordered && (p.state === 'out' || p.state === 'over')) ? say.recon : null;
-  let look = say.auto ? lookFor(world, f) : null;
+  if (say.auto && !his) lookFor(world, f);
   const pack: Plane[] = [];
   for (const p of planesOf(world, f.id)) {
     if (p.state !== 'ready' || p.kind === 'bomber') continue;
     if (p.kind === 'recon') {
-      const at = his ?? look?.at ?? (say.auto ? hiddenPlace(world, f) : null);
+      const at = his ?? (say.auto ? hiddenPlace(world, f) : null);
       if (at) sendPlane(p, at, null, his !== null);
-      if (!his) look = null;
       his = null;
     } else if (say.strike) {
       sendPlane(p, say.strike, null, true);
@@ -49,16 +48,21 @@ export function thinkAir(world: World, f: Faction): void {
   raid(world, f);
 }
 
-/** Where a missile wants somebody to look, if no recon aircraft is on its way there; one that circles over a place of the staff's goes on to a crowd that is known of. */
-function lookFor(world: World, f: Faction): { readonly at: V2; readonly sure: boolean } | null {
-  const mine = planesOf(world, f.id, 'recon');
-  if (mine.length === 0) return null;
-  const look = missileLook(world, f);
-  if (!look || mine.some((p) => (p.state === 'out' || p.state === 'over') && p.aim && dist(p.aim, look.at) <= AIR.sightM / 2)) return null;
-  if (!look.sure || mine.some((p) => p.state === 'ready')) return look;
-  const p = mine.filter((x) => x.state === 'over' && !x.ordered).sort((a, b) => dist(a, look.at) - dist(b, look.at) || a.id - b.id)[0];
-  if (p) { p.aim = { x: look.at.x, z: look.at.z }; p.state = 'out'; }
-  return null;
+/**
+ * The one recon aircraft that looks for a loaded missile's target (salvoPlan.missileLook); the others scout as ever. The one that is at it goes on from a place where nothing was to the
+ * next that is known of; else the first that is ready takes off for it, else one that circles for the staff goes over.
+ */
+function lookFor(world: World, f: Faction): void {
+  const mine = planesOf(world, f.id, 'recon').filter((p) => !p.ordered || p.state === 'ready');
+  const at = mine.find((p) => p.id === f.salvo?.look?.plane && (p.state === 'out' || p.state === 'over'));
+  if (at?.state === 'out') return;
+  const p = at ?? mine.find((x) => x.state === 'ready') ?? mine.find((x) => x.state === 'over');
+  if (!p) return;
+  const look = missileLook(world, f, at ? p.id : -1);
+  if (!look || (p.state === 'over' && !look.sure)) return;
+  if (p.state === 'ready') sendPlane(p, look.at, null, false);
+  else { p.aim = { x: look.at.x, z: look.at.z }; p.state = 'out'; }
+  lookSent(f, p.id, look.at, !at);
 }
 
 /** The attackers that stand ready go in together, each at a target of its own near the first one's, the last ones at his. */

@@ -7,7 +7,7 @@ import { createDefenceBoard } from '../src/sim/defenceTable';
 import { knownFoes } from '../src/sim/knownFoes';
 import { buildingsNear, isCollapsed } from '../src/sim/buildings';
 import { thinkGroups } from '../src/sim/groups/battleGroups';
-import { ARMS, beforeMain, missileLook, orderSalvo, salvosBuilt, salvosOf, thinkSalvo } from '../src/sim/groups/salvoPlan';
+import { ARMS, beforeMain, missileLook, orderSalvo, salvosBuilt, salvosOf, seatOf, thinkSalvo } from '../src/sim/groups/salvoPlan';
 import { HEAVY, heavyAt, heavySecond } from '../src/sim/heavyAmmo';
 import { fireAtPlace, hasIndirectSolution } from '../src/sim/combat';
 import { createMatch, step, type Match } from '../src/sim/sim';
@@ -118,14 +118,15 @@ describe('the missile', () => {
     truck();
     settle();
     thinkSalvo(world, me);
-    expect(missileLook(world, me)).toEqual({ at: { x: 2900, z: 1500 }, sure: false }); // (nothing is known: a town of his in range)
+    expect(missileLook(world, me, -1)).toEqual({ at: { x: 2900, z: 1500 }, sure: false }); // (nothing is known: a town of his in range)
     const foes = crowd(2500, 2100);
     settle();
-    expect(missileLook(world, me)).toBeNull(); // (it is seen: it is fired at)
+    for (const t of Object.values(me.salvo!.by)) t.idle = undefined; // (as while it drives there)
+    expect(missileLook(world, me, -1)).toBeNull(); // (it is seen: it is fired at)
     knownFoes(world, me, (me.command.defence ??= createDefenceBoard()));
     for (const f of foes) world.visibleTo[0].delete(f.id);
     world.tick++;
-    const look = missileLook(world, me)!;
+    const look = missileLook(world, me, -1)!;
     expect(look.sure).toBe(true);
     expect(Math.hypot(look.at.x - 2500, look.at.z - 2100)).toBeLessThan(60);
     expect(buyPlane(world, me, 'recon')).toBeNull();
@@ -133,14 +134,32 @@ describe('the missile', () => {
     p.state = 'ready';
     thinkAir(world, me);
     expect([p.state, p.aim]).toEqual(['out', look.at]);
-    expect(missileLook(world, me)).toBeTruthy();
     // (one that circles elsewhere for the staff goes on to it; not one the player has sent)
     Object.assign(p, { state: 'over', aim: { x: 2000, z: 700 }, ordered: true });
     thinkAir(world, me);
     expect(p.aim).toEqual({ x: 2000, z: 700 });
     p.ordered = false;
+    me.salvo!.look = undefined;
     thinkAir(world, me);
     expect(p.aim).toEqual(look.at);
+    // (over the place, and it was nothing: it does not go back there on this flight)
+    p.state = 'over';
+    p.aim = { x: 2000, z: 700 };
+    thinkAir(world, me);
+    expect(p.aim).toEqual({ x: 2000, z: 700 });
+  });
+  it('does not wait where houses or a hill bar its way up: it goes where it can fire', () => {
+    const u = truck(1500, 1500);
+    crowd(2500, 1500);
+    settle();
+    const h = world.terrain.buildingH.bind(world.terrain);
+    world.terrain.buildingH = (x, z) => (Math.hypot(x - 1500, z - 1500) < 60 ? 400 : h(x, z));
+    me.salvo = { seq: 2, by: { [salvosOf(world, 0, 'missile')[0].id]: { out: true, spot: { x: 1500, z: 1500 }, spotId: 1, facing: 0, bad: [] } }, asks: [], shots: [], fired: { salvo: 0, missile: 0 } };
+    thinkSalvo(world, me);
+    expect(u.fireOrder).toBeUndefined();
+    const to = seatOf(world, u)!;
+    expect(Math.hypot(to.x - 1500, to.z - 1500)).toBeGreaterThan(60);
+    expect(hasIndirectSolution(world, { ...u, pos: to, y: world.terrain.heightAt(to.x, to.z) }, u.primary!, { x: 2500, z: 1500 })).toBe(true);
   });
   it('breaks every house within its wide blast', () => {
     match = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, armyScale: 1 });

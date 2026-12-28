@@ -1,4 +1,4 @@
-import { alongRoute, steadyWorth } from '../artilleryAim';
+import { alongRoute, ARTY_AIM, steadyWorth } from '../artilleryAim';
 import { goalLost } from '../behaviorUtil';
 import { hasIndirectSolution } from '../combat';
 import { createDefenceBoard } from '../defenceTable';
@@ -103,8 +103,13 @@ export const SALVO = {
   mainM: 260,
   mainMul: 1.6,
   binM: 80,
+  /** So many of the squares in range are tried for a clear way up to them. */
+  binsTried: 5,
   /** It is laid anew when nothing he has is in reach from it: only for a place with this share of what is known. */
   relayShare: 0.25,
+  /** Known to go faster than this when last seen (m/s): it counts as one on the move. No second look, on the same flight, within lookedM of a place looked at. */
+  goesMps: 0.4,
+  lookedM: 200,
   /** So many aims are looked at closely in a second. */
   tries: 12,
   /** The houses of a town lie within this of its middle (m). */
@@ -122,8 +127,10 @@ export interface Battery {
   facing: number;
   /** The city it is loaded at. */
   depot?: string;
-  /** Places no launcher of it could get to. */
+  /** Places no launcher of it could get to, or from where it cannot fire. */
   bad: V2[];
+  /** It stands ready and nothing in sight is a target for it. */
+  idle?: boolean;
 }
 export interface SalvoAsk { readonly id: number; readonly arm: SalvoArm; readonly at: V2; readonly spread: number; readonly until: number; /** Why nobody has fired it yet. */ why: FireFail }
 export interface SalvoShot { readonly arm: SalvoArm; readonly at: V2; readonly t: number; readonly group: number; readonly spread: number; readonly n: number; readonly byPlayer: boolean }
@@ -137,6 +144,8 @@ export interface SalvoBoard {
   shots: SalvoShot[];
   /** How many there have been. */
   fired: Record<SalvoArm, number>;
+  /** The recon aircraft that looks for the missile's target, and where it has been sent on this flight. */
+  look?: { readonly plane: number; readonly at: readonly V2[] };
 }
 
 const boardOf = (f: Faction): SalvoBoard => (f.salvo ??= { seq: 1, by: {}, asks: [], shots: [], fired: { salvo: 0, missile: 0 } });
@@ -194,35 +203,61 @@ const gainAt = (ms: readonly Mark[], p: V2, row: ArmRow): number => ms.reduce((n
 /** Do enough of them stand together round `p` for this arm? */
 const crowdedAt = (ms: readonly Mark[], p: V2, row: ArmRow): boolean => row.minUnits === 0 || ms.reduce((n, m) => n + m.n * hitShare(row, dist(m.pos, p)), 0) >= row.minUnits;
 
-/** The crowds that are known of and that nobody sees now, those with the most units first: where a loaded missile would find its target, were they seen. */
+/** The crowds that are known of and that nobody sees now, those with the most units first: where a loaded missile would find its target, were they seen. Counted as marks() counts what is seen. */
 function hiddenCrowds(world: World, f: Faction, row: ArmRow): Bin[] {
   const known = knownFoes(world, f, (f.command.defence ??= createDefenceBoard()));
   const vis = world.visibleTo[f.id];
-  const all = Object.keys(known).map(Number).filter((id) => !known[id].flees).map((id) => ({ pos: { x: known[id].x, z: known[id].z }, v: known[id].v, n: 1, id }));
+  interface Known { readonly pos: V2; readonly n: number; readonly seen: boolean }
+  const cells = new Map<number, Known[]>();
+  const key = (cx: number, cz: number): number => cx * 4096 + cz;
+  const cell = (x: number): number => Math.floor(x / row.noneM) + 1;
+  const hidden: Known[] = [];
+  for (const id of Object.keys(known).map(Number)) {
+    const k = known[id];
+    const u = world.unitAlive(id);
+    if (!u || u.fixed || k.flees || spares(world, f.id, u.owner)) continue;
+    const m: Known = { pos: { x: k.x, z: k.z }, n: Math.hypot(k.vx, k.vz) > SALVO.goesMps ? ARTY_AIM.movingWorth : 1, seen: vis.has(id) };
+    const c = key(cell(k.x), cell(k.z));
+    const l = cells.get(c);
+    if (l) l.push(m); else cells.set(c, [m]);
+    if (!m.seen) hidden.push(m);
+  }
   const out: Bin[] = [];
-  for (const m of all) {
-    if (vis.has(m.id)) continue;
-    const by = all.filter((o) => dist(o.pos, m.pos) <= row.noneM);
-    const n = by.reduce((a, o) => a + o.n * hitShare(row, dist(o.pos, m.pos)), 0);
+  for (const m of hidden) {
+    let n = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(key(cell(m.pos.x) + i, cell(m.pos.z) + j)) ?? []) n += o.n * hitShare(row, dist(o.pos, m.pos));
     if (n >= row.minUnits) out.push({ p: { ...m.pos }, v: n });
   }
   return out.sort((a, b) => b.v - a.v || a.p.x - b.p.x || a.p.z - b.p.z);
 }
 
-/** A missile lies ready and nothing it is for is in sight: where a recon aircraft is to look for it (airPlan.thinkAir). A crowd that is known of, else (`sure` false) one of his towns in its range. */
-export function missileLook(world: World, f: Faction): { readonly at: V2; readonly sure: boolean } | null {
+/**
+ * A missile lies ready and nothing it can be fired at is in sight: where recon aircraft `plane` is to look (airPlan.lookFor). A crowd that is known of and that it has not looked at
+ * on this flight; else (`sure` false) one of his towns in range.
+ */
+export function missileLook(world: World, f: Faction, plane: number): { readonly at: V2; readonly sure: boolean } | null {
   const row = ARMS.missile;
   const g = salvosOf(world, f.id, 'missile').find((x) => f.salvo?.by[x.id]?.out && !x.task?.byPlayer);
   if (!g || !fireBoard(f).auto) return null;
-  const from = f.salvo!.by[g.id].spot ?? g.centre;
-  const ms = marks(world, f.id, 'missile').filter((m) => inRange(world, 'missile', from, m.pos));
-  if (ms.some((m) => crowdedAt(ms, m.pos, row))) return null;
-  const known = hiddenCrowds(world, f, row);
+  const t = f.salvo!.by[g.id];
+  const from = t.spot ?? g.centre;
+  if (!t.idle) {
+    // (on its way: what it goes for is enough, as long as it is seen)
+    const ms = marks(world, f.id, 'missile').filter((m) => inRange(world, 'missile', from, m.pos));
+    if (ms.some((m) => crowdedAt(ms, m.pos, row))) return null;
+  }
+  const done = f.salvo!.look?.plane === plane ? f.salvo!.look.at : [];
+  const known = hiddenCrowds(world, f, row).filter((b) => !done.some((q) => dist(q, b.p) < SALVO.lookedM));
   const best = known.find((b) => inRange(world, 'missile', from, b.p)) ?? known[0];
   if (best) return { at: best.p, sure: true };
   const towns = world.places.filter((p) => { const o = placeOwner(world, p); return o >= 0 && world.isHostile(f.id, o) && !spares(world, f.id, o) && inRange(world, 'missile', from, p.pos) && !placeSeen(world, f.id, p.pos); });
   // (one after the other, flight after flight)
   return towns.length > 0 ? { at: towns[Math.floor(world.time / 120) % towns.length].pos, sure: false } : null;
+}
+/** Aircraft `plane` has been sent there; `fresh`: on a new flight. */
+export function lookSent(f: Faction, plane: number, at: V2, fresh: boolean): void {
+  const b = boardOf(f);
+  b.look = { plane, at: [...(!fresh && b.look?.plane === plane ? b.look.at : []), { ...at }] };
 }
 
 interface Bin { readonly p: V2; readonly v: number }
@@ -240,6 +275,21 @@ function bins(ms: readonly Mark[]): Bin[] {
 /** What of it lies in range from `p`. */
 const covered = (world: World, arm: SalvoArm, bs: readonly Bin[], p: V2): number => { const r = range(world, arm); return bs.reduce((n, b) => { const d = dist(b.p, p); return n + (d >= r.min && d <= r.max * SALVO.reach ? b.v : 0); }, 0); };
 
+/** Could launcher `u` fire on `p` from `q`: in range, and the way up to it not barred by the houses or the hill beside it? */
+const laysOn = (world: World, arm: SalvoArm, u: Unit, q: V2, p: V2): boolean => inRange(world, arm, q, p) && hasIndirectSolution(world, { ...u, pos: q, y: world.terrain.heightAt(q.x, q.z) }, u.primary!, p);
+/** And on one of these (those worth most)? */
+const laysOnAny = (world: World, arm: SalvoArm, u: Unit, q: V2, bs: readonly Bin[]): boolean => {
+  let n = 0;
+  for (const b of bs) {
+    if (!inRange(world, arm, q, b.p)) continue;
+    if (laysOn(world, arm, u, q, b.p)) return true;
+    if (++n >= SALVO.binsTried) return false;
+  }
+  return false;
+};
+/** Where it fires from: where it stands, once it stands ready near its post; else its post. */
+const firesFrom = (t: Battery, u: Unit): V2 => (t.spot && ready(u) && dist(u.pos, t.spot) <= SALVO.gapM * 3 ? u.pos : t.spot ?? u.pos);
+
 /** The best ground of our own for launcher `u` to fire on `bs` from; null: there is none. */
 function layPost(world: World, f: Faction, arm: SalvoArm, u: Unit, from: V2, bs: readonly Bin[], bad: readonly V2[]): V2 | null {
   const r = range(world, arm);
@@ -256,9 +306,7 @@ function layPost(world: World, f: Faction, arm: SalvoArm, u: Unit, from: V2, bs:
   for (const t of tries) {
     const q = standsAt(world, f, t.p, null, row.enemyM);
     if (!q || bad.some((x) => dist(x, q) < 100)) continue;
-    // (what lies in range is no use if the way up to it is barred by the houses or the hill beside the post)
-    const b = bs.find((x) => inRange(world, arm, q, x.p));
-    if (b && hasIndirectSolution(world, { ...u, pos: q, y: world.terrain.heightAt(q.x, q.z) }, u.primary!, b.p)) return q;
+    if (laysOnAny(world, arm, u, q, bs)) return q;
   }
   return null;
 }
@@ -356,16 +404,22 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     const at = middle(us);
     // (kept for the player's salvo, if it can reach it)
     const asks = b.asks.filter((a) => a.arm === arm);
-    const asked = asks.some((a) => inRange(world, arm, at, a.at) || (t.spot && inRange(world, arm, t.spot, a.at)));
-    if (t.out && auto && !asked && fireBest(world, f, arm, b, g, us, ms)) continue;
+    const post = firesFrom(t, ours[0]);
+    const asked = asks.some((a) => laysOn(world, arm, ours[0], at, a.at) || laysOn(world, arm, ours[0], post, a.at));
+    t.idle = undefined;
+    if (t.out && auto && !asked) {
+      if (fireBest(world, f, arm, b, g, us, ms)) continue;
+      if (ours.some(ready)) t.idle = true;
+    }
     // (nobody can get there: another place)
     if (t.spot && us.every((u) => goalLost(u, seatAt(world, t, us, u), 5))) { t.bad = [...t.bad.slice(-5), t.spot]; t.spot = null; }
     if (!t.out) { goLoad(world, f, arm, b, t, at); continue; }
-    if (asks.some((a) => t.spot && inRange(world, arm, t.spot, a.at))) continue; // (on its way for the player)
+    if (asks.some((a) => t.spot && laysOn(world, arm, ours[0], post, a.at))) continue; // (on its way for the player)
     const safe = t.spot !== null && enemyDistance(world, f.id, t.spot) >= row.enemyM * 0.6;
     const all = bs.reduce((n, x) => n + x.v, 0);
     if (all <= 0 && safe) continue;
-    if (safe && covered(world, arm, bs, t.spot!) > 0) continue;
+    if (safe && laysOnAny(world, arm, ours[0], post, bs)) continue;
+    if (safe && ready(ours[0]) && covered(world, arm, bs, t.spot!) > 0) t.bad = [...t.bad.slice(-5), t.spot!]; // (in range, and the way up is barred)
     const p = all > 0 ? layPost(world, f, arm, ours[0], at, bs, t.bad) : null;
     if (p && (!safe || covered(world, arm, bs, p) >= all * SALVO.relayShare)) go(b, t, p, headingTo(p, bs[0].p));
     else if (!safe) goLoad(world, f, arm, b, t, at); // (nowhere to fire from: it waits in the city)
@@ -522,8 +576,8 @@ function answer(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGrou
     b.asks = b.asks.filter((x) => x !== a);
     return;
   }
-  const loaded = gs.filter((g) => b.by[g.id]?.out && menOf(world, g).length > 0 && !g.task?.byPlayer && !b.asks.some((x) => x !== a && x.arm === a.arm && b.by[g.id].spot && inRange(world, a.arm, b.by[g.id].spot!, x.at)));
-  if (loaded.some((g) => b.by[g.id].spot && inRange(world, a.arm, b.by[g.id].spot!, a.at))) return; // (on its way)
+  const loaded = gs.filter((g) => b.by[g.id]?.out && menOf(world, g).length > 0 && !g.task?.byPlayer && !b.asks.some((x) => x !== a && x.arm === a.arm && b.by[g.id].spot && laysOn(world, a.arm, menOf(world, g)[0], b.by[g.id].spot!, x.at)));
+  if (loaded.some((g) => { const u = menOf(world, g)[0]; return b.by[g.id].spot && laysOn(world, a.arm, u, firesFrom(b.by[g.id], u), a.at); })) return; // (on its way)
   const g = [...loaded].sort((x, y) => dist(x.centre, a.at) - dist(y.centre, a.at) || x.id - y.id)[0];
   if (!g) return;
   const t = b.by[g.id];
