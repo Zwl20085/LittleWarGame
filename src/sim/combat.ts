@@ -1,4 +1,3 @@
-import { tellLaunch } from './missileNote';
 import { homeGrowM } from './capitalSize';
 import { atWindows, faceWindow, housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
@@ -362,7 +361,7 @@ function salvo(world: World, u: Unit, w: WeaponDef, o: FireOrder, spread: number
   const r = spread * Math.sqrt(world.rngScatter.range(0, 1));
   const gone = fireAtPlace(world, u, w, { x: o.at.x + Math.cos(a) * r, z: o.at.z + Math.sin(a) * r }, o.sigma);
   if (isMissile(u)) {
-    if (gone) tellLaunch(world, u.owner, o.at);
+    if (gone) world.note(u.owner, 'log.missileAway', { x: Math.round(o.at.x), z: Math.round(o.at.z) }, 'info'); // (the enemy is told nothing: missileSight.ts)
     else {
       u.cooldown1 = MISSILE_RETRY.everyS;
       if (world.time > o.notBefore + MISSILE_RETRY.forS) u.fireOrder = undefined;
@@ -419,7 +418,7 @@ function spend(world: World, u: Unit, w: WeaponDef, at: V2, m: V3): void {
   world.tap?.shot(u, w, { pos: at });
   if (w.fireMode === 'ballistic') {
     // Sound ranging: the enemy gets a rough fix on a firing battery (counter-battery intel).
-    revealBattery(world, u, world.batteryReveals);
+    if (!isMissile(u)) revealBattery(world, u, world.batteryReveals); // (nobody is to know of a missile before it is down)
     u.salvos++;
   }
   world.emit({ t: 'muzzle', pos: m, dir: u.turret, big: w.fireMode !== 'hitscan', weapon: w.id });

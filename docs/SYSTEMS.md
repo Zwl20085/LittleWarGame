@@ -11,7 +11,7 @@
 | 不在眼前的敌人，我知道他在哪 | `knownFoes.ts` `knownFoes`（按事件记，不按时间忘） | B4 |
 | 一个单位、一处敌人值多少 | 现在值多少：`strength.ts` `unitValue`；满编值多少：`formulas.ts` `fullValue`；一处敌人：`strengthAt` | |
 | 一种间接火力怎么打（散布、弹道、离自己人多远），谁算炮 | `indirectTable.ts` | |
-| 火箭炮连和导弹车站哪、打哪里、要几个连；一处在不在主攻方向前面（`beforeMain`） | `groups/salvoPlan.ts` | |
+| 火箭炮连和导弹车站哪、打哪里、要几个连；一处在不在主攻方向前面（`beforeMain`）；导弹要侦察机去哪里找目标（`missileLook`） | `groups/salvoPlan.ts` | |
 | 铁路能从哪修到哪、怎么走 | `railPlan.ts` `planTrack` | |
 | 列车炮站哪、打哪里、何时转移、要几门；每门多久能打到一处（`railCan`） | `railGuns.ts` | |
 | 双方全军谁强 | `armyWorth.ts` `armies`、`armyRatio`；几方合起来看：`worthBy`（含对未见敌军的估计） | |
@@ -37,6 +37,7 @@
 | 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城）：`roadShape.ts` `shapeRoads` | |
 | 地图是哪种地形（平原、群山） | `MatchConfig.land`；群山的山、谷、隘口、主峰：`highland.ts` | |
 | 地图奇观是什么、在哪里 | `wonder.ts` `siteWonder`（群山：`obeliskAt`）；模型 `render/wonder/wonder.ts` | |
+| 谁看得见一枚导弹和它的发射 | `missileSight.ts` | |
 | 飞机和打它的炮火在画面上画多高（真实高度在 `air.ts`） | `render/airHeight.ts` | |
 | 看得见的敌方前进补给堆值不值得打（火箭炮、导弹、攻击机） | `dumpTargets.ts` | |
 | 飞机飞到哪里、轰炸哪几个城镇、下一架买什么 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |

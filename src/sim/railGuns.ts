@@ -151,10 +151,11 @@ function postsOf(world: World): readonly Post[] {
 }
 
 const inRange = (u: Unit, from: V2, p: V2): boolean => { const d = dist(from, p); return d >= u.primary!.minRange * 1.02 && d <= u.primary!.range * RAIL_GUN.reach; };
-const covers = (u: Unit, from: V2, ms: readonly Mark[]): number => ms.reduce((n, m) => n + (inRange(u, from, m.pos) ? m.v : 0), 0);
+type Goal = Pick<Mark, 'pos' | 'v'>;
+const covers = (u: Unit, from: V2, ms: readonly Goal[]): number => ms.reduce((n, m) => n + (inRange(u, from, m.pos) ? m.v : 0), 0);
 
 /** What of his is known, by squares: for the choice of a place. */
-function squares(ms: readonly Mark[]): Mark[] {
+function squares(ms: readonly Goal[]): Goal[] {
   const by = new Map<number, { x: number; z: number; v: number }>();
   for (const { pos, v } of ms) {
     const k = Math.floor(pos.x / 150) * 1000 + Math.floor(pos.z / 150);
@@ -165,7 +166,7 @@ function squares(ms: readonly Mark[]): Mark[] {
 }
 
 /** The best place to shell `ms` from that the gun can get to; `away`: not where it is. Null: none. */
-function bestPost(world: World, u: Unit, r: Reach, ms: readonly Mark[], away: boolean): { line: number; s: number; heading: number } | null {
+function bestPost(world: World, u: Unit, r: Reach, ms: readonly Goal[], away: boolean): { line: number; s: number; heading: number } | null {
   const row = rowOf(u);
   const g = u.railGun!;
   const all = ms.reduce((n, m) => n + m.v, 0);
