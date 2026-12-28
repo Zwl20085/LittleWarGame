@@ -14,7 +14,6 @@ import { recordShot } from './stats';
 import { garrisonCover } from './structures';
 import { sameGround } from './supplyState';
 import { Ground } from './terrain';
-import { trenchProtection } from './trenchSlots';
 import type { Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -192,9 +191,9 @@ export function rocketFire(world: World, u: Unit): void {
 
 // ---------------------------------------------------------------- the ladder's questions
 
-/** Where nobody sees it until it fires: woods, a house, a trench bay, a pillbox. */
+/** Where nobody sees it until it fires: woods, a house, a pillbox. */
 export const hidden = (world: World, u: Unit): boolean =>
-  world.terrain.groundAt(u.pos.x, u.pos.z) === Ground.Forest || housedIn(world, u) >= 0 || trenchProtection(u) !== null || garrisonCover(u) !== null;
+  world.terrain.groundAt(u.pos.x, u.pos.z) === Ground.Forest || housedIn(world, u) >= 0 || garrisonCover(u) !== null;
 
 /** Can the squad deal with a tank `d` m away (it stays, squadLadder rung `tank`)? */
 export const facesTank = (u: Unit, d: number): boolean => rocketReady(u) && d <= ROCKET.stayM;

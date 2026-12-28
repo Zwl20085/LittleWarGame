@@ -19,7 +19,6 @@ import { StampGate } from './units/stampGate';
 import { smoothSpeed } from './units/squadView';
 import { markMutable, type UnitView } from './units/unitView';
 import { interpolateFacing } from './units/facing';
-import { newBayCache } from './units/trenchView';
 import { drawHardware } from './units/gunView';
 import { drawSquad } from './units/squadView';
 import { carrierView, drawDesant } from './units/desantView';
@@ -216,7 +215,7 @@ export class UnitViews implements ViewHost {
       trail: spec.body || spec.turret ? null : new Trail(), drawn: false, still: u.moving ? 0 : STILL_AT_FIRST_SIGHT, spd: 0,
       pattern: '', patternN: -1, patternMen: 0, patternFace: 0, settled: false, lay: null, ride: 0,
       cache: new Float32Array(Math.max(1, u.def.memberCount) * 16), cacheGround: new Float32Array(Math.max(1, u.def.memberCount)), cacheKneel: new Uint8Array(Math.max(1, u.def.memberCount)),
-      cacheN: -1, cacheSit: '', cacheX: 0, cacheZ: 0, cacheFace: 0, cacheSpread: 1, bay: newBayCache(), stamp: null, keptOk: false, groundAt: new Float64Array(n * 3).fill(NaN), groundCache: new Float64Array(12).fill(NaN), facingAlpha: NaN, facingH: NaN, facingT: NaN, spreadDt: 0, spreadHeading: 0, stampView: -1, blobSlots: null, mounted: false, convoy: null,
+      cacheN: -1, cacheSit: '', cacheX: 0, cacheZ: 0, cacheFace: 0, cacheSpread: 1, stamp: null, keptOk: false, groundAt: new Float64Array(n * 3).fill(NaN), groundCache: new Float64Array(12).fill(NaN), facingAlpha: NaN, facingH: NaN, facingT: NaN, spreadDt: 0, spreadHeading: 0, stampView: -1, blobSlots: null, mounted: false, convoy: null,
     };
     markMutable(v);
     this.views.set(u.id, v);
@@ -498,8 +497,6 @@ export class UnitViews implements ViewHost {
     t = markEnd('begin', t);
     for (const u of w.aliveUnits) {
       if (u.hp <= 0) continue;
-      // 5.2: the crew of a weapon built into a trench line is inside its model (beltModels.ts).
-      if (u.fixed && u.fortId !== null && w.fortById(u.fortId)?.bayId !== undefined) continue;
       if (MARKS_ON) {
         sampleUnit(u.id);
         t = markStart();

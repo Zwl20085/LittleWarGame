@@ -1,19 +1,15 @@
-import { findCover } from './behaviorUtil';
 import { housedIn } from './shelter';
 import { garrisonCover } from './structures';
 import { DISPERSE, formationOf } from './formationTable';
 import { Ground } from './terrain';
 import { TACTICS } from './tacticsTable';
-import { nearestTrenchSlot, slotOf } from './trenchSlots';
 import type { Unit } from './types';
-import { angleDiff, dist, headingTo, type V2 } from './vec';
-import { WORKS } from './works';
+import type { V2 } from './vec';
 import type { World } from './world';
 
 /**
  * 5.1 item 1, use of ground: a foot squad in contact does not stand in the open. It takes the
- * nearest cover or concealment within reach (a finished friendly trench facing the threat, a
- * building's lee wall, a forest or town edge, a reverse slope: terrainai.coverSpot), stops there
+ * nearest cover or concealment within reach (a building's lee wall, a forest or town edge, a reverse slope: terrainai.coverSpot), stops there
  * and fires from it. Advancing under fire it bounds from cover to cover; with no cover ahead it
  * waits until the fire lifts, then moves. Cover is not immunity (5.1 roster cut the cover numbers):
  * tacticsFallback still pulls a squad out of cover when it is losing.
@@ -22,23 +18,7 @@ import type { World } from './world';
 
 /** No cover at all where it stands: open ground, no works, no strongpoint, not inside a building. */
 export function inOpen(world: World, u: Unit): boolean {
-  return u.cover === 0 && u.worksFacing === null && u.fortId === null && garrisonCover(u) === null && housedIn(world, u) < 0 && slotOf(world, u) === null;
-}
-
-/** Nearest free trench bay (FIELDWORKS trenchSlots, own or captured) within r of `around`, facing `threat`. */
-export function trenchSpot(world: World, u: Unit, around: V2, r: number, threat: V2): V2 | null {
-  const slot = nearestTrenchSlot(world, around.x, around.z, u.owner, r);
-  if (!slot || Math.abs(angleDiff(slot.facing, headingTo(slot.pos, threat))) > WORKS.frontArc) return null;
-  return slot.pos;
-}
-
-/** Best cover within r of `around` against `threat`: a trench (worth trenchBonusM) or terrain / building cover. */
-export function coverNear(world: World, u: Unit, around: V2, r: number, threat: V2): V2 | null {
-  const trench = trenchSpot(world, u, around, Math.max(r, TACTICS.trenchReachM), threat);
-  const other = findCover(world, u, around, r, threat);
-  if (!trench) return other;
-  if (!other) return trench;
-  return dist(trench, around) - TACTICS.trenchBonusM <= dist(other, around) ? trench : other;
+  return u.cover === 0 && u.fortId === null && garrisonCover(u) === null && housedIn(world, u) < 0;
 }
 
 /** Cover spacing at p: the unit's formation min gap, DISPERSE.townGapShare of it on town ground. */

@@ -169,7 +169,7 @@ describe('table slab regrouping', () => {
 });
 
 describe('merged body + roof of finished structures', () => {
-  const KINDS = ['pillbox', 'bunker', 'factory', 'recruit', 'depot', 'fortress', 'at_emplacement', 'strongpoint', 'minefield'];
+  const KINDS = ['pillbox', 'factory', 'recruit', 'depot', 'strongpoint'];
   registerEconModels();
   registerWorksModels();
   const tris = (g: THREE.BufferGeometry): number => (g.index ? g.index.count : g.getAttribute('position').count) / 3;

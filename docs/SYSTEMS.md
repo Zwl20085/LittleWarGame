@@ -36,6 +36,7 @@
 | 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城）：`roadShape.ts` `shapeRoads` | |
 | 地图是哪种地形（平原、群山） | `MatchConfig.land`；群山的山、谷、隘口、主峰：`highland.ts` | |
 | 地图奇观是什么、在哪里 | `wonder.ts` `siteWonder`（群山：`obeliskAt`）；模型 `render/wonder/wonder.ts` | |
+| 飞机和打它的炮火在画面上画多高（真实高度在 `air.ts`） | `render/airHeight.ts` | |
 | 看得见的敌方前进补给堆值不值得打（火箭炮、导弹、攻击机） | `dumpTargets.ts` | |
 | 飞机飞到哪里、轰炸哪几个城镇、下一架买什么 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |
 | 兵力计划（`judgeForce`）能读到什么 | 只有参谋的副本：`staff.ts` 的 `StaffAsk`。计划要读新的战场状态，先加进 `StaffAsk`，否则副本里是旧值（`tests/staff61.test.ts` 用短战局对照，能发现大多数遗漏，不是全部） | |
@@ -56,7 +57,7 @@
 | 重弹药：生产、存量、装弹（`Place.heavy`、`Faction.heavyOrders`） | `heavyAmmo.ts` | |
 | 前进补给堆的存货和耐久 | `supplyDumps.ts`；装卸和发放：`convoy.ts` | |
 | 火箭炮和导弹的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
-| 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修工事由 `groups/groupWorks.ts` `dealEngineers` 派；修桥、浮桥、破障、炸桥、修路各自只报“要几个人、在哪”，由 `dealErrands` 按这个先后统一派 | |
+| 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修桥、浮桥、炸桥、修铁路、修路各自只报“要几个人、在哪”，由 `dealErrands` 按玩家给的级别、再按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |
 | 海上贸易：商船和货物（`Navy.goods`、`Navy.nextTrade`） | `naval/seaTrade.ts`；收入经 `sim.economySecond` | |
 | 登陆差事 `BattleGroup.sea` | 开始和结束由 `groups/landing.ts`；进行到哪一步、上下船和登陆艇由 `naval/seaLift.ts` | |

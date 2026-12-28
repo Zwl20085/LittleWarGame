@@ -72,7 +72,7 @@ export interface ImpactPlan {
 const SCAR = { perScale: 7, base: 1, minScale: 0.3 } as const;
 
 /** Lifts (m above the ground) that separate ground bursts, roof hits and air bursts. */
-const LIFT = { collapse: 2, roof: 2.5, air: 3 } as const;
+const LIFT = { collapse: 2, roof: 2.5, air: 3, sky: 30 } as const;
 
 /** A burst this wide (m) is a ballistic missile's. */
 export const MISSILE_FROM_M = 40;
@@ -89,8 +89,8 @@ export function planExplosion(radius: number, kind: BlastKind, surface: Surface,
   if (r >= MISSILE_FROM_M) {
     return { ...base, recipe: 'impact.missile', scale: 1, at: 'ground', scar: { radius: r * 0.45, soot: 1, earth: 1 }, shake: 1.6, townHeat: r * 1.5, haze: 6, groundFire: 1, smoulder: 1 };
   }
-  if (kind === 'he' && lift > LIFT.collapse) {
-    // The sim's building-collapse event (kind 'he' at the building's centre).
+  if (kind === 'he' && lift > LIFT.collapse && lift < LIFT.sky) {
+    // The sim's building-collapse event (kind 'he' at the building's centre; higher up it is an aircraft shot down).
     return {
       ...base, recipe: 'collapse', scale: Math.max(0.6, r / 12), at: 'event', scar: { radius: r * 0.55, soot: 0.5, earth: 0.7 },
       shake: Math.min(0.6, r / 25), townHeat: r * 1.5, haze: 1.5,

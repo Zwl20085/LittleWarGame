@@ -10,17 +10,15 @@ import { known, numberOf, obj, type Obj } from '../core/parse';
  * Both sides stand in battle groups; the tasks are given by hand as the force plan would give them (run.ts giveGroupTasks).
  *
  * Rungs:
- *   1  the fight alone: the attacker formed 300 m off, the defender a standing line, no trenches, no defender artillery,
+ *   1  the fight alone: the attacker formed 300 m off, the defender a standing line, no defender artillery,
  *      no reserve
- *   2  + trenches under the defender's line      3  + the defender's mortar and howitzers
+ *   3  + the defender's mortar and howitzers (2 was trenches under his line: gone with them)
  *   4  + the defender's line is free to move, with a local reserve
  *   5  the force plan leads both sides: five infantry groups and one of armour to defend 3 km, the attacker the same
  *      (x ratio), nothing given by hand (`led`)
  * Every layer can also be set by itself in a scenario (the keys below), for the experiment that proves a cause.
  */
 export interface Layers {
-  /** Finished trench bays under the defender's line, as a drawn `trench1` line lays them. */
-  readonly trenches: boolean;
   /** The defender's mortar and howitzers are on the field. */
   readonly defArty: boolean;
   /** The defender's units follow their groups (off: they stand under hold-here orders). */
@@ -34,11 +32,10 @@ export interface Layers {
   readonly led: boolean;
 }
 export const RUNGS: Readonly<Record<number, Layers>> = {
-  1: { trenches: false, defArty: false, defLive: false, defReserve: false, gather: false, neighbours: false, led: false },
-  2: { trenches: true, defArty: false, defLive: false, defReserve: false, gather: false, neighbours: false, led: false },
-  3: { trenches: true, defArty: true, defLive: false, defReserve: false, gather: false, neighbours: false, led: false },
-  4: { trenches: true, defArty: true, defLive: true, defReserve: true, gather: false, neighbours: false, led: false },
-  5: { trenches: true, defArty: true, defLive: true, defReserve: true, gather: true, neighbours: false, led: true },
+  1: { defArty: false, defLive: false, defReserve: false, gather: false, neighbours: false, led: false },
+  3: { defArty: true, defLive: false, defReserve: false, gather: false, neighbours: false, led: false },
+  4: { defArty: true, defLive: true, defReserve: true, gather: false, neighbours: false, led: false },
+  5: { defArty: true, defLive: true, defReserve: true, gather: true, neighbours: false, led: true },
 };
 
 export interface Scenario extends BaseScenario, Layers {
@@ -86,7 +83,7 @@ export const FORCE_LED = {
 /** Broke through: the ground held (third foremost infantry squad) is this far past the defender's line at the end (the deep objective of the drill). */
 export const BROKE_M = 650;
 
-const KEYS = new Set([...BASE_KEYS, 'establishment', 'rung', 'ratio', 'durationS', 'realSupply', 'atkArty', 'trenches', 'defArty', 'defLive', 'defReserve', 'gather', 'neighbours', 'led']);
+const KEYS = new Set([...BASE_KEYS, 'establishment', 'rung', 'ratio', 'durationS', 'realSupply', 'atkArty', 'defArty', 'defLive', 'defReserve', 'gather', 'neighbours', 'led']);
 
 export function parseScenario(raw: unknown, _data: GameData, group = 'file'): Scenario {
   const o: Obj = obj(raw, 'scenario');
@@ -94,10 +91,10 @@ export function parseScenario(raw: unknown, _data: GameData, group = 'file'): Sc
   known(o, KEYS, base.id);
   const rung = numberOf(o, 'rung', 1, 1, 5, base.id);
   const r = RUNGS[rung];
-  if (!r) throw new Error(`${base.id}.rung: 1 to 5`);
+  if (!r) throw new Error(`${base.id}.rung: 1, 3, 4 or 5`);
   const flag = (k: keyof Layers): boolean => (o[k] === undefined ? (r[k] as boolean) : o[k] === true);
   return {
     ...base, rung, ratio: numberOf(o, 'ratio', 1, 1, 3, base.id), durationS: numberOf(o, 'durationS', 300, 30, 900, base.id), realSupply: o.realSupply === true, atkArty: o.atkArty !== false, establishment: o.establishment === true,
-    trenches: flag('trenches'), defArty: flag('defArty'), defLive: flag('defLive'), defReserve: flag('defReserve'), gather: flag('gather'), neighbours: flag('neighbours'), led: flag('led'),
+    defArty: flag('defArty'), defLive: flag('defLive'), defReserve: flag('defReserve'), gather: flag('gather'), neighbours: flag('neighbours'), led: flag('led'),
   };
 }

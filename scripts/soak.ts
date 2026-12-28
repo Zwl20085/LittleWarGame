@@ -110,11 +110,10 @@ for (const seed of seeds) {
     const done = mine.filter((x) => x.progress >= 1);
     return `${done.length}+${mine.length - done.length}(${done.reduce((a, x) => a + (x.occupants?.length ?? 0), 0)})`;
   }).join(' ');
-  // 2.1: manned share of the finished building slots, and zones per faction (live / cancelled).
+  // 2.1: manned share of the finished building slots.
   const manned = w.factions.map((f) => { const m = mannedShare(w, f.id); return m.slots ? `${Math.round((100 * m.manned) / m.slots)}%` : '-'; }).join('/');
-  const zones = w.factions.map((f) => `${f.zones.filter((z) => !z.cancelled).length}${f.zones.some((z) => z.cancelled) ? `(-${f.zones.filter((z) => z.cancelled).length})` : ''}`).join('/');
   const mannedAvg = mannedAcc.map((a) => (a.slots ? `${Math.round((100 * a.manned) / a.slots)}%` : '-')).join('/');
-  console.log(`BUILDINGS standing+sites(garrison) | pillbox ${bstat('pillbox')} | bunker ${bstat('bunker')} | built pillbox ${builtLog('log.pillboxBuilt')} bunker ${builtLog('log.bunkerBuilt')} lost ${builtLog('log.structureLost')} | manned ${manned} (avg ${mannedAvg}) | zones ${zones} | engineers requested ${builtLog('log.engineersRequested')}`);
+  console.log(`BUILDINGS standing+sites(garrison) | pillbox ${bstat('pillbox')} | built pillbox ${builtLog('log.pillboxBuilt')} lost ${builtLog('log.structureLost')} | manned ${manned} (avg ${mannedAvg}) | engineers requested ${builtLog('log.engineersRequested')}`);
   // Batteries that never fired in the whole war.
   let silentGuns = 0; let guns = 0;
   for (const u of w.units.values()) if (u.def.id === 'howitzer' || u.def.id === 'mortar') { guns++; if (!tracks.get(u.id)?.fired && w.time - (tracks.get(u.id)?.since ?? w.time) > 300) silentGuns++; }

@@ -3,7 +3,6 @@ import type { World } from '../../sim/world';
 import { COMBAT_STATES, COVER_KINDS } from '../../sim/squadTable';
 import { FIRE_TURN } from './squadCover';
 import type { UnitView } from './unitView';
-import { trenchToken } from '../trenchPose';
 
 /**
  * Units stage 12: the per-unit change stamp. Everything a unit's drawing reads (drawSquad,
@@ -43,7 +42,7 @@ export interface StampFrame {
 }
 
 /** Numbers per stamp (see stampUnit). */
-export const STAMP_SIZE = 39;
+export const STAMP_SIZE = 38;
 
 /**
  * Write unit u's stamp into `out`. `level` is the unit's level of detail this frame (squad or
@@ -65,13 +64,10 @@ export function stampUnit(v: UnitView, u: Unit, w: World, f: StampFrame, level: 
   out[31] = v.y;
   // A squad still walking its men into their slots changes every frame (squadView sets settled).
   out[32] = v.settled ? 1 : 0;
-  // 5.1: a halted squad is laid out in the bay under it (trenchView.ts): redrawn when a bay is
-  // finished or lost, or a squad comes into or leaves a bay (one token per tick, trenchPose.ts).
-  out[33] = !u.moving && v.spec.body === null && v.spec.turret === null ? trenchToken(w) : 0;
   // 5.2: combat state, cover object and facing (squadCover.ts).
-  out[34] = u.combat ? COMBAT_STATES.indexOf(u.combat) : -1; out[35] = u.coverKind ? COVER_KINDS.indexOf(u.coverKind) : -1; out[36] = u.face ?? 0;
+  out[33] = u.combat ? COMBAT_STATES.indexOf(u.combat) : -1; out[34] = u.coverKind ? COVER_KINDS.indexOf(u.coverKind) : -1; out[35] = u.face ?? 0;
   // 6.0: deployed in fire teams along a line (squadFrontage.ts): its width, and the way it faces.
-  out[37] = u.frontageM ?? 0; out[38] = u.frontageM ? u.frontDir ?? 0 : 0;
+  out[36] = u.frontageM ?? 0; out[37] = u.frontageM ? u.frontDir ?? 0 : 0;
 }
 
 /** Same stamp (exact: any change, however small, redraws). */

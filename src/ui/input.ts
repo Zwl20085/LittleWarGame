@@ -10,8 +10,8 @@ import type { Hud } from './hud';
 import { t } from './i18n';
 import { TerrainTip } from './terrainTip';
 
-/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Y/J/Tab/Space/1-8 are taken; J = battle report, ui/hud.ts; 6.0: L = draw a defence line, T = draw an attack arrow, M = barrage, ui/drawTools.ts; N, P = ui/engineering.ts). */
-export const DIRECTIVE_KEYS: Record<string, DirectiveKind> = { z: 'offensive', x: 'advance', c: 'defend', v: 'fortify', b: 'contract' };
+/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Y/J/Tab/Space/1-8 are taken; J = battle report, ui/hud.ts; 6.0: V is free, L = draw a defence line, T = draw an attack arrow, M = barrage, ui/drawTools.ts; N, P = ui/engineering.ts). */
+export const DIRECTIVE_KEYS: Record<string, DirectiveKind> = { z: 'offensive', x: 'advance', c: 'defend', b: 'contract' };
 
 /** Mouse/keyboard → camera moves and CommandBus commands. Never mutates the sim directly. */
 export class InputController {
@@ -22,8 +22,8 @@ export class InputController {
   private readonly off: (() => void)[] = [];
   private lastPointer = new THREE.Vector2();
   private readonly terrainTip: TerrainTip;
-  /** Directive place being picked: mousedown point (screen + ground); drag = line (fortify). */
-  private orderDrag: { x: number; y: number; a: V2 } | null = null;
+  /** Directive place being picked: the ground under the press. */
+  private orderAt: V2 | null = null;
   /** 6.0 drawn orders: the left button went down on the map with a drawing tool up. */
   private drawDrag = false;
   /** 3.0 engineering pick: the press point of a map click / drag. */
@@ -77,7 +77,7 @@ export class InputController {
       if (this.ctx.mode.kind === 'directive') {
         const a = this.ctx.renderer.groundAt(this.ndc(e));
         // Never fail silently: a press off the terrain says so and keeps the mode for another try.
-        if (a) this.orderDrag = { x: e.clientX, y: e.clientY, a };
+        if (a) this.orderAt = a;
         else this.ctx.toast(t('fail.noGround'), 'warn');
         return;
       }
@@ -134,47 +134,34 @@ export class InputController {
   private static readonly LINE_DRAG_PX = 25;
 
   /**
-   * Finish placing the directive's place: a click = the axis (main effort / threatened place), a
-   * drag under Fortify = a fortified line (other directives take the press point). The command bus
-   * validates it; a refusal comes back as a toast (game.ts). Shift keeps the mode.
+   * Place the directive: the press names the main effort or the threatened place. The command bus validates it; a refusal
+   * comes back as a toast (game.ts). Shift keeps the mode.
    */
   private finishOrder(e: MouseEvent): void {
-    const drag = this.orderDrag;
-    this.orderDrag = null;
+    const at = this.orderAt;
+    this.orderAt = null;
     const m = this.ctx.mode;
-    if (!drag || m.kind !== 'directive') return;
-    const dragged = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= InputController.LINE_DRAG_PX;
-    const line = dragged && m.directive === 'fortify';
-    const b = line ? this.ctx.renderer.groundAt(this.ndc(e)) : null;
-    if (line && !b) {
-      this.ctx.toast(t('fail.noGround'), 'warn');
-      return;
-    }
-    const force = this.hud.hq.forceFlag();
-    if (b) this.ctx.issue({ type: 'setDirective', kind: m.directive, line: { a: drag.a, b }, ...force });
-    else this.ctx.issue({ type: 'setDirective', kind: m.directive, axis: drag.a, ...force });
-    const col = ORDER_COLOR[DIRECTIVE_TONE[m.directive]];
-    this.ctx.renderer.orderMarker(drag.a, col);
-    if (b) this.ctx.renderer.orderMarker(b, col);
-    this.hud.hq.placed(m.directive, b ? { x: (drag.a.x + b.x) / 2, z: (drag.a.z + b.z) / 2 } : drag.a, !!b);
+    if (!at || m.kind !== 'directive') return;
+    this.ctx.issue({ type: 'setDirective', kind: m.directive, axis: at, ...this.hud.hq.forceFlag() });
+    this.ctx.renderer.orderMarker(at, ORDER_COLOR[DIRECTIVE_TONE[m.directive]]);
+    this.hud.hq.placed(m.directive, at);
     if (!e.shiftKey) this.ctx.mode = { kind: 'normal' };
     this.clearPreview();
   }
 
-  /** Ghost of the directive's place under the cursor (point) or being dragged (fortify line), from the front that would take it. */
-  private previewOrder(a: V2, b: V2 | null): void {
+  /** Ghost of the directive's place under the cursor. */
+  private previewOrder(at: V2): void {
     const m = this.ctx.mode;
     if (m.kind !== 'directive') return;
     const w = this.ctx.match.world;
     const f = w.factions[this.ctx.playerId];
     if (!f) return;
-    // (the plan decides who takes the place: the ghost starts at the capital)
-    this.ctx.renderer.orderLines.setPreview({ kind: DIRECTIVE_TONE[m.directive], a, b: m.directive === 'fortify' ? b : null, from: null, home: w.hqPos(f.id), color: f.color });
+    this.ctx.renderer.orderLines.setPreview({ kind: DIRECTIVE_TONE[m.directive], at, home: w.hqPos(f.id), color: f.color });
     this.previewOn = true;
   }
 
   private clearPreview(): void {
-    this.orderDrag = null;
+    this.orderAt = null;
     if (!this.previewOn) return;
     this.previewOn = false;
     this.ctx.renderer.orderLines.setPreview(null);
@@ -310,13 +297,10 @@ export class InputController {
       if (this.drawDrag || e.target === this.canvas) this.hud.draw.move(this.ctx.renderer.groundAt(this.lastPointer), e.clientX, e.clientY, e.shiftKey);
       return;
     }
-    if (this.ctx.mode.kind === 'directive' && (this.orderDrag || e.target === this.canvas)) {
+    if (this.ctx.mode.kind === 'directive' && (this.orderAt || e.target === this.canvas)) {
       const p = this.ctx.renderer.groundAt(this.lastPointer);
-      const drag = this.orderDrag;
-      if (drag) {
-        const line = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= InputController.LINE_DRAG_PX;
-        this.previewOrder(drag.a, line ? p : null);
-      } else if (p) this.previewOrder(p, null);
+      const at = this.orderAt ?? p;
+      if (at) this.previewOrder(at);
       return;
     }
     if (this.dragStart) {
@@ -347,7 +331,7 @@ export class InputController {
       this.finishEngineer(e);
       return;
     }
-    if (e.button === 0 && this.orderDrag) {
+    if (e.button === 0 && this.orderAt) {
       this.finishOrder(e);
       return;
     }
@@ -452,7 +436,7 @@ export class InputController {
         // 6.0 live battle report (spectators too).
         this.hud.report.toggle();
         break;
-      case 'z': case 'x': case 'c': case 'v': case 'b':
+      case 'z': case 'x': case 'c': case 'b':
         if (!this.ctx.spectator) {
           this.clearPreview();
           this.hud.hq.pickDirective(DIRECTIVE_KEYS[k]);

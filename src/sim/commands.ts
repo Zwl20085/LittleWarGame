@@ -5,14 +5,13 @@ import { applyGroupTask } from './commands/groups';
 import type { Level } from './orderPriority';
 import type { EconKind } from '../data/types';
 import type { Match } from './sim';
-import { applyWorks } from './worksCommands';
 import type { DirectiveKind } from './types';
 import type { V2 } from './vec';
 import {
   applyBuildEcon, applyCancelOrder, applyCancelQueued, applyResetProduction, applyQueueUnit, applyResetAlloc, applySetAlloc, applySetAuto, applySetAutoInvest,
   applySetCap, applySetLock, applySetWeight, applyTogglePause,
 } from './commands/production';
-import { applyCancelZone, applySetDirective } from './commands/directive';
+import { applySetDirective } from './commands/directive';
 import { applyFocus, applyHoldRockets, applyHoldTow, applyUnitOrder } from './commands/units';
 import { applyBuildRoad, applyExtendRail, applyRepairRail } from './commands/transport';
 import { applyCancelResearch, applyResearch } from './commands/upgrades';
@@ -22,12 +21,11 @@ import { applyNavy } from './commands/navy';
 import { applyPact } from './commands/pact';
 import { applyDrawn } from './commands/drawn';
 import { applyEngineer } from './commands/engineer';
-import type { DefenceTemplate } from './drawnOrders';
 
 /**
  * Player commands = the supreme HQ's job (2.2, docs/V22_SPEC.md §1): the war effort (production,
- * economy) and ONE universal directive (offensive / advance / defend / fortify / contract, with an
- * optional axis point and, for fortify, an optional line that becomes a fortified zone). Fronts are
+ * economy) and ONE universal directive (offensive / advance / defend / contract, with an
+ * optional axis point). Fronts are
  * opened, merged and dissolved by the theatre; each front commander answers the directive with its
  * own order. Unit micro (move / attack-move / focus …) stays optional.
  */
@@ -65,18 +63,10 @@ export type Command =
   | { type: 'setLock'; index: number; locked: boolean }
   | { type: 'resetAlloc' }
   /**
-   * 2.2 universal directive. `axis` = main effort (offensive) / threatened place (defend, fortify);
-   * `line` (fortify only) becomes a permanent fortified zone held by the battle groups.
+   * 2.2 universal directive. `axis` = main effort (offensive) / threatened place (defend).
    */
   /** 3.0 `force`: the HUD Force toggle (true / false); unset = forced when the same directive is re-issued within insist_window_s. */
-  | { type: 'setDirective'; kind: DirectiveKind; axis?: V2; line?: { a: V2; b: V2 }; force?: boolean }
-  /** 2.1: stop a fortified-zone project (works already standing remain). */
-  | { type: 'cancelZone'; zoneId: number }
-  /** 3.0: upgrade a work or lay a minefield (worksTiers.ts). */
-  | { type: 'upgradeWork'; fortId: number }
-  /** 5.2: raise the whole trench line of this bay by one level (beltPlan.orderLine; sections are paid as they start). */
-  | { type: 'upgradeLine'; fortId: number }
-  | { type: 'layMines'; pos: V2; facing: number }
+  | { type: 'setDirective'; kind: DirectiveKind; axis?: V2; force?: boolean }
   | { type: 'unitOrder'; unitIds: number[]; order: 'move' | 'moveHold' | 'attackMove' | 'retreat' | 'hold' | 'face' | 'resume'; pos?: V2; queue?: boolean }
   | { type: 'focus'; unitIds: number[]; targetId: number }
   /** 6.0 stage E: the squads named keep their rockets (on) or fire them by themselves again (off). */
@@ -93,18 +83,17 @@ export type Command =
   /** 3.0 engineers: extend the rail from own station `stationIdx` to own town / city `to` (objective index). */
   | { type: 'extendRail'; stationIdx: number; to: number }
   /**
-   * 6.0 drawn orders (drawnOrders.ts). A defence line: polyline + works template (`flip`: the enemy is on the other
-   * side; `unitIds`: engineers put on it); its price is charged at once. Cancel refunds what was not begun.
+   * 6.0 drawn orders (drawnOrders.ts). A defence line the infantry groups near it hold (`flip`: the enemy is on the
+   * other side).
    */
-  | { type: 'drawDefenceLine'; points: V2[]; template: DefenceTemplate; flip?: boolean; unitIds?: number[] }
+  | { type: 'drawDefenceLine'; points: V2[]; flip?: boolean }
   | { type: 'cancelDefenceLine'; lineId: number }
-  | { type: 'assignLineEngineers'; lineId: number; unitIds: number[] }
   /** 6.0 attack axis: polyline tail -> objective; `unitIds` = its force (none: the nearest battle groups, groups/playerOrders.ts). */
   | { type: 'drawAttackArrow'; points: V2[]; unitIds?: number[]; level?: Level }
   | { type: 'cancelAttackArrow'; taskId: number }
   /** 6.0 battle groups (groups/battleGroups.ts): the player gives a group a task at a place, or takes it away (`none`). */
   | { type: 'groupTask'; groupId: number; task: 'hold' | 'attack' | 'reserve' | 'withdraw' | 'none'; pos?: V2; level?: Level }
-  /** Command priority (orderPriority.ts): the level of one of the player's own commands: an attack arrow (task id), a defence line (line id), a barrage (mission id), an engineer job (`kind` + id: a pontoon, a demolition, a repair, works), or his direct orders to `unitIds`. */
+  /** Command priority (orderPriority.ts): the level of one of the player's own commands: an attack arrow (task id), a defence line (line id), a barrage (mission id), an engineer job (`kind` + id: a pontoon, a demolition, a repair, a railway), or his direct orders to `unitIds`. */
   | { type: 'setPriority'; target: 'arrow' | 'line' | 'barrage' | 'job' | 'unit'; id: number; level: Level; kind?: string; unitIds?: number[] }
   /** 6.0 stage E fire missions (fireMission.ts): a barrage on a line a - b, halfW m to each side (a = b: a circle), `rounds` a gun; cancel one; may the HQ open missions of its own? */
   /** `arm` salvo, missile: all that one battery has aboard (groups/salvoPlan.ts), else the howitzers. */
@@ -134,9 +123,9 @@ export type Command =
 export type CommandFail =
   | 'FACTION_DEAD' | 'NOT_OWNER' | 'STALE_TARGET' | 'UNREACHABLE' | 'BAD_VALUE' | 'ROUTING'
   | 'LOCKED' | 'INSUFFICIENT_M' | 'INSUFFICIENT_P' | 'OUT_OF_BOUNDS' | 'NO_ORDER' | 'NO_SLOT' | 'CONTESTED'
-  | 'LINE_SHORT' | 'LINE_ONLY_FORTIFY' | 'BAD_SITE' | 'MAX_LEVEL' | 'BUSY'
-  | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'JOB_BUSY' | 'NOT_HELD' | 'NO_SHIP' | 'NO_PORT' | 'NO_FORCE' | 'NO_BEACH' | 'NO_WAY' | 'HAS_STATION' | 'TRANSPORT_OFF'
-  | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT' | 'DRAW_OFF'
+  | 'LINE_SHORT' | 'MAX_LEVEL' | 'BUSY'
+  | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'JOB_BUSY' | 'NOT_HELD' | 'NO_SHIP' | 'NO_PORT' | 'NO_BEACH' | 'NO_WAY' | 'HAS_STATION' | 'TRANSPORT_OFF'
+  | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT'
   | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR'
   | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF' | 'FIXED_GROUP'
   | 'PACT_OFF' | 'PACT_LIMIT' | 'PACT_NO_REASON' | 'PACT_NONE' | 'ALLY'
@@ -192,10 +181,6 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'resetProduction': return applyResetProduction(match, f, c);
     case 'queueUnit': return applyQueueUnit(match, f, c, actor);
     case 'buildEcon': return applyBuildEcon(match, f, c);
-    case 'upgradeWork':
-    case 'upgradeLine':
-    case 'layMines':
-      return applyWorks(match, f, c);
     case 'cancelOrder': return applyCancelOrder(match, f, c);
     case 'cancelQueued': return applyCancelQueued(f, c);
     case 'research': return applyResearch(match, f, c);
@@ -217,7 +202,6 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'setLock': return applySetLock(f, c);
     case 'resetAlloc': return applyResetAlloc(match, f);
     case 'setDirective': return applySetDirective(match, f, c);
-    case 'cancelZone': return applyCancelZone(f, c);
     case 'unitOrder': return applyUnitOrder(match, c, actor);
     case 'buildRoad': return applyBuildRoad(match, c, actor);
     case 'repairRail': return applyRepairRail(match, c, actor);
@@ -227,7 +211,6 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'holdTow': return applyHoldTow(match, c, actor);
     case 'drawDefenceLine':
     case 'cancelDefenceLine':
-    case 'assignLineEngineers':
     case 'drawAttackArrow':
     case 'cancelAttackArrow':
     case 'orderBarrage':

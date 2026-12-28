@@ -34,8 +34,6 @@ export interface GroupRegister {
   bound?: Record<number, { kind: 'arrow' | 'line'; id: number; level: 0 | 1 | 2 | 3 }>;
   /** The commanders (groupCommanders.ts): how many were alive at the last look, and when the replacements are due. */
   staff?: { seen: number; due: number[] };
-  /** Sites of works the player ordered himself, until they are finished (groupWorks.ts; worksCommands.ts). */
-  ordered?: Record<number, true>;
   list: BattleGroup[];
 }
 

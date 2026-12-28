@@ -125,8 +125,6 @@ export interface Unit {
   /** 6.0 (squadFrontage.ts; in the snapshot): deployed in fire teams over this frontage (m) across `frontDir` (rad, toward the enemy); absent / 0: compact. */
   frontageM?: number;
   frontDir?: number;
-  /** Facing of the finished field work sheltering this unit (null = none). */
-  worksFacing: number | null;
   /** Earliest time for the next local building detour search. */
   detourAt: number;
   /** Local detours planned on the current waypoint leg (repath after a few). */
@@ -206,14 +204,12 @@ export interface RailRide {
  * 2.2 universal directive of the supreme HQ (docs/V22_SPEC.md §1): one command for the whole army;
  * the force plan of the battle groups answers it (groups/forcePlan.ts).
  */
-export type DirectiveKind = 'offensive' | 'advance' | 'defend' | 'fortify' | 'contract';
+export type DirectiveKind = 'offensive' | 'advance' | 'defend' | 'contract';
 
 export interface Directive {
   readonly kind: DirectiveKind;
   /** Main effort / threatened place (optional). */
   readonly axis: V2 | null;
-  /** Fortify only: a drawn line that becomes a permanent fortified zone. */
-  readonly line: { readonly a: V2; readonly b: V2 } | null;
   readonly issuedAt: number;
   /** Issued by the player or chosen by the AI supreme HQ. */
   readonly manual: boolean;
@@ -223,20 +219,6 @@ export interface Directive {
   readonly press?: boolean;
   /** 6.0 what the force plan makes of the direction the player named, or why it does not go there (groups/directiveAnswer.ts). */
   readonly answer?: { readonly key: string; readonly params: Record<string, string | number> };
-}
-
-/**
- * 2.1 fortified zone (筑垒地域): a permanent engineering project along a line, created by a
- * Fortify order and kept until finished, cancelled or lost — a later order to the same front
- * does not abandon it (user finding: 筑垒地域是永备工事). Works are built by fortplans.ts.
- */
-export interface Zone {
-  readonly id: number;
-  readonly a: V2;
-  readonly b: V2;
-  readonly createdAt: number;
-  /** Set by the supreme HQ to stop work and release what was escrowed. */
-  cancelled: boolean;
 }
 
 export interface ProductionOrder {
@@ -391,7 +373,7 @@ export interface Faction {
   losses?: { pop: number; seen: number; perMin: number };
   /** Pace of the last minutes, a minute: growth of the population cap, P and M spent on other things than units (production.keepPace). */
   pace?: { cap: number; otherP: number; otherM: number; secs: number; lastCap: number; lastP: number; lastM: number };
-  /** Engineers the waiting works ask for, standing and on order (fortplans.requestEngineers; 0 = none). */
+  /** Engineers the open jobs ask for, standing and on order (engineerJobs.ts; 0 = none). */
   engineersAsked?: number;
   /** Theatre commander state (directives, attack bias). */
   command: HighCommand;
@@ -413,9 +395,6 @@ export interface Faction {
   directive: Directive;
   /** 6.0 battle groups: whether the side's own HQ attacks at all (groups/stance.ts); `directive` then is the name of what the plan does (groups/directiveName.ts). */
   stance?: Directive;
-  /** Permanent fortified-zone projects (2.1). */
-  zones: Zone[];
-  zoneSeq: number;
   /** 6.0 drawn defence lines (drawnOrders.ts; created on first use, plain data, travels with the faction). */
   drawn?: import('./drawnOrders').DrawnOrders;
   /** 6.0 stage C: the open engineer jobs, best rank first (engineerJobs.ts; plain data for the panel). */
@@ -490,33 +469,13 @@ export interface Projectile {
   done: boolean;
 }
 
-/** 2.0: pillbox (炮楼) and bunker (堡垒) are engineer-built defensive buildings manned by squads. */
-export type FortKind = 'field_cover' | 'mg_bunker' | 'trench' | 'sandbag' | 'pontoon' | 'pillbox' | 'bunker'
-  /** 3.0 (V30 §8, worksTiers.ts / capitalDefence.ts). */
-  | 'fortress' | 'at_emplacement' | 'strongpoint' | 'minefield'
-  /** 5.2 (beltWorks.ts): works built into a trench line of level 2 / 3 / 4. */
-  | 'mg_nest' | 'gun_casemate' | 'mg_cupola' | 'gun_fort'
-  /** 6.0 stage C (wire.ts): one section of a wire belt, start to end. */
-  | 'wire';
-
-/** 5.2: a built-in work a trench section will get (`replaceId`: rebuilt in place from that work). */
-export interface BeltSite {
-  readonly kind: FortKind;
-  readonly pos: V2;
-  readonly replaceId?: number;
-}
+/** The capital's pillboxes and strongpoints (structures.ts, capitalDefence.ts), and a pontoon bridge (pontoon.ts; also the work site at a fallen bridge). */
+export type FortKind = 'pontoon' | 'pillbox' | 'strongpoint';
 
 export interface Fort {
   readonly id: number;
   owner: number;
-  /**
-   * field_cover: sandbagged foxhole (1 squad). mg_bunker: concrete MG nest.
-   * trench: dug line from start to end (siege works / field lines; many squads along it).
-   * sandbag: barricade wall across a street or town edge, start to end (town defence).
-   * pontoon: engineer bridge (start/end = banks).
-   * 3.0: changes in place when engineers upgrade it (pillbox → bunker → fortress).
-   */
-  kind: FortKind;
+  readonly kind: FortKind;
   readonly pos: V2;
   readonly facing: number;
   /** Pontoon bridges: span endpoints (bank to bank) and deck length. */
@@ -527,22 +486,11 @@ export interface Fort {
   maxHp: number;
   progress: number;
   occupant: number | null;
-  /** Defensive buildings: squads it can hold (default 1); occupants beyond `occupant` (bunkers). */
+  /** Buildings: squads it can hold (default 1); occupants beyond `occupant`. */
   capacity?: number;
   occupants?: number[];
-  /** 3.0: trench tier (1 = fortified trench); an engineer upgrade in progress; perimeter works are never cleared. */
-  tier?: number;
-  /** 5.2: a trench bay's upgrade also carries its work seconds and the built-in works it installs. */
-  upgrade?: { readonly to: FortKind; progress: number; readonly seconds?: number; readonly works?: readonly BeltSite[] } | null;
+  /** The capital's ring: it never changes hands and is never cleared away. */
   permanent?: boolean;
-  /** 5.2 trench levels (belt*.ts): the bay a built-in work belongs to (its ruin stays while the bay stands). */
-  bayId?: number;
-  /** 5.2 built-in work: since when its crew is dead (s), and for how long only the enemy holds the ground (s). */
-  crewDeadAt?: number;
-  takenS?: number;
-  /** 5.2 trench bay: tier ordered by the player (upgradeLine), and when it was finished (s). */
-  goal?: number;
-  doneAt?: number;
   /** 5.0: a `pontoon` work site that repairs fallen bridge site `repairOf` (bridgeRepair.ts). */
   repairOf?: number;
 }

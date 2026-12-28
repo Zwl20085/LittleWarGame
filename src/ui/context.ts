@@ -17,7 +17,7 @@ export type InputMode =
   | { kind: 'groupTask'; groupId: number; task: 'hold' | 'attack' | 'reserve' | 'withdraw' }
   /**
    * 2.2: a directive was just issued and its optional place is being picked on the map:
-   * click = axis (main effort / threatened place), drag (fortify) = a fortified line.
+   * click = axis (main effort / threatened place).
    */
   | { kind: 'directive'; directive: DirectiveKind }
   /** 3.0 engineering map picks: a road a -> b (a = first point), or a station then a town for a rail extension. */

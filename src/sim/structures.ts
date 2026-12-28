@@ -1,63 +1,40 @@
 import { worksNear } from './worksNear';
-import { clearDuty, dutyOf, setDuty } from './engineerDuty';
-import type { BuiltInKind, DefensiveStructureDef, WeaponDef } from '../data/types';
+import type { DefensiveStructureDef, WeaponDef } from '../data/types';
 import { COMBAT } from './config';
 import { addSuppression, applyDamage } from './damage';
-import { trySpend } from './economy';
+import { dutyOf } from './engineerDuty';
 import { isCommander } from './formulas';
-import { moveTo, stop } from './movement';
-import { freeM, freeP } from './purse';
 import { hostileMask } from './spatial';
 import { Ground } from './terrain';
-import { dig } from './works';
-import { digBay, isBay, noBuildEnemyMFor } from './fieldworks';
-import { needsWork, tierStep } from './worksTiers';
-import type { Faction, Fort, FortKind, Unit } from './types';
-import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
+import type { Fort, FortKind, Unit } from './types';
+import { angleDiff, DEG, dist, headingTo, segDist, type V2 } from './vec';
 import type { World } from './world';
-import { workMul } from './upgradestats';
-import { FIELDWORKS_TABLE } from './fieldworksTable';
-import { trenchProtection } from './trenchSlots';
-import { isBuiltIn, repairable } from './beltTable';
-import { builtInWeapon } from './beltWorks';
-import { wireStep } from './wire';
 
 /**
- * 2.0 defensive buildings (user: "工兵可以建设筑垒区域、炮楼、堡垒，其可作为防御建筑，需要步兵/侦察/…
- * 单位进入驻防，不占人口"). A pillbox (炮楼) or bunker (堡垒) is a `Fort` built by engineers; stopped
- * eligible squads next to a finished one enter it (`fortId`, `occupants`). Occupants get all-round
- * cover, fire from a raised muzzle (a pillbox occupant fires its built-in MG), stay concealed until
- * they fire, and are off the population count. Direct hits are partly taken by the concrete; when
- * it collapses the occupants are thrown out, suppressed and hurt. Numbers: rules.json
- * `construction.defensive`; AI layout and builder assignment: fortplans.ts.
+ * The fixed buildings of a capital: the pillboxes at its strongpoints and the bunkers of its ring (capitalDefence.ts), laid
+ * when the match begins; nobody builds others. Stopped eligible squads next to one enter it (`fortId`, `occupants`). Occupants
+ * get all-round cover, fire from a raised muzzle (a pillbox occupant fires its built-in MG), stay concealed until they fire, and
+ * are off the population count. Direct hits are partly taken by the concrete; when it collapses the occupants are thrown out,
+ * suppressed and hurt. Numbers: rules.json `construction.defensive`.
  */
 export const STRUCT = {
   /** Per-unit garrison check cadence (ticks) and phase (offset from works cover's phase 0). */
   garrisonCheckTicks: 10,
   garrisonCheckPhase: 5,
-  /** Engineers within this of a building site work on it, standing at its rear (beyond the enter radius). */
-  buildRadiusM: 10,
-  rearStandM: 7.5,
-  /** Nobody starts or works a site with a known armed enemy this close. */
+  /** Nobody mends a building with a known armed enemy this close. */
   noBuildEnemyM: 150,
   /** Holding troops look for a building every this many seconds; a claim on one lasts this long. */
   claimSeconds: 60,
   /** A site needs this much clear ground: no building raster cell, no water, no other work. */
   siteClearM: 7,
   maxSiteSlopeDeg: 14,
-  /** One new building per faction at most this often (M budget pacing). */
-  startEverySeconds: 10,
   /** Bunker slots: occupants sit this far apart along the front face. */
   slotSpreadM: 2.4,
-  /** Pre-5.1 trench manning offset behind the parapet (m); kept for formation.ts. 5.1 slots stand on the axis. */
-  trenchSlotBackM: 2,
 } as const;
 
-export type StructureKind = Extract<FortKind, 'pillbox' | 'bunker' | 'fortress' | 'at_emplacement' | 'strongpoint' | BuiltInKind>;
+export type StructureKind = Extract<FortKind, 'pillbox' | 'strongpoint'>;
 
-export const isStructure = (k: FortKind): k is StructureKind =>
-  k === 'pillbox' || k === 'bunker' || k === 'fortress' || k === 'at_emplacement' || k === 'strongpoint'
-  || k === 'mg_nest' || k === 'gun_casemate' || k === 'mg_cupola' || k === 'gun_fort';
+export const isStructure = (k: FortKind): k is StructureKind => k === 'pillbox' || k === 'strongpoint';
 
 /** Rules entry for a building kind. */
 export function structureDef(world: World, kind: StructureKind): DefensiveStructureDef {
@@ -90,6 +67,9 @@ export function garrisonOf(u: Unit): Garrison | null {
   return g;
 }
 
+/** How much farther the occupants of a building see (m). */
+export const mannedObservationM = (world: World): number => garrisonRules(world).observation_bonus_m;
+
 export const isGarrisoned = (u: Unit): boolean => garrisonOf(u) !== null;
 
 /** Weapon the unit fires: the building's built-in gun, its own primary through the slits (bunker), or its primary. */
@@ -107,18 +87,8 @@ export function garrisonCover(u: Unit): 0 | 1 | 2 | 3 | null {
   return g && g.fort.progress >= 1 ? g.def.cover : null;
 }
 
-/**
- * Blast damage multiplier for an occupant of a building, or (5.1) a squad standing in a trench slot
- * (trenchSlots.ts: splash, or the direct-hit value for a burst within `directHitM`). Null = neither:
- * use the cover level's. `burstDist` (m) is the burst's distance from the unit (damage.resolveBlast).
- */
-export function garrisonBlastMul(u: Unit, burstDist = Infinity): number | null {
-  const g = garrisonOf(u);
-  if (g) return g.def.occupant_blast_mul ?? null;
-  const p = trenchProtection(u);
-  if (!p) return null;
-  return burstDist <= FIELDWORKS_TABLE.directHitM ? p.directHit : p.splash;
-}
+/** Blast damage multiplier for an occupant of a building. Null: it is in none, use the cover level's. */
+export const garrisonBlastMul = (u: Unit): number | null => garrisonOf(u)?.def.occupant_blast_mul ?? null;
 
 /** Concealed like troops in a forest until they fire (terrainrules.forestConcealed). */
 export const garrisonConcealed = (u: Unit): boolean => garrisonOf(u) !== null;
@@ -161,8 +131,7 @@ const slitWeapons = new WeakMap<WeaponDef, Map<string, WeaponDef>>();
  * The weapon an occupant fires: the building's built-in gun (pillbox `pillbox_mg`), else its own
  * primary with the building's `fire_mul` (bunker firing slits: +damage, +range).
  */
-function garrisonWeapon(world: World, u: Unit, def: DefensiveStructureDef, fort: Fort): WeaponDef | null {
-  if (def.integral) return builtInWeapon(world, fort, def); // 5.2 (beltWorks.ts)
+function garrisonWeapon(world: World, u: Unit, def: DefensiveStructureDef): WeaponDef | null {
   if (def.weapon) return world.data.weapons.get(def.weapon) ?? null;
   const w = u.primary;
   const m = def.fire_mul;
@@ -181,7 +150,7 @@ function enter(world: World, u: Unit, fort: Fort, def: DefensiveStructureDef): v
   fort.occupant = fort.occupants[0];
   u.fortId = fort.id;
   u.cover = def.cover;
-  garrisons.set(u, { fort, def, weapon: garrisonWeapon(world, u, def, fort) });
+  garrisons.set(u, { fort, def, weapon: garrisonWeapon(world, u, def) });
   claims.delete(u);
   snapToSlot(u, fort, def);
 }
@@ -205,18 +174,6 @@ export function bindOccupant(world: World, u: Unit, fort: Fort): boolean {
   if (prune(world, fort).length >= def.capacity) return false;
   enter(world, u, fort, def);
   return true;
-}
-
-/** 3.0: re-read a building's rules for its occupants after an in-place upgrade (worksTiers.ts). */
-export function refreshGarrison(world: World, fort: Fort): void {
-  if (!isStructure(fort.kind)) return;
-  const def = structureDef(world, fort.kind);
-  for (const id of prune(world, fort)) {
-    const u = world.unitAlive(id);
-    if (!u) continue;
-    u.cover = def.cover;
-    garrisons.set(u, { fort, def, weapon: garrisonWeapon(world, u, def, fort) });
-  }
 }
 
 /** Occupant slot `i` of a building (bunkers: side by side along the front face). */
@@ -265,10 +222,10 @@ export function updateStructureGarrison(world: World, u: Unit): void {
     return;
   }
   // Builders keep building (an engineer at a finished pillbox next door must not move in).
-  if (u.moving || u.mounted || jobOf(u) !== null) return;
+  if (u.moving || u.mounted || dutyOf(u) !== null) return;
   structuresOf(world); // (its first call in a tick lets occupants that are gone drop out)
   for (const fort of worksNear(world, u.pos.x, u.pos.z)) {
-    if (!isStructure(fort.kind) || fort.hp <= 0 || fort.progress < 1 || isBuiltIn(fort) || dist(fort.pos, u.pos) > gr.enter_radius_m) continue;
+    if (!isStructure(fort.kind) || fort.hp <= 0 || fort.progress < 1 || dist(fort.pos, u.pos) > gr.enter_radius_m) continue;
     if (fort.owner !== u.owner) {
       if (fort.owner >= 0 && world.factions[fort.owner]?.alive && !world.isHostile(u.owner, fort.owner)) continue; // (an ally's empty work stays his)
       if (fort.permanent || prune(world, fort).length > 0) continue;
@@ -291,7 +248,7 @@ export function rebind(world: World, u: Unit): Garrison | null {
     return null;
   }
   const def = structureDef(world, fort.kind);
-  const g = { fort, def, weapon: garrisonWeapon(world, u, def, fort) };
+  const g = { fort, def, weapon: garrisonWeapon(world, u, def) };
   garrisons.set(u, g);
   return g;
 }
@@ -304,12 +261,7 @@ export function rebind(world: World, u: Unit): Garrison | null {
  */
 export function absorbHit(world: World, u: Unit, dmg: number, penetration: number, attackerOwner: number): number {
   const g = garrisonOf(u);
-  if (dmg <= 0) return dmg;
-  if (!g) {
-    // 5.1: a squad in a trench slot (trenchSlots.ts): small arms reduced, gun hits not.
-    const p = trenchProtection(u);
-    return p ? dmg * (penetration > COMBAT.smallArmsPenCutoff ? p.directHit : p.smallArms) : dmg;
-  }
+  if (dmg <= 0 || !g) return dmg;
   const taken = dmg * (g.def.absorb_share ?? garrisonRules(world).absorb_share);
   if (penetration > COMBAT.smallArmsPenCutoff) damageStructure(world, g.fort, taken, attackerOwner);
   return dmg - taken;
@@ -334,16 +286,12 @@ export function collapseStructure(world: World, fort: Fort, attackerOwner: numbe
     garrisons.delete(u);
     u.fortId = null;
     addSuppression(world, u, gr.collapse_suppression);
-    // 5.2: the integral crew of a built-in work goes with it.
-    applyDamage(world, u, u.def.maxHp * (isBuiltIn(fort) ? 100 : gr.collapse_damage_ratio), attackerOwner, 'collapse');
+    applyDamage(world, u, u.def.maxHp * gr.collapse_damage_ratio, attackerOwner, 'collapse');
   }
   if (fort.progress >= 1) world.note(fort.owner, 'log.structureLost', { kind: fort.kind }, 'warn');
 }
 
 // ---------------------------------------------------------------- construction
-
-/** Last building start per faction (pacing). */
-const startedAt = new WeakMap<Faction, number>();
 
 /** Ground a building can stand on: in bounds, dry, gentle, walkable, clear of houses and other works. */
 export function structureSiteOk(world: World, p: V2): boolean {
@@ -360,43 +308,10 @@ export function structureSiteOk(world: World, p: V2): boolean {
   if (!world.nav(false, 35).walkableXZ(p.x, p.z)) return false;
   for (const f of world.forts) {
     if (f.hp <= 0) continue;
-    const d = f.start && f.end ? segDistance(p, f.start, f.end) : dist(p, f.pos);
+    const d = f.start && f.end ? segDist(p, f.start, f.end) : dist(p, f.pos);
     if (d < STRUCT.siteClearM) return false;
   }
   return true;
-}
-
-function segDistance(p: V2, a: V2, b: V2): number {
-  const vx = b.x - a.x;
-  const vz = b.z - a.z;
-  const l2 = vx * vx + vz * vz;
-  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / l2)) : 0;
-  return Math.hypot(p.x - (a.x + vx * t), p.z - (a.z + vz * t));
-}
-
-/** Can the faction pay for `kind` and still keep `reserveMul` × its cost for production? */
-export function canAfford(world: World, f: Faction, kind: StructureKind, reserveMul: number): boolean {
-  const d = structureDef(world, kind);
-  return freeP(f) >= d.cost_p * (1 + reserveMul) && freeM(f) >= d.cost_m * (1 + reserveMul);
-}
-
-/**
- * Pay for and register a building site (progress 0) if the ground, the pacing and the budget
- * allow (`reserveMul` × the cost is kept back for production). Returns null otherwise.
- */
-export function startStructure(world: World, f: Faction, kind: StructureKind, pos: V2, facing: number, reserveMul: number, prepaid = false): Fort | null {
-  // 6.0 `prepaid`: a drawn defence line paid for its works when it was ordered (drawnLines.ts): no pacing, no charge.
-  if (!prepaid && world.time - (startedAt.get(f) ?? -1e9) < STRUCT.startEverySeconds) return null;
-  if (!structureSiteOk(world, pos) || (!prepaid && !canAfford(world, f, kind, reserveMul))) return null;
-  const d = structureDef(world, kind);
-  if (!prepaid && !trySpend(f, d.cost_p, d.cost_m).ok) return null;
-  const fort: Fort = {
-    id: world.newId(), owner: f.id, kind, pos: { ...pos }, facing, hp: d.max_hp, maxHp: d.max_hp,
-    progress: 0, occupant: null, capacity: d.capacity, occupants: [],
-  };
-  world.forts.push(fort);
-  if (!prepaid) startedAt.set(f, world.time);
-  return fort;
 }
 
 /**
@@ -426,49 +341,7 @@ export function enemyNear(world: World, owner: number, p: V2, r: number): boolea
   return world.spatial.findOwner(p.x, p.z, r, hostileMask(world, owner), (e) => e.hp > 0 && e.primary !== null && world.knows(owner, e)) !== null;
 }
 
-/** One construction step by an engineer (unit executor, ~0.4 s). Returns true while busy. */
-export function buildStep(world: World, u: Unit, fort: Fort): boolean {
-  if (fort.progress >= 1 || fort.hp <= 0 || u.def.id !== 'engineer' || !isStructure(fort.kind)) return false;
-  const def = structureDef(world, fort.kind);
-  const stand = { x: fort.pos.x - Math.cos(fort.facing) * STRUCT.rearStandM, z: fort.pos.z - Math.sin(fort.facing) * STRUCT.rearStandM };
-  if (dist(u.pos, fort.pos) > STRUCT.buildRadiusM) {
-    // A site this engineer cannot path to is left (soak: "stuck diggers").
-    if (u.pathFailed && u.dest && dist(u.dest, stand) < 20) return false;
-    moveTo(world, u, stand);
-  } else {
-    stop(u);
-    if (u.moraleState === 'normal') {
-      fort.progress = Math.min(1, fort.progress + (0.4 * workMul(u)) / def.work_seconds);
-      if (fort.progress >= 1) completeStructure(world, fort);
-    }
-  }
-  u.status = fort.kind === 'pillbox' ? 'status.buildingPillbox' : 'status.buildingBunker';
-  return true;
-}
-
-function completeStructure(world: World, fort: Fort): void {
-  if (fort.kind === 'pillbox' || fort.kind === 'bunker') world.note(fort.owner, fort.kind === 'pillbox' ? 'log.pillboxBuilt' : 'log.bunkerBuilt', {}, 'info');
-  else world.note(fort.owner, 'log.workBuilt', { kind: fort.kind }, 'info');
-}
-
-// ---------------------------------------------------------------- jobs and claims
-
-/**
- * Who works on which site: a work (fort). A job belongs to the ground, not to the
- * order its engineer's group has at the moment, and it has no clock: it ends when the work is done or gone, when the enemy
- * is too near (`jobStep`), when its ground is given up or the engineer breaks (groups/groupWorks.ts), or when somebody else takes
- * the engineer: a crossing, a breach, the player. It is a line in the one book (engineerDuty.ts).
- */
-export function assignJob(u: Unit, site: { readonly id: number }): void {
-  setDuty(u, 'works', site.id);
-}
-
-/** The site a unit works on, or null. */
-export const jobOf = (u: Unit): number | null => { const d = dutyOf(u); return d?.kind === 'works' ? d.target : null; };
-
-export function dropJob(u: Unit): void {
-  clearDuty(u, 'works');
-}
+// ---------------------------------------------------------------- claims
 
 interface Claim { readonly fortId: number; readonly until: number }
 /** Troops on their way into a building (so two squads don't race for one slot). */
@@ -507,7 +380,7 @@ function pickBuilding(world: World, u: Unit, ok: (fort: Fort) => boolean): Fort 
   let best: Fort | null = null;
   let bd = seekR;
   for (const fort of structuresOf(world)) {
-    if (fort.owner !== u.owner || fort.progress < 1 || isBuiltIn(fort)) continue;
+    if (fort.owner !== u.owner || fort.progress < 1) continue;
     const d = dist(fort.pos, u.pos);
     if (d >= bd) continue;
     const def = structureDef(world, fort.kind as StructureKind);
@@ -518,52 +391,6 @@ function pickBuilding(world: World, u: Unit, ok: (fort: Fort) => boolean): Fort 
   return best;
 }
 
-/** Work an assigned site: trench / sandbag (works.dig, riflemen too) or a building (engineers). */
-function work(world: World, u: Unit, fort: Fort): boolean {
-  // 6.0 stage C: a wire section (wire.ts).
-  if (fort.kind === 'wire') return wireStep(world, u, fort);
-  // 3.0: upgrades, minefields and perimeter repairs (worksTiers.ts).
-  if (fort.upgrade || repairable(fort) || fort.kind === 'minefield' || (fort.permanent && fort.progress >= 1)) return tierStep(world, u, fort);
-  if (isStructure(fort.kind)) return buildStep(world, u, fort);
-  if (fort.kind !== 'trench' && fort.kind !== 'sandbag') return false;
-  // 5.1: bays of a traced line dig in proportion to their length (fieldworks.ts).
-  if (isBay(fort)) return digBay(u, fort, (p) => moveTo(world, u, p), () => stop(u));
-  return dig(u, fort, (p) => moveTo(world, u, p), () => stop(u));
-}
-
-/**
- * One step on the unit's job (assignJob): walk there, build, dig. False, and the job is dropped, when it is finished, gone,
- * or too near the enemy.
- */
-export function jobStep(world: World, u: Unit): boolean {
-  const id = jobOf(u);
-  if (id === null) return false;
-  const fort = world.fortById(id);
-  if (fort && needsWork(fort) && !enemyNear(world, u.owner, fort.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM)) && !underFire(world, u, fort) && work(world, u, fort)) return true;
-  dropJob(u);
-  return false;
-}
-
-/**
- * 5.1: a builder that is pinned down, or has walked into a known armed enemy's reach, drops the job
- * (its behaviour takes over) rather than working on under fire. Soak round: a merely suppressed
- * digger stays and digs at half rate (FIELDWORKS_TABLE.digMorale); pinned drops; a front's own
- * dig-in bay keeps working down to digIn.noBuildEnemyM.
- */
-export function underFire(world: World, u: Unit, fort: Fort): boolean {
-  if (u.moraleState === 'pinned') return true;
-  const digger = fort.kind === 'trench' || fort.kind === 'sandbag';
-  if (!digger && u.suppression > FIELDWORKS_TABLE.engineerSuppressedDrop) return true;
-  return enemyNear(world, u.owner, u.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM));
-}
-
-/** 5.1 labour detachments (fortplans.labourStep): `seconds` of one engineer's work on a building site. */
-export function labourBuild(world: World, fort: Fort, seconds: number): void {
-  if (fort.progress >= 1 || fort.hp <= 0 || !isStructure(fort.kind)) return;
-  fort.progress = Math.min(1, fort.progress + seconds / structureDef(world, fort.kind).work_seconds);
-  if (fort.progress >= 1) completeStructure(world, fort);
-}
-
 // ---------------------------------------------------------------- manning points (2.1, for the front planner)
 
 /** Share of the finished building slots of `owner` that are manned (soak metric; 1 when none). */
@@ -571,7 +398,7 @@ export function mannedShare(world: World, owner: number): { slots: number; manne
   let slots = 0;
   let manned = 0;
   for (const w of structuresOf(world)) {
-    if (w.owner !== owner || w.progress < 1 || isBuiltIn(w)) continue;
+    if (w.owner !== owner || w.progress < 1) continue;
     slots += structureDef(world, w.kind as StructureKind).capacity;
     manned += prune(world, w).length;
   }

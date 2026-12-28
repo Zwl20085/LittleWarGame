@@ -38,14 +38,9 @@ describe('directive (2.2 supreme-HQ command)', () => {
     expect(issue(match, { type: 'setDirective', kind: 'retreat' as never })).toEqual({ ok: false, reason: 'BAD_VALUE' });
     expect(issue(match, { type: 'setDirective', kind: 'offensive', axis: { x: NaN, z: 0 } })).toEqual({ ok: false, reason: 'BAD_VALUE' });
     expect(issue(match, { type: 'setDirective', kind: 'offensive', axis: { x: -50_000, z: 10 } })).toEqual({ ok: false, reason: 'OUT_OF_BOUNDS' });
-    const hq = world.hqPos(0);
-    const a = world.nav(false, 35).nearestPassable({ x: hq.x + 300, z: hq.z }, 80)!;
-    const b = world.nav(false, 35).nearestPassable({ x: hq.x + 300, z: hq.z + 200 }, 80)!;
-    expect(issue(match, { type: 'setDirective', kind: 'defend', line: { a, b } })).toEqual({ ok: false, reason: 'LINE_ONLY_FORTIFY' });
-    expect(issue(match, { type: 'setDirective', kind: 'fortify', line: { a, b: { x: a.x + 10, z: a.z } } })).toEqual({ ok: false, reason: 'LINE_SHORT' });
     expect(f.directive).toBe(before);
     expect(issue(match, { type: 'setDirective', kind: 'defend' })).toEqual({ ok: true });
-    expect(f.directive).toMatchObject({ kind: 'defend', axis: null, line: null, manual: true });
+    expect(f.directive).toMatchObject({ kind: 'defend', axis: null, manual: true });
   });
 
 });

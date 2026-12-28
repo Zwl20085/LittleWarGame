@@ -78,7 +78,6 @@ export class Hud {
     this.hq.mount(this.groups.el);
     parent.append(this.root, this.hiddenHint);
     this.offLang = onLangChange(() => this.relabel());
-    ctx.renderer.orderLines.zoneLabel = (_fid, z) => t('zone.mapLabel', { n: z.id + 1 });
     // Panel heights are followed by a ResizeObserver instead of reading offsetHeight in every
     // 5 Hz refresh (each read forced a full layout right after the panels' DOM writes).
     if (typeof ResizeObserver !== 'undefined') {
@@ -182,7 +181,6 @@ export class Hud {
     this.upgrades.dispose();
     this.report.dispose();
     this.pacts.dispose();
-    this.ctx.renderer.orderLines.zoneLabel = null;
     this.root.remove();
     this.hiddenHint.remove();
   }

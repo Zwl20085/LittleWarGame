@@ -17,9 +17,6 @@ export const TACTICS = {
   // ---- 1. use of ground (tacticsCover.ts) ----
   /** In contact and in the open: cover / concealment searched within this of the unit. */
   coverReachM: 60,
-  /** A finished friendly trench / sandbag line within this is preferred (worth trenchBonusM metres). */
-  trenchReachM: 70,
-  trenchBonusM: 25,
   /** A cover spot nearer than this is "here" (stop and fire). */
   coverHereM: 4,
   /** A friend's cover choice keeps others a cover gap away for this long (s). */

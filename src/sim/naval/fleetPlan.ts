@@ -3,7 +3,7 @@ import { backToStock, freeM, freeP, setAside } from '../purse';
 import { placeContested, placeOwner } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
 import { dist, type V2 } from '../vec';
-import { segDist } from '../works';
+import { segDist } from '../vec';
 import type { World } from '../world';
 import { hasTroops } from '../groups/landing';
 import { launch, placeOf, setTask } from './navalExec';

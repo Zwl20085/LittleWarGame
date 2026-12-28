@@ -35,5 +35,5 @@ export function nameDirective(world: World, f: Faction, m: PlanMemory, plan: For
   if (cur.manual || (f.isPlayer && !autoCommandActive(world, f))) return;
   const n = planName(f.stance?.kind ?? 'advance', m, plan, cur.kind);
   if (cur.kind === n.kind && (cur.axis === null ? n.axis === null : n.axis !== null && dist(cur.axis, n.axis) < 1)) return;
-  setDirective(world, f, n.kind, n.axis, null, false);
+  setDirective(world, f, n.kind, n.axis, false);
 }

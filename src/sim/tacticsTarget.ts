@@ -1,7 +1,6 @@
 import { indirectRow } from './indirectTable';
 import type { WeaponDef } from '../data/types';
 import { coveredPenalty } from './infantryFire';
-import { casemateBias } from './beltTactics';
 import { groupBias } from './fireGroups';
 import { hostileMask } from './spatial';
 import { armoured, flankShot } from './tacticsSense';
@@ -87,7 +86,6 @@ export function targetBias(world: World, u: Unit, w: WeaponDef, t: Unit): number
   if (w.blastRadius > 0 && t.def.kind === 'crew' && t.setup === 'set' && world.time - t.lastFiredAt < TACTICS.revealedS) b += TACTICS.revealedBonus;
   if (w.fireMode === 'direct_projectile' && u.manual?.type !== 'focus' && maskedLong(world, u, t)) return VETO; // stage E: given up behind a friendly hull
   b -= coveredPenalty(w.id, t) + maskedPenalty(world, u, t);
-  b += casemateBias(world, u, t);
   b += groupBias(world, u, w, t); // 5.2 fire groups: concentrate, and support a blocked group
   if (t.id !== u.targetId && committedOn(world, t) >= t.hp / TACTICS.overkillTtkS) b -= TACTICS.overkillPenalty;
   return b;

@@ -16,12 +16,10 @@ import { commanderBonus, COMMANDERS6 } from '../src/sim/groups/groupCommanders';
 import { noteFacts } from '../src/sim/groups/groupFacts';
 import { inArea } from '../src/sim/groups/groupExec';
 import { firingArea } from '../src/sim/groups/groupFires';
-import { dealEngineers, orderSite } from '../src/sim/groups/groupWorks';
 import { thinkPlayerOrders } from '../src/sim/groups/playerOrders';
 import { step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
-import { jobOf } from '../src/sim/structures';
-import type { Faction, Fort, Unit } from '../src/sim/types';
+import type { Faction, Unit } from '../src/sim/types';
 import { UPG } from '../src/sim/upgradestats';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -225,20 +223,20 @@ it('the staff upgrade raises what a commander gives his group, by a quarter', ()
 });
 
 it('auto HQ off: the last stance stands, not the name of what the plan did at that moment', () => {
-  f.stance = { kind: 'fortify', axis: null, line: null, issuedAt: 0, manual: false };
+  f.stance = { kind: 'contract', axis: null, issuedAt: 0, manual: false };
   f.autoCommand = true;
-  f.directive = { kind: 'advance', axis: null, line: null, issuedAt: 0, manual: false };
+  f.directive = { kind: 'advance', axis: null, issuedAt: 0, manual: false };
   const m = newPlanMemory();
   m.entered = { 1: { area: { a: { x: 0, z: 0 }, b: { x: 0, z: 400 }, depthM: 200 }, facing: 0, at: 0 } };
   nameDirective(w, f, m, { tasks: new Map() } as unknown as ForcePlan);
   expect(f.directive.kind).toBe('defend');
   applySetAutoCommand(f, { type: 'setAutoCommand', on: false });
   thinkStance(w, f);
-  expect([leading(f).kind, leading(f).axis, f.directive.manual, f.stance]).toEqual(['fortify', null, false, undefined]);
+  expect([leading(f).kind, leading(f).axis, f.directive.manual, f.stance]).toEqual(['contract', null, false, undefined]);
   // a directive of his own is never touched
-  applySetDirective(match, f, { type: 'setDirective', kind: 'fortify' });
+  applySetDirective(match, f, { type: 'setDirective', kind: 'contract' });
   thinkStance(w, f);
-  expect([f.directive.kind, f.directive.manual]).toEqual(['fortify', true]);
+  expect([f.directive.kind, f.directive.manual]).toEqual(['contract', true]);
 });
 
 it('a forced directive says what the force does: only an attack with a direction is begun with too little', () => {
@@ -250,34 +248,6 @@ it('a forced directive says what the force does: only an attack with a direction
   applySetDirective(match, f, { type: 'setDirective', kind: 'offensive', axis: { x: 5000, z: 1500 }, force: true });
   expect(last()).toBe('log.directiveForced');
   for (const l of ['zh', 'en'] as const) { setLang(l); for (const k of ['Binding', 'ForcedNowhere']) expect(t(`log.directive${k}`)).not.toContain('log.'); }
-});
-
-it('auto engineering off: the engineers go to the sites the player ordered and to no other', () => {
-  const e = put(0, 'engineer', { x: 1500, z: 1500 });
-  look();
-  e.order6 = { groupId: groupOf(w, e)!.id, role: 'reserve', purpose: 'standBy', area: { a: { ...e.pos }, b: { ...e.pos }, depthM: 80 }, facing: 0, revision: 0 };
-  const site = (x: number): Fort => {
-    const fort = { id: w.newId(), owner: 0, kind: 'pillbox', pos: { x, z: 1520 }, facing: 0, hp: 500, maxHp: 500, progress: 0, occupant: null, occupants: [], capacity: 1 } as Fort;
-    w.forts.push(fort);
-    return fort;
-  };
-  const near = site(1520);
-  f.autoEngineering = false;
-  dealEngineers(w, f);
-  expect(jobOf(e)).toBeNull();
-  const his = site(1560);
-  orderSite(f, his.id);
-  dealEngineers(w, f);
-  expect(jobOf(e)).toBe(his.id);
-  his.progress = 1;
-  dealEngineers(w, f);
-  expect(f.groups!.ordered![his.id]).toBeUndefined();
-  f.autoEngineering = true;
-  e.order6 = { ...e.order6!, revision: 1 };
-  const e2 = put(0, 'engineer', { x: 1510, z: 1500 });
-  e2.order6 = { ...e.order6! };
-  dealEngineers(w, f);
-  expect(jobOf(e2)).toBe(near.id);
 });
 
 it('what the panels show reaches the mirror of the browser: members in place, the stretch, under whose order a unit stands', () => {

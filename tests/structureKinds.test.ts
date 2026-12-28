@@ -18,10 +18,9 @@ function instances(v: StructureViews): number {
 const rec = (id: number, kind: string, progress: number, hp = 100): StructureRecord => ({ id, kind, pos: { x: 10 * id, z: 0 }, facing: 0, progress, hp, maxHp: 100, owner: 0 });
 
 describe('structure kind registry', () => {
-  it('has the 2.0 pillbox and bunker built in', () => {
+  it('has the pillbox built in, and none for what is not built any more', () => {
     expect(structureKind('pillbox')?.height).toBeGreaterThan(0);
-    expect(structureKind('bunker')?.footprint.z).toBeGreaterThan(0);
-    expect(structureKind('trench')).toBeUndefined();
+    for (const k of ['bunker', 'trench', 'minefield']) expect(structureKind(k)).toBeUndefined();
   });
 
   it('draws a newly registered kind through construction, completion and ruin', () => {

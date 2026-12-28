@@ -3,7 +3,6 @@ import { findCover, placeFor } from './behaviorUtil';
 import { moveTo } from './movement';
 import { reverseSlopeSpot } from './tacticsHeight';
 import { TACTICS } from './tacticsTable';
-import { slotOf } from './trenchSlots';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -87,11 +86,11 @@ function awayFrom(u: Unit, c: V2, threat: V2): { x: number; z: number } {
 }
 
 /**
- * Behaviour hook: a foot squad caught in an artillery beaten zone (and not dug in) disperses out
+ * Behaviour hook: a foot squad caught in an artillery beaten zone (and in no pillbox) disperses out
  * of it, to cover near the new spot when there is any. Returns true while dispersing.
  */
 export function disperse(world: World, u: Unit, threat: V2): boolean {
-  if (u.def.kind !== 'infantry' || u.worksFacing !== null || u.fortId !== null || slotOf(world, u) !== null) return false;
+  if (u.def.kind !== 'infantry' || u.fortId !== null) return false;
   const s = scatterOf(u);
   if (s.dest && world.time < s.until && dist(u.pos, s.dest) > 4) {
     moveTo(world, u, s.dest);

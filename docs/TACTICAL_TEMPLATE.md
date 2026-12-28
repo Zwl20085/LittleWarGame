@@ -16,7 +16,7 @@
 | `main_share` | 主攻多拿多少，少留多少预备队 | 同上 |
 | `press_above` | 兵力是已知最强对手的多少倍以上就全线压上，不只靠一处主攻（不小于 1） | `groups/stance.ts` → 兵力计划 |
 | `pincer` | 合围圈住的敌军算多重，大于 1 更愿意钳形 | 同上，`forcePlanInput.ts` |
-| `defend_below`、`defend_exit`、`defend_kind`、`contract_below` | 弱到什么程度就守、筑垒、收缩，恢复到什么程度再打 | `groups/stance.ts` |
+| `defend_below`、`defend_exit`、`contract_below` | 弱到什么程度就守、收缩，恢复到什么程度再打 | `groups/stance.ts` |
 | `retreat_hp` | 受损到多少撤下 | `behavior.ts` |
 | `raid_share`、`raid_targets` | 袭扰派多少、打什么 | `groups/raidInput.ts` |
 

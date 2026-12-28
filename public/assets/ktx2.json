@@ -298,33 +298,6 @@
    "layers": 1,
    "stamp": "44ed116facd9129d"
   },
-  "structures/works.webp": {
-   "bytes": 168733,
-   "codec": "etc1s",
-   "flipY": false,
-   "kind": "albedo",
-   "ktx2": "structures/works.ktx2",
-   "layers": 1,
-   "stamp": "00a647f0e874e294"
-  },
-  "structures/works_n.webp": {
-   "bytes": 54247,
-   "codec": "etc1s",
-   "flipY": false,
-   "kind": "normal",
-   "ktx2": "structures/works_n.ktx2",
-   "layers": 1,
-   "stamp": "a85f61fe2bfd66ef"
-  },
-  "structures/works_orm.webp": {
-   "bytes": 59908,
-   "codec": "etc1s",
-   "flipY": false,
-   "kind": "mask",
-   "ktx2": "structures/works_orm.ktx2",
-   "layers": 1,
-   "stamp": "ac3c845d9e1c1917"
-  },
   "trains/consist.webp": {
    "bytes": 224608,
    "codec": "etc1s",

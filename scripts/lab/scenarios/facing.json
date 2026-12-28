@@ -16,8 +16,8 @@
   {"id": "gun-heavy-flank-190", "expect": {"winA": [0.9, 1]}, "mode": "range", "range": 190, "durationS": 240, "note": "the same at 190 m", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}, "facing": 90}},
   {"id": "gun-medium-front-190", "expect": {"winA": [0.9, 1]}, "mode": "range", "range": 190, "durationS": 240, "note": "1 AT gun, a medium tank's front, 190 m (the gun must stay effective here)", "a": {"units": {"at_gun": 1}}, "b": {"units": {"medium_tank": 1}}},
 
-  {"id": "heavy-v-guns-headon", "range": 140, "note": "live fight: 1 heavy tank against 3 AT guns set up in a trench, head-on, 140 m, both hold", "a": {"units": {"heavy_tank": 1}, "posture": "hold"}, "b": {"units": {"at_gun": 3}, "cover": "trench", "ready": true}},
-  {"id": "heavy-v-guns-flank", "range": 140, "note": "the same, the tank side on to the guns at the start (it turns by its pivot rate)", "a": {"units": {"heavy_tank": 1}, "posture": "hold", "facing": 90}, "b": {"units": {"at_gun": 3}, "cover": "trench", "ready": true}},
+  {"id": "heavy-v-guns-headon", "range": 140, "note": "live fight: 1 heavy tank against 3 AT guns set up in a wood, head-on, 140 m, both hold", "a": {"units": {"heavy_tank": 1}, "posture": "hold"}, "b": {"units": {"at_gun": 3}, "cover": "wood", "ready": true}},
+  {"id": "heavy-v-guns-flank", "range": 140, "note": "the same, the tank side on to the guns at the start (it turns by its pivot rate)", "a": {"units": {"heavy_tank": 1}, "posture": "hold", "facing": 90}, "b": {"units": {"at_gun": 3}, "cover": "wood", "ready": true}},
 
   {"id": "duel-medium-heavy-headon", "range": 150, "note": "live duel: 1 medium tank and 1 heavy tank, head-on, 150 m, both hold", "a": {"units": {"medium_tank": 1}, "posture": "hold"}, "b": {"units": {"heavy_tank": 1}}},
   {"id": "duel-medium-heavy-flank", "range": 150, "note": "the same, the heavy tank side on at the start (it turns by its pivot rate)", "a": {"units": {"medium_tank": 1}, "posture": "hold"}, "b": {"units": {"heavy_tank": 1}, "facing": 90}},
@@ -28,6 +28,6 @@
   {"id": "drill-flank", "range": 150, "durationS": 180, "note": "platoon drill: 1 medium tank pins from the front, 3 stand 110 degrees round the flank", "a": {"units": {"medium_tank": 4}, "posture": "hold", "flankN": 3, "flankDeg": 110}, "b": {"units": {"heavy_tank": 1}}},
   {"id": "drill-rear", "range": 150, "durationS": 180, "note": "platoon drill: 1 pins, 3 stand 150 degrees round (the rear quarter)", "a": {"units": {"medium_tank": 4}, "posture": "hold", "flankN": 3, "flankDeg": 150}, "b": {"units": {"heavy_tank": 1}}},
 
-  {"id": "wait-headon", "range": 260, "note": "wait for a side shot? 1 heavy tank attacks 3 AT guns set up in a trench from 260 m (run with --ab ARMOUR_FACING_AB.waitSide=on)", "a": {"units": {"heavy_tank": 1}}, "b": {"units": {"at_gun": 3}, "cover": "trench", "ready": true}},
-  {"id": "wait-oblique", "range": 190, "note": "the same question: 2 heavy tanks attack 4 rifle squads in a trench, 2 AT guns stand set up 70 degrees off the tanks' way", "a": {"units": {"heavy_tank": 2}}, "b": {"units": {"infantry": 4, "at_gun": 2}, "cover": "trench", "ready": true, "flankN": 2, "flankDeg": 70}}
+  {"id": "wait-headon", "range": 260, "note": "wait for a side shot? 1 heavy tank attacks 3 AT guns set up in a wood from 260 m (run with --ab ARMOUR_FACING_AB.waitSide=on)", "a": {"units": {"heavy_tank": 1}}, "b": {"units": {"at_gun": 3}, "cover": "wood", "ready": true}},
+  {"id": "wait-oblique", "range": 190, "note": "the same question: 2 heavy tanks attack 4 rifle squads in a wood, 2 AT guns stand set up 70 degrees off the tanks' way", "a": {"units": {"heavy_tank": 2}}, "b": {"units": {"infantry": 4, "at_gun": 2}, "cover": "wood", "ready": true, "flankN": 2, "flankDeg": 70}}
 ]

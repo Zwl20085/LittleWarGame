@@ -4,7 +4,6 @@ import { selectTarget } from './combat';
 import { addSuppression, applyDamage } from './damage';
 import { moveTo, stop } from './movement';
 import { garrisonCover } from './structures';
-import { trenchProtection } from './trenchSlots';
 import type { Building } from './terrain';
 import { threatCentre } from './terrainai';
 import { noteBurst } from './tacticsFire';
@@ -349,12 +348,12 @@ export function forgetShelling(world: World, u: Unit): void {
   st.marks.delete(u.id);
 }
 
-/** Shelled a moment ago, and in a trench, a work or a pillbox: that is its shelter. */
+/** Shelled a moment ago, and in a pillbox: that is its shelter. */
 export function sitsOut(world: World, u: Unit): boolean {
   const m = states.get(world)?.marks.get(u.id);
   return !!m && world.time - m.at <= (attacks(u) ? SHELTER.attackHoldS : SHELTER.holdS) && protectedHere(u);
 }
-const protectedHere = (u: Unit): boolean => u.fortId !== null || u.worksFacing !== null || garrisonCover(u) !== null || trenchProtection(u) !== null;
+const protectedHere = (u: Unit): boolean => u.fortId !== null || garrisonCover(u) !== null;
 
 /** On an assault, or on its way, it goes in later and comes out sooner. */
 function attacks(u: Unit): boolean {
@@ -363,7 +362,7 @@ function attacks(u: Unit): boolean {
 }
 
 /**
- * Behaviour hook (behavior.thinkUnit): a shelled foot squad with no works / bunker of its own
+ * Behaviour hook (behavior.thinkUnit): a shelled foot squad with no pillbox of its own
  * goes into a building and fights from there. Returns false (normal task) when the squad is not
  * shelled, already protected, or has no building with room nearby (5.2: inside `keepIn`, a capture circle).
  */
@@ -380,7 +379,7 @@ export function takeShelter(world: World, u: Unit, keepIn: Circle | null = null)
     return false;
   }
   if (attack ? m.close < SHELTER.attackBursts : m.close < 1 && m.ranging < SHELTER.rangingBursts) return false;
-  // Works, a fort slot or a pillbox / bunker already protect it (their own duty keeps it there).
+  // A pillbox already protects it (their own duty keeps it there).
   if (protectedHere(u)) return false;
   if (m.spot && !inCircle(keepIn, m.spot)) release(st, u.id, m);
   if (!m.spot || world.time - m.checkedAt > SHELTER.recheckS) {
