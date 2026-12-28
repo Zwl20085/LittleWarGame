@@ -55,6 +55,7 @@ describe('a missile at a ship', () => {
   it('is led to a ship that sails on, and three of them sink a destroyer; one does not sink a sound troop ship', () => {
     const m = match();
     const [a] = trucks(m, 1);
+    a.ammo = 0; // (what flies is what the test fires)
     const t = ship(m, 'destroyer', out(m, 350, -100));
     setTask(m.world, t, { kind: 'move', at: out(m, 350, 300) });
     t.ship!.flakAt = Infinity;
@@ -63,7 +64,12 @@ describe('a missile at a ship', () => {
     expect(shoot(m, a, t)).toBe(true);
     run(m, 35);
     expect(dist(p0, t.pos)).toBeGreaterThan(40);
-    expect(t.def.maxHp - t.hp).toBeGreaterThan(hitOf(m.world) * 0.95);
+    expect(t.def.maxHp - t.hp).toBeCloseTo(hitOf(m.world), 0);
+    const men = ship(m, 'troop_ship', out(m, 350, 100));
+    expect(shoot(m, a, men)).toBe(true);
+    t.ship!.flakAt = Infinity;
+    run(m, 35);
+    expect(men.hp).toBeCloseTo(men.def.maxHp - hitOf(m.world), 0);
     expect(Math.ceil(data.units.get('destroyer')!.maxHp / hitOf(m.world))).toBe(3);
     expect(hitOf(m.world)).toBeLessThan(data.units.get('troop_ship')!.maxHp);
   });
@@ -140,6 +146,22 @@ describe('who fires at ships', () => {
     ask(m);
     ask(m);
     expect(us.filter((u) => u.fireOrder).length).toBe(0);
+  });
+  it('not at one that is out of reach: the trucks go on with what is on land', () => {
+    const m = match();
+    const w = m.world;
+    const us = trucks(m, 2, 200);
+    const t = ship(m, 'destroyer', out(m, 380));
+    t.pos = { x: us[0].pos.x + (us[0].pos.x > 1800 ? -2900 : 2900), z: us[0].pos.z };
+    t.lastFiredAt = w.time;
+    const at = [200, 500, 800, 1000].map((d) => ({ x: us[0].pos.x, z: us[0].pos.z - 500 - d })).find((p) => w.terrain.inBounds(p.x, p.z)) ?? { x: us[0].pos.x, z: us[0].pos.z + 700 };
+    for (let i = 0; i < 8; i++) w.visibleTo[0].add(w.spawnUnit(1, 'infantry', { x: at.x + (i % 4) * 18, z: at.z + (i >> 2) * 18 }).id);
+    ask(m);
+    ask(m);
+    expect(menaces(w, 0)).toEqual([t]);
+    const on = us.filter((u) => u.fireOrder);
+    expect(on.length).toBeGreaterThan(0);
+    expect(on.every((u) => u.fireOrder!.ship === undefined)).toBe(true);
   });
   it('the player, by pointing at her', () => {
     const m = match();

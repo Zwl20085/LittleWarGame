@@ -35,7 +35,7 @@ import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
 import { shellable } from './observation';
 import { blastAtSea, isTorpedo, runTorpedo, shipInRange } from './naval/navalFire';
-import { COAST_MISSILE, aheadOf, seaRound, shotDown, steer } from './naval/coastMissile';
+import { aheadOf, seaRound, shotDown, sighted, steer } from './naval/coastMissile';
 import { dived, hullDist } from './naval/ships';
 import type { FireOrder } from './fireTable';
 import { armOf, isMissile, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
@@ -357,8 +357,9 @@ const MISSILE_RETRY = { everyS: 1, forS: 15 } as const;
 /** One launcher of a salvo: its rockets at their own pace, whatever the crew suffers; one that would burst on the crest before it is let go with the rest (not a missile: that is all there is). */
 function salvo(world: World, u: Unit, w: WeaponDef, o: FireOrder, spread: number): void {
   if (u.moving || u.setup !== 'set') { u.fireOrder = undefined; return; } // (driven off: what is left stays aboard)
-  const hull = o.ship === undefined ? null : world.unitAlive(o.ship);
-  if (o.ship !== undefined && (!hull || !world.visibleTo[u.owner].has(hull.id) || dived(world, hull))) { u.fireOrder = undefined; return; } // (sunk, or out of sight: what is left is for another)
+  const ship = o.ship === undefined ? null : world.unitAlive(o.ship);
+  const hull = ship && !dived(world, ship) && (u.lastFiredAt >= o.notBefore || sighted(world, u.owner, ship)) ? ship : null;
+  if (o.ship !== undefined && !hull && !o.anyway) { u.fireOrder = undefined; return; } // (sunk, or lost from sight before the first has gone: what is left is for another)
   const at = hull ? aheadOf(hull) : o.at;
   if (!aim(world, u, at) || u.cooldown1 > 0 || world.time < o.notBefore) return;
   const a = world.rngScatter.range(0, Math.PI * 2);
@@ -662,7 +663,7 @@ export function updateProjectiles(world: World): void {
     } else {
       resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, pr.kind, null, pr.srcType);
     }
-    if (world.map.sea) blastAtSea(world, impact, pr.blastRadius, led ? pr.damage * COAST_MISSILE.hullMul : pr.damage, led ? Infinity : pr.penetration, pr.owner, wid, pr.srcType, hitUnit?.id ?? null);
+    if (world.map.sea) blastAtSea(world, impact, pr.blastRadius, pr.damage, led ? Infinity : pr.penetration, pr.owner, wid, pr.srcType, hitUnit?.id ?? null);
     world.tap?.impact(null);
   }
   for (let i = world.projectiles.length - 1; i >= 0; i--) if (world.projectiles[i].done) world.projectiles.splice(i, 1);

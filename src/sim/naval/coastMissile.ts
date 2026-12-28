@@ -12,27 +12,33 @@ import { portsOf } from './seaSupply';
  * the round finds a hull that moves, and what the ships do against it. Who fires, how many and from where: groups/salvoPlan.ts.
  */
 export const COAST_MISSILE = {
-  /** A hit goes through the deck: so many times the warhead, whatever the plate. A destroyer takes three, a battleship about fifteen; a sound troop ship is not sunk by one. */
-  hullMul: 1.8,
   /** The way of the round is put right on its way down, by so much (m/s2); it is laid ahead of a ship by this flight time (s). */
   steerMps2: 7, flightS: 24,
   /** Ships fire at a missile that comes down within reachM of them as it passes this height over the water (m); each once in againS (s). */
   heightM: 420, reachM: 500, againS: 8,
   /** A warship is worth a missile when it has fired within this long (s) or lies this near to a port of ours (m): one that only passes is let pass. */
   firedS: 90, portM: 900,
+  /** A ship is still counted as seen so long after it was lost from sight (s): one that shells from the edge of what we see comes and goes with every salvo. */
+  seenS: 20,
 } as const;
 
-/** What one hit takes of a hull. */
-export const hitOf = (world: World): number => world.data.weapons.get('tactical_missile')!.damage * COAST_MISSILE.hullMul;
+/** What one hit takes of a hull (damage.applyDamage): it goes through the deck, whatever the plate. A destroyer takes three, a battleship about fifteen; a sound troop ship is not sunk by one. */
+export const hitOf = (world: World): number => world.data.weapons.get('tactical_missile')!.damage * (world.data.rules.proposed_defaults.tempo_damage_multiplier ?? 1);
 
-/** Ships `f` sees and a missile may be spent on by its staff: warships that fight us, and troop ships. */
+/** Does `f` see ship `u`, or did it a moment ago? */
+export function sighted(world: World, f: number, u: Unit): boolean {
+  if (dived(world, u)) return false;
+  const at = world.visibleTo[f].has(u.id) ? world.tick : world.lastSeen[f]?.get(u.id)?.tick;
+  return at !== undefined && (world.tick - at) / world.tickHz <= COAST_MISSILE.seenS;
+}
+
+/** Ships `f` sees and a missile may be spent on by its staff: warships that fight us, and troop ships with men aboard. */
 export function menaces(world: World, f: number): Unit[] {
-  const vis = world.visibleTo[f];
   let quays: V2[] | null = null;
   const nearPort = (p: V2): boolean => (quays ??= portsOf(world, f).map((x) => harbourOf(world, x.id)!.quay)).some((q) => dist(q, p) <= COAST_MISSILE.portM);
-  return world.ships.filter((u) => u.hp > 0 && world.isHostile(f, u.owner) && !spares(world, f, u.owner) && vis.has(u.id) && !dived(world, u) && !isMerchant(u) && !isSupplyShip(u)
+  return world.ships.filter((u) => u.hp > 0 && world.isHostile(f, u.owner) && !spares(world, f, u.owner) && sighted(world, f, u) && !isMerchant(u) && !isSupplyShip(u)
     // (who is putting men ashore is the business of the troops there)
-    && ((isTroopShip(u) && !landingsOf(world, u.owner).some((g) => g.sea!.ship === u.id && g.sea!.stage === 'assault')) || (isWarship(u) && (world.time - u.lastFiredAt < COAST_MISSILE.firedS || nearPort(u.pos)))));
+    && ((isTroopShip(u) && u.ship!.aboard.length > 0 && !landingsOf(world, u.owner).some((g) => g.sea!.ship === u.id && g.sea!.stage === 'assault')) || (isWarship(u) && (world.time - u.lastFiredAt < COAST_MISSILE.firedS || nearPort(u.pos)))));
 }
 
 /** How many missiles of one volley the ships round `t` stop, about, those `f` sees. */
