@@ -1,4 +1,4 @@
-import { COLUMN } from './battleLook';
+import { COLUMN } from './recipes/columns';
 import { hashFinal, hashMix, makeRng } from './rng';
 
 /** A settlement that can smoulder: centre, radius (m) and the ground height there. */
@@ -47,18 +47,18 @@ export const TOWN = {
   /** Heat lost per second: a heavily shelled town keeps smoking for a few minutes. */
   coolRate: 1 / 75,
   heatPerRadius: 0.05,
-  /** Smoke and flame ticks per second as heat builds (old look, fixed spots). */
+  /** Smoke and flame ticks per second as heat builds (a town without a damaged building: fixed spots). */
   smokeRate: 0.6,
   smokeRatePerHeat: 0.8,
   flameFrom: 1,
   flameRatePerHeat: 2.2,
   /** Height above the ground of the burning roofs (m; fixed spots). */
   roofLift: 5,
-  /** Most buildings burning in one town (new look): 1 + floor(heat), at most this. */
+  /** Most buildings burning in one town: 1 + floor(heat), at most this. */
   maxBurning: 3,
   /** Above this heat a town counts as hot: its house chimneys stop smoking. */
   hotFrom: 1,
-  /** A freshly gutted shell smoulders this long (s), this many wisps a second (new look). */
+  /** A freshly gutted shell smoulders this long (s), this many wisps a second. */
   ruinSmoulderS: 120,
   ruinSmoulderRate: 0.8,
   /** A column starts within this many seconds after its building starts burning (per building). */
@@ -175,11 +175,9 @@ export function burningBuildings(t: TownSite, bs: readonly BurnBuilding[], ledge
 }
 
 /**
- * Building fires from nearby shelling: each explosion inside a settlement adds heat. Old look:
- * hot towns send up big puffs from a few fixed spots. New look (with the buildings' damage ledger):
- * each burning building (burningBuildings) sends up a continuous column from its roof at
- * COLUMN.townRate puffs per second, flames at its base while the heat is high; a town with no
- * damaged building in it falls back to the spots. Deterministic (accumulators, seeded spots).
+ * Building fires from nearby shelling: each explosion inside a settlement adds heat, and each burning
+ * building (burningBuildings) sends up a continuous column from its roof at COLUMN.townRate puffs per second, flames at its base
+ * while the heat is high; a town with no damaged building in it sends up big puffs from a few fixed spots. Deterministic (accumulators, seeded spots).
  */
 export class TownFires {
   private sites: readonly TownSite[] = [];
@@ -195,8 +193,6 @@ export class TownFires {
   private want: number[][] = [];
   private burning: number[][] = [];
   private burnKey = new Float64Array(0);
-  /** 'new' (columns on burning buildings) or 'old' (fixed spots), switchable at runtime (A/B). */
-  look: 'old' | 'new' = 'new';
   /** Changes whenever a town crosses TOWN.hotFrom (the chimney smoke re-reads its pots). */
   hotVersion = 0;
   private time = 0;
@@ -358,7 +354,7 @@ export class TownFires {
    */
   private burningNow(i: number, warm: boolean): number[] {
     const L = this.ledger;
-    if (!L || this.look !== 'new') return [];
+    if (!L) return [];
     const prev = this.burning[i];
     if (prev.length === 0 && !warm) return prev;
     const out: number[] = [];
@@ -399,7 +395,7 @@ export class TownFires {
     if (dt <= 0) return;
     this.time += dt;
     this.frame++;
-    if (this.look === 'new') this.smoulderRuins(dt, emit);
+    this.smoulderRuins(dt, emit);
     for (let i = 0; i < this.sites.length; i++) {
       const h = this.heat[i];
       const hot = h > TOWN.hotFrom ? 1 : 0;
@@ -447,13 +443,13 @@ export class TownFires {
     this.setLevel(k, level);
   }
 
-  /** Buildings that stopped burning this frame (town cooled, list changed, old look): look back to 0, burn clock reset. */
+  /** Buildings that stopped burning this frame (town cooled, list changed, no ledger): look back to 0, burn clock reset. */
   private putOut(): void {
     let w = 0;
     for (const k of this.lit) {
       if (this.seen[k] === this.frame) { this.lit[w++] = k; continue; }
       const i = this.townOf[k];
-      const why: keyof PutOutCounts = this.look !== 'new' || !this.ledger ? 'look' : this.ledger.stateOf(k) === 2 ? 'collapsed' : i >= 0 && this.heat[i] <= 0.05 ? 'cooled' : 'evicted';
+      const why: keyof PutOutCounts = !this.ledger ? 'look' : this.ledger.stateOf(k) === 2 ? 'collapsed' : i >= 0 && this.heat[i] <= 0.05 ? 'cooled' : 'evicted';
       this.putOuts[why]++;
       this.active[k] = 0;
       this.burnSince[k] = NaN;
@@ -470,7 +466,7 @@ export class TownFires {
   }
 
   /**
-   * New look: per burning building a column (its own variant, rate and start delay), flames on the
+   * Per burning building a column (its own variant, rate and start delay), flames on the
    * roof line and at the top-floor windows, a fire light, and every few seconds a soft ground
    * shadow under the column.
    */
@@ -540,7 +536,7 @@ export class TownFires {
     }
   }
 
-  /** New look: a building that has just collapsed smoulders (thin pale smoke) for TOWN.ruinSmoulderS. */
+  /** A building that has just collapsed smoulders (thin pale smoke) for TOWN.ruinSmoulderS. */
   private smoulderRuins(dt: number, emit: TownEmit): void {
     const L = this.ledger;
     if (L && L.version !== this.ruinVersion) {
@@ -568,7 +564,7 @@ export class TownFires {
     this.fresh.length = w;
   }
 
-  /** Old look (and towns without a damaged building): big puffs from the fixed spots. */
+  /** Towns without a damaged building: big puffs from the fixed spots. */
   private spots(i: number, t: TownSite, h: number, dt: number, emit: TownEmit): void {
     const spots = Math.min(TOWN.burnPoints, 1 + Math.floor(h));
     this.acc[i * 2] += dt * (TOWN.smokeRate + h * TOWN.smokeRatePerHeat);

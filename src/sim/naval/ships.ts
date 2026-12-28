@@ -20,15 +20,17 @@ export interface ShipSpec {
   readonly worth: number;
   /** Shells of one salvo (their scatter: indirectTable.ts). */
   readonly salvo: number;
+  /** Its chance to shoot down one missile that comes down near it (coastMissile.ts). */
+  readonly intercept: number;
 }
 export const SHIPS: Readonly<Record<string, ShipSpec>> = {
-  supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0 },
-  merchant_ship: { lengthM: 66, beamM: 11, accel: 1.5, worth: 0, salvo: 0 },
-  troop_ship: { lengthM: 84, beamM: 13, accel: 1.4, worth: 0, salvo: 0 },
-  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 4 },
-  submarine: { lengthM: 62, beamM: 6, accel: 1.6, worth: 1, salvo: 0 },
-  carrier: { lengthM: 134, beamM: 21, accel: 0.9, worth: 2.5, salvo: 2 },
-  battleship: { lengthM: 112, beamM: 17, accel: 0.9, worth: 5, salvo: 9 },
+  supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0, intercept: 0 },
+  merchant_ship: { lengthM: 66, beamM: 11, accel: 1.5, worth: 0, salvo: 0, intercept: 0 },
+  troop_ship: { lengthM: 84, beamM: 13, accel: 1.4, worth: 0, salvo: 0, intercept: 0 },
+  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 4, intercept: 0.45 },
+  submarine: { lengthM: 62, beamM: 6, accel: 1.6, worth: 1, salvo: 0, intercept: 0 },
+  carrier: { lengthM: 134, beamM: 21, accel: 0.9, worth: 2.5, salvo: 2, intercept: 0.25 },
+  battleship: { lengthM: 112, beamM: 17, accel: 0.9, worth: 5, salvo: 9, intercept: 0.2 },
 };
 /** What a yard builds (merchant ships come over the sea: seaTrade.ts). */
 export type ShipType = 'supply_ship' | 'troop_ship' | 'destroyer' | 'submarine' | 'battleship' | 'carrier';
@@ -79,7 +81,7 @@ export type ShipTask =
 export interface ShipState {
   task: ShipTask;
   player: boolean;
-  /** Game second the task began. */
+  /** Game second the task, or the step of it a ship is at, began. */
   since: number;
   path: V2[];
   pathIdx: number;
@@ -97,13 +99,15 @@ export interface ShipState {
   queue: ShipTask[];
   /** The place it was to shell last and had no line of fire to (`support`: where it lay then). */
   noShot: V2 | null;
-  /** The share of its speed it makes now (navalExec.ts: ships that sail together). */
+  /** The share of its speed it makes now (navalExec.ts, seaLift.ts: ships that sail together). */
   pace: number;
   /** Spreads of torpedoes left, and when the tubes are laid again (navalFire.ts). */
   fish: number;
   fishAt: number;
   /** ... and the depth charges. */
   chargeAt: number;
+  /** ... and when its anti-aircraft guns can take on the next missile (coastMissile.ts). */
+  flakAt: number;
   /** Salvos fired one after the other at the same target: the fall of shot is seen and the aim put right (navalFire.ts). */
   ranged: number;
   /** Where on land they were laid last. */
@@ -155,7 +159,7 @@ export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
  */
 export const TORPEDO = { weapon: 'torpedo', loads: { destroyer: 2, submarine: 5 } as Readonly<Record<string, number | undefined>>, spread: 4, fanDeg: 3.2, launchM: 480, minM: 110, speed: 58, runM: 900, gapS: 45, armM: 60 } as const;
 
-export const newShipState = (now: number, type: string): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null, pace: 1, fish: TORPEDO.loads[type] ?? 0, fishAt: 0, chargeAt: 0, ranged: 0, laid: { x: 0, z: 0 }, ward: null });
+export const newShipState = (now: number, type: string): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null, pace: 1, fish: TORPEDO.loads[type] ?? 0, fishAt: 0, chargeAt: 0, flakAt: 0, ranged: 0, laid: { x: 0, z: 0 }, ward: null });
 
 /**
  * The gun battery at the quay of every port: it belongs to whoever holds the town. It delays warships and makes them pay, it does not close the
@@ -204,10 +208,58 @@ export function forbidden(world: World, f: number): Danger[] {
 export const seaRange = (u: Unit): number => Math.min(SEA_FIGHT_M, u.primary?.range ?? 0);
 const SEA_FIGHT_M = 880;
 
-/** Distance (m) from `p` to the hull of ship `u` (0: on it): the hull is a line as long as the ship, as thick as its beam. */
+/** Half the length of the line that stands for a hull (m): the hull is a line as long as the ship, as thick as its beam. */
+const halfHull = (u: Unit): number => { const s = specOf(u); return Math.max(0, (s.lengthM - s.beamM) / 2); };
+
+/** The water between two hulls (m; below 0: one is in the other) and the way `u` must go to have more of it (a unit vector). */
+export interface HullGap { m: number; x: number; z: number }
+
+/** The gap between ship `u` lying at `p` with heading `a` and ship `o` lying at `q`; null: farther apart than `within`. */
+export function hullGap(u: Unit, p: V2, a: number, o: Unit, q: V2, within: number): HullGap | null {
+  const hu = halfHull(u);
+  const ho = halfHull(o);
+  const beams = (specOf(u).beamM + specOf(o).beamM) / 2;
+  const dx = p.x - q.x;
+  const dz = p.z - q.z;
+  if (Math.hypot(dx, dz) > hu + ho + beams + within) return null;
+  const ux = Math.cos(a) * hu;
+  const uz = Math.sin(a) * hu;
+  const ox = Math.cos(o.heading) * ho;
+  const oz = Math.sin(o.heading) * ho;
+  // Two lines are nearest at an end of one of them. (x, z): from the hull of `o` to the hull of `u`.
+  let d = Infinity;
+  let x = 0;
+  let z = 0;
+  const lu = Math.max(1e-6, hu * hu);
+  const lo = Math.max(1e-6, ho * ho);
+  for (let k = -1; k <= 1; k += 2) {
+    // an end of u against the line of o
+    const ex = dx + ux * k;
+    const ez = dz + uz * k;
+    const t = Math.max(-1, Math.min(1, (ex * ox + ez * oz) / lo));
+    const h = Math.hypot(ex - ox * t, ez - oz * t);
+    if (h < d) { d = h; x = ex - ox * t; z = ez - oz * t; }
+    // an end of o against the line of u
+    const fx = ox * k - dx;
+    const fz = oz * k - dz;
+    const s = Math.max(-1, Math.min(1, (fx * ux + fz * uz) / lu));
+    const g = Math.hypot(fx - ux * s, fz - uz * s);
+    if (g < d) { d = g; x = ux * s - fx; z = uz * s - fz; }
+  }
+  const side = (ax: number, az: number, bx: number, bz: number): number => ax * bz - az * bx;
+  const crossed = side(ox, oz, dx - ux, dz - uz) * side(ox, oz, dx + ux, dz + uz) < 0 && side(ux, uz, -dx - ox, -dz - oz) * side(ux, uz, -dx + ox, -dz + oz) < 0;
+  // (one across the other: back over the nearest end)
+  const m = (crossed ? -d : d) - beams;
+  if (m > within) return null;
+  if (d < 0.01) { const b = o.heading + (u.id > o.id ? 1 : -1) * Math.PI / 2; return { m, x: Math.cos(b), z: Math.sin(b) }; }
+  const n = (crossed ? -1 : 1) / d;
+  return { m, x: x * n, z: z * n };
+}
+
+/** Distance (m) from `p` to the hull of ship `u` (0: on it). */
 export function hullDist(u: Unit, p: V2): number {
   const s = specOf(u);
-  const half = Math.max(0, (s.lengthM - s.beamM) / 2);
+  const half = halfHull(u);
   const c = Math.cos(u.heading);
   const n = Math.sin(u.heading);
   const along = Math.max(-half, Math.min(half, (p.x - u.pos.x) * c + (p.z - u.pos.z) * n));

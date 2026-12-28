@@ -98,12 +98,13 @@ export class FxSystem implements SpawnSink {
   private readonly layers: SmokeLayer[] = [];
   private readonly sunUp = { value: 0.5 };
   private readonly tmpV = new THREE.Vector3();
+  private readonly tmpC = new THREE.Color();
   private time = 0;
   private tierK = 0;
   /** Spawn context reused for every expansion (fields set by the caller). */
   readonly ctx: SpawnCtx;
   light: FxLightSource | null = null;
-  /** The recipe set by id (battleLook.ts switches it between the old and the new battle smoke). */
+  /** The recipe set by id (battleSmoke.ts: by the season). */
   recipes: ReadonlyMap<string, Recipe> = RECIPES;
 
   constructor(readonly heightAt: (x: number, z: number) => number, readonly soft: boolean) {
@@ -230,6 +231,8 @@ export class FxSystem implements SpawnSink {
     if (L) {
       u.uSunV.value.copy(L.sunDir).transformDirection(view);
       u.uSunCol.value.copy(L.sun.color).multiplyScalar(L.sun.intensity * FX_LIGHT.sunK);
+      // (a low sun is orange, but brown earth lit by it turned pink: half its colour)
+      u.uSunCol.value.lerp(this.tmpC.setScalar((u.uSunCol.value.r + u.uSunCol.value.g + u.uSunCol.value.b) / 3), 0.5);
       u.uSkyCol.value.copy(L.hemi.color).multiplyScalar(L.hemi.intensity * FX_LIGHT.skyK);
       u.uGroundCol.value.copy(L.hemi.groundColor).multiplyScalar(L.hemi.intensity * FX_LIGHT.groundK);
       this.sunUp.value = Math.max(0, L.sunDir.y);

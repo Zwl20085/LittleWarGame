@@ -30,6 +30,9 @@ const track = (n) => {
 };
 const gunFires = (pick, zoom) => (n) => { const e = pick(n); return e && { at: e.t - 1, x: e.x, z: e.z, zoom, elev: 20, yaw: behind(toward(e), 1), clear: true, secs: 3.5 }; };
 
+/** A shot of the film behind the start screen: large, in a low sun, at half speed (cut at 30 pictures a second: three quarters of real speed). */
+const menu = (s) => s && { view: { width: 1920, height: 1080 }, speed: 0.5, day: 0.9, right: 0.3, secs: 11, ...s };
+
 export const WARS = [
   {
     name: 'two', query: 'quick&map=gen&seed=7&factions=2&spectate', until: 2400,
@@ -55,12 +58,16 @@ export const WARS = [
       landing: (n) => { const e = beach(n); return e && { at: e.last - 11, x: e.ex, z: e.ez, follow: e.ids.at(-1), zoom: 2.6, elev: 26, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.7), secs: 11 }; },
       torpedoes: (n) => { const e = best(n, 'torpedo', (o) => (o.near && o.ex > 250 && o.ez > 250 && o.ex < n.map.w - 250 && o.ez < n.map.d - 250 && o.at - o.t > 2.5 ? 60 - o.near + o.n : 0)); return e && { at: e.at - 3.5, x: e.ex, z: e.ez, zoom: 2.6, elev: 28, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.6), secs: 6 }; },
       squadron: (n) => { const e = best(n, 'fleet', (o) => ((o.id === 'battleship' || o.id === 'carrier') && o.n <= 7 ? o.n : 0)); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 1.5, elev: 26, yaw: behind(e.heading, 0.7), secs: 6 }; },
+      'menu-armour': (n) => { const e = best(n, 'tanks', (f) => f.n); return e && menu({ at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 3.2, elev: 26, yaw: behind(e.heading, 0.8), move: { yaw: 0.012 } }); },
+      'menu-bombers': (n) => { const e = raid(n); return e && menu({ at: e.t + 3, x: e.x, z: e.z, zoom: 1.1, elev: 28, yaw: behind(e.heading, 0.6) }); },
+      'menu-rockets': (n) => { const e = salvo(n); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
+      'menu-ships': (n) => { const e = ship(n); return e && menu({ at: e.t - 1.5, x: e.x, z: e.z, zoom: 3, elev: 26, yaw: behind(toward(e), 0.8), move: { yaw: 0.012 } }); },
       overview: (n) => ({ at: 900, x: n.map.w / 2, z: n.map.d / 2, zoom: 0.11, elev: 56, yaw: Math.PI / 2, ink: true, secs: 7, move: { zoom: 1.09 } }),
     },
   },
   { name: 'ring', query: 'quick&map=gen&seed=2&factions=4&spectate', shots: { ring: { at: 240, spot: WONDER(), zoom: 0.95, elev: 22, day: 0.95, secs: 6, move: { yaw: 0.07 } } } },
   { name: 'dragon', query: 'quick&map=gen&seed=9&factions=4&spectate', shots: { dragon: { at: 240, spot: WONDER(), zoom: 0.8, elev: 30, day: 0.75, secs: 5, move: { yaw: 0.07 } } } },
-  { name: 'peaks', query: 'quick&map=gen&seed=1&factions=4&land=mountains&spectate', shots: { peaks: { at: 200, spot: WONDER(), zoom: 0.36, elev: 17, day: 0.9, secs: 7, move: { yaw: 0.05 } } } },
+  { name: 'peaks', query: 'quick&map=gen&seed=1&factions=4&land=mountains&spectate', shots: { peaks: { at: 200, spot: WONDER(), zoom: 0.36, elev: 17, day: 0.9, secs: 7, move: { yaw: 0.05 } }, 'menu-peaks': menu({ at: 220, spot: WONDER(), zoom: 0.36, elev: 17, move: { yaw: 0.012 } }) } },
   {
     name: 'mine', query: 'quick&map=gen&seed=7&factions=4&fog&pacts', view: { width: 1600, height: 900 },
     shots: {
@@ -75,13 +82,25 @@ export const WARS = [
       report: { at: 1500, hud: true, ink: true, lead: 1, zoom: 0.6, elev: 45, secs: 2, spot: 'g.hud.report.toggle(); return w.hqPos(0);', acts: [{ at: 0, on: "const s = document.querySelector('.pact-slip'); return s?.offsetParent ? s.querySelector('.btn:last-child') : null;" }, { at: 1, hover: true, on: "const c = document.querySelector('.rep-chart'); if (!c) return null; const b = c.getBoundingClientRect(); return { x: b.x + b.width * 0.7, y: b.y + b.height * 0.5 };" }] },
     },
   },
-  { name: 'title', query: '', title: 45, shots: { title: { at: 0, secs: 2.6 } } },
+  {
+    name: 'river', query: 'quick&map=gen&seed=256&factions=2&spectate', shots: {
+      'menu-river': menu({ at: 150, zoom: 1.7, elev: 20, spot: RIVER_TOWN(), move: { yaw: 0.012 } }),
+    },
+  },
+  { name: 'title', query: '', title: true, shots: { title: { at: 0, secs: 2.6 } } },
 ];
 
 /** Page code: the great landmark of the map, seen from the side the sun lights. */
 function WONDER() { return "const f = w.map.features.find((o) => o.kind === 'wonder'); return { x: f.pos.x, z: f.pos.z, yaw: 1.1 };"; }
 
+/** Page code: the town that lies closest to a river, seen from the water. */
+function RIVER_TOWN() { return `const m = w.map; const near = (p, l) => { let b = null; for (const q of l) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (!b || d < b.d) b = { x: q.x, z: q.z, d }; } return b; };
+  const water = m.rivers.flatMap((r) => r.points.flatMap((p, i) => { const q = r.points[i + 1] ?? p; return Array.from({ length: 20 }, (_, k) => ({ x: p.x + (q.x - p.x) * k / 20, z: p.z + (q.z - p.z) * k / 20 })); }));
+  const t = m.towns.filter((o) => o.kind !== 'village').map((o) => ({ o, w: near(o, water) })).sort((a, b) => a.w.d / a.o.r - b.w.d / b.o.r)[0];
+  return { x: (t.o.x + t.w.x) / 2, z: (t.o.z + t.w.z) / 2, yaw: Math.atan2(t.w.z - t.o.z, t.w.x - t.o.x) };`; }
+
 export const CLIPS = [
+  { name: 'title', film: 'public/assets/menu', every: 1, crf: 43, parts: [['menu-river'], ['menu-armour'], ['menu-ships'], ['menu-peaks'], ['menu-rockets'], ['menu-bombers']] },
   { name: 'hero', every: 1, quality: 40, parts: [['overview', 0, 1.4], ['armour', 1.8, 1.4], ['rockets-fire', 0.6, 1.4], ['rockets-land', 1.2, 1.6], ['ship-fire', 0.8, 1.3], ['bombers', 7.2, 1.8], ['ring', 0, 1.4], ['missile-fire', 6.4, 1.8], ['missile-land', 1.7, 1.8], ['title', 0, 2.6]] },
   { name: 'war-room', width: 1120, quality: 40, every: 4, parts: [['war-room']] },
   { name: 'rockets', parts: [['rockets-fire'], ['rockets-land']] },

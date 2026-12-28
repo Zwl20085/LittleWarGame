@@ -46,7 +46,7 @@ export interface GameContext {
   barrageForecast(shape: FireShape, arm: SalvoArm | 'rail' | null, done: (f: BarrageForecast) => void): void;
   toast(text: string, severity?: 'info' | 'warn' | 'alert'): void;
   openPanel: string | null;
-  /** 3.0 camera modes (ui/cameraControls.ts); absent in attract mode. */
+  /** 3.0 camera modes (ui/cameraControls.ts), set once the HUD is up. */
   camera?: { followGroup(groupId: number): void };
   /** 6.0 battle groups: the group selected in the groups panel (ui/groupsPanel.ts); the camera's follow key rides with it. */
   selectedGroup?: number | null;

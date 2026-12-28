@@ -6,6 +6,8 @@ import { byLand, portsOf } from '../naval/seaSupply';
 import { setTask as setShipTask } from '../naval/navalExec';
 import { forbidden, gunReach, harbourOf, homeWorks, isTroopShip, navyOf, shipWorth, shipsOf } from '../naval/ships';
 import { placeContested, placeOwner } from '../settlements';
+import { hostileMask } from '../spatial';
+import { isMissile } from '../indirectTable';
 import { unitValue } from '../strength';
 import { enemyNear } from '../theatreq';
 import type { Faction, Place, Unit } from '../types';
@@ -35,7 +37,7 @@ export const LANDING = {
   /** A group goes when it is worth this many times what is known there, and what stood there when a landing failed (times `lessonShare`: some of it has gone). */
   odds: 1.1, lessonShare: 0.7,
   /** It is called up from this share of its strength on, and sails from `strength` on, when it lies this near the quay (m); the army has so many groups of foot besides; it comes from no farther than `comeM`. */
-  callFrom: 0.3, strength: 0.6, readyM: 400, armyGroups: 5, comeM: 2600,
+  callFrom: 0.3, strength: 0.6, readyM: 250, armyGroups: 5, comeM: 2600,
   /** No goal nearer to the own capital than this (m), nor much nearer to it than to the enemy's: the army walks there. */
   homeM: 1300, sideK: 0.7,
   /** Hostile warships known on the way are borne up to this share of the side's own. */
@@ -46,6 +48,8 @@ export const LANDING = {
   clickM: 320,
   /** A troop ship is fit from this share of its strength on. */
   fit: 0.7,
+  /** A hostile missile launcher seen at a goal makes it worth so much more (a port: 0.8). */
+  prizeV: 0.6,
   /** So many goals are looked at for a beach and a way by sea. */
   tries: 4,
   /** Looks (seconds) between two searches for a landing while a ship lies idle. */
@@ -84,12 +88,20 @@ export function beachesOf(world: World): readonly Beach[] {
 
 const placeOf = (world: World, id: string): Place | undefined => world.places.find((p) => p.id === id);
 const worthOf = (world: World, g: BattleGroup): number => { let n = 0; for (const id of g.members) { const u = world.unitAlive(id); if (u) n += unitValue(u); } return n; };
+/** What the hostile missile launchers known within `r` of `at` are worth: a prize, and no defence. */
+function launchersAt(world: World, f: number, at: V2, r: number): number {
+  let n = 0;
+  for (const u of world.spatial.queryOwners(at.x, at.z, r, hostileMask(world, f))) if (u.hp > 0 && isMissile(u) && world.knows(f, u)) n += unitValue(u);
+  return n;
+}
+/** What is known within `r` of `at` that would fight a landing. */
+const defence = (world: World, f: number, at: V2, r: number): number => enemyNear(world, f, at, r) - launchersAt(world, f, at, r);
 /** What a landing for `at` has to beat: who stands there, and some of those who can soon be there, less what the side's own army keeps busy. */
 function foeAt(world: World, f: number, at: V2): number {
   let own = 0;
   for (const u of world.spatial.queryOwners(at.x, at.z, LANDING.soonM, 1 << f)) if (u.hp > 0 && u.primary && !u.rail) own += unitValue(u);
-  const there = enemyNear(world, f, at, LANDING.goalM);
-  const soon = enemyNear(world, f, at, LANDING.soonM);
+  const there = defence(world, f, at, LANDING.goalM);
+  const soon = defence(world, f, at, LANDING.soonM);
   return Math.max(there * 0.4, there + (soon - there) * LANDING.soonShare - own * LANDING.tieShare);
 }
 const foot = (world: World, f: number): BattleGroup[] => groupsOf(world, f).filter((g) => g.kind === 'infantry');
@@ -174,6 +186,8 @@ function goOn(world: World, f: Faction, g: BattleGroup, d: SeaDuty, own: boolean
     const home = port !== undefined && placeOwner(world, port) === f.id;
     if (g.task?.byPlayer || !home || (!d.byPlayer && (!own || f.besieged || (f.command.homeThreat.alert && !boarded))) || (d.stage === 'port' && !shipsOf(world, f.id).some(isTroopShip) && !navyOf(f).orders.some((o) => o.unitId === 'troop_ship'))) { end(world, g); return; }
     if (d.stage === 'port') return;
+    // (shot to pieces at the quay: it fills up again first)
+    if (g.state === 'spent' && !d.byPlayer) { putBack(world, d); return; }
   }
   const goal = placeOf(world, d.goal);
   if (!goal) { end(world, g); return; }
@@ -198,7 +212,7 @@ function goOn(world: World, f: Faction, g: BattleGroup, d: SeaDuty, own: boolean
   if (g.task?.byPlayer) { end(world, g); return; }
   if (g.state === 'spent') {
     const n = navyOf(f);
-    if (!d.held) n.missed[d.goal] = Math.max(n.missed[d.goal] ?? 0, enemyNear(world, f.id, d.to, LANDING.goalM));
+    if (!d.held) n.missed[d.goal] = Math.max(n.missed[d.goal] ?? 0, defence(world, f.id, d.to, LANDING.goalM));
     end(world, g);
     return;
   }
@@ -249,7 +263,7 @@ function nextPlace(world: World, f: Faction, g: BattleGroup, d: SeaDuty): Place 
     const o = placeOwner(world, p);
     const r = dist(p.pos, d.to);
     if (p.objIdx < 0 || o === f.id || (o >= 0 && !world.isHostile(f.id, o)) || r >= bd || nav.regionFrom(p.pos) !== region) continue;
-    if (enemyNear(world, f.id, p.pos, LANDING.goalM) * LANDING.odds > w || landingsOf(world, f.id).some((q) => q.sea!.goal === p.id)) continue;
+    if (defence(world, f.id, p.pos, LANDING.goalM) * LANDING.odds > w || landingsOf(world, f.id).some((q) => q.sea!.goal === p.id)) continue;
     bd = r;
     best = p;
   }
@@ -277,7 +291,7 @@ function beachFor(world: World, f: number, to: V2): Beach | null {
   for (const b of beachesOf(world)) {
     const r = dist(b.at, to);
     if (r < LANDING.nearM || r > LANDING.farM || never.some((q) => dist(q.pos, b.off) < q.r) || guns.some((q) => dist(q.p, b.off) < q.r)) continue;
-    const s = r + enemyNear(world, f, b.at, LANDING.beachM) * 1.5;
+    const s = r + defence(world, f, b.at, LANDING.beachM) * 1.5;
     if (s < bs && nav.regionFrom(b.at) === region) { bs = s; best = b; }
   }
   return best;
@@ -306,7 +320,7 @@ function goalsOf(world: World, f: Faction): Goal[] {
   for (const p of world.places) {
     if (p.objIdx < 0) continue;
     const o = placeOwner(world, p);
-    const harbour = harbourOf(world, p.id) !== undefined;
+    const harbour = harbourOf(world, p.id) !== null;
     const there = at.filter((g) => g.sea!.goal === p.id);
     if (o === f.id) {
       if (there.length > 0 && there.length < LANDING.through && there.some((g) => g.sea!.held) && !placeContested(world, p) && !byLand(world, f.id, p.pos)) out.push({ p, port: harbour, foe: 0, v: harbour ? 3 : 1 });
@@ -321,7 +335,7 @@ function goalsOf(world: World, f: Faction): Goal[] {
     // (the army is there already)
     if (!help && world.spatial.findOwner(p.pos.x, p.pos.z, LANDING.hereM, 1 << f.id, (u) => u.hp > 0 && u.primary !== null) !== null) continue;
     const foe = Math.max(foeAt(world, f.id, p.pos), (n.missed[p.id] ?? 0) * LANDING.lessonShare);
-    out.push({ p, port: false, foe, v: (help ? 1 : 0) + (o >= 0 ? 1 : 0.6) + (harbour ? 0.8 : 0) - hisM / 6000 - foe / 1500 });
+    out.push({ p, port: false, foe, v: (help ? 1 : 0) + (o >= 0 ? 1 : 0.6) + (harbour ? 0.8 : 0) + (launchersAt(world, f.id, p.pos, LANDING.goalM) > 0 ? LANDING.prizeV : 0) - hisM / 6000 - foe / 1500 });
   }
   return out.sort((a, b) => b.v - a.v);
 }

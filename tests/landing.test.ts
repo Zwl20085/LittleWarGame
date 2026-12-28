@@ -4,7 +4,8 @@ import { CommandBus, type Command, type CommandOutcome } from '../src/sim/comman
 import { groupById, groupOf } from '../src/sim/groups/battleGroups';
 import type { BattleGroup } from '../src/sim/groups/contracts';
 import { beachesOf } from '../src/sim/groups/landing';
-import { launch } from '../src/sim/naval/navalExec';
+import { launch, setTask } from '../src/sim/naval/navalExec';
+import { SEA_LIFT } from '../src/sim/naval/seaLift';
 import { seaWay } from '../src/sim/naval/seaNav';
 import { portsOf } from '../src/sim/naval/seaSupply';
 import { forbidden, harbourOf, navyOf } from '../src/sim/naval/ships';
@@ -115,6 +116,38 @@ describe('a landing', () => {
     expect(g().sea).toBeUndefined();
   }, 60000);
 
+  it('takes them aboard also when the ship has to come in from the roads', () => {
+    const { m, g, beach } = scene();
+    run(m, 60);
+    expect(order(m, { type: 'landing', pos: beach }).ok).toBe(true);
+    run(m, 240, () => g().sea?.stage === 'sail');
+    expect(g().sea?.stage).toBe('sail');
+  }, 90000);
+
+  it('lies off the beach until the fleet has opened fire on who stands there', () => {
+    const { m, ship, g, beach, off } = scene();
+    const w = m.world;
+    expect(order(m, { type: 'landing', pos: beach }).ok).toBe(true);
+    run(m, 250, () => g().sea?.stage === 'sail');
+    const a = Math.atan2(beach.z - off.z, beach.x - off.x);
+    for (let k = 0; k < 10; k++) { const e = w.spawnUnit(1, 'infantry', { x: beach.x + Math.cos(a) * 70 + 8 * (k % 5), z: beach.z + Math.sin(a) * 70 + 8 * Math.floor(k / 5) }); e.manual = { type: 'hold', pos: { ...e.pos } }; }
+    const big = launch(w, w.factions[0], 'battleship', portsOf(w, 0)[0].id)!;
+    Object.assign(big.pos, { x: off.x - Math.cos(a) * 60, z: off.z - Math.sin(a) * 60 });
+    setTask(w, big, { kind: 'hold' }, true);
+    // (her guns are not laid yet: the troop ship waits for them, for a while)
+    big.cooldown1 = 1e6;
+    run(m, 200, () => dist(ship.pos, g().sea!.off) < SEA_LIFT.lieM && ship.speedNow < 0.1);
+    expect(g().sea?.stage).toBe('sail');
+    run(m, 15);
+    expect(ship.speedNow).toBeLessThan(0.1);
+    big.cooldown1 = 0;
+    const t0 = w.time;
+    run(m, 12, () => ship.speedNow > 0.5);
+    expect(big.lastFiredAt).toBeGreaterThanOrEqual(t0);
+    expect(ship.speedNow).toBeGreaterThan(0.5);
+    run(m, 120, () => g().sea?.stage === 'assault');
+    expect(g().sea?.stage).toBe('assault');
+  }, 90000);
   it('sails with destroyers while the battleships are left to their own work', () => {
     const { m, ship, g, beach } = scene();
     const w = m.world;

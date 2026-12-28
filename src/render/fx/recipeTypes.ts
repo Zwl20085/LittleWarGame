@@ -100,8 +100,11 @@ export interface StageSpec {
    * out by size like short smoke. Written as a negative growth exponent in the record.
    */
   readonly nearOnly?: boolean;
-  /** Orange under-light at birth (plume base lit by the fireball). */
+  /** Smoke: how brightly its picture burns at birth (the hot parts of the flipbook glow and go out), and for how long (s, default 1). */
   readonly heat?: number;
+  readonly heatS?: number;
+  /** Stands upright in the view, its foot on the ground (`lift` = where its middle is): a jet of earth, a flame. Else it lies as it falls. */
+  readonly upright?: boolean;
   /** Streak length per m/s (s), or debris thickness (m). */
   readonly aux?: Range;
   /** 0 alpha-blended … 1 additive. */

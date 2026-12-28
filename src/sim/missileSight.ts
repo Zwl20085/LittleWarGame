@@ -1,9 +1,9 @@
 import { missileRound } from './indirectTable';
 import type { FxEvent, Projectile } from './types';
-import type { V2 } from './vec';
+import { dist, type V2 } from './vec';
 import type { World } from './world';
 
-/** Who sees a missile, tactical or ballistic, (docs/SALVO_DESIGN.md 7): an enemy is told nothing of a launch; it is seen only low over the ground, by troops standing near. */
+/** Who sees a missile, tactical or ballistic, (docs/SALVO_DESIGN.md 7): an enemy is told nothing of a launch; it is seen only low over the ground, by troops or ships near by. */
 export const MISSILE_SIGHT = {
   /** Below this height over the ground (m): the last second and a half of its fall, or just off its truck. */
   lowM: 240,
@@ -11,7 +11,8 @@ export const MISSILE_SIGHT = {
   nearM: 300,
 } as const;
 const near = (world: World, f: number, p: V2): boolean =>
-  world.spatial.findOwner(p.x, p.z, MISSILE_SIGHT.nearM, sidesWithSight(world, f), (u) => u.hp > 0) !== null;
+  world.spatial.findOwner(p.x, p.z, MISSILE_SIGHT.nearM, sidesWithSight(world, f), (u) => u.hp > 0) !== null
+  || world.ships.some((u) => u.hp > 0 && (u.owner === f || world.sharesSight(f, u.owner)) && dist(u.pos, p) <= MISSILE_SIGHT.nearM);
 const sidesWithSight = (world: World, f: number): number => world.factions.reduce((m, e) => (e.id === f || world.sharesSight(f, e.id) ? m | (1 << e.id) : m), 0);
 
 /** Is side `f` shown this projectile? Everything but an enemy's missile is. */

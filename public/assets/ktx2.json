@@ -137,13 +137,13 @@
    "stamp": "4375cca60d2d3ba7"
   },
   "fx/fire.png": {
-   "bytes": 594475,
+   "bytes": 729089,
    "codec": "etc1s",
    "flipY": true,
    "kind": "mask",
    "ktx2": "fx/fire.ktx2",
    "layers": 1,
-   "stamp": "09394b1096c168bf"
+   "stamp": "8402fdfa790bbd9d"
   },
   "fx/scorch.png": {
    "bytes": 233699,
@@ -155,22 +155,22 @@
    "stamp": "562a6361b10d9038"
   },
   "fx/smoke_n.png": {
-   "bytes": 332385,
+   "bytes": 1557166,
    "codec": "etc1s",
    "flipY": true,
    "kind": "mask",
    "ktx2": "fx/smoke_n.ktx2",
    "layers": 1,
-   "stamp": "9c8c1e93b3c8887a"
+   "stamp": "887b5fd7aeeef54f"
   },
   "fx/smoke_p.png": {
-   "bytes": 565523,
+   "bytes": 2006876,
    "codec": "etc1s",
    "flipY": true,
    "kind": "mask",
    "ktx2": "fx/smoke_p.ktx2",
    "layers": 1,
-   "stamp": "e893c82ab498c828"
+   "stamp": "123eb0b15b2312b9"
   },
   "ground/photo/ground_albedo.webp": {
    "bytes": 2179983,

@@ -158,7 +158,7 @@ export function runManual(world: World, u: Unit): boolean {
         if (d > u.primary!.range * 0.95) moveTo(world, u, t.pos);
         else {
           stop(u);
-          if (salvoAt(world, u, t.pos) === 'OUT_OF_RANGE') { // (too near, or a crest between them: waiting does not help)
+          if (salvoAt(world, u, t.pos, t) === 'OUT_OF_RANGE') { // (too near, or a crest between them: waiting does not help)
             world.note(u.owner, 'log.barrageDropped', { fail: 'OUT_OF_RANGE', x: Math.round(t.pos.x), z: Math.round(t.pos.z) }, 'warn');
             return finishManual(world, u);
           }

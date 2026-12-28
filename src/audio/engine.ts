@@ -20,8 +20,6 @@ import { VehicleSounds } from './vehicles';
 import { WarMood } from './warMood';
 
 export interface SessionOptions {
-  /** Title-screen spectator battle: cinematic theme, no alerts. */
-  readonly attract: boolean;
   readonly playerId: number;
   readonly spectator: boolean;
 }
@@ -70,11 +68,11 @@ export class AudioSession {
     const t0 = performance.now();
     if (!this.battle) {
       this.battle = new BattleListener(mix, readBridges);
-      this.alerts = new AlertWatcher(mix, this.opts.playerId, this.opts.spectator, !this.opts.attract, w);
+      this.alerts = new AlertWatcher(mix, this.opts.playerId, this.opts.spectator, w);
       this.orders = new OrderSounds(mix);
       this.vehicles = new VehicleSounds(mix);
       this.ambience = new Ambience(mix, pageSeason());
-      this.losses = new LossWatch(mix, this.opts.playerId, !this.opts.attract && !this.opts.spectator);
+      this.losses = new LossWatch(mix, this.opts.playerId, !this.opts.spectator);
     }
     const battle = this.battle;
     battle.update(dt, w, rig, paused, feed, speed);
@@ -108,7 +106,6 @@ export class AudioSession {
   }
 
   private moodState(w: World): MoodState {
-    if (this.opts.attract) return { mode: 'title', outcome: null, battle: false };
     const me = w.factions[this.opts.playerId];
     const fell = !this.opts.spectator && !!me && !me.alive;
     const outcome = w.result ? (this.opts.spectator || w.result.winners.includes(this.opts.playerId) ? 'victory' : 'defeat') : fell ? 'defeat' : null;
@@ -210,6 +207,7 @@ export class AudioEngine {
   /** Start-screen music, driven by its own timer while no match session runs. Safe before the first gesture; idempotent. */
   playMenuTheme(): void {
     this.install();
+    this.current?.dispose(); // (left behind by a match that failed to start)
     this.menu = true;
     this.startMenu();
   }

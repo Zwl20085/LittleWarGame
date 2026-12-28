@@ -3,14 +3,14 @@ import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupById } from '../groups/battleGroups';
-import { SEA_NAV, arrived, halt, nearestWater, sail, topSpeed, type Danger } from './seaNav';
+import { SEA_NAV, arrived, halt, nearestWater, sail, sameSea, topSpeed, type Danger } from './seaNav';
 import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
 import { SQUAD, beat, squadOf, squadWorth } from './squads';
 import { approach } from './seaLink';
 import { equip } from './shipAir';
 import { liftSecond } from './seaLift';
 import { SEA_TRADE, leaveMap, unloadTrade } from './seaTrade';
-import { BATTERY, dived, forbidden, harbourOf, loadsOf, navyOf, seaRange, type ShipTask } from './ships';
+import { BATTERY, dived, forbidden, harbourOf, hullGap, loadsOf, navyOf, seaRange, type ShipTask } from './ships';
 
 /**
  * CARRYING OUT WHAT A SHIP WAS TOLD: fleetPlan.ts (or the player: commands/navy.ts) says what, this file where it sails, when it loads and
@@ -62,7 +62,7 @@ function gathersAt(world: World, t: ShipTask): string | null {
   return d?.stage === 'gather' ? d.from : null;
 }
 
-/** A place to lie off port `id` (its roads): the ships there side by side. */
+/** A place to lie off port `id` (its roads): the ships there side by side, clear of the berth. */
 function roads(world: World, u: Unit, id: string): V2 | null {
   const h = harbourOf(world, id);
   if (!h) return null;
@@ -71,7 +71,7 @@ function roads(world: World, u: Unit, id: string): V2 | null {
   const a = headingTo(h.quay, h.exit);
   const out = 70 + 75 * (k % 3);
   const side = (k % 2 ? 1 : -1) * 80 * Math.ceil(k / 2);
-  return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24);
+  return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24, (q) => dist(q, h.berth) > NAVAL_EXEC.berthM + 40);
 }
 
 /** The port at whose berth ship `u` wants to lie (null: at none). */
@@ -89,7 +89,8 @@ function berthFree(world: World, u: Unit, id: string): boolean {
   const h = harbourOf(world, id)!;
   for (const o of world.ships) {
     if (o === u || o.hp <= 0) continue;
-    if (dist(o.pos, h.berth) < NAVAL_EXEC.berthM + 20) return false;
+    // (one with nothing to do there makes way for a ship with troops)
+    if (dist(o.pos, h.berth) < NAVAL_EXEC.berthM + 20 && !(turnAt(u) < 0 && o.owner === u.owner && waitsAt(world, o) !== id)) return false;
     if (o.owner !== u.owner || !o.ship || waitsAt(world, o) !== id) continue;
     const his = turnAt(o);
     const mine = turnAt(u);
@@ -118,6 +119,10 @@ export function launch(world: World, f: Faction, type: string, id: string, quiet
   const at = nearestWater(world, h.berth, 200) ?? h.berth;
   const u = launchAt(world, f, type, at, { x: at.x + h.exit.x - h.quay.x, z: at.z + h.exit.z - h.quay.z });
   setTask(world, u, { kind: 'port', place: id });
+  // (another lies at the berth, or the first of them all come out together: in the roads, where no ship lies)
+  const lies = (p: V2): boolean => world.ships.some((o) => o !== u && o.hp > 0 && hullGap(u, p, u.heading, o, o.pos, SEA_NAV.hullM) !== null);
+  const off = quiet || lies(at) ? nearestWater(world, roads(world, u, id) ?? at, 500, 24, (q) => sameSea(world, at, q) && !lies(q)) : null;
+  if (off) { u.pos.x = u.prev.x = off.x; u.pos.z = u.prev.z = off.z; }
   equip(world, u);
   f.producedUnits++;
   if (!quiet) world.note(f.id, 'log.shipLaunched', { unit: type, x: Math.round(at.x), z: Math.round(at.z) }, 'info');
