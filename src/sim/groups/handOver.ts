@@ -11,7 +11,8 @@ import type { World } from '../world';
  *   GOING BACK TOGETHER   two or more groups that hold and are to hold farther back go by bounds of groups: every second one along
  *                         the line goes, the others stand and cover. When those who went STAND, the others go, past them, one
  *                         bound (FORCE.fallbackM) farther; and so on until all are where the plan wants them.
- *   RELIEF IN PLACE       a group that the plan replaces on its stretch by another leaves when that one STANDS on it.
+ *   RELIEF IN PLACE       a group that the plan replaces on its stretch by another leaves when that one STANDS on it. Not one that is called to an attack: the plan
+ *                         has counted what the line is left with, and the attack waited minutes for it.
  *
  * Both wait for events, never for a time. Nobody waits who is turned or outweighed (the executor takes him back of himself), cut,
  * spent, or not yet on the ground he was told to hold; two groups that relieve each other both go. Pure but for PlanMemory.back, which is plain data.
@@ -125,7 +126,7 @@ function relieve(groups: Groups, tasks: Tasks, m: PlanMemory, isTask: (g: Battle
   const waits = new Map<BattleGroup, BattleGroup[]>();
   for (const g of groups) {
     const t = tasks.get(g.id);
-    if (!t || !g.task || g.task.byPlayer || !HOLDS.has(g.task.kind) || isTask(g, t.id) || loose(g) || !onGround(g) || m.back?.half[g.id] !== undefined) continue;
+    if (!t || t.kind === 'attack' || t.kind === 'exploit' || !g.task || g.task.byPlayer || !HOLDS.has(g.task.kind) || isTask(g, t.id) || loose(g) || !onGround(g) || m.back?.half[g.id] !== undefined) continue;
     const next = groups.filter((r) => { const tr = r === g ? undefined : tasks.get(r.id); return !!tr && !r.task?.byPlayer && !loose(r) && HOLDS.has(tr.kind) && covers(tr.area, g.task!.area); });
     if (next.length === 0 || next.some((r) => isTask(r, tasks.get(r.id)!.id) && (r.state === 'ready' || r.state === 'engaged') && toSeg(r.centre, tasks.get(r.id)!.area) <= Math.max(FORCE.besideM, tasks.get(r.id)!.area.depthM))) continue;
     waits.set(g, next);

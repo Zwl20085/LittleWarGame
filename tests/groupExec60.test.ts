@@ -1221,6 +1221,23 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(groupPhase(q.g)).toBe('assault');
   });
 
+  it('an assault that stands on its ground takes the place itself while enemies are known elsewhere on that ground, not while one stands at the place', () => {
+    const s = scene({ infantry: 6 }, { x: 0, z: 0 });
+    s.view = { ...s.view, time: 0, member: s.view.member, prize: () => ({ pos: { x: 400, z: 0 }, r: 40 }) };
+    s.g.task = { ...task('attack', { a: { x: 400, z: -50 }, b: { x: 400, z: 50 }, depthM: 250 }), go: true };
+    s.enemy.push({ at: { x: 620, z: 0 }, value: 100 });
+    look(s);
+    // (they stand about the place, short of the far edge of the ground, which is where they go)
+    for (const m of s.ms.values()) m.pos = { x: 440, z: m.pos.z };
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    const takers = (): number => [...tasks(s).values()].filter((t) => t.purpose === 'take' && t.area.depthM === 40 && Math.abs(t.area.a.x - 400) < 1).length;
+    expect(takers()).toBeGreaterThanOrEqual(2);
+    s.enemy.push({ at: { x: 410, z: 0 }, value: 100 });
+    look(s);
+    expect(takers()).toBe(0);
+  });
+
   it('engineers of a take stay where the group set out until the place is ours, then follow; those of a pin stay behind the row of fire', () => {
     const s = scene({ infantry: 4, engineer: 1 }, { x: 0, z: 0 });
     let ours = false;

@@ -25,6 +25,7 @@ import type { World } from '../world';
 import { coreFull, groupOf, groupsOf, isBattery } from './battleGroups';
 import type { BattleGroup, GroupTask } from './contracts';
 import { inArea } from './groupExec';
+import { openCircles } from './prepPlan';
 
 /**
  * THE ROCKET BATTERIES AND THE MISSILE TRUCKS (docs/SALVO_DESIGN.md): the one answer to where they stand and what they fire at. A salvo
@@ -112,6 +113,8 @@ export const SALVO = {
   /** What stands within mainM of where our main attack enters, or of the ground it is to open, is worth mainMul to it: the way is shot open there first. */
   mainM: 260,
   mainMul: 1.6,
+  /** In the circles of our attack's covering fire a salvo is fired for this share of the gain it must bring elsewhere. */
+  coverGain: 0.5,
   binM: 80,
   /** So many of the squares in range are tried for a clear way up to them. */
   binsTried: 5,
@@ -415,6 +418,9 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     if (by !== null) held.add(by); else if (b.asks.includes(a)) open.push(a);
   }
   const auto = fireBoard(f).auto;
+  // (the missile waits for nobody and is kept for nobody: it takes the densest crowd by itself)
+  const cover = arm === 'missile' ? [] : openCircles(f);
+  const inCover = cover.length > 0 ? ms.filter((m) => cover.some((c) => dist(m.pos, c.at) <= c.r + row.fullM)) : [];
   // (not one that is kept for the player)
   const free = (g: BattleGroup): boolean => { const u = menOf(world, g)[0]; return !held.has(g.id) && !(u && open.some((a) => laysOn(world, arm, u, u.pos, a.at) || laysOn(world, arm, u, b.by[g.id]?.spot ?? u.pos, a.at))); };
   const sea = arm === 'tactical' && auto && world.ships.length > 0 ? seaMark(world, f, b, gs.filter(free)) : null;
@@ -441,7 +447,8 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     t.idle = undefined;
     const guard = sea !== null && sea.guards.includes(g);
     if (t.out && auto && !asked && !(guard && sea.now.includes(g))) { // (one that is laid on a ship waits for the others)
-      if (fireBest(world, f, arm, b, g, us, ms)) continue;
+      // (THE COVERING FIRE OF OUR ATTACK, prepPlan.ts, before any other crowd; there half of what a salvo costs is enough, for the attack takes the rest)
+      if ((inCover.length > 0 && fireBest(world, f, arm, b, g, us, inCover, SALVO.coverGain)) || fireBest(world, f, arm, b, g, us, ms)) continue;
       if (ours.some(ready)) t.idle = true;
     }
     // (nobody can get there: another place)
@@ -575,19 +582,19 @@ const GOING: ReadonlySet<GroupTask['kind']> = new Set(['attack', 'exploit', 'bre
 const taking = (world: World, f: number, p: V2): boolean => world.places.some((x) => dist(x.pos, p) <= SALVO.townM) && groupsOf(world, f).some((g) => g.task && GOING.has(g.task.kind) && g.task.go !== false && inArea(p, g.task.area));
 
 /** The HQ's: the crowd that is worth most of those in range, if it is worth a salvo. */
-function fireBest(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, g: BattleGroup, all: readonly Unit[], ms: readonly Mark[]): boolean {
+function fireBest(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, g: BattleGroup, all: readonly Unit[], ms: readonly Mark[], share = 1): boolean {
   const us = all.filter((u) => !u.manual);
   const able = us.filter(ready);
   if (able.length === 0 || able.length < us.length * SALVO.readyShare) return false;
-  const p = bestAim(world, f, arm, b, able, middle(able), ms, (q) => shooters(world, us, q).length > 0);
+  const p = bestAim(world, f, arm, b, able, middle(able), ms, (q) => shooters(world, us, q).length > 0, share);
   if (!p) return false;
   fire(world, arm, b, g, shooters(world, us, p), p, ARMS[arm].spreadM, false, f.id);
   return true;
 }
 /** Where launchers `us` would fire from `from` now; `can`: is there a way up to it? */
-function bestAim(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, us: readonly Unit[], from: V2, ms: readonly Mark[], can: (p: V2) => boolean): V2 | null {
+function bestAim(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, us: readonly Unit[], from: V2, ms: readonly Mark[], can: (p: V2) => boolean, share = 1): V2 | null {
   const row = ARMS[arm];
-  const price = us.reduce((n, u) => n + u.ammo, 0) * loadPrice(arm) * row.minGain;
+  const price = us.reduce((n, u) => n + u.ammo, 0) * loadPrice(arm) * row.minGain * share;
   const near = ms.filter((m) => inRange(world, arm, from, m.pos));
   const tries: { p: V2; v: number }[] = [];
   for (const m of near) {

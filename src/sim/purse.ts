@@ -14,6 +14,8 @@ import type { World } from './world';
 export const freeP = (f: Faction): number => Math.max(0, f.p - (f.saving?.p ?? 0));
 export const freeM = (f: Faction): number => Math.max(0, f.m - (f.saving?.m ?? 0));
 
+/** The railway guns' share of what the unit that is saved for leaves of the income, while one is missing: a gun comes when its time has come, and the army is made up meanwhile. */
+export const RAIL_SHARE = 0.2;
 /** The fleet's share of what units and research leave of the income, while it saves for a ship. */
 export const FLEET_SHARE = 0.3;
 /** The aircraft's share of what the fleet leaves, while there is one to buy or to refit. */
@@ -24,11 +26,11 @@ export const TRADE_SHARE = 0.8;
 export const HIS_SHIP_SHARE = 0.5;
 
 /** Who sets income aside, in the order of precedence; supply is bought as it goes and comes before them. */
-type Saver = 'unit' | 'research' | 'navy' | 'air' | 'building';
+type Saver = 'unit' | 'rail' | 'research' | 'navy' | 'air' | 'building';
 
 /**
  * P and M that `who` may set aside this second. Each takes its share of what those before it LEAVE of the income (supply, the unit
- * that is saved for, research, the next ship, aircraft, buildings), so all of them together never ask for more than there is and the cheap units always
+ * that is saved for, the next railway gun, research, the next ship, aircraft, buildings), so all of them together never ask for more than there is and the cheap units always
  * have a part. `share`: of a building (econai.ts: it goes by the appetite) ; the fleet's is FLEET_SHARE, or HIS_SHIP_SHARE of the whole, before all others, for a ship the player has ordered.
  */
 export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: number; m: number } {
@@ -50,6 +52,10 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   if (who === 'unit') return unit;
   left.p -= unit.p;
   left.m -= unit.m;
+  const rail = f.railFund.want ? RAIL_SHARE : 0;
+  if (who === 'rail') return { p: left.p * rail, m: left.m * rail };
+  left.p *= 1 - rail;
+  left.m *= 1 - rail;
   const r = world.data.rules.upgrades?.ai.fund_share ?? 0;
   if (who === 'research') return { p: left.p * r, m: left.m * r };
   const waits = f.upgrades.want && !f.upgrades.research ? 1 - r : 1;

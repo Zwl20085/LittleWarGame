@@ -50,36 +50,17 @@ export function defSpots(world: World, f: Faction, b: Pick<FireBoard, 'batteries
   return places(world, f, b, bins, FIRE.massWorth, FIRE.prepSpots);
 }
 
-// ---------------------------------------------------------------- preparation and rolling barrage
+// ---------------------------------------------------------------- the covering fire of an attack
 
-/**
- * What a preparation is laid on: THE PLACE TO BE TAKEN, not a mass on the road. Enemy foot and guns that stand (dug in, in
- * houses, in line) round the objective, then those on the way to it, and the enemy's works there, which are on everybody's map.
- */
-export function prepSpots(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, pts: readonly V2[]): V2[] {
+/** What battery `b` lays its rounds on in a circle of the covering fire (groups/prepPlan.ts): where his foot and guns stand in it, most first. */
+export function circleSpots(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, c: V2, r: number): V2[] {
   const bins = new Map<number, Bin>();
-  const seen = new Set<number>();
-  const goal = pts[pts.length - 1];
-  const add = (c: V2, r: number, mul: number): void => {
-    for (const u of world.spatial.queryOwners(c.x, c.z, r, hostileMask(world, f.id), SC_AIM)) {
-      if (u.hp <= 0 || seen.has(u.id) || u.moving || u.def.kind === 'vehicle' || steadyWorth(u) === 0) continue;
-      const at = placeOf(world, f.id, u);
-      if (!at || dist(at, c) > r) continue;
-      seen.add(u.id);
-      put(bins, at, mul);
-    }
-    for (const w of world.forts) {
-      if (seen.has(-1 - w.id) || w.kind === 'pontoon' || w.progress < 1 || !world.isHostile(f.id, w.owner) || dist(w.pos, c) > r) continue;
-      seen.add(-1 - w.id);
-      put(bins, w.pos, mul * FIRE.prepWorkWorth);
-    }
-  };
-  add(goal, FIRE.prepPlaceM, FIRE.prepPlaceMul);
-  for (let i = 1; i < pts.length; i++) {
-    const n = Math.max(1, Math.ceil(dist(pts[i - 1], pts[i]) / FIRE.prepNearM));
-    for (let k = 0; k <= n; k++) add({ x: pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * k) / n, z: pts[i - 1].z + ((pts[i].z - pts[i - 1].z) * k) / n }, FIRE.prepNearM, 1);
+  for (const u of world.spatial.queryOwners(c.x, c.z, r, hostileMask(world, f.id), SC_AIM)) {
+    if (u.hp <= 0 || u.moving || u.def.kind === 'vehicle' || steadyWorth(u) === 0) continue;
+    const at = placeOf(world, f.id, u);
+    if (at && dist(at, c) <= r) put(bins, at, 1);
   }
-  return places(world, f, b, bins, FIRE.prepWorth, FIRE.prepSpots);
+  return places(world, f, b, bins, FIRE.pointWorth, FIRE.prepSpots);
 }
 
 // ---------------------------------------------------------------- counter-battery and interdiction
