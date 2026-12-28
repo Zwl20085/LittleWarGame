@@ -669,7 +669,22 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       if (b === null || b <= 0 || b > FORCE_IN.entryM) continue;
       n++; v += r.v; x += r.p!.x * r.v; z += r.p!.z * r.v;
     }
-    if (n < BODY_UNITS) return;
+    if (n < BODY_UNITS) {
+      // (nobody stands there: the nearest place of his before it, for a side that presses; his capital is a siege, not this)
+      if (!style.press || abroad(i)) return;
+      let near: BodyBefore | null = null;
+      let least = FORCE.pressM;
+      for (const o of goals) {
+        if (o.owner < 0 || ofCapital(o.pos)) continue;
+        const from = toOn(o.pos, areas[i]);
+        const d = dist(from, o.pos);
+        if (d >= least || (o.pos.x - from.x) * Math.cos(s.facing) + (o.pos.z - from.z) * Math.sin(s.facing) <= 0) continue;
+        least = d;
+        near = { stretch: ids[i], from, pos: { ...o.pos }, place: world.objectives.indexOf(o) };
+      }
+      if (near) before.push(near);
+      return;
+    }
     const ground = { x: x / v, z: z / v };
     const c = toOn(ground, areas[i]);
     before.push({ stretch: ids[i], from: c, pos: ground });
@@ -929,7 +944,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     options: offered,
     blocks: (id) => blocks.get(id)?.() ?? 0,
     takes: line ? takes.filter((t) => insideLine(line, hq, t.pos)) : takes,
-    entered: ground, relief, before, stands: onAxis,
+    entered: ground, relief, before, stands: onAxis, hisPlace: (id) => world.objectives[id].owner >= 0 && world.isHostile(f.id, world.objectives[id].owner),
     noAttack: lead.kind === 'defend' || lead.kind === 'fortify' || lead.kind === 'contract',
     prefer: means(order && orderLeg ? { option: orderLeg.id, ...(lead.forced ? { force: true } : {}) } : directivePrefer(lead, offered, stretches)),
     goal,

@@ -575,6 +575,23 @@ describe('the force plan: the line strikes too', () => {
     expect(out(step(input(groups, st, [], { now: 20, noAttack: true, ...before }), m))).toEqual([]);
     expect(out(step(input(groups, st, [], { now: 25, ...before }), m)).length).toBeGreaterThan(0);
   });
+  it('the stronger side by far (press) goes for his next place where nobody stands, with who is spared from anywhere, until it is ours; without that, or in a stance of defence, not', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    let his = true;
+    const before = { before: [{ stretch: 3, from: { x: 0, z: 1400 }, pos: { x: 700, z: 1400 }, place: 9 }, { stretch: 4, from: { x: 0, z: 1800 }, pos: { x: 700, z: 1500 }, place: 10 }], stands: () => 0, hisPlace: () => his };
+    const groups = [...line(6), grp(7, -300, 200), grp(8, -300, 300)];
+    const out = (p: ReturnType<typeof step>): number[] => [...p.why].filter(([, w]) => w === 'plan.sally').map(([g]) => g);
+    const run = (style: { ratio: number; reserve: number; press?: boolean }, over: Partial<PlanInput> = {}) => { const m = newPlanMemory(); step(input(groups, st, [], { style }), m); return { m, n: out(step(input(groups, st, [], { now: 5, style, ...before, ...over }), m)).length }; };
+    expect(run({ ratio: 1, reserve: 1 }).n).toBe(0);
+    expect(run({ ratio: 1, reserve: 1, press: true }, { noAttack: true }).n).toBe(0);
+    const { m, n } = run({ ratio: 1, reserve: 1, press: true });
+    expect(n).toBeGreaterThan(0);
+    expect(Object.keys(m.sallies!)).toEqual(['3']); // (the other place lies beside it: one body for both)
+    // (begun it goes on, the stronger by far or not, until the place is ours)
+    expect(out(step(input(groups, st, [], { now: 10, style: { ratio: 1, reserve: 1 }, ...before }), m)).length).toBe(n);
+    his = false;
+    expect(out(step(input(groups, st, [], { now: 15, style: { ratio: 1, reserve: 1 }, ...before }), m))).toEqual([]);
+  });
   it('stopped once, it gathers more for the next try, and tries whenever he is weaker than then', () => {
     for (const foe2 of [0.5 * W, 0.4 * W, 0.3 * W, 0.2 * W]) {
       const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
@@ -1005,19 +1022,6 @@ describe('the force plan: the reserve and the general attack', () => {
     const going = (p: typeof all): number => [...p.tasks.values()].filter((t) => t.kind === 'attack' || t.kind === 'exploit').length;
     expect(going(all)).toBeGreaterThan(going(plain));
     expect(going(all)).toBeGreaterThanOrEqual(12);
-  });
-  it('the template says how much of it goes with the effort of its own accord (mass), but not while he is in our ground', () => {
-    const groups = line(6, 1, 12);
-    const run = (mass: number, st = S()) => { const m = newPlanMemory(); const o = { style: { ratio: 1, reserve: 1, mass } }; step(input(groups, st, [single(1, 2, 2 * W)], o), m); return { p: step(input(groups, st, [single(1, 2, 2 * W)], { ...o, now: 1 }), m), m }; };
-    const first = (r: ReturnType<typeof run>): number => r.m.op!.first!.flat().length;
-    const [none, half, all] = [run(0), run(0.6), run(1)];
-    expect(none.p.reserve.length).toBeGreaterThan(0);
-    expect(half.p.reserve.length + all.p.reserve.length).toBe(0);
-    expect(first(half)).toBeGreaterThan(first(none));
-    expect(first(all)).toBeGreaterThan(first(half));
-    const hurt = run(1, S().map((s) => (s.id === 5 ? { ...s, threat: 3 as const, attacked: true, enemy: W / 2, hold: W / 2 } : s)));
-    if (hurt.m.op) expect(first(hurt)).toBeLessThan(first(all));
-    expect(hurt.m.op?.general).toBeUndefined();
   });
   it('… and an effort under way there gets everybody by the order; repeated, taken back or repeated again, the order moves nobody', () => {
     const groups = line(6, 1, 12);
