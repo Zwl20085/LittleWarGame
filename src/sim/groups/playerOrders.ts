@@ -255,7 +255,7 @@ export function manLine6(world: World, f: Faction, line: DrawnLine): number {
   let len = 0;
   for (let i = 0; i + 1 < pts.length; i++) len += d2(pts[i], pts[i + 1]);
   const level = taskLevel(line.level);
-  const free = groupsOf(world, f.id).filter((g) => g.kind === 'infantry' && freeFor(f, g, level))
+  const free = groupsOf(world, f.id).filter((g) => g.kind === 'infantry' && !(g.sea && g.sea.stage !== 'port') && freeFor(f, g, level))
     .map((g) => ({ g, d: distToLine(g.centre, pts) })).sort((a, b) => a.d - b.d || a.g.id - b.g.id);
   const n = Math.max(1, Math.ceil(len / groupLineM()));
   // (near it: within the reach of an arrow's tail; when nobody is, the nearest one comes)

@@ -282,7 +282,7 @@ export function neediest(list: readonly BattleGroup[], kind: GroupKind, slot: st
   let best: BattleGroup | null = null;
   let top = -Infinity;
   for (const g of list) {
-    if (g.kind !== kind || g.state === 'cut') continue; // (who is cut off cannot be reached)
+    if (g.kind !== kind || g.state === 'cut' || (g.sea && g.sea.stage !== 'port' && g.sea.stage !== 'gather')) continue; // (who is cut off, or over the sea, cannot be reached)
     const gap = (est - (g.have[slot] ?? 0)) / Math.max(1, est);
     // (a core unit goes only where its slot is short; an attached weapon goes over an establishment only when every group has its own)
     if (gap <= 0 && GROUPS.core[kind].includes(slot)) continue;
@@ -299,7 +299,7 @@ export function groupFor(list: readonly BattleGroup[], id: string, kind: GroupKi
   return r ?? neediest(list, kind, slot, at);
 }
 
-/** Take `units` of side `f` out of their groups into `to`, or into a new group of `kind` (raiders.ts: nobody else moves units between groups that live). */
+/** Take `units` of side `f` out of their groups into `to`, or into a new group of `kind` (raiders.ts, and seaLift.ts for those a ship leaves behind: nobody else moves units between groups that live). */
 export function regroup(world: World, f: Faction, units: readonly Unit[], kind: GroupKind, to?: BattleGroup): BattleGroup {
   const reg = registerOf(f);
   const ids = new Set(units.map((u) => u.id));
@@ -372,11 +372,11 @@ export function thinkGroups(world: World, f: Faction): void {
     // (… and TWO THAT BOTH REFIT become one: neither is planned with, together they may be)
     const refits = f.forcePlan?.refit ?? {};
     const remnant = coreHave(t) < coreFull(t.kind) * GROUPS.mergeBelow;
-    if (t.kind === 'guard' || t.kind === 'raiders' || t.members.length === 0 || (!remnant && !refits[t.id])) continue;
+    if (t.kind === 'guard' || t.kind === 'raiders' || t.sea || t.members.length === 0 || (!remnant && !refits[t.id])) continue;
     let into: BattleGroup | null = null;
     let near = GROUPS.reachM;
     for (const o of reg.list) {
-      if (o === t || o.members.length === 0 || o.kind !== t.kind || (!remnant && !refits[o.id]) || !mayMerge(reg, o, t) || coreHave(o) + coreHave(t) > coreFull(t.kind) * GROUPS.mergeRoom) continue;
+      if (o === t || o.sea || o.members.length === 0 || o.kind !== t.kind || (!remnant && !refits[o.id]) || !mayMerge(reg, o, t) || coreHave(o) + coreHave(t) > coreFull(t.kind) * GROUPS.mergeRoom) continue;
       const dist = d2(o.centre, t.centre);
       if (dist < near || (dist === near && into !== null && o.id < into.id)) { near = dist; into = o; }
     }
@@ -451,7 +451,7 @@ export function groupsHash(world: World, mix: (v: number) => void): void {
       mix(t ? t.id * 64 + t.revision : -1); mix(g.refill);
       if (t) { str(t.kind); mix(t.level); mix(t.byPlayer ? 1 : 0); mix(t.opId ?? -1); pt(t.area.a); pt(t.area.b); }
       // the layers above and below the register: what the group reports, where its executor is, who leads it, whose command it is under
-      str(g.state); str(g.reason); mix(Math.round(g.stateAt * 100)); pt(g.centre); mix(Math.round(g.strength * 1000)); mix(g.commanderId ?? -1);
+      str(g.sea?.stage); str(g.state); str(g.reason); mix(Math.round(g.stateAt * 100)); pt(g.centre); mix(Math.round(g.strength * 1000)); mix(g.commanderId ?? -1);
       str(g.exec?.phase); mix(g.exec ? g.exec.taskId * 64 + g.exec.revision : -1); mix(g.exec?.leg ?? -1);
       const b = reg.bound?.[g.id];
       mix(b ? b.id * 8 + b.level * 2 + (b.kind === 'arrow' ? 1 : 0) : -1);

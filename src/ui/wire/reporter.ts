@@ -69,7 +69,7 @@ export const WIRE = {
 type Arm = 'foot' | 'engineer' | 'recon' | 'mg' | 'at' | 'mortar' | 'howitzer' | 'salvo' | 'aa' | 'tank' | 'truck' | 'commander' | 'warship' | 'hauler' | 'other';
 const ARMS: Readonly<Record<string, Arm>> = {
   infantry: 'foot', motor_inf: 'foot', engineer: 'engineer', recon: 'recon', mg: 'mg', at_gun: 'at', mortar: 'mortar', howitzer: 'howitzer', salvo_launcher: 'salvo',
-  aa_gun: 'aa', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank', supply_truck: 'truck', commander: 'commander', supply_ship: 'hauler',
+  aa_gun: 'aa', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank', supply_truck: 'truck', commander: 'commander', supply_ship: 'hauler', troop_ship: 'hauler',
 };
 /** The arm of a type; one this list does not know speaks only for itself (a warship excepted). */
 export const armOf = (u: Pick<Unit, 'def' | 'primary'>): Arm => ARMS[u.def.id] ?? (u.def.role === 'ship' ? (u.primary ? 'warship' : 'hauler') : 'other');

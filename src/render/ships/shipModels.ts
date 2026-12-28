@@ -332,6 +332,64 @@ function battleship(): Omit<ShipModel, 'far'> {
   };
 }
 
+/** A troop ship: a tall slab of cabins amidships, landing craft slung in davits all along both sides and more of them on the hatches. */
+function troopShip(): Omit<ShipModel, 'far'> {
+  const f: Form = { L: 84, B: 13, bow: 8, mid: 5, stern: 5.6, fine: 0.26, full: 0.22, transom: 0.5 };
+  const k = new Kit();
+  hull(k, f);
+  const d = sheer(f, 0.5);
+  house(k, 34, 3, 9.6, -1, d + 1.3, C.house);
+  house(k, 26, 2.7, 8.6, -1, d + 4.1, C.house);
+  house(k, 8, 2.6, 8.4, 9, d + 6.7, C.light);
+  house(k, 5.6, 2.3, 9.4, 9.6, d + 9.1, C.house);
+  k.box(0.2, 0.9, 8, 12.45, d + 9.5, 0, C.glass);
+  funnel(k, -2, d + 5.4, 7, 1.9);
+  for (const x of [24, -25]) {
+    mast(k, x, sheer(f, x / f.L + 0.5) - 0.2, 14);
+    for (const r of [1, -1]) k.rod(0.18, 9, 5, x + r * 4, d + 5.6, 0, C.dark);
+  }
+  // Her craft: three to a side in the davits, one on each hatch.
+  const craft = (x: number, y: number, z: number): void => { k.box(9.4, 1.5, 2.9, x, y, z, C.steel); k.box(7.4, 0.3, 2.2, x - 0.4, y + 0.72, z, C.dark); k.box(0.3, 1.9, 2.9, x + 4.8, y + 0.2, z, C.light); };
+  for (const s of [1, -1]) for (const x of [11.5, 0, -11.5]) {
+    craft(x, d + 3.6, s * 6.3);
+    if (fine) for (const e of [3.4, -3.4]) { k.box(0.3, 4.2, 0.3, x + e, d + 3.4, s * 4.75, C.dark); k.box(0.3, 0.3, 2, x + e, d + 5.5, s * 5.6, C.dark); }
+  }
+  for (const x of [28.5, 19.4, -20, -29.6]) { const y = sheer(f, x / f.L + 0.5); k.box(8, 0.9, 7, x, y + 0.2, 0, C.steel); craft(x, y + 1.5, 0); }
+  for (const s of [1, -1]) { vent(k, -8, d + 5.4, s * 2.6); vent(k, 4, d + 5.4, s * 2.6, 1.2); raft(k, -11, d + 5.7, s * 2.8); raft(k, -14.4, d + 3, s * 2.6); }
+  anchors(k, f, 37);
+  aaGun(k, 34.4, sheer(f, 0.91) - 0.1, 0);
+  aaGun(k, -36, sheer(f, 0.07) - 0.1, 0);
+  for (const s of [1, -1]) aaGun(k, -13, d + 5.4, s * 2.8);
+  rails(k, f, 0.05, 0.78);
+  const b = new Kit();
+  b.cyl(2.03, 2.06, 1.7, 14, -2.6, d + 10, 0, C.white, 0, 0, 0, 0.12);
+  b.box(4.6, 0.12, 4.6, 36.4, sheer(f, 0.93) + 0.02, 0, C.white);
+  return { hull: k.build(), turret: null, mounts: [], band: b.build(), funnels: [{ x: -2.9, y: d + 13 }], lengthM: f.L, beamM: f.B };
+}
+
+/** A landing craft with what it carries: a squad, helmet by helmet, or a vehicle under canvas; and the panel in the side's colour at its stern. */
+export function landingCraft(): { foot: THREE.BufferGeometry; wheels: THREE.BufferGeometry; band: THREE.BufferGeometry } {
+  const shell = (): Kit => {
+    const k = new Kit();
+    // (the floor lies above the foam she makes)
+    k.box(11.4, 1.1, 3.6, 0.1, 0.55, 0, C.dark);
+    for (const s of [1, -1]) { k.box(11.6, 1.9, 0.3, 0.2, 0.9, s * 1.9, C.steel); k.box(11.6, 0.18, 0.5, 0.2, 1.9, s * 1.9, C.hull); }
+    // the ramp, leaning forward, and the engine box with the man at the wheel
+    k.box(0.3, 2.5, 3.6, 6.2, 1.2, 0, C.hull, 0, 0, 0, -0.3);
+    k.box(2.6, 1.5, 3.5, -4.4, 1.1, 0, C.hull);
+    k.box(1.2, 1.1, 1.2, -4, 2.3, 0.8, C.house);
+    k.geo(sphereGeo(0.3, 8, 6), trs(-4.9, 2.4, -0.6), C.cargo);
+    return k;
+  };
+  const a = shell();
+  for (let i = 0; i < 5; i++) for (const z of [-1.1, 0, 1.1]) { const x = 3.9 - i * 1.4 + (z === 0 ? 0.4 : 0); a.box(0.5, 0.9, 0.6, x, 1.5, z, C.canvas); a.geo(sphereGeo(0.32, 8, 6), trs(x, 2.15, z), C.cargo); }
+  const b = shell();
+  b.box(6, 1.4, 2.6, 1.2, 1.8, 0, C.cargo); b.box(3, 1, 2, 0.6, 2.9, 0, C.canvas); b.rod(0.12, 3.4, 6, 3.6, 2.9, 0, C.dark);
+  const c = new Kit();
+  c.box(0.2, 0.9, 2.6, -5.8, 1.5, 0, C.white); c.box(1.4, 0.1, 1.4, -5, 1.9, -0.7, C.white);
+  return { foot: a.build(), wheels: b.build(), band: c.build() };
+}
+
 /** The gun of a port's battery on its concrete ring. */
 export function coastalGun(): { base: THREE.BufferGeometry; gun: THREE.BufferGeometry } {
   const concrete = new THREE.Color('#a19c8c');
@@ -363,7 +421,7 @@ export function homeGun(): { base: THREE.BufferGeometry; gun: THREE.BufferGeomet
   return { base: b.build(), gun: gunHouse(9.4, 7.4, 3.8, 1, 0.46, 14) };
 }
 
-const BUILD: Readonly<Record<string, () => Omit<ShipModel, 'far'>>> = { battleship, destroyer, merchant_ship: merchantShip, supply_ship: supplyShip };
+const BUILD: Readonly<Record<string, () => Omit<ShipModel, 'far'>>> = { battleship, destroyer, merchant_ship: merchantShip, supply_ship: supplyShip, troop_ship: troopShip };
 const cache = new Map<string, ShipModel>();
 export function shipModel(id: string): ShipModel {
   let m = cache.get(id);

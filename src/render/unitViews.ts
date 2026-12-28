@@ -509,8 +509,8 @@ export class UnitViews implements ViewHost {
       let v = this.views.get(u.id);
       if (!v) v = this.create(u);
       v.seen = frame;
-      // 3.0: units aboard a train are hidden (the train is drawn by railField.ts).
-      v.visible = !(fogOn && !w.shown(playerId, u)) && u.rail?.stage !== 'aboard';
+      // 3.0: units aboard a train are hidden (the train is drawn by railField.ts), those in landing craft too (ships/shipViews.ts).
+      v.visible = !(fogOn && !w.shown(playerId, u)) && u.rail?.stage !== 'aboard' && u.rail?.stage !== 'craft';
       v.x = u.prev.x + (u.pos.x - u.prev.x) * alpha;
       v.z = u.prev.z + (u.pos.z - u.prev.z) * alpha;
       interpolateFacing(v, u, alpha, dt, w.tick);

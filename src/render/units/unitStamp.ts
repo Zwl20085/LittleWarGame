@@ -58,7 +58,7 @@ export function stampUnit(v: UnitView, u: Unit, w: World, f: StampFrame, level: 
   out[16] = MORALE[u.moraleState] ?? 9; out[17] = u.lastFiredAt > w.time - FIRING_S ? 1 + Math.floor(w.time / FIRE_TURN.s) : 0; // whose turn it is to shoot
   out[18] = (u.behavior === 'hold' ? 1 : 0) + (u.launcher ? 2 : 0); out[19] = u.buildTargetId ?? -1;
   out[20] = SETUP[u.setup] ?? 9; out[21] = u.setupTimer; out[22] = u.upg;
-  out[23] = u.mounted ? 1 : 0; out[24] = u.ridingTankId ?? -1; out[25] = u.rail?.stage === 'aboard' ? 1 : 0;
+  out[23] = u.mounted ? 1 : 0; out[24] = u.ridingTankId ?? -1; out[25] = u.rail?.stage === 'aboard' || u.rail?.stage === 'craft' ? 1 : 0;
   out[26] = (f.showSoldiers ? 1 : 0) + (f.showBlobs ? 2 : 0) + (f.soldierShadows ? 4 : 0);
   out[27] = level; out[28] = f.base; out[29] = v.recoil; out[30] = selected ? 1 : 0;
   out[31] = v.y;

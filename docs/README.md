@@ -16,7 +16,7 @@ you found wrong; do not check the others.
 | How a unit fights and moves | [COMBAT_MOVEMENT.md](./COMBAT_MOVEMENT.md) |
 | Supply | [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) |
 | The sea (6.2): ports, supply ships, warships | [NAVAL_DESIGN.md](./NAVAL_DESIGN.md) (Chinese) |
-| Planned for 6.4 to 6.6: archipelago map, long steel bridges, troops by sea, landings, submarines and carriers | [ARCHIPELAGO_DESIGN.md](./ARCHIPELAGO_DESIGN.md) (Chinese) |
+| Troops by sea and landings (built); planned: archipelago map, long steel bridges, submarines and carriers | [ARCHIPELAGO_DESIGN.md](./ARCHIPELAGO_DESIGN.md) (Chinese) |
 | Grenades, rockets, towed guns, fire missions, observation | [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) |
 | Rocket artillery (6.1), heavy ammunition shared with ships and aircraft | [SALVO_DESIGN.md](./SALVO_DESIGN.md) (Chinese) |
 | Railways laid by engineers, the three railway guns | [RAIL_GUNS.md](./RAIL_GUNS.md) (Chinese) |

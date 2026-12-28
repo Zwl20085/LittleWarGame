@@ -17,9 +17,9 @@ describe('unit roles', () => {
     expect(by('supply')).toEqual(['supply_truck']);
     expect(by('command')).toEqual(['commander']);
     expect(by('transport')).toEqual(['train']);
-    expect(by('ship')).toEqual(['supply_ship', 'merchant_ship', 'destroyer', 'battleship']);
+    expect(by('ship')).toEqual(['supply_ship', 'troop_ship', 'merchant_ship', 'destroyer', 'battleship']);
     expect(by('rail')).toEqual(['rail_gun_light', 'rail_gun_heavy', 'rail_gun_super']);
-    expect(by('combat').length).toBe(data.units.size - 10);
+    expect(by('combat').length).toBe(data.units.size - 11);
     for (const d of data.units.values()) {
       expect(isSupplyTruck(d)).toBe(d.id === 'supply_truck');
       // The helper that replaced "not the truck and not the commander" (the train is rail stock, never a unit on the map).
