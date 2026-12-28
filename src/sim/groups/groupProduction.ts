@@ -6,6 +6,8 @@ import type { World } from '../world';
 import { isSupplyTruck } from '../formulas';
 import { coreFull, GROUPS, slotOfType } from './battleGroups';
 import { raidersBuilt, raidersOf } from './raiders';
+import { railGunsWanted } from '../railGuns';
+import { RAIL_GUN_IDS } from '../railGunTable';
 import { ARM_KINDS, ARMS, salvosBuilt } from './salvoPlan';
 
 /**
@@ -180,13 +182,21 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
     room -= Math.max(n, have.get(d.id) ?? 0) * d.population;
     return [d.id, n] as const;
   });
+  // (THE RAILWAY GUNS too: railGuns.railGunsWanted)
+  const rails = RAIL_GUN_IDS.map((id) => {
+    const d = data.units.get(id);
+    const has = have.get(id) ?? 0;
+    const n = d && may(d) && mul(id) > 0 ? Math.min(cap(id), Math.max(0, railGunsWanted(world, f, id, (x) => have.get(x) ?? 0) - (f.declined?.[id] ?? 0))) : 0;
+    if (d) room -= Math.max(n, has) * d.population;
+    return [id, n] as const;
+  });
   const types: ArmyType[] = [];
   let stand = 0;
   for (const id of data.unitOrder) {
     const d = data.units.get(id)!;
     const slot = slotOfType(id);
     if (perGroup(slot) !== undefined) for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed && u.def === d && !raid.has(u.id)) stand += d.population;
-    if (isSupplyTruck(d) || !may(d) || !(mul(id) > 0) || (perGroup(slot) === undefined && slot !== 'howitzer')) continue;
+    if (isSupplyTruck(d) || d.role === 'rail' || !may(d) || !(mul(id) > 0) || (perGroup(slot) === undefined && slot !== 'howitzer')) continue;
     types.push({ id, slot, pop: d.population, base: data.rules.proposed_defaults.production_unit_weights[id], mul: mul(id), cap: cap(id) - (d === fast ? raiders : 0), less: f.declined?.[id] });
   }
   const out = armyTarget(room, types, stand);
@@ -196,7 +206,7 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
     const share = no > 0 ? armyTarget(room, types.map((t) => (t.id === fast!.id ? { ...t, less: 0 } : t)), stand).get(fast!.id) ?? 0 : 0;
     out.set(fast!.id, (out.get(fast!.id) ?? 0) + Math.max(0, raiders - Math.max(0, no - share)));
   }
-  for (const [id, n] of tubes) if (n > 0) out.set(id, n);
+  for (const [id, n] of [...tubes, ...rails]) if (n > 0) out.set(id, n);
   if (truck && trucks > 0) out.set(truck.id, trucks);
   const eng = out.get('engineer');
   if (eng !== undefined && f.engineersAsked) out.set('engineer', Math.min(cap('engineer'), Math.max(eng, f.engineersAsked)));

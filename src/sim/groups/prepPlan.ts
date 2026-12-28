@@ -1,4 +1,5 @@
-import { hqFires, fireBoard } from '../fireMission';
+import { hqFires, fireBoard, placeSeen } from '../fireMission';
+import { bookRail, cancelRail, railCan } from '../railGuns';
 import { knownFoes } from '../knownFoes';
 import { createDefenceBoard } from '../defenceTable';
 import { FIRE, FIRE_AB, missionLive } from '../fireTable';
@@ -19,6 +20,7 @@ import { corridorOf } from './forcePlan';
  *   the howitzers       every battery of the attack on a circle of its own       groupFires.ts
  *   the rocket batteries  their salvo into a circle before any other place       salvoPlan.ts
  *   the attack aircraft   their targets in the circles first                     airPlan.ts
+ *   the railway guns      come up while the circles are looked at, and shell the dearest one they reach (`bookRails`, railGuns.ts)
  *
  *   LOOK    from the moment the attack is ordered: the circles are laid and looked at while it walks to its start line
  *   OPEN    when it stands there (`from`): the arms fire, the attack goes as soon as the first round is away (groupFires.preparationOf), and what
@@ -40,6 +42,8 @@ export interface FirePrep {
   from?: number;
   /** The first round is away, or no gun could fire one: the attack waits for its guns no more. */
   begun?: boolean;
+  /** Where the railway guns are booked. */
+  rail?: V2;
 }
 
 export const PREP = {
@@ -53,6 +57,8 @@ export const PREP = {
   share: 0.6,
   /** What a howitzer round takes where they stand thick, about (worth). */
   roundWorth: 20,
+  /** The railway guns are booked for so long ahead (s), and again every second: time enough to come up. */
+  railS: 300,
 };
 
 interface Attack { readonly of: string; readonly groups: BattleGroup[]; readonly way: readonly V2[]; readonly stands: boolean }
@@ -131,9 +137,10 @@ export const batteriesFor = (enemy: number, guns: number): number => Math.ceil((
 /** Once a second, before the arms are asked (command6.ts). */
 export function thinkPrep(world: World, f: Faction): void {
   const a = FIRE_AB.on && FIRE_AB.preparation && hqFires(world, fireBoard(f)) && !supplyBinds(f) ? attackNow(world, f) : null;
-  if (!a) { f.prep = undefined; return; }
+  if (f.prep && f.prep.of !== a?.of) { cancelRail(f, f.prep.id); f.prep = undefined; }
+  if (!a) return;
   let p = f.prep;
-  if (!p || p.of !== a.of) p = f.prep = { id: fireBoard(f).seq++, of: a.of, groups: [], circles: [] };
+  if (!p) p = f.prep = { id: fireBoard(f).seq++, of: a.of, groups: [], circles: [] };
   else if (p.from !== undefined && !p.begun) {
     const ms = fireBoard(f).missions.filter((m) => m.kind === 'preparation' && m.ref === p!.id);
     if (!ms.some(missionLive) || ms.some((m) => m.fired > 0)) p.begun = true;
@@ -141,6 +148,19 @@ export function thinkPrep(world: World, f: Faction): void {
   p.groups = a.groups.map((g) => g.id);
   p.circles = lay(world, f, a.way);
   if (p.from === undefined && a.stands) p.from = world.time;
+  bookRails(world, f, p);
+}
+
+/**
+ * THE RAILWAY GUNS stand ready for the dearest circle one of them reaches, and shell it from the opening on while one of ours looks at it. The circles are laid anew every
+ * second: the booking stays where it is as long as one of them lies there.
+ */
+export function bookRails(world: World, f: Faction, p: FirePrep): void {
+  if (p.rail && !p.circles.some((c) => dist(c.at, p.rail!) <= c.r)) p.rail = undefined;
+  if (!p.rail) p.rail = p.circles.find((c) => (p.from === undefined || placeSeen(world, f.id, c.at)) && railCan(world, f, c.at).some((g) => g.inS < PREP.railS))?.at;
+  const open = p.from !== undefined;
+  if (!p.rail || (open && !placeSeen(world, f.id, p.rail))) { p.rail = undefined; cancelRail(f, p.id); return; }
+  bookRail(world, f, { id: p.id, at: p.rail, spread: PREP.circleM, from: open ? p.from : undefined, until: world.time + PREP.railS });
 }
 
 /** The circles that are fired on now, the dearest first. */

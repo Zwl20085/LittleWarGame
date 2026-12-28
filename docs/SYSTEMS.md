@@ -13,6 +13,8 @@
 | 一种间接火力怎么打（散布、弹道、离自己人多远），谁算炮 | `indirectTable.ts` | |
 | 进攻前的炮火准备打哪几圈、每圈要打掉多少、开始没有（侦察机、榴弹炮、火箭炮、攻击机都读它；只有它写 `Faction.prep`） | `groups/prepPlan.ts` | |
 | 火箭炮连和导弹车站哪、打哪里、要几个连；一处在不在主攻方向前面（`beforeMain`）；导弹要侦察机去哪里找目标（`missileLook`） | `groups/salvoPlan.ts` | |
+| 铁路能从哪修到哪、怎么走 | `railPlan.ts` `planTrack` | |
+| 列车炮站哪、打哪里、何时转移、要几门；每门多久能打到一处（`railCan`） | `railGuns.ts` | |
 | 双方全军谁强 | `armyWorth.ts` `armies`、`armyRatio`；几方合起来看：`worthBy`（含对未见敌军的估计） | |
 | 首都怎么样了 | 全在 `capitalState.ts`，别处只读三个结果。**有威胁**（敌人会先到）：`command.homeThreat.alert`，由兵力计划写；**被围**（强敌在城下，不出兵、召回袭扰队）：`Faction.besieged`；**被切断**（出路全断，库存补充 ×0.4、自身产出 ×0.65）：`Faction.cutOff` | |
 | 敌军大约多久到首都（首都卡片在有威胁时附带显示） | `capitalState.ts` `homeArrival` | |
@@ -62,6 +64,8 @@
 | 重弹药：生产、存量、装弹（`Place.heavy`、`Faction.heavyOrders`） | `heavyAmmo.ts` | |
 | 前进补给堆的存货和耐久 | `supplyDumps.ts`；装卸和发放：`convoy.ts` | |
 | 火箭炮和导弹的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
+| 铁路线断在哪（`RailLine.cut`、`cutS`） | `rail.ts` `cutLine`；修好：`transportjobs.ts` | |
+| 列车炮的位置、朝向、开火（`Unit.railGun`）和炮击预约（`Faction.railBooks`） | `railGuns.ts`；别处只经 `bookRail`、`cancelRail`、`orderRailGuns` | |
 | 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修桥、浮桥、炸桥、修铁路、修路各自只报“要几个人、在哪”，由 `dealErrands` 按玩家给的级别、再按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |
 | 海上贸易：商船和货物（`Navy.goods`、`Navy.nextTrade`） | `naval/seaTrade.ts`；收入经 `sim.economySecond` | |

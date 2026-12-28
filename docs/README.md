@@ -19,6 +19,7 @@ you found wrong; do not check the others.
 | Troops by sea and landings (built); planned: archipelago map, long steel bridges, submarines and carriers | [ARCHIPELAGO_DESIGN.md](./ARCHIPELAGO_DESIGN.md) (Chinese) |
 | Grenades, rockets, towed guns, fire missions, observation | [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) |
 | Rocket artillery (6.1), heavy ammunition shared with ships and aircraft | [SALVO_DESIGN.md](./SALVO_DESIGN.md) (Chinese) |
+| Railways laid by engineers, the three railway guns | [RAIL_GUNS.md](./RAIL_GUNS.md) (Chinese) |
 | Scope of 6.0 to 6.2, the owner's decisions, pacts, visual round, the four-ring capital | [V6_DESIGN.md](./V6_DESIGN.md) sections 7, 8, 10, 11, 12 (its chapter 3 is replaced by ARCHITECTURE_6) |
 | Formulas; the last balance round | [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese); its number tables and section 6 are out of date, 11.4 is the plan |
 | Game rules as a player sees them | [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese); 2.1.1 wins over its older text |

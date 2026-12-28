@@ -7,11 +7,16 @@ import type { V2 } from './vec';
  * engineer jobs change during the match. Plain data only (snapshot.ts mirrors a small part).
  */
 
+/** `RailStation.placeIdx` of a station that belongs to no settlement. */
+export const RAILHEAD = -1000;
+
 export interface RailStation {
   readonly id: number;
   readonly pos: V2;
-  /** Objective index of its settlement, or −1 − cityIdx for a capital. */
+  /** Objective index of its settlement, −1 − cityIdx for a capital, or RAILHEAD: a halt engineers built in the open. */
   readonly placeIdx: number;
+  /** A railhead: the faction whose ground it stands on (rail.ts railSecond); −1 for the others, whose settlement says it. */
+  held: number;
   /** Lines touching this station. */
   readonly lines: number[];
 }
@@ -27,11 +32,13 @@ export interface RailLine {
   readonly len: number;
   /** Track torn up (a station fell to an enemy of its holder); engineers rebuild it. */
   cut: boolean;
+  /** Where it is torn up: metres along it (while `cut`). */
+  cutS: number;
   /** Faction that may run trains on it now (all stations held, track whole, no enemy ground across), else −1. */
   owner: number;
   /** Faction that last held every station of the line (−1 = never). */
   heldBy: number;
-  /** Laid by engineers during the match (station → town extension). */
+  /** Laid by engineers during the match. */
   readonly built: boolean;
 }
 
@@ -63,16 +70,17 @@ export interface Train {
 
 export type TransportJobKind = 'road' | 'rail';
 
-/** Engineer job: lay a road a → b, rebuild a cut rail line, or extend rail station → town. */
+/** Engineer job: lay a road a → b, rebuild a cut rail line where it is torn up, or lay track from a station. */
 export interface TransportJob {
   readonly id: number;
   readonly owner: number;
   readonly kind: TransportJobKind;
-  readonly a: V2;
-  readonly b: V2;
-  /** Rail: the cut line to rebuild (−1 = an extension a → b). */
+  /** Where the work goes, from its start to its end: the road, the new track, or the one place where a line is torn up. */
+  readonly pts: V2[];
+  readonly cum: number[];
+  /** Rail: the cut line to rebuild (−1 = new track). */
   readonly lineId: number;
-  /** Rail extension: the station it starts from and the objective index of the town it reaches. */
+  /** New track: the station it starts from and the objective index of the town it reaches (RAILHEAD: open ground). */
   readonly fromStation: number;
   readonly toPlace: number;
   readonly workSeconds: number;
@@ -85,6 +93,8 @@ export interface TransportJob {
   /** What the job cost when ordered (refunded if it is dropped before any work). */
   readonly costP?: number;
   readonly costM?: number;
+  /** New track is paid for as it is laid: what the whole of it costs. */
+  readonly payM?: number;
 }
 
 /** An engineer road: a → b, and the water gaps it bridged (mirrored to the main thread, transportsnap.ts). */
@@ -101,6 +111,9 @@ export interface TransportJobView {
   readonly lineId: number;
   /** The observer's own jobs only (−1 for other factions' jobs). */
   readonly worker: number;
+  /** New track, of the observer's own jobs: its way (x, z, …) and how much of it lies (0..1), for the map. */
+  readonly way?: Float32Array;
+  readonly progress?: number;
 }
 
 export interface TransportState {

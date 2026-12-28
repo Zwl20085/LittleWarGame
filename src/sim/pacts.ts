@@ -88,6 +88,7 @@ function layDown(w: World, members: readonly number[]): void {
       if (missionLive(x) && allyGround(w, m, { x: (x.shape.a.x + x.shape.b.x) / 2, z: (x.shape.a.z + x.shape.b.z) / 2 })) cancelMission(w, f, x.id);
     }
     for (const x of [...(f.salvo?.asks ?? [])]) if (allyGround(w, m, x.at)) cancelSalvo(f, x.id);
+    f.railBooks = f.railBooks?.filter((b) => !allyGround(w, m, b.at));
     if (f.air.strike && allyGround(w, m, f.air.strike)) f.air.strike = null;
     if (f.air.raid && allyGround(w, m, f.air.raid)) f.air.raid = null;
     // (an attacker on its way there turns back; the bombers pass over his towns: air.overTowns)
@@ -119,7 +120,7 @@ function tellEnd(w: World, st: PactState, reason: EndReason): void {
 function strangers(w: World, members: readonly number[]): { u: Unit; host: number }[] {
   const out: { u: Unit; host: number }[] = [];
   for (const m of members) for (const u of w.unitsOf(m)) {
-    if (u.hp <= 0 || u.fixed) continue;
+    if (u.hp <= 0 || u.fixed || u.railGun) continue; // (a railway gun stands on its own side's line)
     const host = groundOf(w, u.pos);
     if (host !== m && members.includes(host)) out.push({ u, host });
   }

@@ -52,6 +52,7 @@ import { sampleStats, STATS_SAMPLE_SECONDS } from './stats';
 import { battleSecond } from './events';
 import { aboard, initTransport, railSecond, railTick } from './rail';
 import { tankDesantTick } from './tankDesant';
+import { railGunSecond } from './railGuns';
 import { transportSecond } from './transportjobs';
 import { canSpot, observerOf } from './terrainrules';
 import { newUpgradeState, upgradeSecond } from './upgrades';
@@ -500,6 +501,7 @@ export function step(match: Match): void {
     economySecond(match);
     airSecond(world); // 6.1: anti-aircraft fire, refitting, where the staff sends them
     railSecond(world, match.front);
+    railGunSecond(world); // where they stand and what they fire at (railGuns.ts)
     bridgeSecond(world, (p) => match.front.ownerAt(p));
     engineerSecond(world, (p) => match.front.ownerAt(p)); // 6.0 stage C: pontoons, charges, who works where, the job list
     transportSecond(world);
