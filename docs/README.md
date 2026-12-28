@@ -63,5 +63,6 @@ now under `archive/`, as are `AI_DESIGN.md` and `COMMAND_V2.md`.
 
 ## Media
 
-`media/` holds the images and clips used by the two READMEs. `scripts/readme-clips.mjs` films them again from real wars; what it
-films is listed in `scripts/readme-shots.mjs`.
+`media/` holds the images and clips used by the two READMEs. `scripts/readme-clips.mjs` films them again from real wars, and with
+`title` the film behind the start screen (`public/assets/menu/`); what it films is listed in `scripts/readme-shots.mjs`.
+

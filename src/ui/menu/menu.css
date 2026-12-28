@@ -18,15 +18,11 @@
   font-family: var(--mn-cond), var(--mn-zh);
 }
 
-/* ---------- backdrop: still first, live scene cross-fades in ---------- */
-.mn-backdrop { position: absolute; inset: 0; filter: saturate(0.86) contrast(1.06) sepia(0.12); }
-.mn-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 1.2s ease; }
-.mn-stage { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
-.mn-stage canvas.view { cursor: default; pointer-events: none; }
-.mn-backdrop.live .mn-stage { opacity: 1; }
-.mn-backdrop.live .mn-still { opacity: 0; }
-.mn-dip { position: absolute; inset: 0; background: #080706; opacity: 0; pointer-events: none; transition: opacity 420ms ease; }
-.mn-dip.dip { opacity: 1; transition-duration: 380ms; }
+/* ---------- backdrop: the picture first, its film fades in over it (colour grade already in both) ---------- */
+.mn-backdrop, .mn-still, .mn-film { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mn-still, .mn-film { object-fit: cover; }
+.mn-film { opacity: 0; transition: opacity 1.2s ease; }
+.mn-film.on { opacity: 1; }
 
 /* Grading: a warm late-light wash, darker toward the menu side so type stays legible. */
 .mn-grade { position: absolute; inset: 0; pointer-events: none;
@@ -34,8 +30,7 @@
     linear-gradient(90deg, rgba(10, 9, 7, 0.82) 0%, rgba(10, 9, 7, 0.55) 24%, rgba(10, 9, 7, 0.12) 46%, transparent 62%),
     linear-gradient(180deg, rgba(40, 28, 10, 0.18), transparent 30%, transparent 70%, rgba(8, 7, 5, 0.55)); }
 .mn-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 120% 95% at 62% 48%, transparent 55%, rgba(0, 0, 0, 0.6) 100%); }
-.mn-grain { position: absolute; inset: -60px; pointer-events: none; background-image: var(--grain); background-size: 220px 220px; opacity: 0.2; mix-blend-mode: overlay; animation: mn-grain 0.9s steps(3) infinite; }
-@keyframes mn-grain { 0% { transform: translate(0, 0); } 33% { transform: translate(-23px, 17px); } 66% { transform: translate(19px, -11px); } 100% { transform: translate(0, 0); } }
+.mn-grain { position: absolute; inset: 0; pointer-events: none; background-image: var(--grain); background-size: 220px 220px; opacity: 0.12; }
 
 /* ---------- map-table frame: hairline border, corner ticks, grid letters ---------- */
 .mn-frame { position: absolute; inset: 18px; pointer-events: none; border: 1px solid rgba(236, 208, 143, 0.22); }
@@ -106,10 +101,6 @@ html[lang='zh-CN'] .mn-label { letter-spacing: 0.14em; }
 
 /* ---------- footer ---------- */
 .mn-foot { position: absolute; left: var(--mn-pad); right: var(--mn-pad); bottom: clamp(26px, 3.4vh, 48px); display: flex; align-items: center; gap: 22px; font: 500 calc(11px * var(--ui))/1 var(--mn-mono); color: var(--mn-ivory-dim); letter-spacing: 0.12em; text-transform: uppercase; }
-.mn-live { display: flex; align-items: center; gap: 10px; }
-.mn-rec { width: 8px; height: 8px; border-radius: 50%; background: #6d6553; }
-.mn-screen.live .mn-rec { background: var(--mn-red); box-shadow: 0 0 8px rgba(224, 90, 64, 0.8); animation: mn-pulse 1.8s ease-in-out infinite; }
-@keyframes mn-pulse { 50% { opacity: 0.35; } }
 .mn-keys { margin-left: auto; text-transform: none; }
 .mn-screen .ts-version { font: 500 calc(11px * var(--ui))/1 var(--mn-mono); color: var(--mn-brass); letter-spacing: 0.12em; }
 .mn-lang { background: none; border: 1px solid rgba(236, 208, 143, 0.45); color: var(--mn-ivory); padding: 4px 10px; cursor: pointer; font: 600 calc(12px * var(--ui))/1 var(--mn-cond), var(--mn-zh); letter-spacing: 0.12em; transition: background var(--mn-t); }
@@ -134,10 +125,7 @@ html[lang='zh-CN'] .mn-label { letter-spacing: 0.14em; }
   .mn-menu { width: min(460px, 46vw); }
 }
 
-/* ---------- reduced motion: no grain flicker, no slides, no cross-fade ---------- */
-.mn-screen.still .mn-grain { animation: none; }
-.mn-screen.still .mn-still, .mn-screen.still .mn-stage { transition: none; }
+/* ---------- reduced motion: no slides (and no film: backdrop.ts) ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .mn-grain { animation: none; }
-  .mn-still, .mn-stage, .mn-left, .mn-item, .mn-desc { transition: none; }
+  .mn-left, .mn-item, .mn-desc { transition: none; }
 }

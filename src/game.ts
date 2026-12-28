@@ -25,32 +25,23 @@ import { onSettingsChange, prefersReducedMotion, settings, type Settings } from 
 
 const MAX_TICKS_PER_FRAME = 36;
 
-export interface GameOptions {
-  /**
-   * Title-screen "attract" mode: an all-AI spectator battle used as a live background —
-   * no HUD, no input, no fog, no results screen.
-   */
-  readonly attract?: boolean;
-}
-
 /** One running match: fixed-tick sim + interpolated render + HUD. */
 export class Game {
   readonly match: Match;
   readonly renderer: GameRenderer;
   readonly ctx: GameContext;
-  readonly attract: boolean;
-  /** Per-frame hook (real seconds) — the title screen drives its cinematic camera with it. */
+  /** Per-frame hook (real seconds): the labs drive their scenes with it. */
   onFrame: ((dtReal: number) => void) | null = null;
-  /** Skip drawing (e.g. while the title battle warms up off-screen). */
+  /** Skip drawing (scripts that film or fast-forward). */
   renderSuspended = false;
   lagTicks = 0;
   private slowSmoothed = 0;
   private readonly slowBadge = h('div', { class: 'sim-slow-badge' }, t('hud.simSlow'));
   private readonly host: SimHost;
-  private readonly hud: Hud | null;
-  private readonly input: InputController | null;
-  /** 3.0 camera modes (null in attract mode, where the cinematic director drives the camera). */
-  readonly camera: CameraControls | null = null;
+  private readonly hud: Hud;
+  private readonly input: InputController;
+  /** 3.0 camera modes. */
+  readonly camera: CameraControls;
   private acc = 0;
   private last = performance.now();
   private raf = 0;
@@ -65,11 +56,10 @@ export class Game {
   private readonly offSettings: () => void;
   private pauseMenu: (() => void) | null = null;
   private readonly audio: AudioSession;
-  /** 5.0 developer stats overlay (F3 / `?stats`; null in attract mode). */
-  private readonly stats: StatsOverlay | null = null;
+  /** 5.0 developer stats overlay (F3 / `?stats`). */
+  private readonly stats: StatsOverlay;
 
-  constructor(private readonly root: HTMLElement, data: GameData, readonly config: MatchConfig, private readonly exits: { again: () => void; menu: () => void }, opts: GameOptions = {}) {
-    this.attract = !!opts.attract;
+  constructor(private readonly root: HTMLElement, data: GameData, readonly config: MatchConfig, private readonly exits: { again: () => void; menu: () => void }) {
     this.canvas = h('canvas', { class: 'view' });
     root.append(this.canvas);
     this.slowBadge.style.display = 'none';
@@ -80,14 +70,14 @@ export class Game {
     this.match = createMatch(data, config, map);
     this.host = new SimHost(this.match, config, packed, config.playerSlot);
     this.renderer = new GameRenderer(this.canvas, this.match);
-    const spectator = !!config.spectate || this.attract;
-    this.audio = audio.session({ attract: this.attract, playerId: config.playerSlot, spectator });
+    const spectator = !!config.spectate;
+    this.audio = audio.session({ playerId: config.playerSlot, spectator });
     this.renderer.playerId = config.playerSlot;
     this.renderer.spectator = spectator;
-    this.renderer.fog = fogVeilOn(config, this.attract);
+    this.renderer.fog = fogVeilOn(config);
     this.applySettings(settings());
     this.offSettings = onSettingsChange((s) => this.applySettings(s));
-    this.renderer.onQualityChange = () => this.hud?.toast(t('hud.qualityLowered'), 'warn');
+    this.renderer.onQualityChange = () => this.hud.toast(t('hud.qualityLowered'), 'warn');
     const self = this;
     this.ctx = {
       match: this.match, renderer: this.renderer, playerId: config.playerSlot, spectator,
@@ -99,61 +89,54 @@ export class Game {
       barrageForecast(shape, arm, done) {
         self.host.forecast(config.playerSlot, shape, arm, done);
       },
-      toast(text, sev) { self.hud?.toast(text, sev); },
+      toast(text, sev) { self.hud.toast(text, sev); },
     };
     this.host.onCommandResult = (env, out) => {
-      if (!out.ok && env.actor === config.playerSlot) this.hud?.toast(t(`fail.${out.reason as CommandFail}`), 'warn');
+      if (!out.ok && env.actor === config.playerSlot) this.hud.toast(t(`fail.${out.reason as CommandFail}`), 'warn');
       // 6.0: a group order part of the group could not obey says how many (never silent).
-      else if (out.ok && out.skipped && env.actor === config.playerSlot) this.hud?.toast(orderSkippedText(out.skipped), 'warn');
+      else if (out.ok && out.skipped && env.actor === config.playerSlot) this.hud.toast(orderSkippedText(out.skipped), 'warn');
       if (env.actor === config.playerSlot && !spectator) this.audio.order(env.cmd, out.ok);
     };
     this.host.onError = (m, at) => this.showError(m, at);
     this.host.onReadyForMore = () => this.pumpWorker();
-    if (this.attract) {
-      this.hud = null;
-      this.input = null;
-    } else {
-      this.hud = new Hud(root, this.ctx);
-      this.input = new InputController(this.canvas, this.ctx, this.hud);
-      this.input.onEscape = () => this.togglePauseMenu();
-      // 3.0 camera modes: keys run before the built-in ones; the mode strip sits in the HUD.
-      const hud = this.hud;
-      this.camera = new CameraControls(this.ctx);
-      // 6.0 drawn orders first: while a drawing tool is up its keys (Esc, Enter, F, 1-8) are its own.
-      this.input.keyHandlers.push((e, k) => hud.draw.keydown(e, k));
-      this.input.keyHandlers.push((e, k) => this.camera!.keydown(e, k));
-      this.ctx.camera = this.camera;
-      hud.root.append(this.camera.el);
-      const stats = new StatsOverlay(root, {
-        renderer: this.renderer,
-        world: () => { const w = this.match.world; return { units: w.units.size, tick: w.tick, tickHz: w.tickHz }; },
-        speed: () => (this.ctx.paused ? 0 : this.ctx.speed),
-      });
-      this.stats = stats;
-      this.input.keyHandlers.push((e, k) => {
-        if (k !== 'f3') return false;
-        e.preventDefault();
-        stats.toggle();
-        return true;
-      });
-      if (new URLSearchParams(location.search).has('stats')) stats.setOn(true);
-    }
+    this.hud = new Hud(root, this.ctx);
+    this.input = new InputController(this.canvas, this.ctx, this.hud);
+    this.input.onEscape = () => this.togglePauseMenu();
+    // 3.0 camera modes: keys run before the built-in ones; the mode strip sits in the HUD.
+    const hud = this.hud;
+    this.camera = new CameraControls(this.ctx);
+    // 6.0 drawn orders first: while a drawing tool is up its keys (Esc, Enter, F, 1-8) are its own.
+    this.input.keyHandlers.push((e, k) => hud.draw.keydown(e, k));
+    this.input.keyHandlers.push((e, k) => this.camera.keydown(e, k));
+    this.ctx.camera = this.camera;
+    hud.root.append(this.camera.el);
+    const stats = new StatsOverlay(root, {
+      renderer: this.renderer,
+      world: () => { const w = this.match.world; return { units: w.units.size, tick: w.tick, tickHz: w.tickHz }; },
+      speed: () => (this.ctx.paused ? 0 : this.ctx.speed),
+    });
+    this.stats = stats;
+    this.input.keyHandlers.push((e, k) => {
+      if (k !== 'f3') return false;
+      e.preventDefault();
+      stats.toggle();
+      return true;
+    });
+    if (new URLSearchParams(location.search).has('stats')) stats.setOn(true);
     window.addEventListener('resize', this.onResize);
     this.renderer.resize();
     const city = this.match.world.cityOf(config.playerSlot);
     const look = { x: (city.hq.x * 0.45 + city.vanguard[1].x * 0.55), z: (city.hq.z * 0.45 + city.vanguard[1].z * 0.55) };
     this.renderer.rig.lookAt(look.x, look.z);
     this.renderer.rig.faceHeading(city.forwardDeg * DEG, true);
-    if (spectator && !this.attract) {
+    if (spectator) {
       this.renderer.rig.lookAt(this.match.world.terrain.width / 2, this.match.world.terrain.depth / 2);
       this.renderer.rig.setZoom(0.5);
     }
-    if (!this.attract) {
-      this.startGate = new StartGate(performance.now());
-      this.startOverlay = h('div', { class: 'loading' }, h('div', { class: 'loading-k' }, t('setup.preparing')), h('div', { class: 'loading-bar' }));
-      this.startOverlay.style.zIndex = '30'; // above the HUD: pointer input goes to the overlay while held
-      root.append(this.startOverlay);
-    }
+    this.startGate = new StartGate(performance.now());
+    this.startOverlay = h('div', { class: 'loading' }, h('div', { class: 'loading-k' }, t('setup.preparing')), h('div', { class: 'loading-bar' }));
+    this.startOverlay.style.zIndex = '30'; // above the HUD: pointer input goes to the overlay while held
+    root.append(this.startOverlay);
     this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -180,7 +163,7 @@ export class Game {
   /** An error of the simulation is shown, so that it can be sent to us: the war goes on where it can. */
   private showError(message: string, at?: number): void {
     console.error('[sim worker]', at ?? '', message);
-    if (this.attract || this.root.querySelector('.sim-error')) return;
+    if (this.root.querySelector('.sim-error')) return;
     const text = `v${APP_VERSION} · seed ${this.match.world.config.seed} · ${Math.floor(at ?? 0)}s\n${message.split('\n').slice(0, 6).join('\n')}`;
     const box = h('div', { class: 'sim-error', role: 'alert' }, h('b', {}, t('hud.simError')), h('pre', {}, text),
       h('button', { class: 'btn', onclick: () => box.remove() }, t('hud.simErrorClose')));
@@ -240,25 +223,25 @@ export class Game {
       const behind = this.acc >= w.dt * (MAX_TICKS_PER_FRAME - 1);
       this.lagTicks = behind ? Math.round(this.acc / w.dt) : 0;
       this.slowSmoothed = this.slowSmoothed * 0.9 + (behind ? 1 : 0) * 0.1;
-      this.slowBadge.style.display = this.slowSmoothed > 0.5 && !this.attract ? '' : 'none';
+      this.slowBadge.style.display = this.slowSmoothed > 0.5 ? '' : 'none';
       // Interpolate across the last batch over the time the batch is expected to take.
       const span = (this.host.lastBatch * w.dt * 1000) / Math.max(0.25, ctx.speed);
       alpha = Math.min(1, (now - this.host.lastSnapAt) / Math.max(16, span));
     }
-    this.input?.update(dtReal);
-    this.camera?.update(dtReal);
+    this.input.update(dtReal);
+    this.camera.update(dtReal);
     this.onFrame?.(dtReal);
     // Audio reads world.fx before the renderer consumes it.
     this.audio.update(dtReal, w, this.renderer.rig, ctx.paused || held, !this.renderSuspended, ctx.speed);
-    this.stats?.begin();
+    this.stats.begin();
     if (!this.renderSuspended) this.renderer.frame(alpha, ctx.paused || held ? 0 : dtReal * ctx.speed);
-    this.stats?.end(!this.renderSuspended);
+    this.stats.end(!this.renderSuspended);
     this.hudTimer -= dtReal;
-    if (this.hud && this.hudTimer <= 0) {
+    if (this.hudTimer <= 0) {
       this.hud.refresh();
       this.hudTimer = 0.2;
     }
-    if (!this.attract) this.checkEnd();
+    this.checkEnd();
     this.raf = requestAnimationFrame(this.frame);
   };
 
@@ -275,7 +258,7 @@ export class Game {
     }
   }
 
-  /** Run the simulation forward without rendering (QA helper; also warms up the title battle). */
+  /** Run the simulation forward without rendering (QA helper). */
   async fastForward(seconds: number, budgetMs = 60000): Promise<void> {
     await this.host.fastForward(seconds, budgetMs);
   }
@@ -307,10 +290,10 @@ export class Game {
     window.removeEventListener('resize', this.onResize);
     this.offSettings();
     this.pauseMenu?.();
-    this.input?.dispose();
-    this.camera?.dispose();
-    this.stats?.dispose();
-    this.hud?.dispose();
+    this.input.dispose();
+    this.camera.dispose();
+    this.stats.dispose();
+    this.hud.dispose();
     this.renderer.dispose();
     // Free the WebGL context now: the title screen and matches create one each.
     this.renderer.renderer.forceContextLoss();

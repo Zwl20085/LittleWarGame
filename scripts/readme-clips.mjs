@@ -1,9 +1,9 @@
-// Films the clips of the two READMEs from real wars. A war is played twice: the first time only its events are noted
+// Films the clips of the two READMEs, and the film behind the start screen (clip `title`), from real wars. A war is played twice: the first time only its events are noted
 // (salvos, missiles, raids, ships' guns, fights: readme-notes.js); the second time the same seed is played again and filmed
 // at the best of them, on a clock the script steps, so a machine without a graphics card films as smoothly as a fast one.
 // What is filmed, and which clip is cut from which shots: readme-shots.mjs.
 //
-//   npm run build && node scripts/readme-clips.mjs [clip ...]
+//   npm run build && node scripts/readme-clips.mjs [clip ...]      (`title` alone: the film of the start screen, about half an hour)
 //     --stills       one sheet with three pictures of every shot instead (media/readme/stills/): to look at the framing
 //     --war <name>   only the shots of this war (several wars can be filmed side by side), no cutting
 //     --cut          only cut the clips from the frames there are
@@ -75,11 +75,11 @@ async function open(war, lang) {
   page.on('pageerror', (e) => console.error(`[${war.name}] ${e.message}`));
   await page.addInitScript(CLOCK);
   await page.addInitScript((l) => localStorage.setItem('lwg.lang', l), lang);
-  if (war.title) await page.addInitScript(() => localStorage.setItem('lwg.settings', JSON.stringify({ quality: 'high' }))); // (a war turns to high once it has started: starting so takes minutes here)
   await page.goto(`${base}/?${war.query}`);
-  if (war.title) { // the title screen: its battle warms up by itself
-    await page.waitForTimeout(war.title * 1000);
-    await page.evaluate(() => window.__clock.hold());
+  if (war.title) { // the start screen: its film is stepped too
+    await page.waitForSelector('.mn-film.on');
+    await page.waitForTimeout(2000);
+    await page.evaluate(() => { window.__clock.hold(); document.querySelector('.mn-film').pause(); });
     return page;
   }
   await page.waitForFunction(() => window.__game?.host?.ready && window.__game.renderer.startReady && !window.__game.startOverlay, null, { timeout: 300000 });
@@ -140,6 +140,7 @@ async function film(page, war, shot, done, every) {
   rmSync(dir, { recursive: true, force: true });
   rmSync(done, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
+  if (shot.view) await page.setViewportSize(shot.view);
   if (!war.title) await page.evaluate((s) => {
     const g = window.__game;
     const w = g.match.world;
@@ -159,7 +160,6 @@ async function film(page, war, shot, done, every) {
     rig.setZoom(s.zoom);
     rig.setElevation(s.elev ?? 38);
     rig.setYawGoal(s.yaw ?? at.yaw ?? rig.yaw);
-    rig.follow = s.follow ? () => { const u = w.units.get(s.follow); return u ? { x: u.pos.x, z: u.pos.z } : null; } : null;
     rig.zoom = rig.zoomTarget;
     rig.elevationDeg = rig.elevationGoal;
     rig.yaw = rig.yawTarget;
@@ -185,6 +185,11 @@ async function film(page, war, shot, done, every) {
     // The camera looks at the bottom of the sea: aim behind a ship, so that the ray to there meets the water at the ship.
     const deep = (w.terrain.surfaceAt(at.x, at.z) - w.terrain.heightAt(at.x, at.z)) / Math.tan((rig.elevationDeg * Math.PI) / 180);
     if (deep > 0) rig.lookAt(at.x - Math.cos(rig.yaw) * deep, at.z - Math.sin(rig.yaw) * deep);
+    // The subject right of the middle, by this share of half the width (the menu stands on the left).
+    const off = (s.right ?? 0) * (160 / s.zoom) * rig.aspect;
+    const aside = (p) => ({ x: p.x - Math.sin(rig.yaw) * off, z: p.z + Math.cos(rig.yaw) * off });
+    if (off) { const p = aside(rig.target); rig.lookAt(p.x, p.z); }
+    rig.follow = s.follow ? () => { const u = w.units.get(s.follow); return u ? aside(u.pos) : null; } : null;
     // (standing still: shadows, art and ground of the new place arrive)
     for (let i = 0; i < 6; i++) window.__clock.step(50);
     g.host.unranTicks = 0;
@@ -213,7 +218,7 @@ async function film(page, war, shot, done, every) {
       await page.mouse.move(mouse.x, mouse.y);
       if (i === from + steps && !a.hover) await page.mouse.click(mouse.x, mouse.y);
     }
-    await page.evaluate(([m, ms, draw]) => {
+    await page.evaluate(async ([m, ms, draw]) => {
       const rig = window.__game?.renderer.rig;
       if (m && rig) {
         if (m.yaw) { rig.yaw += m.yaw * ms / 1000; rig.setYawGoal(rig.yaw); }
@@ -223,6 +228,8 @@ async function film(page, war, shot, done, every) {
       // (a long lead, and for the stills the frames between, are simulated and not drawn; effects need a few drawn ones to build up)
       if (window.__game) window.__game.renderSuspended = !draw;
       window.__clock.step(ms);
+      const reel = window.__game ? null : document.querySelector('.mn-film');
+      if (reel) await new Promise((done) => { reel.onseeked = done; reel.currentTime += ms / 1000; });
     }, [i >= 0 ? shot.move : null, 1000 / FPS, picks ? picks.some((p) => i <= p && i > p - 8) : i > -20 && i % every === 0]);
     if (i < 0 || (picks ? !picks.includes(i) : i % every)) continue;
     await page.screenshot({ path: `${dir}/${String(picks ? k++ : i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 94 });
@@ -230,6 +237,7 @@ async function film(page, war, shot, done, every) {
   await idle(page);
   if (!war.title) await page.evaluate(() => { window.__game.ctx.paused = true; });
   renameSync(dir, done);
+  if (shot.view) await page.setViewportSize(war.view ?? VIEW);
   if (stills) sheet(`${done}/%04d.jpg`, `${TMP}/stills/${done.split('/').pop()}.jpg`);
 }
 
@@ -263,8 +271,28 @@ function animation(pictures, ms) {
   return chunk('RIFF', body);
 }
 
+/** The film behind the start screen: its shots melt into each other and the last into the first, so that it runs in a loop; and its first picture. */
+function film30(clip) {
+  const melt = 1;
+  const shots = clip.parts.map(([shot]) => ({ dir: framesOf(shot, 'en'), secs: existsSync(framesOf(shot, 'en')) ? readdirSync(framesOf(shot, 'en')).length / 30 : 0 }));
+  const missing = clip.parts.filter((_, i) => !shots[i].secs);
+  if (missing.length) throw new Error(`${clip.name}: no frames of ${missing.join(', ')}`);
+  const reel = [...shots, { ...shots[0], secs: melt }];
+  let at = 0;
+  const steps = reel.slice(1).map((_, i) => { at += reel[i].secs - melt; return `[${i ? `m${i}` : '0:v'}][${i + 1}:v]xfade=duration=${melt}:offset=${at.toFixed(3)}[m${i + 1}]`; });
+  const graph = `${steps.join(';')};[m${steps.length}]trim=start=${melt},setpts=PTS-STARTPTS,eq=contrast=1.06:saturation=0.88,colorbalance=rm=0.03:bm=-0.03`;
+  const reels = reel.flatMap((o) => ['-framerate', '30', '-t', o.secs.toFixed(3), '-i', `${o.dir}/%04d.jpg`]);
+  mkdirSync(clip.film, { recursive: true });
+  const to = `${clip.film}/${clip.name}.webm`;
+  ffmpeg(...reels, '-filter_complex', `${graph},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+    '-c:v', 'libvpx-vp9', '-crf', String(clip.crf), '-b:v', '0', '-row-mt', '1', '-tile-columns', '2', '-cpu-used', '3', '-g', '150', to);
+  ffmpeg('-i', to, '-vf', 'scale=in_color_matrix=bt709:in_range=tv:out_range=pc', '-frames:v', '1', '-q:v', '3', `${clip.film}/${clip.name}-still.jpg`);
+  console.log(`${to} ${(statSync(to).size / 1048576).toFixed(2)} MB, ${at.toFixed(1)} s`);
+}
+
 /** Cut a clip from the frames of its shots: parts are [shot, from second, seconds]. */
 function cut(clip) {
+  if (clip.film) return film30(clip);
   const langs = clip.parts.some(([s]) => inLang(s)) ? ['en', 'zh'] : ['en'];
   for (const lang of langs) {
     const dir = `${TMP}/cut-${clip.name}`;
