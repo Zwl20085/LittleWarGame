@@ -247,7 +247,7 @@ export function logisticsDemand(world: World, f: Faction): number {
 
 /** Can this unit take ammunition from stocks / trucks (armed, mobile, not a truck; not a rocket launcher: heavyAmmo.ts)? */
 export function drawsAmmo(u: Unit): boolean {
-  return u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def) && !isSalvo(u);
+  return u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def) && !isSalvo(u) && !u.railGun;
 }
 
 const SC_DRAW: Unit[] = [];

@@ -169,7 +169,7 @@ export class InputController {
 
   /**
    * 3.0 engineering picks. Road: a click starts, a second click ends it (or press-drag a segment);
-   * extend rail: click an own station, then an own town / city. The command bus validates; a
+   * extend rail: click an own station, then an own town / city or open ground (a railhead). The command bus validates; a
    * refusal comes back as a toast (game.ts).
    */
   private finishEngineer(e: MouseEvent): void {
@@ -229,13 +229,11 @@ export class InputController {
     let bd = 220;
     w.objectives.forEach((o, i) => {
       const d = Math.hypot(o.pos.x - drag.p.x, o.pos.z - drag.p.z);
-      if (o.owner === me && (o.kind === 'town' || o.kind === 'city') && d < bd) { bd = d; best = i; }
+      if (o.owner === me && (o.kind === 'town' || o.kind === 'city') && d < Math.min(bd, o.radius + 40) && !st.stations.some((s) => s.placeIdx === i)) { bd = d; best = i; }
     });
-    if (best < 0) {
-      this.ctx.toast(t('eng.noTownHere'), 'warn');
-      return;
-    }
-    this.ctx.issue({ type: 'extendRail', stationIdx: m.station, to: best });
+    // (a town without a station, else a railhead where he clicked)
+    this.ctx.issue(best >= 0 ? { type: 'extendRail', stationIdx: m.station, to: best } : { type: 'extendRail', stationIdx: m.station, to: -1, at: { x: drag.p.x, z: drag.p.z } });
+    this.ctx.renderer.orderMarker(drag.p, '#d9c27a');
     this.ctx.mode = { kind: 'normal' };
   }
 

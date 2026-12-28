@@ -139,6 +139,15 @@ export class MinimapPanel {
       g.setLineDash(l.cut ? [2.5, 2.5] : []);
       g.stroke();
     }
+    // (the player's own track under construction)
+    g.strokeStyle = '#f4ecd9';
+    g.setLineDash([1.5, 2.5]);
+    for (const { way } of st.jobView ?? []) {
+      if (!way) continue;
+      g.beginPath();
+      for (let i = 0; i < way.length; i += 2) g.lineTo(way[i] * k, way[i + 1] * k);
+      g.stroke();
+    }
     g.setLineDash([]);
     g.fillStyle = '#f4ecd9';
     g.strokeStyle = '#1f231e';

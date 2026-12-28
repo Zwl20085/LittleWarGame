@@ -1,6 +1,7 @@
 import type { GameData } from '../data/types';
 import { CommandBus, type Command, type CommandEnvelope, type CommandOutcome } from './commands';
 import { runToTick } from './fastForward';
+import { railForecast } from './railGuns';
 import { barrageForecast, type BarrageForecast } from './fireMission';
 import type { FireShape } from './fireTable';
 import { askNobody } from './groups/ask';
@@ -83,8 +84,9 @@ export function warSnapshot(war: War, whole: boolean): Snapshot {
   return makeSnapshot(war.match, war.cursor, war.observer, whole);
 }
 export function takeResults(war: War): CommandResult[] { const r = war.results; war.results = []; return r; }
-export function warForecast(war: War, actor: number, shape: FireShape, arm: SalvoArm | null): BarrageForecast {
+export function warForecast(war: War, actor: number, shape: FireShape, arm: SalvoArm | 'rail' | null): BarrageForecast {
   const w = war.match.world;
+  if (arm === 'rail') return railForecast(w, w.factions[actor], shape);
   return arm ? salvoForecast(w, w.factions[actor], shape, arm) : barrageForecast(w, w.factions[actor], shape);
 }
 

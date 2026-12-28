@@ -2,6 +2,7 @@ import { pontoonSpeedMul } from './pontoonDeck';
 import { supplyMoveMul, supplyMoveMulAs, noFuelStop } from './supplyState';
 import { COMBAT } from './config';
 import type { NavGrid } from './nav';
+import { railGunTick } from './railGuns';
 import { groundMul, moveClassOf, transportRules } from './transport';
 import { aboard, railLeg } from './rail';
 import { foeTooNear, roadUnderFire } from './rideSafe';
@@ -46,7 +47,7 @@ const laneVias = new WeakSet<Unit>();
  * `opts.withinM`: how far from `dest` still serves the order (e.g. a capture radius; standPoint.ts).
  */
 export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: StandOpts): void {
-  if (u.fixed || noted(u, dest)) return; // (groups/ask.ts: a proposer only says where it would go)
+  if (u.fixed || u.railGun || noted(u, dest)) return; // (groups/ask.ts: a proposer only says where it would go)
   if (u.ridingTankId != null) {
     u.dest = { x: dest.x, z: dest.z };
     return;
@@ -358,6 +359,7 @@ export function updateMovement(world: World, u: Unit): void {
   // In place: avoids one allocation per unit per tick (prev is only copied out by snapshots).
   u.prev.x = u.pos.x;
   u.prev.z = u.pos.z;
+  if (u.railGun) { railGunTick(world, u); return; } // (on rails, by its own executor)
   // Its road speed, not its last speed: a unit starts, or leaves a waypoint, at full speed within a tick.
   const top = (u.mounted ? motorSpeed(world) * rideSpeedShare(u) : u.def.speed) * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1);
   const n = Math.max(1, Math.ceil((top * world.dt) / MAX_STEP_M));
@@ -733,6 +735,7 @@ function aheadInColumn(u: Unit, o: Unit, ox: number, oz: number, fx: number, fz:
 const COLUMN_CONE_TAN = Math.tan(COLUMN.coneRad);
 
 export function updateHeight(world: World, u: Unit): void {
+  if (u.railGun) return; // (railGuns.ts: over a river it is on the deck)
   // Height and terrain cover only change when the unit moved this tick (prev is the tick-start
   // position; separation nudges happen after it is taken, so this comparison is exact).
   const moved = u.pos.x !== u.prev.x || u.pos.z !== u.prev.z || u.terrainMulAt < 0;
