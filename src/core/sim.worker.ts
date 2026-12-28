@@ -12,11 +12,14 @@ import { pack, unpack } from './wire';
 /**
  * Simulation worker: owns the authoritative war, in the Rust core (sim/war.ts names what it can be asked). The main thread sends
  * commands and "advance N ticks" requests and receives compact snapshots back. The force plans are judged in a second
- * thread (staff.worker.ts), which this one starts and, where a tick needs an answer that is not there yet, waits for.
+ * thread (staff.worker.ts), and where a tick needs an answer that is not there yet, this one waits for it. The page starts
+ * that thread and hands over a line to it: a worker started by a worker does not load in the desktop game (WebView2).
  */
 export type ToWorker =
   /** `core`: where the code of the core is; `map`: the map of the match as it was made (sim/world.ts makeMap), packed (wire.ts). */
-  | { t: 'init'; config: MatchConfig; core: string; map: Uint8Array }
+  | { t: 'init'; config: MatchConfig; core: string; map: Uint8Array; staff: MessagePort }
+  /** The staff's thread has failed. */
+  | { t: 'staffFailed'; why: string }
   /** `now`: the game is paused; the command is applied at this tick (as it would be before the next one) and shown at once. */
   | { t: 'cmd'; actor: number; cmd: Command; now?: boolean }
   /** The barrage preview: what an order of this shape would do (answers 'forecast'; changes nothing). */
@@ -31,6 +34,8 @@ export type FromWorker =
   | { t: 'snap'; snap?: Uint8Array; ran: number; req: number; ff?: boolean; still?: boolean }
   | { t: 'forecast'; forecast: BarrageForecast }
   | { t: 'cmdResult'; env: CommandEnvelope; out: CommandOutcome }
+  /** The staff's thread is given up. */
+  | { t: 'staffGone' }
   | { t: 'error'; message: string; at?: number };
 
 const post = (msg: FromWorker, transfer: Transferable[] = []): void => (self as unknown as Worker).postMessage(msg, transfer);
@@ -53,34 +58,28 @@ function tell(err: unknown): void {
   post({ t: 'error', message: what, at: core ? core.tick / hz : 0 });
 }
 
-/** The staff's thread; null: there is none (any more), and the core judges for itself. */
-let staff: Worker | null = null;
+/** The line to the staff's thread; null: there is none (any more), and the core judges for itself. */
+let staff: MessagePort | null = null;
 /** Who waits for an answer of the staff. */
 let wake: (() => void) | null = null;
 /** The staff has not answered for this long (ms): its thread is given up. */
 const STAFF_PATIENCE_MS = 15000;
 
-/** Its thread is started before the match is made, so that both open at the same time. */
-function startStaff(code: WebAssembly.Module, args: unknown[]): void {
-  try {
-    staff = new Worker(new URL('./staff.worker.ts', import.meta.url), { type: 'module' });
-  } catch (err: unknown) {
-    console.warn('staff: no thread of its own, judged here', err);
-    return;
-  }
+/** It is asked to open before the match is made, so that both open at the same time. */
+function openStaff(staff: MessagePort, code: WebAssembly.Module, args: unknown[]): void {
   staff.onmessage = (e: MessageEvent<FromStaff>) => {
     if (e.data.t === 'error') { giveUp(e.data.message); return; }
     try { core!.call('answer', unpack(e.data.answer)); } catch (err: unknown) { tell(err); }
     wake?.();
   };
-  staff.onerror = (e) => giveUp(e.message);
   staff.postMessage({ t: 'open', code, args } satisfies ToStaff);
 }
 function giveUp(why: string): void {
   if (!staff) return;
-  staff.terminate();
+  staff.close();
   staff = null;
-  tell(`staff: its thread failed, judged here from now on: ${why}`);
+  post({ t: 'staffGone' });
+  tell(`the staff's thread failed, its plans are judged in the war's own from now on: ${why}`);
   try { core?.call('staffHere'); } catch (err: unknown) { tell(err); core!.skip(-1); }
   wake?.();
 }
@@ -121,7 +120,7 @@ async function open(config: MatchConfig, url: string, packed: Uint8Array): Promi
   const code = await WebAssembly.compile(await answer.arrayBuffer());
   const data = loadGameData();
   const map = unpack(packed);
-  startStaff(code, [data, config, map]);
+  if (staff) openStaff(staff, code, [data, config, map]);
   const c = await Core.load(code);
   c.call('openWar', data, config, !!staff, map);
   core = c;
@@ -135,7 +134,11 @@ async function open(config: MatchConfig, url: string, packed: Uint8Array): Promi
 let opening: Promise<void> | null = null;
 let opened = false;
 async function handle(msg: ToWorker): Promise<void> {
-  if (msg.t === 'init') return (opening = open(msg.config, msg.core, msg.map).finally(() => { opened = true; }));
+  if (msg.t === 'init') {
+    staff = msg.staff;
+    return (opening = open(msg.config, msg.core, msg.map).finally(() => { opened = true; }));
+  }
+  if (msg.t === 'staffFailed') { giveUp(msg.why); return; }
   if (!opened) await opening?.catch(() => undefined); // (what is ordered while it opens is not lost)
   const c = core;
   if (!c) return;

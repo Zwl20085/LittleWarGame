@@ -5,6 +5,7 @@
  */
 import { h } from '../dom';
 import { mt } from './text';
+import { workerError } from '../../core/workerError';
 import { previewKey, type PreviewReply, type PreviewRequest } from './mapPreviewTypes';
 
 const DEBOUNCE_MS = 260;
@@ -77,7 +78,7 @@ export class MapPreview {
       this.worker = new Worker(new URL('./mapPreview.worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e: MessageEvent<PreviewReply>) => this.onReply(e.data);
       this.worker.onerror = (e: ErrorEvent) => {
-        console.warn('Map preview worker failed', e.message);
+        console.warn(workerError(e, 'mapPreview.worker'));
         this.fail();
       };
     } catch (err: unknown) {
