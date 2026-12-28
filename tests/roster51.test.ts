@@ -72,7 +72,7 @@ describe('5.1 large-scale overrides moved to rules.json', () => {
 });
 
 describe('5.1 soak: artillery share', () => {
-  it('the howitzer cap leaves room for a battery to every 80 of a full army at scale 36 (two configurations x1.5: heavy fire decides), mortars more common than 5.0', () => {
+  it('the howitzer cap leaves room for 18 batteries at scale 36 (two configurations x1.5: heavy fire decides), mortars more common than 5.0', () => {
     const r = scaleRules(data.rules, 36);
     expect(r.proposed_defaults.production_unit_caps.howitzer).toBe(72);
     expect(data.rules.templates.sets.map((s) => s.caps?.howitzer ?? 1)).toEqual([1, 1, 1.5, 1.5]);

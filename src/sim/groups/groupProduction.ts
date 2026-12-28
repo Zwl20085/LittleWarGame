@@ -34,7 +34,7 @@ export const PRODUCTION6 = {
   /** Infantry groups for each armour group. */
   infantryPerArmour: 2.5,
   /** Population of standing foot and tanks for each battery. (By the tanks alone an army that lost them had no guns to shoot its way with.) */
-  popPerBattery: 80,
+  popPerBattery: 50,
   /** The share of a slot of the establishment that is built up (not listed: all of it). Mortars: at two a group they alone would do most of the killing. */
   fill: { mortar: 0.6 } as Record<string, number>,
   /** A type not unlocked yet is part of the army from this long before its unlock (s). */

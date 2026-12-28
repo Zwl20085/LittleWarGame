@@ -146,7 +146,8 @@ describe('the scheduler builds toward it', () => {
     // (no more than what those still locked at this second will need: everybody else has his number)
     const locked = Object.entries(f.army!).filter(([id]) => data.units.get(id)!.unlockSeconds > world.time);
     expect(free).toBeLessThanOrEqual(locked.reduce((n, [id, k]) => n + Math.ceil(k) * data.units.get(id)!.population, 0) + 2);
-    expect(popOf()).toBeGreaterThan(cap * 0.5);
+    // (the guns are locked for the first 90 s as well, and they go with the army that stands: their room is counted out)
+    expect(popOf()).toBeGreaterThan((cap - f.army!.howitzer * data.units.get('howitzer')!.population) * 0.5);
   });
   it('a heavy tank ten minutes off keeps none', () => {
     at(1);

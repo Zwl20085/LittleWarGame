@@ -170,7 +170,7 @@
 | 战斗群登记：编制、补充、合并、命名、玩家面板 | `groups/battleGroups.ts` | `frontId`，支援武器的分发与席位，`opRole` |
 | 战斗群执行：任务 → 成员的角色与区域，行军、集结、突击、第二梯队 | `groups/groupExec.ts` | `frontslots`，`supportPosts`，`axisGuns`，`postsOf` 写回，`Unit.slots` |
 | 兵力计划：整张分配表，战役与防区的需求 | `groups/forcePlan.ts` | `attackForce`、预备队与防区的抓取，平级排名，`theatre` 的派兵 |
-| 生产：按人口规划一支常备军，编成取自战斗群，玩家与 AI 方相同（榴弹炮随军队规模增加，站着的步兵和坦克每 80 人口一个 4 门炮连；BALANCE_SPEC 2.4） | `groups/groupProduction.ts` | AI 方的固定生产比例 |
+| 生产：按人口规划一支常备军，编成取自战斗群，玩家与 AI 方相同（榴弹炮随军队规模增加，站着的步兵和坦克每 50 人口一个 4 门炮连；BALANCE_SPEC 2.4） | `groups/groupProduction.ts` | AI 方的固定生产比例 |
 
 规则：
 1. 上级不得给坐标，下级不得改任务。违反契约的捷径不合入。
