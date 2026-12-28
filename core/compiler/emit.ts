@@ -931,7 +931,7 @@ export class Fn {
     if (r.t.k === 'obj' && to.k === 'dict') return this.asTable(r, to.t);
     if (to.k === 'ref') return `Ref::of(${r.c})`;
     if (r.t.k === 'arr' && to.k === 'arr' && r.t.t.k === 'never') return r.c === 'Arr::of(Vec::new())' ? r.c : `Arr::<${ty.rust(to.t)}>::of(Vec::new())`;
-    if (r.t.k === 'arr' && to.k === 'arr' && ty.view(r.t.t, to.t)) { ty.copies.add(`${this.where()}: ${ty.key(r.t)} -> ${ty.key(to)}`); return `${r.c}.map(|x_, _| ${this.fit({ c: 'x_', t: r.t.t }, to.t)})`; }
+    if (r.t.k === 'arr' && to.k === 'arr' && ty.view(r.t.t, to.t)) return `${r.c}.map(|x_, _| ${this.fit({ c: 'x_', t: r.t.t }, to.t)})`;
     if (r.t.k === 'obj' && to.k === 'obj' && ty.view(r.t, to)) {
       const v = this.g.tmp('w');
       return `{ let ${v} = ${r.c}; gc::new(${ty.root(to.s).name} { ${[...ty.props(to.s)].map(([n]) => `${id(n)}: ${ty.props((r.t as { s: Shape }).s).has(n) ? `${v}.${id(n)}` : 'None'}`).join(', ')} }) }`;
@@ -1619,7 +1619,7 @@ export class Fn {
       pre += `let ${v}: ${this.ty.rust(ft)} = ${val};\n`;
       vals.set(n, v);
     }
-    for (const [n, ft] of this.ty.props(t.s)) if (ft.k !== 'opt' && !vals.has(n)) if (!ts.isAsExpression(e.parent) && this.ty.props(t.s).size <= 25 && [...this.ty.props(t.s)].some(([, q]) => bare(q).k !== 'num')) this.ty.hole(t.s, n, this.at(e)); else this.ty.notes.add(`${this.at(e)}: ${this.ty.root(t.s).name} without ${n} (${this.ty.key(ft).slice(0, 30)})`);
+    for (const [n, ft] of this.ty.props(t.s)) if (ft.k !== 'opt' && !vals.has(n)) if (!ts.isAsExpression(e.parent) && this.ty.props(t.s).size <= 25 && [...this.ty.props(t.s)].some(([, q]) => bare(q).k !== 'num')) this.ty.hole(t.s, n, this.at(e));
     const name = this.ty.root(t.s).name;
     const fields = [...this.ty.props(t.s)].map(([n, ft]) => `${id(n)}: ${vals.get(n) ?? (ft.k === 'opt' ? 'None' : 'unset()')}`);
     // short ones on one line

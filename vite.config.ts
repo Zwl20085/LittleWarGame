@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
-import { coreWasm } from './core/wasm.mjs';
+import { coreWasm } from './core/build.mjs';
 import { basisWorkerSource, TRANSCODER_JS_FILE, TRANSCODER_WASM_FILE, TRANSCODER_WORKER_FILE } from './src/render/textures/basisWorkerSource';
 
 /** The built version (package.json), shown on the title screen and compared by the update check. */

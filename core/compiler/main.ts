@@ -1,7 +1,7 @@
 // Translates what the entry functions reach.  node core/compile.mjs [--check]
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
-import { Compiler, fnDecl, modName } from './emit';
+import { Compiler, fnDecl } from './emit';
 import { Ints } from './ints';
 import { Types } from './types';
 
@@ -42,8 +42,6 @@ do {
   pass++;
   types.changed = false;
   types.errors.length = 0;
-  types.notes.clear();
-  types.copies.clear();
   g = new Compiler(checker, types, ints);
   made = [];
   for (const [f, n] of entries) {
@@ -57,9 +55,6 @@ do {
 } while (types.changed && pass < 20);
 
 const errs = [...g.errors.keys(), ...types.errors];
-writeFileSync('/tmp/core-problems.txt', errs.join('\n'));
-writeFileSync('/tmp/core-copies.txt', [...types.notes, ...types.copies].join('\n'));
-writeFileSync('/tmp/core-joins.txt', types.joins.join('\n'));
 
 const dir = `${root}/core/rust/src/gen`;
 mkdirSync(dir, { recursive: true });
@@ -120,5 +115,6 @@ pub fn weak() -> Vec<&'static dyn gc::Weak> {
 files.set('entry.rs', `${head}use super::shapes::*;\nuse super::*;\n\n${made.map(({ name, f }) => `pub type ${name}_ret = ${types.rust(f.ret)};\n${f.params.map((p, i) => `pub type ${name}_${i} = ${types.rust(p)};`).join('\n')}\npub use super::${f.name} as ${name};\n`).join('\n')}`);
 for (const f of readdirSync(dir)) if (!files.has(f)) rmSync(`${dir}/${f}`);
 for (const [f, c] of files) { let old = ''; try { old = readFileSync(`${dir}/${f}`, 'utf8'); } catch { /* new */ } if (old !== c) writeFileSync(`${dir}/${f}`, c); }
-console.log(`${files.size} files, ${globals.length} module variables, ${lits.length} texts, ${errs.length} problems (/tmp/core-problems.txt)`);
-void modName;
+console.log(`${files.size} files, ${globals.length} module variables, ${lits.length} texts, ${errs.length} problems`);
+for (const e of errs) console.error(`  src/${e}`);
+if (errs.length) process.exit(1);

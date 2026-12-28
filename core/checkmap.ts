@@ -1,4 +1,4 @@
-// The maps of both cores compared, and the time each takes: core/check.sh map [seeds]
+// The maps of both cores compared, and the time each takes: core/run.sh checkmap [seeds]
 import { generateMap } from '../src/sim/mapgen';
 import { differ, loadCore } from './differ';
 

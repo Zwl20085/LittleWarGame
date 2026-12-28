@@ -76,4 +76,4 @@ for (let i = 1; i <= n; i++) {
   } else { if (war) war.match.world.fx.length = 0; core?.blind(); }
   if (i % 1200 === 0) { console.log(`${i / 20} s: ${war ? war.match.world.aliveUnits.length : ''} units, TypeScript ${(a / 1200).toFixed(2)}, Rust ${(b / 1200).toFixed(2)} ms/tick, ${core ? core.bytes / 2 ** 20 | 0 : 0} MiB${orders ? `, ${orders} orders, ${refused} refused` : ''}${c ? `, a snapshot ${(c / 1200 * every('SNAP')).toFixed(2)} ms` : ''}`); a = b = c = 0; }
 }
-if (war && core) { const d = compare(war.match.world, core); console.log(`at the end: ${d.length} differences`); d.forEach((x) => console.log('  ', x)); }
+if (war && core) { const d = compare(war.match.world, core); console.log(`at the end: ${d.length} differences`); d.forEach((x) => console.log('  ', x)); if (d.length) process.exit(1); }

@@ -17,6 +17,7 @@
     "quickwar": "node scripts/lab/start.mjs quickwar",
     "battlepack": "node scripts/battlepack/pack.mjs",
     "release:check": "node scripts/lab/start.mjs release-check",
+    "core:check": "node core/check.mjs",
     "typecheck": "tsc --noEmit",
     "app": "npm run build && electron .",
     "dist:win": "npm run build && electron-builder --win portable nsis",

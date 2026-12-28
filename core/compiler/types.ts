@@ -39,7 +39,6 @@ export class Types {
   /** Fields that turned out to be laid out otherwise than declared: `shape key . field` -> opt / any. */
   changed = false;
   readonly errors: string[] = [];
-  readonly joins: string[] = [];
   private readonly merged = new Map<string, Map<string, T>>();
   tenv: Map<ts.Symbol, T> = new Map();
 
@@ -100,7 +99,6 @@ export class Types {
     const k = `${s.key} . ${n}`;
     if (this.holes.has(k)) return;
     this.holes.add(k);
-    this.joins.push(`hole ${s.name}.${n}   ${at}`);
     this.changed = true;
     this.merged.clear();
   }
@@ -159,10 +157,6 @@ export class Types {
     return p.size > 0 && p.size <= 3 && q.size > p.size && [...p].every(([n, t]) => t.k === 'num' && q.get(n)?.k === 'num');
   }
 
-  /** Lists and points given on as something smaller (looked at for a change through the copy). */
-  readonly copies = new Set<string>();
-  /** Places to look at by eye. */
-  readonly notes = new Set<string>();
   /** Can a `b` be made as a copy of an `a`? A smaller look at it, or a plain point where more could be told of it. */
   view(a: T, b: T): boolean {
     if (this.same(a, b)) return true;
@@ -192,7 +186,6 @@ export class Types {
     this.into.set(go.key, keep.key);
     this.changed = true;
     this.merged.clear();
-    if (!go.key.startsWith('anon') || go.cls || keep.cls || /^[A-Z][a-z]/.test(keep.name)) this.joins.push(`${keep.name} <- ${go.name}   ${at}`);
     const pk = keep.props ??= keep.load(keep.key), pg = go.props ??= go.load(go.key);
     for (const [n, t] of pg) { const o = pk.get(n); if (o) this.join(o, t, `${at} > ${keep.name}.${n}`); }
   }
