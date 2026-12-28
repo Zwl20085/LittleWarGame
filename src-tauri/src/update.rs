@@ -163,6 +163,7 @@ struct Net {
 
 impl Net {
     fn new(local: bool) -> Res<Net> {
+        // (reqwest's blocking client counts the timeout for each read: only silence ends a download)
         let hops = redirect::Policy::custom(move |a| {
             if a.previous().len() > 5 || !allowed(a.url(), local) {
                 a.error("redirect refused")
@@ -170,7 +171,7 @@ impl Net {
                 a.follow()
             }
         });
-        let client = Client::builder().user_agent("LittleWar").redirect(hops).connect_timeout(Duration::from_secs(30)).timeout(None).build().map_err(text)?;
+        let client = Client::builder().user_agent("LittleWar").redirect(hops).timeout(Duration::from_secs(30)).build().map_err(text)?;
         Ok(Net { client, local })
     }
 
@@ -279,16 +280,15 @@ impl Updater {
         self.status()
     }
 
-    /// Runs the installer; true when it has started.
+    /// Runs the installer, once; true when it has started.
     pub fn install(&self) -> bool {
-        let Some((file, want)) = self.0.lock().ready.clone() else { return false };
+        let Some((file, want)) = self.0.lock().ready.take() else { return false };
         // (checked again: it has lain in a folder that others can write to)
         let run = if intact(&file, &want) { std::process::Command::new(&file).arg("/UPDATE").spawn().map_err(text) } else { Err("the installer has been changed".into()) };
         match run {
             Ok(_) => true,
             Err(e) => {
                 let _ = fs::remove_file(&file);
-                self.0.lock().ready = None;
                 self.0.failed(e);
                 false
             }
@@ -352,17 +352,21 @@ impl Shared {
         let sig = net.bytes(rel.url(&format!("{manifest}.sig")), SIG_BYTES)?;
         let want = read_manifest(&data, &String::from_utf8_lossy(&sig), &self.key, &v)?;
         let url = rel.url(&want.name).ok_or("the release lacks its installer")?.to_string();
-        let auto = {
+        let offer = {
             let mut g = self.lock();
-            if !g.status.auto_download {
+            if g.status.auto_download {
+                None
+            } else {
+                // (in one go: the player may allow the download at any moment)
                 g.waiting = Some((want.clone(), url.clone()));
+                g.status.state = State::Available;
+                Some(g.status.clone())
             }
-            g.status.auto_download
         };
-        if auto {
-            return self.fetch(want, &url);
+        match offer {
+            Some(s) => (self.tell)(&s),
+            None => self.fetch(want, &url)?,
         }
-        self.set(State::Available, None);
         Ok(())
     }
 

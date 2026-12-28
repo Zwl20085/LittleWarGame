@@ -31,7 +31,8 @@ in the system's own web view (WebView2 on Windows, the same engine as Edge). It 
 3. Upload both packages and both `game-` files to a GitHub release with the tag `v<ver>`.
 
 Every release is a full installer. The Electron shells (3.0 to 6.3.1) read the same manifest: `minShell` is the release's own
-version, so they download the setup to the Downloads folder and ask the player to run it. The setup removes them.
+version, so they download the setup to the Downloads folder and ask the player to run it. The setup removes them, except one
+installed for all users: it then asks the player to do so.
 
 **The key.** `npm run release:keygen` once wrote the private key to `%USERPROFILE%\.littlewar\update-signing-key.pem` (or
 `$LITTLEWAR_SIGNING_KEY`), never into the repository. Keep a backup: without it, installed games refuse every later release.
@@ -45,7 +46,7 @@ Once per start, if "check for updates" is on:
 3. It downloads the setup to `%LOCALAPPDATA%\io.github.zwl20085.littlewar\updates`, never more than the signed size, and
    checks size and SHA-256. With auto-download off it first shows the card with a link to the release.
 4. "Restart now" checks the file once more, starts it with `/UPDATE` and quits. The setup asks nothing, waits until the game
-   has closed, replaces it and starts it again. If it cannot, the old game starts.
+   has closed, replaces it and starts it again. If it cannot, the old game starts when the setup is closed.
 
 Requests go only to `api.github.com`, `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`,
 over https, redirects included. A portable copy, or a release without a manifest, only gets the card with the link.

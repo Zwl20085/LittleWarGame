@@ -30,7 +30,8 @@ describe('release manifest', () => {
     expect(m.installers.portable).toMatchObject({ name: 'LittleWar-7.0.0-portable.exe', size: 4 });
     // What a 3.0 to 6.3 shell insists on before it looks at `installers` (its validateManifest).
     expect(m).toMatchObject({ schema: 1, version: '7.0.0', minShell: '7.0.0', file: 'game-7.0.0.zip', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
-    expect(Number.isSafeInteger(m.size) && m.size > 0).toBe(true);
+    // Whatever the size of the setup: 3.0 to 5.0 refuse more than 64 MiB here.
+    expect(m.size).toBe(1);
   });
 
   it('is signed with the key that the shell knows (its form, at least)', () => {

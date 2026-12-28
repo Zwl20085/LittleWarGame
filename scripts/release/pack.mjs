@@ -27,8 +27,9 @@ export function packUpdate({ out, version, privateKey }) {
   const setup = installer(out, `LittleWar-${version}-setup.exe`);
   const portable = installer(out, `LittleWar-${version}-portable.exe`);
   // The Electron shells (3.0 to 6.3) read this file too. `minShell` is above every one of them, so they fetch the
-  // installer; `file`, `sha256` and `size` once were a bundle for them, which they no longer ask for but insist on.
-  const manifest = { schema: 1, version, minShell: version, file: `game-${version}.zip`, sha256: setup.sha256, size: setup.size, installers: { setup, portable } };
+  // installer; `file`, `sha256` and `size` once were a bundle for them, which they no longer ask for but insist on
+  // (3.0 to 5.0 refuse a manifest whose bundle is over 64 MiB).
+  const manifest = { schema: 1, version, minShell: version, file: `game-${version}.zip`, sha256: setup.sha256, size: 1, installers: { setup, portable } };
   const bytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   const paths = { manifest: join(out, `game-${version}.json`), sig: join(out, `game-${version}.json.sig`) };
   writeFileSync(paths.manifest, bytes);

@@ -28,7 +28,7 @@ VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey LegalCopyright "WentaoZhang"
 
 !macro Files
-  File "${BIN}/${EXE}"
+  File "${BIN}\${EXE}"
   !ifdef LOADER
     File "${LOADER}"
   !endif
@@ -88,18 +88,26 @@ Function .onInit
     StrCpy $Update 1
     SetAutoClose true
   ${EndIf}
+  ; Where the Electron game was, unless this one has a place already or /D names one.
+  ReadRegStr $0 HKCU "${UNINST}" "InstallLocation"
+  ReadRegStr $1 HKCU "Software\${OLD_ID}" "InstallLocation"
+  ${If} $0 == ""
+  ${AndIf} $1 != ""
+  ${AndIf} $INSTDIR == "$LOCALAPPDATA\Programs\${NAME}"
+    StrCpy $INSTDIR $1
+  ${EndIf}
 FunctionEnd
 
-; The program cannot be replaced while it runs: wait up to 10 s, then ask.
+; The program $R0 cannot be replaced while it runs: wait up to 10 s, then ask.
 !macro FreeExe un
 Function ${un}FreeExe
   again:
   ${For} $0 1 40
-    ${IfNot} ${FileExists} "$INSTDIR\${EXE}"
+    ${IfNot} ${FileExists} $R0
       Return
     ${EndIf}
     ClearErrors
-    FileOpen $1 "$INSTDIR\${EXE}" a
+    FileOpen $1 $R0 a
     ${IfNot} ${Errors}
       FileClose $1
       Return
@@ -114,26 +122,51 @@ FunctionEnd
 !insertmacro FreeExe "un."
 
 ; The Electron game goes, as its own uninstaller does it for a newer version of itself. Its settings stay where they
-; are; its downloaded game bundles (each as large as the game) do not.
+; are; its downloaded game bundles and installers (each as large as the game) do not.
 Function RemoveOld
-  ReadRegStr $0 HKCU "${OLD_UNINST}" "UninstallString"
-  ReadRegStr $1 HKCU "Software\${OLD_ID}" "InstallLocation"
-  StrCpy $2 "$1\Uninstall ${NAME}.exe"
-  ${If} $0 != ""
-  ${AndIf} $1 != ""
-  ${AndIf} ${FileExists} $2
+  ReadRegStr $R1 HKCU "Software\${OLD_ID}" "InstallLocation"
+  ${If} $R1 != ""
+  ${AndIf} ${FileExists} "$R1\Uninstall ${NAME}.exe"
+    StrCpy $R0 "$R1\${NAME}.exe" ; (its uninstaller would end a running game without a word)
+    Call FreeExe
     DetailPrint "$(removesOld)"
     InitPluginsDir
-    CopyFiles /SILENT $2 "$PLUGINSDIR\old.exe"
-    ExecWait '"$PLUGINSDIR\old.exe" /S /KEEP_APP_DATA /currentuser --updated _?=$1'
+    CopyFiles /SILENT "$R1\Uninstall ${NAME}.exe" "$PLUGINSDIR\old.exe"
+    ExecWait '"$PLUGINSDIR\old.exe" /S /KEEP_APP_DATA /currentuser --updated _?=$R1'
   ${EndIf}
   RMDir /r "$APPDATA\little-war-game\bundles"
-  RMDir /r "$LOCALAPPDATA\little-war-game-updater" ; (a copy of its installer)
+  RMDir /r "$LOCALAPPDATA\little-war-game-updater"
+  ; Still there, or installed for all users, which only an administrator can undo: the player is told.
+  SetRegView 64
+  ReadRegStr $0 HKLM "${OLD_UNINST}" "UninstallString"
+  SetRegView lastused
+  ReadRegStr $1 HKCU "${OLD_UNINST}" "UninstallString"
+  ${If} "$0$1" != ""
+    MessageBox MB_OK|MB_ICONINFORMATION "$(oldStays)" /SD IDOK
+  ${EndIf}
+FunctionEnd
+
+; A copy that this setup put into another folder before.
+Function RemoveMoved
+  ReadRegStr $0 HKCU "${UNINST}" "InstallLocation"
+  ${If} $0 != ""
+  ${AndIf} $0 != $INSTDIR
+    StrCpy $R0 "$0\${EXE}"
+    Push $0
+    Call FreeExe
+    Pop $0
+    Delete "$0\${EXE}"
+    Delete "$0\WebView2Loader.dll"
+    Delete "$0\uninstall.exe"
+    RMDir $0
+  ${EndIf}
 FunctionEnd
 
 Section
+  StrCpy $R0 "$INSTDIR\${EXE}"
   Call FreeExe
   Call RemoveOld
+  Call RemoveMoved
   SetOutPath $INSTDIR
   !insertmacro Files
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -150,7 +183,7 @@ Section
   WriteRegDWORD HKCU "${UNINST}" "EstimatedSize" ${KB}
   WriteRegDWORD HKCU "${UNINST}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST}" "NoRepair" 1
-  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\${WEBVIEW}" "pv"
+  ReadRegStr $0 HKLM "SOFTWARE\${WEBVIEW}" "pv"
   ${If} $0 == ""
     ReadRegStr $0 HKCU "Software\${WEBVIEW}" "pv"
   ${EndIf}
@@ -175,6 +208,7 @@ Function .onInstFailed
 FunctionEnd
 
 Section Uninstall
+  StrCpy $R0 "$INSTDIR\${EXE}"
   Call un.FreeExe
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\WebView2Loader.dll"
