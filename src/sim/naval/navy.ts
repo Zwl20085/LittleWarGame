@@ -7,6 +7,7 @@ import { dist } from '../vec';
 import type { World } from '../world';
 import { fleetSecond } from './fleetPlan';
 import { batteryGuns, shipGuns } from './navalFire';
+import { craftTick } from './seaLift';
 import { batterySecond, carryTrucks, launch, shipSecond } from './navalExec';
 import { shipAirSecond } from './shipAir';
 import { sailTick } from './seaNav';
@@ -83,6 +84,7 @@ export function seaTick(world: World): void {
     sailTick(world, u);
     carryTrucks(world, u);
   }
+  craftTick(world);
 }
 
 export function seaGuns(world: World): void {

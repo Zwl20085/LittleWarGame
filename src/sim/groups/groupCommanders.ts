@@ -42,7 +42,8 @@ export const COMMANDERS6 = {
 
 /** The place the log names a group by: the nearest objective. */
 const placeOf = (world: World, p: V2): string => world.objectives.reduce<{ id: string; d: number }>((b, o) => (dist(o.pos, p) < b.d ? { id: o.id, d: dist(o.pos, p) } : b), { id: '', d: Infinity }).id;
-const mayLead = (g: BattleGroup): boolean => (g.kind === 'infantry' || g.kind === 'armour') && g.members.length > 0;
+/** (Nobody leads a group over the sea: he does not go aboard.) */
+const mayLead = (g: BattleGroup): boolean => !(g.sea && g.sea.stage !== 'port') && (g.kind === 'infantry' || g.kind === 'armour') && g.members.length > 0;
 /** 2: first echelon of an effort, or a blow of the plan's own (counter-attack, clearing); 1: it holds ground under attack; 0: neither. By the plan's own words (kind, echelon, level). */
 const counts = (g: BattleGroup): 0 | 1 | 2 => (!g.task || g.task.level < 2 ? 0 : g.task.kind === 'attack' && ((g.task.echelon ?? 0) === 0 || !g.task.byPlayer) ? 2 : HOLDING.has(g.task.kind) ? 1 : 0);
 

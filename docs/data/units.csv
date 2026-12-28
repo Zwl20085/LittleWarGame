@@ -17,6 +17,7 @@ supply_truck,补给车,vehicle,vehicle,60,90,4,1,36,0,360,1,3.2,85,,,8,6,4,22,65
 commander,前线指挥官,infantry,barracks,120,40,1,0.5,30,0,2400,4,1.4,170,commander_pistols,,0,0,0,35,180,0,0,0,false,command
 train,军列,vehicle,vehicle,0,0,0,0,1,0,6000,1,9.6,105,,,40,30,30,6,30,0,0,0,false,transport
 supply_ship,补给船,vehicle,support,200,320,6,10,60,150,9000,1,5,420,,,14,10,10,0,9,0,0,0,false,ship
+troop_ship,运兵船,vehicle,support,220,280,8,0,70,420,12000,1,5.6,420,,,14,10,10,0,9,0,0,0,false,ship
 merchant_ship,商船,vehicle,support,200,200,0,0,60,0,8000,1,5.5,300,,,14,10,10,0,9,0,0,0,false,ship
 destroyer,驱逐舰,vehicle,support,150,230,8,24,45,180,28000,1,7,600,destroyer_gun,,45,40,30,0,12,20,0,0,false,ship
 submarine,潜艇,vehicle,support,130,210,6,14,50,420,16000,1,5,420,torpedo,,20,16,14,0,10,20,0,0,false,ship

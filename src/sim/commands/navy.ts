@@ -1,16 +1,17 @@
 import type { Command, CommandOutcome } from '../commands';
+import { cancelLanding, orderLanding } from '../groups/landing';
 import { disband, firingWater, havenFor, orderShip } from '../naval/fleetPlan';
 import { placeOf, setTask } from '../naval/navalExec';
 import { nearestWater } from '../naval/seaNav';
 import { nearHq } from '../naval/shore';
 import { portsOf } from '../naval/seaSupply';
-import { harbourOf, isMerchant, isSubmarine, isSupplyShip, navyOf, SHIP_TYPES, type ShipTask, type ShipType } from '../naval/ships';
+import { harbourOf, isMerchant, isSubmarine, isSupplyShip, isTroopShip, navyOf, SHIP_TYPES, type ShipTask, type ShipType } from '../naval/ships';
 import { placeContested, placeOwner } from '../settlements';
 import type { Match } from '../sim';
 import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
-import { fail, OK } from './shared';
+import { fail, finiteV2, OK, validUnitIds } from './shared';
 
 /**
  * The player at sea (docs/NAVAL_DESIGN.md 4). A ship he orders about is his (`ShipState.player`) until the order is done (a target sunk, a
@@ -40,7 +41,7 @@ export function orderShips(match: Match, ships: readonly Unit[], c: UnitOrder): 
       case 'hold': case 'face': tell(w, u, { kind: 'hold' }); return;
       case 'retreat': {
         const p = havenFor(w, u.owner, u.pos);
-        if (p) tell(w, u, { kind: 'port', place: p.id }, c.queue); else left++;
+        if (p) tell(w, u, { kind: isTroopShip(u) && u.ship!.aboard.length > 0 ? 'unload' : 'port', place: p.id }, c.queue); else left++;
         return;
       }
       default: if (!c.pos || !goTo(match, u, c.pos, k, c.queue)) left++;
@@ -52,10 +53,12 @@ export function orderShips(match: Match, ships: readonly Unit[], c: UnitOrder): 
 /** Sail to `pos`; a warship told to go ashore shells the place, a supply ship puts into the port there. */
 function goTo(match: Match, u: Unit, pos: V2, k: number, queue = false): boolean {
   const w = match.world;
-  if (isSupplyShip(u)) {
+  if (isTroopShip(u) && !nearestWater(w, pos, 24)) return orderLanding(w, w.factions[u.owner], pos, [], u) === null;
+  if (isSupplyShip(u) || isTroopShip(u)) {
     for (const p of portsOf(w, u.owner)) {
       const h = harbourOf(w, p.id)!;
       if (dist(h.quay, pos) > PORT_CLICK_M && dist(p.pos, pos) > PORT_CLICK_M) continue;
+      if (isTroopShip(u)) { tell(w, u, u.ship!.aboard.length > 0 ? { kind: 'unload', place: p.id } : { kind: 'port', place: p.id }, queue); return true; }
       tell(w, u, u.ship!.sp > 1 || u.ship!.aboard.length > 0 ? { kind: 'haul', dest: p.id } : { kind: 'port', place: p.id }, queue);
       return true;
     }
@@ -90,7 +93,7 @@ export function focusShips(match: Match, ships: readonly Unit[], target: Unit): 
   return left;
 }
 
-export function applyNavy(match: Match, f: Faction, c: Extract<Command, { type: 'buildShip' | 'cancelShip' | 'seaLane' | 'setAutoFleet' }>): CommandOutcome {
+export function applyNavy(match: Match, f: Faction, c: Extract<Command, { type: 'buildShip' | 'cancelShip' | 'seaLane' | 'setAutoFleet' | 'landing' | 'callOffLanding' }>): CommandOutcome {
   const w = match.world;
   if (!w.map.sea) return fail('DISABLED');
   const n = navyOf(f);
@@ -125,6 +128,12 @@ export function applyNavy(match: Match, f: Faction, c: Extract<Command, { type: 
       if (c.wish === null) delete n.laneWish[c.placeId]; else n.laneWish[c.placeId] = c.wish;
       return OK;
     }
+    case 'landing': {
+      if (!finiteV2(c.pos) || (c.unitIds !== undefined && !validUnitIds(c.unitIds))) return fail('BAD_VALUE');
+      const no = orderLanding(w, f, c.pos, c.unitIds ?? [], null);
+      return no ? fail(no) : OK;
+    }
+    case 'callOffLanding': return cancelLanding(w, f, c.groupId) ? OK : fail('NO_ORDER');
     case 'setAutoFleet': {
       if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
       n.auto = c.on;

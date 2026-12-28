@@ -24,17 +24,19 @@ export interface ShipSpec {
 export const SHIPS: Readonly<Record<string, ShipSpec>> = {
   supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0 },
   merchant_ship: { lengthM: 66, beamM: 11, accel: 1.5, worth: 0, salvo: 0 },
+  troop_ship: { lengthM: 84, beamM: 13, accel: 1.4, worth: 0, salvo: 0 },
   destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 4 },
   submarine: { lengthM: 62, beamM: 6, accel: 1.6, worth: 1, salvo: 0 },
   carrier: { lengthM: 134, beamM: 21, accel: 0.9, worth: 2.5, salvo: 2 },
   battleship: { lengthM: 112, beamM: 17, accel: 0.9, worth: 5, salvo: 9 },
 };
 /** What a yard builds (merchant ships come over the sea: seaTrade.ts). */
-export type ShipType = 'supply_ship' | 'destroyer' | 'submarine' | 'battleship' | 'carrier';
-export const SHIP_TYPES: readonly ShipType[] = ['supply_ship', 'destroyer', 'submarine', 'battleship', 'carrier'];
+export type ShipType = 'supply_ship' | 'troop_ship' | 'destroyer' | 'submarine' | 'battleship' | 'carrier';
+export const SHIP_TYPES: readonly ShipType[] = ['supply_ship', 'troop_ship', 'destroyer', 'submarine', 'battleship', 'carrier'];
 export const isShip = (d: UnitDef): boolean => d.role === 'ship';
 export const isWarship = (u: Unit): boolean => isShip(u.def) && u.primary !== null;
 export const isSupplyShip = (u: Unit): boolean => u.def.id === 'supply_ship';
+export const isTroopShip = (u: Unit): boolean => u.def.id === 'troop_ship';
 /** A merchant ship: nobody commands it, neither the player nor the fleet (seaTrade.ts). */
 export const isMerchant = (u: Unit): boolean => u.def.id === 'merchant_ship';
 export const isSubmarine = (u: Unit): boolean => u.def.id === 'submarine';
@@ -55,6 +57,8 @@ export type ShipTask =
   | { kind: 'load'; place: string; dest: string }
   | { kind: 'haul'; dest: string }
   | { kind: 'unload'; place: string }
+  /** Troop ships: carry that battle group over the sea (BattleGroup.sea; seaLift.ts). */
+  | { kind: 'lift'; group: number }
   /** Merchant ships: bring what is `left` (0..1) of a cargo to `place`; sail off over the edge of the map (`gone`: she has). */
   | { kind: 'trade'; place: string; left: number }
   | { kind: 'leave'; at: V2; gone: boolean }
@@ -81,7 +85,7 @@ export interface ShipState {
   pathIdx: number;
   /** Where the path leads (null: nowhere). */
   goal: V2 | null;
-  /** Cargo (SP) and the trucks aboard; the trucks it has called to the quay. */
+  /** Cargo (SP) and the trucks (or the troops) aboard; the trucks it has called to the quay. */
   sp: number;
   aboard: number[];
   called: number[];
@@ -135,9 +139,11 @@ export interface Navy {
   foes: number[];
   shelter: boolean;
   squads: Squad[];
+  /** Places a landing failed at, and what of the enemy stood there (landing.ts). */
+  missed: Record<string, number>;
   tally: { shipped: number; trucks: number; sunkSp: number; sunk: number; lost: number; trade: number; tradeLost: number };
 }
-export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto: true, fund: { p: 0, m: 0 }, want: null, seq: 1, goods: { p: 0, m: 0 }, nextTrade: {}, foes: [], shelter: false, squads: [], tally: { shipped: 0, trucks: 0, sunkSp: 0, sunk: 0, lost: 0, trade: 0, tradeLost: 0 } });
+export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto: true, fund: { p: 0, m: 0 }, want: null, seq: 1, goods: { p: 0, m: 0 }, nextTrade: {}, foes: [], shelter: false, squads: [], missed: {}, tally: { shipped: 0, trucks: 0, sunkSp: 0, sunk: 0, lost: 0, trade: 0, tradeLost: 0 } });
 
 export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
 
