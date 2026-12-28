@@ -181,6 +181,27 @@ describe('the missile', () => {
     expect(told(1).filter((k) => k.includes('issile'))).toEqual([]);
     expect(ARMS.tactical.playerMost).toBeGreaterThan(ARMS.missile.playerMost);
   });
+  it('keeps one truck for a salvo of the player that has to wait, and the others go on; a number he sets is built as fast as the staff builds', () => {
+    const us = [0, 1, 2].map((i) => { const u = put(0, 'tactical_launcher', 1500, 1420 + i * 80); u.ammo = 1; u.setup = 'set'; return u; });
+    const [mine] = [put(0, 'infantry', 2500, 1500)];
+    settle();
+    const at = { x: 2500, z: 1500 };
+    me.salvo = undefined;
+    thinkSalvo(world, me);
+    for (const b of Object.values(me.salvo!.by)) b.out = true;
+    mine.pos.x = 2000;
+    settle();
+    expect(orderSalvo(world, me, { a: at, b: at, halfW: 10 }, 'tactical').ok).toBe(true);
+    mine.pos.x = 2500; // (ours walk in)
+    crowd(2500, 1000, 4);
+    crowd(2500, 2000, 4);
+    settle();
+    thinkSalvo(world, me);
+    expect(me.salvo!.asks.map((a) => a.why)).toEqual(['TOO_CLOSE']);
+    expect(us.filter((u) => u.fireOrder).length).toBe(2);
+    me.tacticalGroups = 9;
+    expect(salvosBuilt(world, me, 'tactical')).toBe(9);
+  });
   it('breaks every house within its wide blast', () => {
     match = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
     world = match.world;

@@ -12,7 +12,7 @@ export const REPORT_ZH: Record<string, string> = {
   'rep.chart.lost': '损失', 'rep.chart.lostTip': '损失的单位数', 'rep.chart.kills': '歼敌', 'rep.chart.killsTip': '歼灭的敌方单位数',
   'rep.chartSoon': '开战一分钟后开始有曲线', 'rep.pactLines': '曲线图中的竖线：实线为结盟，虚线为同盟终止。',
   'rep.captures': '据点易手', 'rep.noCaptures': '尚无据点易手', 'rep.neutral': '无主', 'rep.more': '（仅列最近 {n} 条）',
-  'rep.cause.rifle': '步枪火力', 'rep.cause.mg': '机枪', 'rep.cause.assault': '近战突击（手榴弹）', 'rep.cause.mortar': '迫击炮', 'rep.cause.howitzer': '榴弹炮', 'rep.cause.salvo': '火箭炮', 'rep.cause.missile': '弹道导弹',
+  'rep.cause.rifle': '步枪火力', 'rep.cause.mg': '机枪', 'rep.cause.assault': '近战突击（手榴弹）', 'rep.cause.mortar': '迫击炮', 'rep.cause.howitzer': '榴弹炮', 'rep.cause.salvo': '火箭炮', 'rep.cause.missile': '导弹',
   'rep.cause.tankGun': '坦克炮', 'rep.cause.atGun': '反坦克炮', 'rep.cause.rocket': '火箭筒', 'rep.cause.collapse': '据点 / 桥梁垮塌', 'rep.cause.surrendered': '投降被俘', 'rep.cause.evacuated': '败退撤离', 'rep.prisoners': '俘虏 获/失', 'rep.prisonersTip': '溃散后被敌步兵追上，或在被封闭的包围圈中投降的部队：我方俘获 / 我方被俘', 'rep.supply': '补给 送达/损失', 'rep.supplyTip': '卡车与前进补给点交到部队手中的弹药 / 随卡车被毁或补给点被夺而损失的弹药', 'rep.cause.other': '其他',
   'rep.classes': '各兵种战斗贡献', 'rep.dmg': '造成伤害', 'rep.dmgTip': '实际扣除的敌方生命（不含溢出与误伤）', 'rep.dmgShare': '占比', 'rep.dmgShareTip': '占所列各方全部伤害的比例',
   'rep.perS': '每单位秒伤', 'rep.perSTip': '伤害 ÷ 该兵种在场单位的总秒数；机枪与迫击炮的伤害含据点内的守备组', 'rep.destroyed': '摧毁价值', 'rep.destroyedTip': '摧毁的敌方单位造价（兵员 + 军需）', 'rep.payback': '价值比', 'rep.paybackTip': '摧毁价值 ÷ 该兵种投入的造价',
