@@ -91,9 +91,11 @@ describe('the staff', () => {
       looks++;
       if (j.plan.main) ops++;
     }));
-    for (let i = 0; i < 90 * 20; i++) step(m);
-    expect(looks).toBe(90 * sides);
-    if (sides === 4) expect(ops).toBeGreaterThan(0); // (an operation under way is judged as well)
+    // (with four sides: until one of them has an operation under way, which is judged as well)
+    let s = 0;
+    for (; s < 90 || (sides === 4 && ops === 0 && s < 300); s++) for (let i = 0; i < 20; i++) step(m);
+    expect(looks).toBe(s * sides);
+    if (sides === 4) expect(ops).toBeGreaterThan(0);
   });
 
   it('an answer that comes late is waited for at the order, and the war is the same; a thread that fails is done without', () => {
