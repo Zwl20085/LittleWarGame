@@ -284,7 +284,7 @@ export function neediest(list: readonly BattleGroup[], kind: GroupKind, slot: st
   let best: BattleGroup | null = null;
   let top = -Infinity;
   for (const g of list) {
-    if (g.kind !== kind || g.state === 'cut' || (g.sea && g.sea.stage !== 'gather')) continue; // (who is cut off, or over the sea, cannot be reached)
+    if (g.kind !== kind || g.state === 'cut' || (g.sea && g.sea.stage !== 'port' && g.sea.stage !== 'gather')) continue; // (who is cut off, or over the sea, cannot be reached)
     const gap = (est - (g.have[slot] ?? 0)) / Math.max(1, est);
     // (a core unit goes only where its slot is short; an attached weapon goes over an establishment only when every group has its own)
     if (gap <= 0 && GROUPS.core[kind].includes(slot)) continue;

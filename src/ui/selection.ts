@@ -171,9 +171,10 @@ export class SelectionPanel {
     if (!w.map.sea || !w.ships.some((u) => u.owner === this.ctx.playerId && u.hp > 0 && isTroopShip(u))) return [];
     const g = ids.map((id) => w.unitAlive(id)).map((u) => (u && u.owner === this.ctx.playerId ? groupOf(w, u) : null)).find((q) => q && (q.kind === 'infantry' || q.kind === 'armour'));
     if (!g) return [];
-    if (!g.sea) return [h('button', { class: 'btn', onclick: () => (this.ctx.mode = { kind: 'landing' }) }, t('cmd.land'))];
+    const go = !g.sea || g.sea.stage === 'port' ? [h('button', { class: 'btn', onclick: () => (this.ctx.mode = { kind: 'landing' }) }, t('cmd.land'))] : [];
+    if (!g.sea) return go;
     const off = g.sea.stage === 'gather' || g.sea.stage === 'sail';
-    return [h('div', { class: 'kv' }, h('span', {}, t('sel.landing')), h('b', {}, t(g.sea.held && g.sea.stage === 'ashore' ? 'landing.held' : `landing.${g.sea.stage}`))),
+    return [h('div', { class: 'kv' }, h('span', {}, t('sel.landing')), h('b', {}, t(g.sea.held && g.sea.stage === 'ashore' ? 'landing.held' : `landing.${g.sea.stage}`))), ...go,
       ...(off ? [h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'callOffLanding', groupId: g.id }) }, t('landing.cancel'))] : [])];
   }
 

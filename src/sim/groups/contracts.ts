@@ -84,8 +84,8 @@ export type GroupState = 'gathering' | 'moving' | 'ready' | 'engaged' | 'done' |
  * and to no row of the force plan. The fleet reads it: where to clear the way and what to shell. One ship carries one group.
  */
 export interface SeaDuty {
-  /** `gather`: it comes to the quay and boards; `sail`; `assault`: the craft are in the water; `ashore`: it fights for `goal`, and holds it until it is joined to the rest by land. */
-  stage: 'gather' | 'sail' | 'assault' | 'ashore';
+  /** `port`: it lies by the quay, fills up and waits for a goal (none yet, nor a ship); `gather`: it comes to the quay and boards; `sail`; `assault`: the craft are in the water; `ashore`: it fights for `goal`, and holds it until it is joined to the rest by land. */
+  stage: 'port' | 'gather' | 'sail' | 'assault' | 'ashore';
   since: number;
   ship: number;
   /** The port it boards in and its quay. */

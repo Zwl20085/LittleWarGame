@@ -1,9 +1,9 @@
 /** The sea (sim/naval/*); merged into the main dictionaries in i18n.ts. */
 export const NAVY_ZH: Record<string, string> = {
   'status.shipEmbark': '在港等部队上船', 'status.shipTroops': '载着部队驶向滩头', 'status.shipLanding': '放下登陆艇', 'status.inCraft': '在登陆艇上，抢滩中', 'status.inShip': '在运兵船上',
-  'log.landingPlan': '一支战斗群到港口集结，准备登陆', 'log.landingMore': '后续部队上船，增援滩头', 'log.landingGo': '登陆艇冲向滩头', 'log.landingTaken': '登陆部队站稳了脚跟', 'log.landingBack': '海上敌舰太多，运兵船返航',
-  'ship.men': '船上部队', 'ship.hintTroops': '右键岸上：最近的空闲步兵群从那里登陆 · 右键海面：驶往', 'cmd.land': '海上登陆 (L)', 'cmd.pickLand': '点选登陆的海岸 · Esc 取消', 'sel.landing': '登陆',
-  'landing.gather': '去码头上船', 'landing.sail': '海上航行', 'landing.assault': '抢滩', 'landing.ashore': '岸上作战', 'landing.held': '守住登陆场', 'landing.cancel': '取消登陆',
+  'log.landingPlan': '一支战斗群到港口集结，准备登陆', 'log.landingMore': '后续部队上船，增援滩头', 'log.landingGo': '登陆艇冲向滩头', 'log.landingTaken': '登陆部队站稳了脚跟', 'log.landingBack': '海上敌舰太多，运兵船返航', 'log.landingOff': '登陆地点敌军太多，运兵船返航',
+  'ship.men': '船上部队', 'ship.hintTroops': '右键岸上：最近的空闲步兵群从那里登陆 · 右键海面：驶往', 'cmd.land': '海上登陆 (K)', 'cmd.pickLand': '点选登陆的海岸 · Esc 取消', 'sel.landing': '登陆',
+  'landing.port': '在港口补员，等登陆机会', 'landing.gather': '去码头上船', 'landing.sail': '海上航行', 'landing.assault': '抢滩', 'landing.ashore': '岸上作战', 'landing.held': '守住登陆场', 'landing.cancel': '取消登陆',
   'fail.NO_SHIP': '没有空闲的运兵船', 'fail.NO_PORT': '没有能上船的己方港口', 'fail.NO_FORCE': '没有能派去登陆的战斗群', 'fail.NO_BEACH': '那里没有能登陆的海滩', 'fail.NO_WAY': '海路不通，或被敌舰封住',
   'status.shipHold': '停泊待命', 'status.shipSailing': '航行中', 'status.shipPort': '在港', 'status.shipRefit': '在港修理补弹', 'status.shipHome': '返港',
   'status.shipLoading': '在港装货', 'status.shipHauling': '运往港口', 'status.shipUnloading': '靠港卸货', 'status.shipEscort': '护航', 'status.shipAttack': '追击敌舰',
@@ -22,9 +22,9 @@ export const NAVY_ZH: Record<string, string> = {
 };
 export const NAVY_EN: Record<string, string> = {
   'status.shipEmbark': 'in port, troops boarding', 'status.shipTroops': 'troops aboard, bound for the beach', 'status.shipLanding': 'putting off her landing craft', 'status.inCraft': 'in a landing craft, making for the beach', 'status.inShip': 'aboard a troop ship',
-  'log.landingPlan': 'A battle group gathers at a port for a landing', 'log.landingMore': 'More troops embark for the beachhead', 'log.landingGo': 'Landing craft are making for the beach', 'log.landingTaken': 'The landing force holds its ground', 'log.landingBack': 'Too many enemy warships: the troop ship turns back',
-  'ship.men': 'Units aboard', 'ship.hintTroops': 'Right-click the coast: the nearest free infantry group lands there · sea: go there', 'cmd.land': 'Land from the sea (L)', 'cmd.pickLand': 'Click the coast to land on · Esc cancels', 'sel.landing': 'Landing',
-  'landing.gather': 'going aboard', 'landing.sail': 'at sea', 'landing.assault': 'storming the beach', 'landing.ashore': 'fighting ashore', 'landing.held': 'holding the beachhead', 'landing.cancel': 'Call off the landing',
+  'log.landingPlan': 'A battle group gathers at a port for a landing', 'log.landingMore': 'More troops embark for the beachhead', 'log.landingGo': 'Landing craft are making for the beach', 'log.landingTaken': 'The landing force holds its ground', 'log.landingBack': 'Too many enemy warships: the troop ship turns back', 'log.landingOff': 'Too many defenders at the landing place: the troop ship turns back',
+  'ship.men': 'Units aboard', 'ship.hintTroops': 'Right-click the coast: the nearest free infantry group lands there · sea: go there', 'cmd.land': 'Land from the sea (K)', 'cmd.pickLand': 'Click the coast to land on · Esc cancels', 'sel.landing': 'Landing',
+  'landing.port': 'filling up at the port, waiting for a landing', 'landing.gather': 'going aboard', 'landing.sail': 'at sea', 'landing.assault': 'storming the beach', 'landing.ashore': 'fighting ashore', 'landing.held': 'holding the beachhead', 'landing.cancel': 'Call off the landing',
   'fail.NO_SHIP': 'No troop ship is free', 'fail.NO_PORT': 'No own port to embark at', 'fail.NO_FORCE': 'No battle group can be sent', 'fail.NO_BEACH': 'No beach to land on there', 'fail.NO_WAY': 'No way by sea, or enemy ships bar it',
   'status.shipHold': 'lying to', 'status.shipSailing': 'under way', 'status.shipPort': 'in port', 'status.shipRefit': 'in port: repairs and shells', 'status.shipHome': 'returning to port',
   'status.shipLoading': 'loading in port', 'status.shipHauling': 'bound for port', 'status.shipUnloading': 'unloading at the quay', 'status.shipEscort': 'escorting', 'status.shipAttack': 'hunting an enemy ship',

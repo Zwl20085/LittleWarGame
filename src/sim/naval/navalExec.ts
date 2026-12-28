@@ -73,15 +73,17 @@ function waitsAt(world: World, u: Unit): string | null {
   return !d ? null : d.stage === 'gather' ? d.from : d.port && d.stage === 'sail' ? d.goal : null;
 }
 
-/** May ship `u` go to the berth of port `id` (one ship at a time: who came to it first)? */
+/** Whose turn it is at a berth: a ship with troops to take or to land goes first, then who came first. */
+const turnAt = (u: Unit): number => (u.ship!.task.kind === 'lift' ? -1 : u.ship!.cameAt ?? Infinity);
+/** May ship `u` go to the berth of port `id` (one ship at a time)? */
 function berthFree(world: World, u: Unit, id: string): boolean {
   const h = harbourOf(world, id)!;
   for (const o of world.ships) {
     if (o === u || o.hp <= 0) continue;
     if (dist(o.pos, h.berth) < NAVAL_EXEC.berthM + 20) return false;
     if (o.owner !== u.owner || !o.ship || waitsAt(world, o) !== id) continue;
-    const his = o.ship.cameAt ?? Infinity;
-    const mine = u.ship!.cameAt ?? Infinity;
+    const his = turnAt(o);
+    const mine = turnAt(u);
     if (his < mine || (his === mine && o.id < u.id)) return false;
   }
   return true;

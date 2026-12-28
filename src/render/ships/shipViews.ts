@@ -109,7 +109,7 @@ export class ShipViews {
   private readonly v3 = new THREE.Vector3();
   private readonly P = { x: 0, y: 0 };
   /** The landing craft (units whose `rail` is at stage `craft`): made when the first is seen. */
-  private craft: { readonly foot: THREE.InstancedMesh; readonly wheels: THREE.InstancedMesh; readonly band: THREE.InstancedMesh } | null = null;
+  private craft: { readonly foot: THREE.InstancedMesh; readonly wheels: THREE.InstancedMesh; readonly band: THREE.InstancedMesh; readonly wake: THREE.InstancedMesh } | null = null;
   private afloat = new Map<number, { x: number; z: number }>();
   private readonly tint = new THREE.Color();
   private readonly m4 = new THREE.Matrix4();
@@ -228,6 +228,7 @@ export class ShipViews {
       this.m4.compose(this.v3.set(x, y, z), this.q.setFromEuler(this.euler.set(Math.sin(t * 1.3) * 0.05, -u.heading, Math.sin(t * 1.1 + 1) * 0.04 + 0.03, 'YXZ')), ONE);
       if (u.def.kind === 'infantry') c.foot.setMatrixAt(foot++, this.m4); else c.wheels.setMatrixAt(wheels++, this.m4);
       c.band.setMatrixAt(now.size, this.m4);
+      c.wake.setMatrixAt(now.size, this.m4.compose(this.v3.set(x - Math.cos(u.heading) * 7, this.level + 0.22, z - Math.sin(u.heading) * 7), this.q.setFromEuler(this.euler.set(0, -u.heading, 0, 'YXZ')), ONE));
       c.band.setColorAt(now.size, this.tint.set(w.factions[u.owner].color));
       now.set(u.id, { x, z });
       if (dt > 0 && Math.random() < dt * 3) this.fx.burst('impact.splash', x + Math.cos(u.heading) * 6, this.level, z + Math.sin(u.heading) * 6, 0.35);
@@ -236,7 +237,7 @@ export class ShipViews {
     this.afloat = now;
     const c = this.craft;
     if (!c) return;
-    for (const [m, n] of [[c.foot, foot], [c.wheels, wheels], [c.band, now.size]] as const) {
+    for (const [m, n] of [[c.foot, foot], [c.wheels, wheels], [c.band, now.size], [c.wake, now.size]] as const) {
       m.count = n;
       m.visible = n > 0;
       m.instanceMatrix.needsUpdate = n > 0;
@@ -253,7 +254,10 @@ export class ShipViews {
       this.group.add(m);
       return m;
     };
-    return { foot: make(art.foot, this.fitMat), wheels: make(art.wheels, this.fitMat), band: make(art.band, new THREE.MeshStandardMaterial({ roughness: 0.7 })) };
+    const wake = make(new THREE.PlaneGeometry(30, 11).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.wakeTex, transparent: true, opacity: 0.8, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    wake.castShadow = false;
+    wake.renderOrder = 2;
+    return { wake, foot: make(art.foot, this.fitMat), wheels: make(art.wheels, this.fitMat), band: make(art.band, new THREE.MeshStandardMaterial({ roughness: 0.7 })) };
   }
 
   /** Smoke of the funnels, thicker under way; black smoke amidships when she is badly hit. */

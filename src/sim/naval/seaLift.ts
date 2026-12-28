@@ -18,7 +18,7 @@ import { knownShips, ownWorth, shipWorth, type ShipTask } from './ships';
  */
 export const SEA_LIFT = {
   /** Members this near the quay go aboard (m), so many in a second; the ship waits for the rest so long after the first (s), and leaves with this share of them at least. */
-  boardM: 95, perS: 2, waitS: 60, sailShare: 0.6,
+  boardM: 170, perS: 2, waitS: 60, sailShare: 0.6,
   /** It lies this near its place off the beach (m); so many craft put off in a second. */
   offM: 45, craftPerS: 3,
   /** Speed of a craft (m/s); how far apart they beach, how many in a wave. */
