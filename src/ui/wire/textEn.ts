@@ -501,7 +501,7 @@ Slow and heavy. Destroyers, stay near.
 Flour and shells. Neither likes water.
 Land in sight! Cheering in the hold.`,
   lossBigShip: `
-{x} is gone. We could hear her bell from the water.
+{x} is gone. The last we heard of her was her bell.
 The sea closed over her as if she had never been there.
 The last light to go out was the signal lamp. It said: keep away.`,
   lossRail: `
@@ -559,8 +559,8 @@ We are on land. Put down who jumped first.`,
 {p} is held. The tide went out. We did not.
 The beach is ours. Send the next boats, and stretchers.`,
   lastStand: `
-No way out. We have stopped looking for one.
-The rounds are shared out. The same for each.
+I looked left and right. It is only us.
+F:The rounds are shared out. The same for each.
 They call to us to come out. We are singing.
 I am afraid. It is better now that I have written it.`,
   tacticalFire: `
@@ -609,7 +609,7 @@ Only us here. Please do not forget that we are.
 Answer when you receive this. Anything will do.`,
   missileIdle: `
 Waiting for the order. Nobody is wishing for it.
-Far from the front. One hears nothing. That is why we do not sleep.`,
+No shooting to be heard here. That is why we do not sleep.`,
   railMove: `
 A boy ran beside the train for a long way.
 Slowly round the bend. The whole train sighs.`,
@@ -624,7 +624,7 @@ So quiet down here, one can hear the others think of home.
 Wrote a letter. No post till we surface.
 We have forgotten what wind is like.`,
   carrierSea: `
-The deck is empty. Everybody watches the sky.
+Nobody speaks. Everybody watches the sky.
 The galley fire stays lit till they are back.`,
   convoy: `
 They are slow. We do not hurry them.

@@ -62,6 +62,7 @@ export class WirePanel {
     this.clock += dt;
     const rate = FEED.rate[settings().telegrams];
     if (rate !== Infinity) {
+      this.reporter.watchTheSky();
       if (this.clock >= this.scanAt) {
         this.scanAt = this.clock + FEED.scanS;
         this.reporter.scan();

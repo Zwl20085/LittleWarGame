@@ -7,7 +7,7 @@
  * rule is left out and listed with the reason, so are lines nearly the same as one already there.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { bare, slotsOf } from '../src/ui/wire/deck';
+import { bare } from '../src/ui/wire/deck';
 import { MOMENTS, type MomentKey } from '../src/ui/wire/reporter';
 import { TELEGRAMS } from '../src/ui/wire/texts';
 
@@ -16,6 +16,9 @@ const LONGEST = 36;
 /** Things there are none of in the game, and things a moment does not prove. */
 const NOT_THERE = /战壕|堑壕|壕沟|铁丝网|地雷/;
 const WEATHER = /下雨|雨水|雨夜|大雨|暴雨|淋雨|下雪|大雪|雪地|积雪|寒冬|冬天/;
+/** Moments only a ship writes from, and those a ship may write from too. */
+const SEA = /^(sea|sub|carrier|convoy|troopSea|tradeSea|shoreFire)/;
+const SEA_TOO = /^(kill|loss\w*Ship)/;
 const PLACE = /\{p\}(城里|街上|镇上|镇里)/;
 
 const slotFree = (line: string): string => bare(line).replace(/\{\w\}/g, '');
@@ -25,8 +28,10 @@ const alike = (a: Set<string>, b: Set<string>): number => { let n = 0; for (cons
 /** Why this line cannot go into the pack of `key` (null: it can). */
 function fault(key: MomentKey, line: string): string | null {
   const own: string = MOMENTS[key];
-  const alien = slotsOf(line).filter((s) => !`phaFTGSL${own}`.includes(s));
-  if (alien.length > 0) return `占位符或标记不能用：${alien.join(' ')}`;
+  const alien = [...line.matchAll(/\{(\w)\}/g)].map((m) => m[1]).filter((s) => !`pha${own.replace(/[BR]/g, '')}`.includes(s));
+  if (alien.length > 0) return `占位符不能用：${alien.join(' ')}`;
+  const tag = /^([FTGSLBR]):/.exec(line)?.[1];
+  if (tag && !(SEA.test(key) ? 'S' : `FTGL${SEA_TOO.test(key) ? 'S' : ''}${own.replace(/[^BR]/g, '')}`).includes(tag)) return `这个时机用不了标记 ${tag}:`;
   if (/[{}]/.test(line.replace(/\{\w\}/g, ''))) return '花括号写坏了';
   if (/[`\\$]/.test(line)) return '有反引号、反斜杠或美元符号';
   if (/^[A-Z][：:]/.test(bare(line)) || /^[A-Z]：/.test(line)) return '行首标记写错';
@@ -45,7 +50,7 @@ function read(text: string): { key: string; line: string }[] {
   let key = '';
   for (const raw of text.replace(/\r/g, '').split('\n')) {
     // (a list mark, a number, quotation marks round the whole line: taken off)
-    const line = raw.trim().replace(/^(?:[-*•]\s+|\d+[.、)]\s*)/, '').replace(/^["「](.*)["」]$/, '$1').replace(/^([FTGSLBR])：/, '$1:').replace(/^([FTGSLBR]):\s+/, '$1:');
+    const line = raw.trim().replace(/^(?:[-*•]\s+|\d+[.、)]\s*(?!\d))/, '').replace(/^["「](.*)["」]$/, '$1').replace(/^([FTGSLBR])：/, '$1:').replace(/^([FTGSLBR]):\s+/, '$1:');
     if (raw.trim().startsWith('#')) key = raw.replace(/[#*\s]/g, '').split(/[^\w]/)[0] || raw.trim();
     else if (line && key && !/^(```|---)/.test(line)) out.push({ key, line });
   }

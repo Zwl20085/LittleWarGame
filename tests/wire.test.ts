@@ -153,16 +153,21 @@ describe('the telegrams: the reporter', () => {
   it('a landing: silence in the hold, the run in, the step ashore, the fight on the beach', () => {
     const { w, own, foe, t } = board(true);
     const r = new Reporter(w, () => [0], () => 0, () => 0.5);
-    const ship = { id: 50, owner: 0, def: { id: 'troop_ship', role: 'ship', maxHp: 100 }, primary: null, hp: 100, pos: { x: 0, z: 900 }, status: 'status.shipTroops', lastFiredAt: -99 } as unknown as Unit;
+    const ship = { id: 50, owner: 0, def: { id: 'troop_ship', role: 'ship', maxHp: 100 }, primary: null, hp: 100, pos: { x: 0, z: 900 }, status: 'status.shipTroops', lastFiredAt: -99, ship: { aboard: [1], task: { kind: 'lift' } } } as unknown as Unit;
     w.units.set(50, ship);
     const man = own[0] as { rail: unknown };
-    man.rail = { stage: 'aboard', trainId: -50 };
+    (w.ships as Unit[]).push(ship);
+    // (the mirror has the stage of a ride and no more: transportsnap.mirrorRide)
+    man.rail = { stage: 'aboard', trainId: -1 };
+    r.scan();
     expect(r.doing(own[0]).map(([k]) => k)).toEqual(['aboard']);
     // (whoever walks to a station or rides a train is not at sea)
-    man.rail = { stage: 'waiting', trainId: -1 };
+    ship.ship!.aboard.length = 0;
+    t.now += 1;
     r.scan();
-    expect(r.next()?.from.id).not.toBe(1);
-    man.rail = { stage: 'craft', trainId: -50 };
+    expect(r.doing(own[0])).toEqual([]);
+    for (let k = 0; k < 4; k++) expect(r.next()?.from.id).not.toBe(1);
+    man.rail = { stage: 'craft', trainId: -1 };
     t.now += 1;
     r.scan();
     expect(r.doing(own[0]).map(([k]) => k)).toEqual(['craftRun']);
@@ -181,14 +186,15 @@ describe('the telegrams: the reporter', () => {
       const r = new Reporter(w, () => [0], () => 0, () => 0.5);
       r.scan();
       // (2 s before it comes down 400 m on, at own[0] or in front of it)
-      w.projectiles.push({ id: 77, owner, weapon: { id: 'missile' }, kind: 'shell', pos: { x: -400 - (owner === 0 ? 200 : 0), y: 219.6, z: 0 }, vel: { x: 200, y: -100, z: 0 } } as never);
+      w.projectiles.push({ id: 77, owner, weapon: { id: 'rail_heavy' }, kind: 'shell', pos: { x: -400 - (owner === 0 ? 200 : 0), y: 219.6, z: 0 }, vel: { x: 200, y: -100, z: 0 } } as never);
       t.now += 1;
       r.scan();
       w.projectiles.length = 0;
+      expect(r.doing(own[0]).some(([k]) => k === 'heavyHelp')).toBe(false); // (it is still in the air)
       t.now += 2;
       if (owner === 1) own[0].hp = 60;
       r.scan();
-      if (owner === 1) expect(r.next()).toMatchObject({ key: 'missileHit', from: { id: 1 } });
+      if (owner === 1) expect(r.next()).toMatchObject({ key: 'railHit', from: { id: 1 } });
       expect(r.doing(own[0]).some(([k]) => k === 'heavyHelp')).toBe(owner === 0);
     }
   });

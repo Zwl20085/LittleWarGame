@@ -65,9 +65,11 @@ export const WIRE = {
   /** A pack just used counts for a share of its weight, for this many lines. */
   keyRest: 7,
   /** A heavy shell is known to have struck here for so long after it came down (s). */
-  struckS: 3,
+  struckS: 4.5,
+  /** ... and its own side speaks of it for so long. */
+  heardS: 8,
   /** What has just landed fights on the beach for so long (s). */
-  beachS: 200,
+  beachS: 100,
   /** The guns have been silent for no longer than this (s). */
   lullS: 100,
   /** A unit lost so near (m) is mourned, not at once and not for ever (s). */
@@ -109,10 +111,8 @@ const HEAVY: Readonly<Record<string, readonly [MomentKey, number]>> = {
 /** Whose fate is told: not a fixed strongpoint's, not a train's. Who writes: not while it is carried. */
 const counts = (u: Unit): boolean => u.hp > 0 && !u.fixed && u.def.id !== 'train';
 const onLand = (u: Unit): boolean => counts(u) && !u.rail;
-/** Aboard a troop ship or in a landing craft (sim/naval/seaLift.ts; trucks at sea are cargo). */
+/** Between its troop ship and the beach (sim/naval/seaLift.ts). */
 const inCraft = (u: Unit): boolean => u.rail?.stage === 'craft';
-const atSea = (u: Unit): boolean => (inCraft(u) || (u.rail?.stage === 'aboard' && u.rail.trainId < 0)) && armOf(u) !== 'truck';
-const writes = (u: Unit): boolean => counts(u) && (!u.rail || atSea(u));
 const isCut = (u: Unit): boolean => ((u.supplyMark ?? 0) & 3) === 2;
 /** Entries of the HQ's log that somebody on the spot wires about: the text, how near he is (m), its weight. */
 const TIDINGS: Readonly<Record<string, readonly [MomentKey, number, number]>> = {
@@ -143,6 +143,8 @@ export class Reporter {
   private lastTick = -1;
   private falls = new Map<string, Fall>();
   private graves: Grave[] = [];
+  /** Who is aboard which troop ship under way (the mirror knows it from the ship's record alone). */
+  private aboard = new Map<number, Unit>();
   /** Who was the enemy of whom, and who was still in the war, at the last look. */
   private standing: { hostile: boolean[][]; alive: boolean[] } | null = null;
   private readonly restUntil = new Map<number, number>();
@@ -170,6 +172,8 @@ export class Reporter {
     const gone: Was[] = [];
     const aimed = new Map<number, Aimed>();
     this.watchTheSky();
+    this.aboard.clear();
+    for (const s of w.ships) if (s.status === 'status.shipTroops' && mine.has(s.owner)) for (const id of s.ship?.aboard ?? []) this.aboard.set(id, s);
     const shells = w.projectiles.filter((p) => p.kind === 'shell');
     for (const roster of [w.aliveUnits, w.ships]) for (const u of roster) {
       if (!mine.has(u.owner) || !counts(u)) continue;
@@ -196,7 +200,7 @@ export class Reporter {
       for (const o of gone) if (t - o.hitAt < 12) { const by = this.fallen(o.u.owner, o.u.def.id); if (by !== null) this.lossNews(o, by); }
       for (const [id, a] of this.aimed) if (!w.units.has(id) && t - a.hitAt < 12 && this.fallen(a.owner, a.id, a.by.owner) !== null) {
         // (who shot from far behind has not seen it happen)
-        if (a.kind && writes(a.by) && dist(a.by.pos, a) < 900) this.tell(`kill${a.kind}`, a.by, 5, { enemy: a.id, foe: a.owner, at: { x: a.x, z: a.z } });
+        if (a.kind && this.writes(a.by) && dist(a.by.pos, a) < 900) this.tell(`kill${a.kind}`, a.by, 5, { enemy: a.id, foe: a.owner, at: { x: a.x, z: a.z } });
       }
     }
     this.aimed = aimed;
@@ -206,13 +210,13 @@ export class Reporter {
     this.lastTick = w.tick;
     this.graves = this.graves.filter((g) => t - g.t < WIRE.mournS[1]);
     this.turns = this.turns.filter((x) => t - x.t < WIRE.moodS);
-    this.news = this.news.filter((n) => t - n.t <= WIRE.newsS && writes(n.m.from)).slice(-60);
+    this.news = this.news.filter((n) => t - n.t <= WIRE.newsS && this.writes(n.m.from)).slice(-60);
   }
 
   /** The next telegram; null: nobody has anything to say. */
   next(): Moment | null {
     const t = this.world.time;
-    const news = this.news.filter((n) => writes(n.m.from) && (HOLDS[n.m.key]?.(n.m.from) ?? true) && this.rested(n.m.from, t) && !this.lastKeys.slice(-2).includes(n.m.key));
+    const news = this.news.filter((n) => this.writes(n.m.from) && (HOLDS[n.m.key]?.(n.m.from) ?? true) && this.rested(n.m.from, t) && !this.lastKeys.slice(-2).includes(n.m.key));
     const pool = news.length > 0 && this.random() < WIRE.newsShare ? news : this.look();
     const pick = this.draw(pool.length > 0 ? pool : news);
     if (!pick) return null;
@@ -227,8 +231,11 @@ export class Reporter {
   private forget(): void {
     this.was.clear(); this.aimed.clear(); this.restUntil.clear();
     this.news = []; this.owners = []; this.contested = []; this.turns = []; this.scans = 0;
-    this.falls.clear(); this.graves = []; this.standing = null; this.lastTick = -1;
+    this.falls.clear(); this.aboard.clear(); this.graves = []; this.standing = null; this.lastTick = -1;
   }
+
+  /** Not while a train carries it. */
+  private writes(u: Unit): boolean { return counts(u) && (!u.rail || inCraft(u) || this.aboard.has(u.id)); }
 
   private rested(u: Unit, t: number): boolean { return (this.restUntil.get(u.id) ?? -1) <= t; }
 
@@ -264,20 +271,22 @@ export class Reporter {
   }
 
   /** Enemies its side knows of and own units within `r`; the nearest enemy. */
-  private around(u: Unit, r: number): { foes: number; friends: number; nearest: Unit | null } {
+  private around(u: Unit, r: number): { foes: number; friends: number; others: number; nearest: Unit | null } {
     const w = this.world;
     let foes = 0;
     let friends = 0;
+    let others = 0;
     let nearest: Unit | null = null;
     for (const o of w.spatial.query(u.pos.x, u.pos.z, r)) {
       if (o.hp <= 0 || o.def.id === 'supply_truck') continue;
       if (o.owner === u.owner) friends++;
+      else if (!w.isHostile(u.owner, o.owner)) others++;
       else if (w.isHostile(u.owner, o.owner) && w.knows(u.owner, o)) {
         foes++;
         if (!o.fixed && (!nearest || dist(o.pos, u.pos) < dist(nearest.pos, u.pos))) nearest = o;
       }
     }
-    return { foes, friends, nearest };
+    return { foes, friends, others, nearest };
   }
 
   private changes(o: Was, u: Unit, hp: number, pinned: boolean, cut: boolean, shells: readonly { owner: number; pos: V2 }[]): void {
@@ -311,7 +320,7 @@ export class Reporter {
 
   private lossNews(o: Was, killer: number): void {
     const kind = lossOf(o.u);
-    if (!kind) return;
+    if (!kind || o.craft) return; // (who goes down off the beach has nobody by to tell of it)
     const at = { x: o.x, z: o.z };
     const sea = o.u.def.role === 'ship';
     if (!sea && kind !== 'Truck') this.graves.push({ side: o.u.owner, id: o.u.def.id, x: o.x, z: o.z, t: this.world.time });
@@ -326,8 +335,8 @@ export class Reporter {
     if (by) this.tell(`loss${kind}`, by, 5, { lost: o.u.def.id, at, foe: killer >= 0 && this.world.isHostile(o.u.owner, killer) ? killer : undefined });
   }
 
-  /** Notes where the heavy shells and the bombs in the air will come down. */
-  private watchTheSky(): void {
+  /** Notes where the heavy shells and the bombs in the air will come down. Oftener than `scan`: at a high speed of the game a bomb falls between two of those. */
+  watchTheSky(): void {
     const w = this.world;
     const g = w.data.rules.simulation.gravity_mps2;
     for (const p of w.projectiles) {
@@ -340,13 +349,13 @@ export class Reporter {
     for (const b of w.bombs) if (w.planes.some((p) => p.kind === 'bomber' && p.owner === b.owner && dist(p, b) < 500)) {
       this.falls.set(`${Math.round(b.x)},${Math.round(b.z)}`, { owner: b.owner, key: 'bombed', reach: 50, x: b.x, z: b.z, at: b.at });
     }
-    for (const [id, f] of this.falls) if (f.at < w.time - WIRE.struckS) this.falls.delete(id);
+    for (const [id, f] of this.falls) if (f.at < w.time - WIRE.heardS) this.falls.delete(id);
   }
 
   /** The heavy thing of an enemy's that has just come down on `u`. */
   private struckBy(u: Unit): MomentKey | null {
     const { time } = this.world;
-    for (const f of this.falls.values()) if (f.at <= time + 0.5 && this.world.isHostile(u.owner, f.owner) && dist(f, u.pos) <= f.reach) return f.key;
+    for (const f of this.falls.values()) if (f.at <= time + 0.5 && f.at > time - WIRE.struckS && this.world.isHostile(u.owner, f.owner) && dist(f, u.pos) <= f.reach) return f.key;
     return null;
   }
 
@@ -416,7 +425,7 @@ export class Reporter {
     const w = this.world;
     const t = w.time;
     const mine = new Set(this.sides());
-    const all = [...w.aliveUnits, ...w.ships].filter((u) => mine.has(u.owner) && writes(u) && this.rested(u, t));
+    const all = [...w.aliveUnits, ...w.ships].filter((u) => mine.has(u.owner) && this.writes(u) && this.rested(u, t));
     const out: News[] = [];
     const take = (from: Unit[]): Unit => {
       const i = Math.min(from.length - 1, Math.floor(this.random() * from.length));
@@ -444,10 +453,10 @@ export class Reporter {
     const out: Doing[] = [];
     const foe = this.target(u);
     if (u.def.role === 'ship') return this.afloat(u, arm, foe);
-    if (atSea(u)) {
-      const ship = w.units.get(-u.rail!.trainId);
+    if (u.rail) {
+      const ship = this.aboard.get(u.id);
       if (inCraft(u)) out.push(['craftRun', 9]);
-      else if (ship?.status === 'status.shipTroops') out.push(['aboard', 3, { at: { x: ship.pos.x, z: ship.pos.z } }]);
+      else if (ship) out.push(['aboard', 3, { at: { x: ship.pos.x, z: ship.pos.z } }]);
       return out;
     }
     const was = this.was.get(u.id);
@@ -466,9 +475,9 @@ export class Reporter {
     }
     const fired = w.time - u.lastFiredAt;
     if (arm === 'missile' && fired < 25) out.push(['missileFire', 8]);
-    if (arm === 'tactical' && fired < 20) out.push(['tacticalFire', 7]);
+    if (arm === 'tactical' && fired < 20 && u.ammo < 0.1) out.push(['tacticalFire', 7]);
     if (arm === 'railgun' && fired < 15) out.push(['railFire', 7]);
-    if (ON_FOOT.has(arm) || arm === 'tank') for (const f of this.falls.values()) if (f.owner === u.owner && f.key !== 'bombed' && dist(f, u.pos) > f.reach && dist(f, u.pos) < 500) { out.push(['heavyHelp', 4]); break; }
+    if (ON_FOOT.has(arm) || arm === 'tank') for (const f of this.falls.values()) if (f.owner === u.owner && f.at <= w.time && f.key !== 'bombed' && f.key !== 'missileHit' && dist(f, u.pos) > f.reach && dist(f, u.pos) < 500) { out.push(['heavyHelp', 4]); break; }
     for (const p of w.planes) {
       if (!inTheAir(p) || dist(p, u.pos) > 500) continue;
       if (p.owner === u.owner) out.push([p.kind === 'bomber' ? 'ownBomber' : 'ownPlane', 4]);
@@ -478,7 +487,7 @@ export class Reporter {
     const fights = foe !== null || w.time - Math.max(u.lastDamagedAt, u.lastFiredAt) < 10;
     if (near.nearest && arm !== 'truck') {
       const vs = { enemy: near.nearest.def.id, foe: near.nearest.owner, metres: Math.round(dist(u.pos, near.nearest.pos) / 10) * 10, foes: near.foes, friends: near.friends };
-      if (fights && u.hp / u.def.maxHp < WIRE.lastHp) {
+      if (fights && arm !== 'commander' && u.hp / u.def.maxHp < WIRE.lastHp && u.combat !== 'withdraw' && u.behavior !== 'retreat') {
         const by = this.around(u, WIRE.lastM);
         if (by.foes >= 3 && by.friends <= 2) out.push(['lastStand', 9, { ...vs, foes: by.foes }]); // (itself and one more)
       }
@@ -494,7 +503,7 @@ export class Reporter {
     if (f?.command?.homeThreat?.alert && dist(hq, u.pos) < 1000) out.push(['homeThreat', 4]);
     for (const e of w.factions) if (e.alive && w.isHostile(u.owner, e.id) && dist(w.hqPos(e.id), u.pos) < 900) out.push(['enemyCapital', 3, { foe: e.id }]);
     if (fights || u.behavior === 'retreat') return out;
-    out.push(...this.quiet(u, arm, near.nearest !== null, dist(hq, u.pos) < 700, near.friends <= 1));
+    out.push(...this.quiet(u, arm, near.nearest !== null, dist(hq, u.pos) < 700, near.friends <= 1 && near.others === 0));
     return out;
   }
 
@@ -504,12 +513,13 @@ export class Reporter {
     const task = u.ship?.task.kind;
     const fires = foe !== null || w.time - u.lastFiredAt < 6;
     if (arm === 'trooper') return u.status === 'status.shipTroops' ? [['troopSea', 3]] : [];
-    if (arm === 'merchant') return [['tradeSea', 1.5]];
+    if (arm === 'merchant') return u.ship?.task.kind === 'trade' && u.ship.task.left >= 1 ? [['tradeSea', 1.5]] : [];
     if (arm === 'hauler') return task === 'haul' || task === 'unload' ? [['seaHaul', 2]] : [];
     if (arm === 'submarine') return w.time - u.lastFiredAt < 12 ? [['subFight', 7]] : task === 'port' ? [] : [['subPatrol', 3]];
     if (fires) {
-      if (foe ? foe.def.role !== 'ship' : task === 'support' || task === 'bombard') return [['shoreFire', 5, foe ? { enemy: foe.def.id, foe: foe.owner } : {}]];
-      return [['seaFight', 5]];
+      if (foe) return foe.def.role === 'ship' ? [['seaFight', 5]] : [['shoreFire', 5, { enemy: foe.def.id, foe: foe.owner }]];
+      // (guns laid on the land have no target by name: her shells are in the air; torpedoes and depth charges say nothing)
+      return u.targetId === null && w.projectiles.some((p) => p.sourceId === u.id && HEAVY[p.weapon?.id ?? '']?.[0] === 'navalHit') ? [['shoreFire', 5]] : [];
     }
     if (task === 'port') return [];
     if (arm === 'carrier' && w.planes.some((p) => p.ship === u.id && inTheAir(p))) return [['carrierSea', 4]];
@@ -521,7 +531,10 @@ export class Reporter {
     const out: Doing[] = [];
     if (arm === 'truck') return [[u.truckState === 'return' && u.cargo < 0.5 ? 'truckBack' : u.truckState === 'out' && u.moving ? 'truckOut' : 'food', 1.2]];
     const digs = /bridging|buildingRoad|buildingRail/.exec(u.status)?.[0];
-    if (arm === 'railgun') out.push([u.status === 'status.rail.moving' ? 'railMove' : 'railIdle', 2.5]);
+    if (arm === 'railgun') {
+      if (u.status === 'status.rail.moving') out.push(['railMove', 2.5]);
+      else if (!/laying|leaving|booked/.test(u.status)) out.push(['railIdle', 2.5]);
+    }
     else if (u.moving) {
       if (u.ridingTankId != null) out.push(['desant', 4]);
       else if (u.mounted && !GUNS.has(arm)) out.push(['ride', 2]);
@@ -534,7 +547,7 @@ export class Reporter {
     else if (enemyNear) return out; // (what follows says that all is quiet)
     else if (arm === 'tank') out.push(['tankIdle', 2]);
     else if (arm === 'aa') out.push(['aaWatch', 2]);
-    else if (arm === 'missile' || arm === 'tactical') out.push(['missileIdle', 2.5]);
+    else if (arm === 'missile' || arm === 'tactical') out.push([u.ammo > 0.5 ? 'missileIdle' : 'gunIdle', 2.5]);
     else if (GUNS.has(arm)) out.push(['gunIdle', 1.5]);
     else if (home) out.push(['garrison', 1.5]);
     else if (u.coverKind === 'house') out.push(['houseQuiet', 3]);
