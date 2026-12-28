@@ -291,7 +291,11 @@ export function shipSecond(world: World, u: Unit): void {
       const w = world.unitAlive(t.ship);
       if (!w) { endTask(world, u); return; }
       u.status = 'status.shipEscort';
-      const ahead = { x: w.pos.x + Math.cos(w.heading) * 90 - Math.sin(w.heading) * 45, z: w.pos.z + Math.sin(w.heading) * 90 + Math.cos(w.heading) * 45 };
+      // (several of them: to either bow, then astern)
+      const k = world.ships.filter((o) => o.id < u.id && o.owner === f && o.hp > 0 && o.ship!.task.kind === 'escort' && o.ship!.task.ship === w.id).length;
+      const a = k < 2 ? 90 : -120;
+      const b = k % 2 ? -45 : 45;
+      const ahead = { x: w.pos.x + Math.cos(w.heading) * a - Math.sin(w.heading) * b, z: w.pos.z + Math.sin(w.heading) * a + Math.cos(w.heading) * b };
       // (while a troop ship takes her men aboard: in the roads, clear of the quay)
       const quay = w.ship!.task.kind === 'lift' ? groupById(world, w.ship!.task.group)?.sea : null;
       const to = (quay?.stage === 'gather' ? roads(world, u, quay.from) : nearestWater(world, ahead, 160, 16)) ?? w.pos;

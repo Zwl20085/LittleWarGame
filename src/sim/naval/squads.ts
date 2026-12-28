@@ -92,7 +92,7 @@ export function landMarks(world: World, f: number, batteryWorth: number): Mark[]
   return out;
 }
 
-/** A station this far off counts for half (m). */
+/** A station this far off by sea counts for half, one twice as far for a fifth (m). */
 const STATION_FAR_M = 1500;
 export interface Station { readonly from: V2; readonly at: V2; readonly worth: number }
 
@@ -102,7 +102,7 @@ export function bestStation(world: World, u: Unit, marks: readonly Mark[], hot: 
   const flies = spotterOf(world, u) !== null;
   const clear = marks.filter((k) => (k.seen || flies) && !ownNear(world, u.owner, k.at, w.blastRadius + 40));
   const worth = clear.map((k) => k.worth * (o.beaches.some((b) => dist(b, k.at) < SQUAD.beachM) ? SQUAD.beachMul : 1) * (world.spatial.findOwner(k.at.x, k.at.z, o.frontM, 1 << u.owner, (q) => q.hp > 0 && q.primary !== null) !== null ? o.frontMul : 1));
-  const call = clear.map((k, i) => worth[i] / (1 + seaMiles(world, k.at, u.pos) / STATION_FAR_M));
+  const call = clear.map((k, i) => worth[i] / (1 + (seaMiles(world, k.at, u.pos) / STATION_FAR_M) ** 2));
   const order = clear.map((_, i) => i).filter((i) => clear[i].fixed || dist(clear[i].at, u.pos) < o.far).sort((a, b) => call[b] - call[a]);
   let best: Station | null = null;
   let bs = 0;
@@ -121,7 +121,7 @@ export function bestStation(world: World, u: Unit, marks: readonly Mark[], hot: 
     let sum = 0;
     for (let k = 0; k < clear.length; k++) if (dist(clear[k].at, from) <= w.range * 0.95) sum += worth[k];
     // (the way there is time without a shot: a far place must be worth it)
-    const v = sum / (1 + seaMiles(world, from, u.pos) / STATION_FAR_M);
+    const v = sum / (1 + (seaMiles(world, from, u.pos) / STATION_FAR_M) ** 2);
     if (v >= o.least && v > bs) { bs = v; best = { from, at, worth: sum }; }
   }
   return best;
