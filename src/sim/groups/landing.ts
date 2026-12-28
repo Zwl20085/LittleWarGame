@@ -6,6 +6,8 @@ import { byLand, portsOf } from '../naval/seaSupply';
 import { setTask as setShipTask } from '../naval/navalExec';
 import { forbidden, gunReach, harbourOf, homeWorks, isTroopShip, navyOf, shipWorth, shipsOf } from '../naval/ships';
 import { placeContested, placeOwner } from '../settlements';
+import { hostileMask } from '../spatial';
+import { isMissile } from '../indirectTable';
 import { unitValue } from '../strength';
 import { enemyNear } from '../theatreq';
 import type { Faction, Place, Unit } from '../types';
@@ -35,7 +37,7 @@ export const LANDING = {
   /** A group goes when it is worth this many times what is known there, and what stood there when a landing failed (times `lessonShare`: some of it has gone). */
   odds: 1.1, lessonShare: 0.7,
   /** It is called up from this share of its strength on, and sails from `strength` on, when it lies this near the quay (m); the army has so many groups of foot besides; it comes from no farther than `comeM`. */
-  callFrom: 0.3, strength: 0.6, readyM: 400, armyGroups: 5, comeM: 2600,
+  callFrom: 0.3, strength: 0.6, readyM: 250, armyGroups: 5, comeM: 2600,
   /** No goal nearer to the own capital than this (m), nor much nearer to it than to the enemy's: the army walks there. */
   homeM: 1300, sideK: 0.7,
   /** Hostile warships known on the way are borne up to this share of the side's own. */
@@ -46,6 +48,8 @@ export const LANDING = {
   clickM: 320,
   /** A troop ship is fit from this share of its strength on. */
   fit: 0.7,
+  /** A hostile missile launcher seen at a goal makes it worth so much more (a port: 0.8). */
+  prizeV: 0.6,
   /** So many goals are looked at for a beach and a way by sea. */
   tries: 4,
   /** Looks (seconds) between two searches for a landing while a ship lies idle. */
@@ -84,12 +88,19 @@ export function beachesOf(world: World): readonly Beach[] {
 
 const placeOf = (world: World, id: string): Place | undefined => world.places.find((p) => p.id === id);
 const worthOf = (world: World, g: BattleGroup): number => { let n = 0; for (const id of g.members) { const u = world.unitAlive(id); if (u) n += unitValue(u); } return n; };
+/** What the hostile missile launchers known by `at` are worth: a prize, and no defence. */
+function launchersAt(world: World, f: number, at: V2): number {
+  let n = 0;
+  for (const u of world.spatial.queryOwners(at.x, at.z, LANDING.goalM, hostileMask(world, f))) if (u.hp > 0 && isMissile(u) && world.knows(f, u)) n += unitValue(u);
+  return n;
+}
 /** What a landing for `at` has to beat: who stands there, and some of those who can soon be there, less what the side's own army keeps busy. */
 function foeAt(world: World, f: number, at: V2): number {
   let own = 0;
   for (const u of world.spatial.queryOwners(at.x, at.z, LANDING.soonM, 1 << f)) if (u.hp > 0 && u.primary && !u.rail) own += unitValue(u);
-  const there = enemyNear(world, f, at, LANDING.goalM);
-  const soon = enemyNear(world, f, at, LANDING.soonM);
+  const prize = launchersAt(world, f, at);
+  const there = enemyNear(world, f, at, LANDING.goalM) - prize;
+  const soon = enemyNear(world, f, at, LANDING.soonM) - prize;
   return Math.max(there * 0.4, there + (soon - there) * LANDING.soonShare - own * LANDING.tieShare);
 }
 const foot = (world: World, f: number): BattleGroup[] => groupsOf(world, f).filter((g) => g.kind === 'infantry');
@@ -321,7 +332,7 @@ function goalsOf(world: World, f: Faction): Goal[] {
     // (the army is there already)
     if (!help && world.spatial.findOwner(p.pos.x, p.pos.z, LANDING.hereM, 1 << f.id, (u) => u.hp > 0 && u.primary !== null) !== null) continue;
     const foe = Math.max(foeAt(world, f.id, p.pos), (n.missed[p.id] ?? 0) * LANDING.lessonShare);
-    out.push({ p, port: false, foe, v: (help ? 1 : 0) + (o >= 0 ? 1 : 0.6) + (harbour ? 0.8 : 0) - hisM / 6000 - foe / 1500 });
+    out.push({ p, port: false, foe, v: (help ? 1 : 0) + (o >= 0 ? 1 : 0.6) + (harbour ? 0.8 : 0) + (launchersAt(world, f.id, p.pos) > 0 ? LANDING.prizeV : 0) - hisM / 6000 - foe / 1500 });
   }
   return out.sort((a, b) => b.v - a.v);
 }

@@ -4,7 +4,7 @@ import { CommandBus, type Command, type CommandOutcome } from '../src/sim/comman
 import { groupById, groupOf } from '../src/sim/groups/battleGroups';
 import type { BattleGroup } from '../src/sim/groups/contracts';
 import { beachesOf } from '../src/sim/groups/landing';
-import { launch } from '../src/sim/naval/navalExec';
+import { launch, setTask } from '../src/sim/naval/navalExec';
 import { seaWay } from '../src/sim/naval/seaNav';
 import { portsOf } from '../src/sim/naval/seaSupply';
 import { forbidden, harbourOf, navyOf } from '../src/sim/naval/ships';
@@ -114,6 +114,23 @@ describe('a landing', () => {
     run(m, 2);
     expect(g().sea).toBeUndefined();
   }, 60000);
+
+  it('lies off the beach until the fleet has opened fire on who stands there', () => {
+    const { m, ship, g, beach, off } = scene();
+    const w = m.world;
+    expect(order(m, { type: 'landing', pos: beach }).ok).toBe(true);
+    run(m, 250, () => g().sea?.stage === 'sail');
+    const a = Math.atan2(beach.z - off.z, beach.x - off.x);
+    for (let k = 0; k < 10; k++) { const e = w.spawnUnit(1, 'infantry', { x: beach.x + Math.cos(a) * 70 + 8 * (k % 5), z: beach.z + Math.sin(a) * 70 + 8 * Math.floor(k / 5) }); e.manual = { type: 'hold', pos: { ...e.pos } }; }
+    const big = launch(w, w.factions[0], 'battleship', portsOf(w, 0)[0].id)!;
+    Object.assign(big.pos, { x: off.x - Math.cos(a) * 60, z: off.z - Math.sin(a) * 60 });
+    setTask(w, big, { kind: 'hold' }, true);
+    let fired = -1;
+    run(m, 300, () => { if (fired < 0 && big.lastFiredAt > 0) fired = w.time; return g().sea?.stage === 'assault'; });
+    expect(g().sea?.stage).toBe('assault');
+    expect(fired).toBeGreaterThan(0);
+    expect(ship.hp).toBeGreaterThan(0);
+  }, 90000);
 
   it('goes down with its ship', () => {
     const { m, ship, men, g, beach } = scene();
