@@ -17,6 +17,12 @@
 export const MID_ZOOM = { ppm: 3.4, ppmLo: 2.84, ppmHi: 4.27, widthM: [600, 900], viewport: [2560, 1440] } as const;
 
 /**
+ * The fallen lie still and there are thousands of them: after a quarter of an hour they were over half of all triangles at the
+ * mid zoom. Level 1 close in only, the far figure from the mid zoom out (a body there is under 35 px long).
+ */
+export const CORPSE_LOD_PPM: readonly number[] = [1000, 8, 4.6];
+
+/**
  * Per-asset instance ppm thresholds (level 0 above [0], level 1 above [1], level 2 below), used
  * in place of the asset's shipped `lodPpm`. Shipped (5.0): soldiers [9, 3], tanks [5-5.5, 1.5-1.8],
  * trucks [5, 1.6], AT gun and howitzer [7, 2.2], MG and mortar [10, 3.5], staff post [14, 4.5].
@@ -25,9 +31,10 @@ export const MID_ZOOM = { ppm: 3.4, ppmLo: 2.84, ppmHi: 4.27, widthM: [600, 900]
  * below 2.2 px/m (figures under ~11 px tall): at 1.5 the zoom band between mid and far drew
  * 2.6-3.0 M soldier triangles for no visible gain (paused census, .probe/5.1/unitlod). At the mid
  * zoom level 0 soldiers were indistinguishable from level 1 (still P5) for 2.4x the triangles.
+ * Level 3 is the far figure: a man under 10 px tall.
  */
-export const UNIT_LOD_PPM: Readonly<Record<string, readonly [number, number]>> = {
-  rifleman: [7, 2.2],
+export const UNIT_LOD_PPM: Readonly<Record<string, readonly number[]>> = {
+  rifleman: [7, 2.2, 1.9],
   medium_tank: [5, 1.2],
   light_tank: [5, 1.2],
   heavy_tank: [4.5, 1.2],
