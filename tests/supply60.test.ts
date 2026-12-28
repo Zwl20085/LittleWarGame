@@ -12,7 +12,7 @@ import { feedOf } from '../src/sim/supplyNet';
 import { SUPPLY_AB, SUPPLY_NET } from '../src/sim/supplyTable';
 import { convoySecond, thinkConvoyTruck, truckMission } from '../src/sim/convoy';
 import { DUMP, dumpAt, dumpsOf, tallyOf } from '../src/sim/supplyDumps';
-import { missionOfUnit, missionsDirty, missionsOf } from '../src/sim/supplyMission';
+import { missionOfUnit, missionsDirty, missionsOf, walkBack } from '../src/sim/supplyMission';
 import { SUPPLY_ECON, SUPPLY_FEED } from '../src/sim/supplyTable';
 import { SUPPLY_BUDGET, supplyBinds, supplyBudgetSecond, supplyDefers, supplyReserveM } from '../src/sim/supplyBudget';
 import { supplyFlowsOf } from '../src/sim/convoy';
@@ -339,6 +339,14 @@ describe('the network behind supplyLines.ts (supplyNet.ts)', () => {
  * missions are rebuilt by hand (missionsDirty) and the field by updateSupplyField.
  */
 describe('feeding by mission (supplyMission.ts, convoy.ts)', () => {
+  it('a group on the very store that feeds it: the way is one point, and its supply point is there', () => {
+    const { world } = emptyMatch(data, open, places, 1, 300, 1);
+    updateSupplyField(world, 0);
+    const p = { x: 900, z: 900 };
+    const route = { ok: true, cells: [], path: [p], lengthM: 0, costM: 0, fireM: 0, source: null };
+    expect(walkBack(supplyField(world, 0)!, route, p, 60)).toEqual({ point: p, dir: { x: 1, z: 0 }, atM: 0 });
+  });
+
   const fresh = (world: World): void => { world.spatial.rebuild(world.aliveUnits); updateSupplyField(world, 0); missionsDirty(world); };
   /** A block of squads round `c`. */
   function body(world: World, c: V2, n: number): Unit[] {

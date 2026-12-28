@@ -103,7 +103,7 @@ function groupMissions(world: World, f: Faction): Map<number, GroupMission> {
 }
 
 /** Walk back from the end of `route` to the supply point (see the file comment). */
-function walkBack(fd: SupplyField, route: NetRoute, mid: V2, behindM: number): { point: V2; dir: V2; atM: number } {
+export function walkBack(fd: SupplyField, route: NetRoute, mid: V2, behindM: number): { point: V2; dir: V2; atM: number } {
   const path = route.path;
   const g = fd.grid;
   let i = path.length - 1;
@@ -131,6 +131,8 @@ function walkBack(fd: SupplyField, route: NetRoute, mid: V2, behindM: number): {
     i--;
     if (far > SUPPLY_FEED.backMaxM && !hot) break;
   }
+  // (the store it is fed from stands where it fights: the way is one point, and there is no way back along it)
+  if (path.length < 2) return { point, dir: { x: 1, z: 0 }, atM: Math.max(0, route.lengthM) };
   const j = Math.max(1, Math.min(path.length - 1, i));
   const d = dist(path[j - 1], path[j]);
   const dir = d > 1 ? { x: (path[j].x - path[j - 1].x) / d, z: (path[j].z - path[j - 1].z) / d } : { x: 1, z: 0 };
