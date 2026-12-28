@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { missileRound } from '../sim/indirectTable';
 import type { Projectile } from '../sim/types';
 import { hardwareSurface } from './hardwareSurface';
 import { tintedMaterial, trs } from './instancing';
@@ -7,15 +8,17 @@ import { body } from './planeModels';
 import { VEHICLE_SCALE } from './unitModels';
 
 /**
- * The ballistic missile in flight (weapon `missile`): the same missile as on its truck (assets-src/units/make_trucks.py), its tail at the
+ * A missile in flight (ballistic, or the smaller tactical one): the same missile as on its truck (assets-src/units/make_trucks.py), its tail at the
  * place of the projectile. It leaves the truck slowly and gathers way: for the first RISE_S seconds it is drawn a little behind the sim's
  * own, which has its full speed at once, and from then on where that is. The small rockets (of a salvo, of a squad) are drawn here too.
  */
-const MAX = 12;
+const MAX = 60;
 const RISE_S = 4;
 const G = 9.81;
 
-export const isMissile = (p: Projectile): boolean => p.weapon?.id === 'missile';
+export const isMissile = (p: Projectile): boolean => missileRound(p.weapon?.id);
+/** How large it is beside the ballistic one, whose shape it has. */
+export const missileSize = (p: Projectile): number => (p.weapon?.id === 'missile' ? 1 : 0.62);
 
 /** Where to draw missile `p`, `alpha` of the way between two ticks (position; its way goes into `dir`, unit length). */
 export function missileAt(p: Projectile, alpha: number, dt: number, out: THREE.Vector3, dir: THREE.Vector3): void {
@@ -112,7 +115,7 @@ export class MissileView {
         this.put(this.rockets, k++, p.owner, rocket * sizeAt(this.p.x, this.p.y, this.p.z));
       } else if (isMissile(p) && n < MAX) {
         missileAt(p, alpha, dt, this.p, this.d);
-        this.put(this.mesh, n++, p.owner, VEHICLE_SCALE * sizeAt(this.p.x, this.p.y, this.p.z));
+        this.put(this.mesh, n++, p.owner, missileSize(p) * VEHICLE_SCALE * sizeAt(this.p.x, this.p.y, this.p.z));
       }
     }
     this.show(this.mesh, n);

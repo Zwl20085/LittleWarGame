@@ -1045,6 +1045,60 @@
    "layers": 1,
    "stamp": "2618564d5ad7c444"
   },
+  "units/tactical_launcher.webp": {
+   "bytes": 227013,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/tactical_launcher.ktx2",
+   "layers": 1,
+   "stamp": "e5152b9ba4be667f"
+  },
+  "units/tactical_launcher_n.webp": {
+   "bytes": 149443,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/tactical_launcher_n.ktx2",
+   "layers": 1,
+   "stamp": "58fba9ae4fc7bab4"
+  },
+  "units/tactical_launcher_orm.webp": {
+   "bytes": 92504,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/tactical_launcher_orm.ktx2",
+   "layers": 1,
+   "stamp": "0675033f2e924e84"
+  },
+  "units/tactical_launcher_wreck.webp": {
+   "bytes": 196664,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/tactical_launcher_wreck.ktx2",
+   "layers": 1,
+   "stamp": "80af7a5bb56dda7b"
+  },
+  "units/tactical_launcher_wreck_n.webp": {
+   "bytes": 162499,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/tactical_launcher_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "9fab6dd638dae578"
+  },
+  "units/tactical_launcher_wreck_orm.webp": {
+   "bytes": 56226,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/tactical_launcher_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "6025b115d9e52f3e"
+  },
   "units/troop_truck.webp": {
    "bytes": 246276,
    "codec": "etc1s",

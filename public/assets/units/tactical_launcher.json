@@ -1,0 +1,58 @@
+{
+ "kind": "tank",
+ "id": "tactical_launcher",
+ "units": [
+  "tactical_launcher"
+ ],
+ "glb": "tactical_launcher.glb",
+ "albedo": "tactical_launcher.webp",
+ "normal": "tactical_launcher_n.webp",
+ "orm": "tactical_launcher_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  5.0,
+  1.6
+ ],
+ "rig": {
+  "turretPivot": [
+   0.0,
+   1.5
+  ],
+  "gunPivot": [
+   -2.7,
+   1.45
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 0.9,
+  "upgrades": true
+ },
+ "wreck": {
+  "glb": "tactical_launcher_wreck.glb",
+  "albedo": "tactical_launcher_wreck.webp",
+  "normal": "tactical_launcher_wreck_n.webp",
+  "orm": "tactical_launcher_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "tactical_launcher": [
+   6256,
+   2064,
+   625
+  ],
+  "tactical_launcher_wreck": [
+   4240,
+   1399,
+   424
+  ]
+ }
+}

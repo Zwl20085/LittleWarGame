@@ -4,7 +4,7 @@ import { spares } from './pactRules';
 import { dumpsOf, type Dump } from './supplyDumps';
 import type { World } from './world';
 
-/** What a full forward dump is worth to those who fire at it (in unit prices): those who live off it run dry. Enough for a salvo or a sortie; a missile costs more, and goes there only where troops stand by it or the main attack goes in. */
+/** What a full forward dump is worth to those who fire at it (in unit prices): those who live off it run dry. Enough for a salvo or a sortie; a ballistic missile costs more, and goes there only where troops stand by it or the main attack goes in. */
 const FULL_WORTH = 260;
 /** This share of it for the place alone, however little lies there: the trucks unload there again and again. */
 const BASE = 0.4;

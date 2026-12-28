@@ -37,7 +37,7 @@ import { shellable } from './observation';
 import { blastAtSea, isTorpedo, runTorpedo, shipInRange } from './naval/navalFire';
 import { hullDist } from './naval/ships';
 import type { FireOrder } from './fireTable';
-import { isMissile, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
+import { armOf, isMissile, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -361,8 +361,8 @@ function salvo(world: World, u: Unit, w: WeaponDef, o: FireOrder, spread: number
   const r = spread * Math.sqrt(world.rngScatter.range(0, 1));
   const gone = fireAtPlace(world, u, w, { x: o.at.x + Math.cos(a) * r, z: o.at.z + Math.sin(a) * r }, o.sigma);
   if (isMissile(u)) {
-    if (gone) world.note(u.owner, 'log.missileAway', { x: Math.round(o.at.x), z: Math.round(o.at.z) }, 'info'); // (the enemy is told nothing: missileSight.ts)
-    else {
+    if (gone && armOf(u) === 'missile') world.note(u.owner, 'log.missileAway', { x: Math.round(o.at.x), z: Math.round(o.at.z) }, 'info'); // (the enemy is told nothing: missileSight.ts)
+    else if (!gone) {
       u.cooldown1 = MISSILE_RETRY.everyS;
       if (world.time > o.notBefore + MISSILE_RETRY.forS) u.fireOrder = undefined;
       return;
@@ -388,9 +388,9 @@ function pickSecondaryTarget(world: World, u: Unit, w: WeaponDef): Unit | null {
   return best;
 }
 
-const MISSILE_BACK_M = 11;
+const MISSILE_BACK_M = { missile: 11, tactical: 7.3, salvo: 0 } as const;
 /** (the missile stands behind its truck, which turns toward the place first) */
-const missileAt = (u: Unit, heading: number): V3 => ({ x: u.pos.x - Math.cos(heading) * MISSILE_BACK_M, y: u.y + 2.2, z: u.pos.z - Math.sin(heading) * MISSILE_BACK_M });
+const missileAt = (u: Unit, heading: number): V3 => { const back = MISSILE_BACK_M[armOf(u)]; return { x: u.pos.x - Math.cos(heading) * back, y: u.y + 2.2, z: u.pos.z - Math.sin(heading) * back }; };
 function muzzlePos(u: Unit): V3 {
   const rail = railGunRow(u.def);
   if (rail) return { x: u.pos.x + Math.cos(u.heading) * rail.muzzleM, y: u.y + rail.muzzleUpM, z: u.pos.z + Math.sin(u.heading) * rail.muzzleM };
