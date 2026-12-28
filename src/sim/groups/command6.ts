@@ -6,7 +6,7 @@ import type { World } from '../world';
 import { groupsOf, thinkGroups } from './battleGroups';
 import type { BattleGroup } from './contracts';
 import { thinkStance } from './stance';
-import { askStaff, staffWait, takeStaff } from '../staff';
+import { askStaff, staffMissing, staffWait, takeStaff } from '../staff';
 import { lookForce, orderForce, takeForce } from './forcePlanInput';
 import { opNews } from './opNews';
 import { thinkPlayerOrders } from './playerOrders';
@@ -88,6 +88,10 @@ export const COMMAND_TICKS = { info: 1, look: 2, order: 9, apart: 5 } as const;
 /** What the coming tick waits for: the staff's answer for the side that orders at it, when it is not there yet; null: nothing. */
 export function commandWait(world: World): Promise<void> | null {
   return world.result ? null : staffWait(world, (f) => commandPart(world.tick, world.tickHz, f) === 'order');
+}
+/** Does it wait? */
+export function commandWaits(world: World): boolean {
+  return !world.result && staffMissing(world, (f) => commandPart(world.tick, world.tickHz, f) === 'order');
 }
 
 /** The part of the command that side `f` does in this tick. */

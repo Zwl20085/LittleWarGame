@@ -14,7 +14,7 @@ const updater = createUpdater({ app, net, shell, ipcMain, builtinRoot: BUILTIN_R
 // remote request is the update check against the GitHub releases API (src/ui/updateCheck.ts).
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'", // (the Rust core of the simulation)
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",

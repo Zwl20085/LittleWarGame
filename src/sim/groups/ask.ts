@@ -18,6 +18,9 @@ export function noted(u: Unit, to: V2 | null): boolean {
   return true;
 }
 
+/** An error has ended a question before its answer. */
+export function askNobody(): void { asking = null; }
+
 /** What `fn` wants of `u`; null: it does not take it (it returned false). */
 export function asked(u: Unit, fn: () => boolean): Answer | null {
   const status = u.status;

@@ -47,7 +47,7 @@ const BURST = { x: 0, z: 0 };
 
 function ask(p: Proposer, c: Ctx): Proposal | null {
   const w = p.propose(c);
-  return w && { kind: p.kind, by: p.by, to: w.to, targetId: w.targetId === undefined ? c.target?.id ?? null : w.targetId, worth: w.worth, endsOn: w.endsOn, status: w.status };
+  return w && { kind: p.kind, by: p.by, to: w.to, targetId: w.holdsFire ? null : w.targetId ?? c.target?.id ?? null, worth: w.worth, endsOn: w.endsOn, status: w.status };
 }
 
 function bestOf(kind: ActionKind, c: Ctx): Proposal | null {

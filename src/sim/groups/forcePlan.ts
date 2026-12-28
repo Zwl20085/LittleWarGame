@@ -1093,8 +1093,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const hotIds = new Set(stretches.filter((s) => s.attacked ?? s.threat >= 2).map((s) => `hold:${s.id}`));
     const arrival = new Map<number, { at: number; by: number[]; /** A pincer: whose arm each of them is. */ arm?: Record<number, number> } | null>();
     const comeTogether = (o: OpOption): { at: number; by: number[]; arm?: Record<number, number> } | null => {
-      const had = arrival.get(o.id);
-      if (had !== undefined) return had;
+      if (arrival.has(o.id)) return arrival.get(o.id) ?? null;
       // (THE SHARE IS KEPT BACK FROM THE WHOLE FORCE, not only from whoever stands in reserve already: with those out at a race nobody was kept back, the
       // first echelon took up to 84 % of the force, and the side had nobody in hand for as long as it lasted. Who stands in reserve first, then the farthest)
       const kept = (g: BattleGroup): boolean => m.given[g.id] === 'reserve';

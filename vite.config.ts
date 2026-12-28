@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+import { coreWasm } from './core/build.mjs';
 import { basisWorkerSource, TRANSCODER_JS_FILE, TRANSCODER_WASM_FILE, TRANSCODER_WORKER_FILE } from './src/render/textures/basisWorkerSource';
 
 /** The built version (package.json), shown on the title screen and compared by the update check. */
@@ -38,9 +39,25 @@ function basisTranscoder(): Plugin {
   };
 }
 
+/** The Rust core of the simulation (core/), where src/simhost.ts looks for it. */
+function rustCore(): Plugin {
+  return {
+    name: 'lwg-core',
+    configureServer(server) {
+      server.middlewares.use('/core/sim.wasm', (_, res) => {
+        res.setHeader('Content-Type', 'application/wasm');
+        res.end(coreWasm());
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'core/sim.wasm', source: coreWasm() });
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  plugins: [basisTranscoder()],
+  plugins: [basisTranscoder(), rustCore()],
   server: { port: 5173, open: false, fs: { allow: ['.'] } },
 } as never);

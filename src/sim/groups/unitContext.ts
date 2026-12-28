@@ -89,7 +89,9 @@ export interface Proposer {
   /** The reason for the running action is gone (ActionEnd `jobDone`). */
   over?(c: Ctx): boolean;
 }
-export interface Want { readonly to: V2 | null; readonly status: string; readonly worth: number; readonly endsOn: readonly ActionEnd[]; /** null: it holds its fire; undefined: the target it has. */ readonly targetId?: number | null }
+export interface Want { readonly to: V2 | null; readonly status: string; readonly worth: number; readonly endsOn: readonly ActionEnd[]; /** Left out: the target it has. */ readonly targetId?: number; readonly holdsFire?: boolean }
+/** The target the old rules left it with, or none: it holds its fire. */
+export const aims = (id: number | null): { targetId?: number; holdsFire?: boolean } => (id === null ? { holdsFire: true } : { targetId: id });
 
 const AHEAD_M = 250;
 export const middle = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });

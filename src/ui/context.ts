@@ -1,6 +1,6 @@
 import type { SalvoArm } from '../sim/indirectTable';
 import type { GameRenderer } from '../render/renderer';
-import type { Command, CommandBus } from '../sim/commands';
+import type { Command } from '../sim/commands';
 import type { PlaneKind } from '../sim/airTable';
 import type { Match } from '../sim/sim';
 import type { BarrageForecast } from '../sim/fireMission';
@@ -32,7 +32,6 @@ export type InputMode =
 /** Shared state between the loop, input handling and HUD panels. */
 export interface GameContext {
   readonly match: Match;
-  readonly bus: CommandBus;
   readonly renderer: GameRenderer;
   readonly playerId: number;
   readonly spectator: boolean;
