@@ -4,7 +4,7 @@ import { aaOver, buyPlane, friendsNear, mostPlanes, nearestReady, planesFor, pla
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
-import { isSalvo } from './indirectTable';
+import { isMissile, isSalvo } from './indirectTable';
 import { spares } from './pactRules';
 import { backToStock, freeM, freeP, setAside } from './purse';
 import { unitValue } from './strength';
@@ -226,7 +226,7 @@ function takes(world: World, f: number, at: V2): number {
   let v = 0;
   for (const u of world.spatial.query(at.x, at.z, AIR.bombRadiusM + 8, SC)) {
     if (u.hp <= 0 || !world.isHostile(f, u.owner) || !world.visibleTo[f].has(u.id)) continue;
-    v += unitValue(u) * P.takes * (u.def.kind === 'vehicle' ? P.worth.vehicle : u.def.kind === 'crew' && u.def.id !== 'mg' ? P.worth.gun : P.worth.foot);
+    v += unitValue(u) * P.takes * (isMissile(u) ? P.worth.launcher : u.def.kind === 'vehicle' ? P.worth.vehicle : u.def.kind === 'crew' && u.def.id !== 'mg' ? P.worth.gun : P.worth.foot);
   }
   return v;
 }
@@ -245,7 +245,7 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
     const key = Math.floor(u.pos.x / P.strikeCellM) * 4096 + Math.floor(u.pos.z / P.strikeCellM);
     let c = cells.get(key);
     if (!c) cells.set(key, (c = { key, v: 0, units: [] }));
-    c.v += unitValue(u);
+    c.v += unitValue(u) * (isMissile(u) ? P.worth.launcher : 1); // (or the place where it stands alone is not looked at)
     c.units.push(u);
   }
   for (const u of [...cells.values()].sort((a, b) => b.v - a.v || a.key - b.key).slice(0, P.strikeCells).flatMap((c) => c.units)) {

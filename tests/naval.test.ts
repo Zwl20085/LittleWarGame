@@ -11,7 +11,7 @@ import { nearestWater } from '../src/sim/naval/seaNav';
 import { blastAtSea, isTorpedo } from '../src/sim/naval/navalFire';
 import { equip } from '../src/sim/naval/shipAir';
 import { bestStation, landMarks, seaHeld, shelled } from '../src/sim/naval/squads';
-import { nearHq, shoreMarks } from '../src/sim/naval/shore';
+import { SHORE, nearHq, shoreMarks } from '../src/sim/naval/shore';
 import { SEA_TRADE, cargoWorth, tradeIncome } from '../src/sim/naval/seaTrade';
 import { BATTERY, dived, gunReach, harbourOf, isMerchant, navyOf, type ShipType } from '../src/sim/naval/ships';
 import { createMatch, step, type Match } from '../src/sim/sim';
@@ -351,6 +351,24 @@ describe('squadrons', () => {
     expect(q.length ? navyOf(w.factions[0]).squads[0].ships : []).not.toContain(all[1].id);
     expect(all[1].ship!.task.kind).toBe('hold');
   }, 60000);
+
+  it('fire at a lone missile truck in sight before a crowd of infantry, and not at one nobody sees', () => {
+    const m = match();
+    const w = m.world;
+    const c = nearestWater(w, off(m, 200), 5000, 60, (q) => dist(q, off(m, 200)) > 900 && [0, 1].every((f) => dist(w.hqPos(f), q) > 1500))!;
+    const nav = w.nav(true, 25);
+    const side = Math.sign(w.terrain.width / 2 - c.x);
+    const at = nav.nearestPassable({ x: c.x + side * 420, z: c.z }, 500)!;
+    for (let k = 0; k < 20; k++) w.spawnUnit(1, 'infantry', nav.nearestPassable({ x: at.x + 18 * (k % 5), z: at.z + 18 * Math.floor(k / 5) }, 100)!);
+    const truck = w.spawnUnit(1, 'tactical_launcher', nav.nearestPassable({ x: at.x + side * 60, z: at.z + 260 }, 200)!);
+    const on = (k: { at: { x: number; z: number } }): boolean => dist(k.at, truck.pos) < 1;
+    expect(shoreMarks(w, 0).some(on)).toBe(false);
+    run(m, SHORE.lookS);
+    for (const u of w.aliveUnits) if (u.owner === 1) w.visibleTo[0].add(u.id);
+    const marks = shoreMarks(w, 0);
+    expect(on(marks[0])).toBe(true);
+    expect(marks.length).toBeGreaterThan(1);
+  });
 
   it('go where the enemy stands thick by the coast, their spotter over him, and shell him; never a headquarters', () => {
     const m = match();
