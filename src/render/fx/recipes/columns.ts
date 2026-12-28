@@ -37,7 +37,7 @@ const TOWN_COLUMN: StageSpec = {
   // Near-black core at the fire, brown-grey higher, lighter grey-brown on top (the sun lights it; no beige).
   color0: [PAL.oilBlack, PAL.soot], color1: [BROWN.light, BROWN.grey, BROWN.dark], colT: 14, alpha: [0.8, 0.9],
   // A slow fade-in: the first puffs start inside the flames (towns.ts sinks the source) and blend out of them.
-  fadeIn: 0.9, fadeOut: 0.5, variant: 1, frames: [0.35, 0.7], heat: 2.5,
+  fadeIn: 0.9, fadeOut: 0.5, variant: 0, frames: [0.1, 0.8], heat: 2.5,
 };
 
 /**
@@ -65,7 +65,7 @@ const WRECK_COLUMN: StageSpec = {
   shape: 'disc', radius: [0, 0.5], lift: [1, 1.6], axis: 'up', cone: [0, 10], speed: [2, 2.6], drag: [0.45, 0.6], grav: -0.6,
   wind: 0.9, turb: [1, 2.5], life: [16, 22], size0: [2.6, 3.2], size1: [12, 16], grow: 0.8, spin: [0.1, 0.4],
   color0: [PAL.oilBlack, PAL.soot], color1: [PAL.smokeDark, PAL.smokeGrey], colT: 10, jitter: 0.08, alpha: [0.45, 0.55],
-  fadeIn: 0.3, fadeOut: 1.1, variant: 0, frames: [0.4, 0.75], heat: 1.8,
+  fadeIn: 0.3, fadeOut: 1.1, variant: 0, frames: [0.1, 0.8], heat: 1.8,
 };
 
 export const COLUMN_RECIPES: readonly Recipe[] = [

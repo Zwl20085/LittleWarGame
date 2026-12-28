@@ -35,7 +35,7 @@ const LOD = {
 /** The head of a shell gets brighter as it plunges (the "incoming" streak). */
 const PLUNGE_GAIN = 0.8;
 /** The bursts round a missile's: thrown out to this share of its radius, over so many seconds, so large beside it. */
-const AROUND = { out: 0.62, overS: 0.5, scale: 0.42 } as const;
+const AROUND = { out: 0.78, overS: 0.5, scale: 0.32 } as const;
 
 /** Track dust rises this far behind a vehicle's centre (m); work-site splashes per second. */
 const TRACK_BACK_M = 4.5;

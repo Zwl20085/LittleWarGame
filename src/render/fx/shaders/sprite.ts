@@ -95,7 +95,11 @@ void main() {
   float s = sin(rot);
   float mirror = 1.0;
   vec2 q;
+  vec2 at = position.xy;
   if (iD.z > 50.0) {
+    // (the jet grows out of the middle of its lower edge: no more of the quad than it has reached by now; a looping flame fills its own)
+    float open = sqrt(x) + 0.035;
+    if (iH.y <= 0.0) at = vec2(at.x * min(1.0, 0.28 + 1.7 * max(0.0, open - 0.2)), (at.y + 0.5) * min(0.92, 0.2 + 1.5 * max(0.0, open - 0.06)) - 0.5);
     // Upright: along the world's up as the camera sees it, shorter from above, its foot where it was.
     float seen = length(uUpV.xy);
     vec2 up = seen > 1e-3 ? uUpV.xy / seen : vec2(0.0, 1.0);
@@ -103,9 +107,9 @@ void main() {
     mirror = iD.z > 100.5 ? -1.0 : 1.0;
     c = up.y;
     s = -up.x;
-    q = (vec2(up.y, -up.x) * position.x * mirror + up * (position.y * high + (high - seen) * 0.47)) * size;
+    q = (vec2(up.y, -up.x) * at.x * mirror + up * (at.y * high + (high - seen) * 0.47)) * size;
   } else {
-    q = vec2(c * position.x - s * position.y, s * position.x + c * position.y) * size;
+    q = vec2(c * at.x - s * at.y, s * at.x + c * at.y) * size;
   }
   if (uStretch > 0.0 && age < iG.x && iD.z < 50.0) {
     vec2 vv = (modelViewMatrix * vec4(fxVel(iB.xyz, iC.x, iC.y, iC.z, age), 0.0)).xy;
@@ -120,8 +124,8 @@ void main() {
   mv.xyz *= max(0.3, 1.0 - uTowardCam * size / max(1.0, dist)); // (along its own ray: it stays where it is on the screen)
   gl_Position = projectionMatrix * mv;
   vec3 fr = fxFrames(iG.w, age, life, iH.y);
-  vUv0 = fxFrameUv(fr.x, uv);
-  vUv1 = fxFrameUv(fr.y, uv);
+  vUv0 = fxFrameUv(fr.x, at + 0.5);
+  vUv1 = fxFrameUv(fr.y, at + 0.5);
   vBlend = fr.z;
   vCol = vec4(mix(iE.rgb, iF.rgb, clamp(age / iF.w, 0.0, 1.0)), a);
   vHeat = mod(iH.x, 10.0) * exp(-age * 4.0 / max(0.1, floor(iH.x / 10.0) * 0.1));
@@ -129,8 +133,8 @@ void main() {
   vDist = -mv.z;
   vSize = size;
   vAdd = iH.w;
-  vQuad = position.xy;
-  vFoot = iD.z > 50.0 ? position.y + 0.47 : 1.0;
+  vQuad = at;
+  vFoot = iD.z > 50.0 ? at.y + 0.47 : 1.0;
 }`;
 
 /** Lit smoke / dust (six-way light map). */
@@ -166,10 +170,6 @@ vec3 toSprite(vec3 v) {
 }
 void main() {
   vec4 P = mix(texture2D(tP, vUv0), texture2D(tP, vUv1), vBlend);
-  vec4 N = mix(texture2D(tN, vUv0), texture2D(tN, vUv1), vBlend);
-  // Light maps are stored square-root encoded (precision in the shadows).
-  P.rgb *= P.rgb;
-  N.rgb *= N.rgb;
   float dens = P.a;
   // It does not fade like a ghost: it frays, the thin parts first, the dense heart last.
   float cut = vWear * vWear * 0.6;
@@ -181,7 +181,11 @@ void main() {
   float scene = fxSceneDist(gl_FragCoord.xy);
   alpha *= clamp((scene - vDist) / clamp(uSoftK * vSize, 0.05, uSoftMax), 0.0, 1.0);
 #endif
-  if (alpha < 0.002) discard;
+  if (alpha < 0.004) discard;
+  vec4 N = mix(texture2D(tN, vUv0), texture2D(tN, vUv1), vBlend);
+  // Light maps are stored square-root encoded (precision in the shadows).
+  P.rgb *= P.rgb;
+  N.rgb *= N.rgb;
   vec3 L = toSprite(uSunV);
   vec3 U = toSprite(uUpV);
   float sun = dot(P.rgb, max(L, 0.0)) + dot(N.rgb, max(-L, 0.0));

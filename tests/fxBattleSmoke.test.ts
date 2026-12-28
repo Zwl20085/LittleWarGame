@@ -21,13 +21,12 @@ const mid = (r: readonly [number, number]): number => (r[0] + r[1]) / 2;
 const stageOf = (id: string, name: string): StageSpec => stage(RECIPES, id, name);
 
 describe('battle smoke looks', () => {
-  it('town and wreck smoke are continuous dark columns: overlap, quick fade-in, slow growth, mid flipbook, lit only at the fire', () => {
+  it('town and wreck smoke are continuous dark columns: overlap, quick fade-in, slow growth, lit only at the fire', () => {
     for (const [id, rate] of [['town.smoke', COLUMN.townRate], ['wreck.smoke', COLUMN.wreckRate]] as const) {
       const s = stage(RECIPES, id, 'column');
       expect(s.grow ?? 1).toBeLessThanOrEqual(1);
       // Town columns fade in over ~1 s from inside the flames (the base blends out of them); wrecks quickly.
       expect(s.fadeIn ?? 0).toBeLessThanOrEqual(id === 'town.smoke' ? 1 : 0.5);
-      expect(s.frames?.[0] ?? 0).toBeGreaterThanOrEqual(0.35);
       // Successive puffs at the emission rate move less than half the visible puff (0.45 of the quad).
       expect(s.speed[1] / rate).toBeLessThan(s.size0[0] * 0.45 * 0.5);
       for (const c of s.color0) expect(lum(c)).toBeLessThan(0.03);

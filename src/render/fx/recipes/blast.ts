@@ -129,7 +129,7 @@ export function blast(id: string, b: BlastLook): Recipe {
 }
 
 /** The jet's picture: how much of its quad it is high, and how far its middle is over its foot (in quads; assets-src/fx/bake `jet`). */
-export const JET_FILL = 0.56;
+export const JET_FILL = 0.86;
 export const JET_FOOT = 0.31;
 
 /** What the ground is made of: earth, or snow over earth. */
@@ -148,57 +148,57 @@ export function blastLooks(g: Soil): Readonly<Record<BlastId, BlastLook>> {
     // A field-gun shell: it digs in, and the ground goes up in a tall dark crown.
     shell: {
       flash: 12, sparks: { n: 18, speed: 44 }, fire: { n: 7, size: 6, life: 0.22, out: 14 },
-      jet: { high: 26, life: 4.2, n: 3, tone: g.deep, tip: g.tip }, smoke: { n: 5, size: 19, life: 4.2, heat: 1.6, heatS: 0.35, up: 13, at: 9, tone: [PAL.soot, PAL.oilGrey], to: [PAL.smokeDark] },
-      skirt: { n: 14, out: 15, size: 15, life: 4.2, tone: g.dust }, clods: { n: 16, speed: 19 }, grit: { n: 34, speed: 32, tone: [PAL.earthDark, PAL.clod, PAL.earthBrown] },
-      hang: { n: 3, size: 15, life: 8, alpha: 0.18, tone: NEUTRAL_DUST },
+      jet: { high: 33, life: 4.2, n: 2, tone: g.deep, tip: g.tip }, smoke: { n: 5, size: 19, life: 4.2, heat: 1.6, heatS: 0.35, up: 14, at: 4, tone: [PAL.soot, PAL.oilGrey], to: [PAL.smokeDark] },
+      skirt: { n: 11, out: 15, size: 16, life: 4.2, tone: g.dust }, clods: { n: 16, speed: 19 }, grit: { n: 34, speed: 32, tone: [PAL.earthDark, PAL.clod, PAL.earthBrown] },
+      hang: { n: 2, size: 15, life: 7, alpha: 0.18, tone: NEUTRAL_DUST },
     },
     // A mortar bomb goes off on top of the ground: a flat star of splinters and a low grey puff.
     mortar: {
       flash: 11, sparks: { n: 34, speed: 52, cone: 90 }, fire: { n: 4, size: 5, life: 0.16, out: 16 },
-      jet: { high: 13, life: 2.4, n: 2, clumps: 4, speed: 40, cone: 72, tone: g.deep, tip: g.tip }, smoke: { n: 6, size: 15, life: 3, heat: 1.2, heatS: 0.25, up: 5, out: 8, tone: [PAL.burstGrey, PAL.smokeDark] },
-      skirt: { n: 10, out: 17, size: 9, life: 2.6, tone: g.dust, alpha: 0.65 }, clods: { n: 6, speed: 15, size: 0.4 }, grit: { n: 30, speed: 30, tone: [PAL.clod, PAL.earthBrown] },
-      hang: { n: 2, size: 12, life: 7, alpha: 0.24, tone: NEUTRAL_DUST },
+      jet: { high: 17, life: 2.4, n: 2, clumps: 4, speed: 40, cone: 72, tone: g.deep, tip: g.tip }, smoke: { n: 5, size: 15, life: 3, heat: 1.2, heatS: 0.25, up: 5, out: 8, tone: [PAL.burstGrey, PAL.smokeDark] },
+      skirt: { n: 8, out: 17, size: 11, life: 2.6, tone: g.dust, alpha: 0.65 }, clods: { n: 6, speed: 15, size: 0.4 }, grit: { n: 30, speed: 30, tone: [PAL.clod, PAL.earthBrown] },
+      hang: { n: 1, size: 12, life: 6, alpha: 0.24, tone: NEUTRAL_DUST },
     },
     // A rocket of a salvo: more fire than earth. A ball of flame that rolls up into black smoke, and burning bits flung far.
     rocket: {
       flash: 16, flashS: 0.11, sparks: { n: 46, speed: 48, life: 0.8, size: 0.26 }, fire: { n: 12, size: 10, life: 0.5, out: 20 },
-      smoke: { n: 11, size: 21, life: 5, heat: 4.5, heatS: 0.9, up: 11, rise: 2.4, tone: [PAL.soot, PAL.oilGrey], to: [PAL.oilGrey, PAL.smokeDark], over: true },
-      jet: { high: 9, life: 2.4, tone: [PAL.earthDark, PAL.soot], tip: g.tip },
-      skirt: { n: 11, out: 21, size: 11, life: 3, tone: g.dust, alpha: 0.7 }, clods: { n: 7, speed: 22, size: 0.45, tone: [PAL.metalHot, PAL.clodDark] },
-      hang: { n: 3, size: 15, life: 9, alpha: 0.26, tone: [PAL.smokeDark] },
+      smoke: { n: 9, size: 21, life: 4.6, heat: 4.5, heatS: 0.9, up: 11, rise: 2.4, tone: [PAL.soot, PAL.oilGrey], to: [PAL.oilGrey, PAL.smokeDark], over: true },
+      jet: { high: 12, life: 2.4, tone: [PAL.earthDark, PAL.soot], tip: g.tip },
+      skirt: { n: 8, out: 21, size: 13, life: 3, tone: g.dust, alpha: 0.7 }, clods: { n: 7, speed: 22, size: 0.45, tone: [PAL.metalHot, PAL.clodDark] },
+      hang: { n: 2, size: 15, life: 8, alpha: 0.26, tone: [PAL.smokeDark] },
     },
     // A bomb goes deep before it bursts: a huge column of earth, very little fire, a ring of dust that runs out over the fields.
     bomb: {
       flash: 13, flashS: 0.1, sparks: { n: 10, speed: 40 }, fire: { n: 6, size: 8, life: 0.3, out: 14 },
-      jet: { high: 44, life: 5.6, n: 4, tone: [PAL.earthDark, PAL.clod], tip: [g.deep[1], PAL.burstBrown] }, smoke: { n: 8, size: 22, life: 6, heat: 1.2, heatS: 0.5, up: 14, rise: 0.6, tone: [PAL.earthDark, PAL.burstBrown, PAL.soot] },
+      jet: { high: 56, life: 5.6, n: 4, tone: [PAL.earthDark, PAL.clod], tip: [g.deep[1], PAL.burstBrown] }, smoke: { n: 8, size: 22, life: 6, heat: 1.2, heatS: 0.5, up: 14, rise: 0.6, tone: [PAL.earthDark, PAL.burstBrown, PAL.soot] },
       skirt: { n: 22, out: 30, size: 19, life: 5, tone: g.dust }, clods: { n: 30, speed: 24, size: 0.9 }, grit: { n: 46, speed: 38, tone: [PAL.earthDark, PAL.clod, PAL.earthBrown], life: 2.2 },
       hang: { n: 4, size: 19, life: 10, alpha: 0.2, tone: [PAL.burstBrown, PAL.smokeDark] },
     },
     // A missile's warhead: a great ball of fire that lifts off and hangs as a dark head on its stem, over a wall of dust.
     missile: {
       flash: 26, flashS: 0.3, sparks: { n: 60, speed: 66, life: 1, size: 0.3 }, fire: { n: 14, size: 13, life: 0.8, out: 22 },
-      smoke: { n: 18, size: 27, life: 10, over: true, heat: 7, heatS: 2.4, up: 16, rise: 2.6, at: 7, delay: 0.5, tone: [PAL.soot, PAL.burstBrown, PAL.oilGrey], to: [PAL.oilGrey, PAL.smokeDark] },
-      jet: { high: 22, life: 4, n: 3, tone: [PAL.earthDark, PAL.soot], tip: g.tip },
+      smoke: { n: 18, size: 27, life: 10, over: true, heat: 8, heatS: 3.6, up: 16, rise: 2.6, at: 7, delay: 0.5, tone: [PAL.soot, PAL.burstBrown, PAL.oilGrey], to: [PAL.oilGrey, PAL.smokeDark] },
+      jet: { high: 23, life: 3.6, n: 2, tone: [PAL.earthDark, PAL.soot], tip: g.tip },
       skirt: { n: 28, out: 40, size: 20, life: 6.5, tone: g.dust, alpha: 0.88 }, clods: { n: 24, speed: 28, size: 0.8 }, grit: { n: 34, speed: 42, tone: [PAL.earthDark, PAL.clod], life: 2.4 },
       hang: { n: 5, size: 22, life: 14, alpha: 0.26, tone: [PAL.smokeDark] },
     },
     // The heaviest shells of the railway guns and battleships: a shell's crown and a missile's fire together.
     heavy: {
       flash: 18, flashS: 0.16, sparks: { n: 34, speed: 56, life: 0.6, size: 0.24 }, fire: { n: 11, size: 10, life: 0.45, out: 20 },
-      jet: { high: 32, life: 5.2, n: 4, tone: g.deep, tip: g.tip }, smoke: { n: 9, size: 22, life: 6.5, over: true, heat: 3.8, heatS: 1.1, up: 12, rise: 1.4, tone: [PAL.soot, PAL.burstBrown, PAL.earthDark] },
+      jet: { high: 41, life: 5.2, n: 4, tone: g.deep, tip: g.tip }, smoke: { n: 9, size: 22, life: 6.5, over: true, heat: 3.8, heatS: 1.1, up: 12, rise: 1.4, tone: [PAL.soot, PAL.burstBrown, PAL.earthDark] },
       skirt: { n: 20, out: 27, size: 18, life: 5, tone: g.dust, alpha: 0.85 }, clods: { n: 24, speed: 25, size: 0.8 }, grit: { n: 40, speed: 38, tone: [PAL.earthDark, PAL.clod, PAL.earthBrown], life: 2 },
       hang: { n: 4, size: 18, life: 10, alpha: 0.2, tone: [PAL.burstBrown, PAL.smokeDark] },
     },
     // A solid shot into the ground: a hard white flash, a spurt of earth, no fire to speak of.
     shot: {
-      flash: 13, flashS: 0.06, sparks: { n: 26, speed: 60, cone: 70 }, jet: { high: 22, life: 2.6, tone: g.deep, tip: g.tip },
+      flash: 13, flashS: 0.06, sparks: { n: 26, speed: 60, cone: 70 }, jet: { high: 28, life: 2.6, tone: g.deep, tip: g.tip },
       skirt: { n: 7, out: 11, size: 13, life: 2.8, tone: g.dust, alpha: 0.65 }, clods: { n: 9, speed: 17, size: 0.5 }, grit: { n: 22, speed: 34, tone: [PAL.clod, PAL.earthBrown] },
       smoke: { n: 2, size: 12, life: 2.6, heat: 1, heatS: 0.2, up: 4, tone: [PAL.burstGrey, PAL.earthTan] },
     },
     // An anti-tank rocket or grenade: a tight ball of fire and a dark puff.
     charge: {
-      flash: 14, sparks: { n: 30, speed: 46 }, fire: { n: 7, size: 9, life: 0.3, out: 14 }, smoke: { n: 7, size: 18, life: 4, over: true, heat: 2.6, heatS: 0.5, up: 7, tone: [PAL.oilGrey, PAL.burstGrey] },
-      jet: { high: 14, life: 2.4, tone: g.deep, tip: g.tip }, skirt: { n: 11, out: 16, size: 15, life: 3.4, tone: g.dust, alpha: 0.7 }, clods: { n: 9, speed: 18, size: 0.5 },
+      flash: 14, sparks: { n: 30, speed: 46 }, fire: { n: 7, size: 9, life: 0.3, out: 14 }, smoke: { n: 7, size: 18, life: 4, over: true, heat: 2.6, heatS: 0.5, up: 7, tone: [PAL.burstGrey, PAL.smokeDark] },
+      jet: { high: 18, life: 2.4, tone: g.deep, tip: g.tip }, skirt: { n: 11, out: 16, size: 15, life: 3.4, tone: g.dust, alpha: 0.7 }, clods: { n: 9, speed: 18, size: 0.5 },
       hang: { n: 2, size: 13, life: 8, alpha: 0.18, tone: NEUTRAL_DUST },
     },
     // Stores going up: fire on fire, burning rounds flung in arcs, and thick black smoke.
@@ -215,19 +215,19 @@ export function blastLooks(g: Soil): Readonly<Record<BlastId, BlastLook>> {
     },
     // Into the sea: a white column that stands and falls back as rain, and a ring of foam.
     splash: {
-      flash: 8, jet: { high: 30, life: 3.6, n: 2, tone: WATER, tip: WATER }, skirt: { n: 12, out: 12, size: 8, life: 3.2, tone: [PAL.foam], alpha: 0.5 },
+      flash: 8, jet: { high: 38, life: 3.6, n: 2, tone: WATER, tip: WATER }, skirt: { n: 12, out: 12, size: 8, life: 3.2, tone: [PAL.foam], alpha: 0.5 },
       grit: { n: 30, speed: 26, tone: [PAL.water], life: 1.5 }, hang: { n: 2, size: 14, life: 5.5, alpha: 0.24, tone: [PAL.foam] },
     },
     // A torpedo against a hull: the water goes up as a broad wall, with fire and black smoke in it.
     torpedo: {
       flash: 20, flashS: 0.14, sparks: { n: 30, speed: 46, life: 0.7 }, fire: { n: 9, size: 11, life: 0.5, out: 16 },
-      jet: { high: 40, life: 4.6, n: 5, tone: WATER, tip: WATER }, smoke: { n: 10, size: 26, life: 8, heat: 4.5, heatS: 0.9, up: 13, rise: 1.8, tone: [PAL.oilBlack, PAL.oilGrey] },
+      jet: { high: 51, life: 4.6, n: 5, tone: WATER, tip: WATER }, smoke: { n: 10, size: 26, life: 8, heat: 4.5, heatS: 0.9, up: 13, rise: 1.8, tone: [PAL.oilBlack, PAL.oilGrey] },
       skirt: { n: 20, out: 20, size: 11, life: 4.4, tone: [PAL.foam], alpha: 0.62 }, grit: { n: 50, speed: 32, tone: [PAL.water], life: 2 }, clods: { n: 12, speed: 24, tone: [PAL.metal, PAL.metalHot] },
       hang: { n: 4, size: 19, life: 8, alpha: 0.3, tone: [PAL.foam, PAL.smokeGrey] },
     },
     // Depth charges: no flash and no smoke; the sea heaves up in a white dome.
     depth: {
-      flash: 1, jet: { high: 24, life: 4, n: 5, tone: WATER, tip: WATER }, skirt: { n: 20, out: 18, size: 12, life: 4.5, tone: [PAL.foam], alpha: 0.62 },
+      flash: 1, jet: { high: 31, life: 4, n: 5, tone: WATER, tip: WATER }, skirt: { n: 20, out: 18, size: 12, life: 4.5, tone: [PAL.foam], alpha: 0.62 },
       grit: { n: 40, speed: 24, tone: [PAL.water], life: 1.6 }, hang: { n: 3, size: 16, life: 6, alpha: 0.28, tone: [PAL.foam] },
     },
     // Against a house: brick and plaster, rolling down its front.
