@@ -214,7 +214,7 @@ export class UnitViews implements ViewHost {
       id: u.id, unitType: u.def.id, spec, color: this.factionColor(u.owner),
       members: u.def.kind === 'vehicle' ? 0 : u.def.memberCount,
       x: u.pos.x, y: u.y, z: u.pos.z, heading: u.heading, hFrom: u.heading, turretYaw: u.turret, tFrom: u.turret, tick: -1,
-      turretRel: 0, pitch: 0, roll: 0, tilted: false, recoil: 0, raise: u.setup === 'set' ? 1 : 0, visible: true, onScreen: true, seen: 0,
+      turretRel: 0, pitch: 0, roll: 0, tilted: false, recoil: 0, raise: u.setup === 'set' ? 1 : 0, raising: false, visible: true, onScreen: true, seen: 0,
       offs: new Float32Array(n * 2), laidOut: false,
       goal: new Float32Array(n * 2), sol: new Float32Array(n * SOL_STRIDE), order: new Uint8Array(n),
       trail: spec.body || spec.turret ? null : new Trail(), drawn: false, still: u.moving ? 0 : STILL_AT_FIRST_SIGHT, spd: 0,

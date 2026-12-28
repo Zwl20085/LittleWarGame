@@ -5,7 +5,7 @@ import type { Terrain } from '../../sim/terrain';
 import type { FireLights } from '../fireLights';
 import { bandRamp } from '../post/postSettings';
 import { isTorpedo } from '../../sim/naval/navalFire';
-import { isMissile, missileAt } from '../missiles';
+import { isMissile, missileAt, missileSize } from '../missiles';
 import { muzzleShift } from '../unitModels';
 import type { ScarSink } from './decals';
 import { BattleSmoke } from './battleSmoke';
@@ -61,6 +61,8 @@ const TRAIL_TORPEDO: TrailLook = { width: 1.1, grow: 0.5, life: 7, alpha: 0.85, 
 const SALVO_BURN_S = 2.2;
 /** The ballistic missile: a thick white column as long as its motor burns, that stands over the field for a while. */
 const TRAIL_MISSILE: TrailLook = { width: 4.2, grow: 3.2, life: 16, alpha: 0.95, spacing: 9, maxGap: 0.08, rise: 0.2, wind: 0.5 };
+const TRAIL_TACTICAL: TrailLook = { ...TRAIL_MISSILE, width: 2.4, grow: 2.4, life: 9, spacing: 12 };
+/** ... its motor burns so long (s), a small one's that share of it. */
 const MISSILE_BURN_S = 13;
 /** Round a missile's burst: smaller ones, thrown out to this share of its radius, over so many seconds. */
 const MISSILE_BURSTS = { n: 12, out: 0.62, overS: 0.5, scale: 1.5 } as const;
@@ -421,7 +423,8 @@ export class FxRouter {
   /** A missile in flight: the flame at its tail and its column of smoke while the motor burns; coming down, a glowing point. */
   private missile(p: Projectile, alpha: number, dt: number, life: number): void {
     missileAt(p, alpha, 0.05, _at, _way);
-    const burns = p.age < MISSILE_BURN_S;
+    const size = missileSize(p);
+    const burns = p.age < MISSILE_BURN_S * size;
     const falls = p.vel.y < 0 ? Math.min(1, -p.vel.y / 120) : 0;
     if (dt <= 0 || (!burns && falls <= 0)) return;
     const c = HOT.shellHead;
@@ -431,19 +434,19 @@ export class FxRouter {
     const v = burns ? 150 * flick : Math.hypot(p.vel.x, p.vel.y, p.vel.z);
     rec[REC.px] = _at.x - _way.x * v * dt; rec[REC.py] = _at.y - _way.y * v * dt; rec[REC.pz] = _at.z - _way.z * v * dt; rec[REC.t0] = this.sys.now;
     rec[REC.vx] = _way.x * v; rec[REC.vy] = _way.y * v; rec[REC.vz] = _way.z * v; rec[REC.life] = life;
-    rec[REC.size0] = rec[REC.size1] = SHELL.missile.width * (burns ? flick : 0.7);
+    rec[REC.size0] = rec[REC.size1] = size * SHELL.missile.width * (burns ? flick : 0.7);
     rec[REC.r0] = rec[REC.r1] = c[0] * k * 1.4; rec[REC.g0] = rec[REC.g1] = c[1] * k * 1.2; rec[REC.b0] = rec[REC.b1] = c[2] * k;
     rec[REC.alpha] = 1; rec[REC.colT] = 1; rec[REC.land] = NEVER; rec[REC.fadeOut] = 0;
     rec[REC.aux] = SHELL.missile.stretch; rec[REC.grow] = 1; rec[REC.add] = 1;
     this.sys.spawn('streak', 'short', rec);
     if (burns) {
       // the white core of the flame
-      rec[REC.size0] = rec[REC.size1] = SHELL.missile.width * 0.42 * flick;
+      rec[REC.size0] = rec[REC.size1] = size * SHELL.missile.width * 0.42 * flick;
       rec[REC.aux] = SHELL.missile.stretch * 0.55;
       rec[REC.b0] = rec[REC.b1] = c[0] * 1.1; rec[REC.g0] = rec[REC.g1] = c[0] * 1.25;
       this.sys.spawn('streak', 'short', rec);
     }
-    if (burns && this.smokeScale > 0) this.sys.trails.track(p.id, _at.x, _at.y, _at.z, TRAIL_MISSILE, p.id);
+    if (burns && this.smokeScale > 0) this.sys.trails.track(p.id, _at.x, _at.y, _at.z, size < 1 ? TRAIL_TACTICAL : TRAIL_MISSILE, p.id);
   }
 
   /**

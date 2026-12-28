@@ -8,7 +8,7 @@ import { cityLabel, factionLabel, objectiveLabel } from './labels';
 import { buildCharts, type ChartHover, type ReportSeriesMode } from './reportCharts';
 
 /** Row order of the by-arm tables; unit types not listed here follow in the order they first appear. */
-const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'aa_gun', 'howitzer', 'salvo_launcher', 'missile_launcher', 'rail_gun_light', 'rail_gun_heavy', 'rail_gun_super', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train', 'supply_ship', 'merchant_ship', 'destroyer', 'submarine', 'battleship', 'carrier'];
+const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'aa_gun', 'howitzer', 'salvo_launcher', 'tactical_launcher', 'missile_launcher', 'rail_gun_light', 'rail_gun_heavy', 'rail_gun_super', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train', 'supply_ship', 'merchant_ship', 'destroyer', 'submarine', 'battleship', 'carrier'];
 /** Captures listed (newest first). */
 const CAPTURE_ROWS = 40;
 

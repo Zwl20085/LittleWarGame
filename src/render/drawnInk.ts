@@ -175,7 +175,7 @@ export class DrawnInk {
         h = mix(mix(mix(h, t.id * 16 + t.state.length + 3), t.axis.length), Math.round(t.axis[0].x + t.axis[t.axis.length - 1].z));
       }
       if (f.id === playerId && !spectator) for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) h = mix(mix(h, m.id * 8 + m.state.length + 5), Math.round(m.shape.a.x + m.shape.b.z));
-      if (f.id === playerId && !spectator && f.salvo) h = mix(mix(h, (f.salvo.fired.salvo + f.salvo.fired.missile) * 64 + f.salvo.shots.length), f.salvo.asks.reduce((n, a) => n + a.id, 7));
+      if (f.id === playerId && !spectator && f.salvo) h = mix(mix(h, (f.salvo.fired.salvo + f.salvo.fired.tactical + f.salvo.fired.missile) * 64 + f.salvo.shots.length), f.salvo.asks.reduce((n, a) => n + a.id, 7));
       if (f.id === playerId && !spectator) for (const r of f.railBooks ?? []) h = mix(mix(h, r.id), r.from !== undefined && r.from <= w.time ? 3 : 2);
     }
     if (h === this.sig) return;

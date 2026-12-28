@@ -36,7 +36,7 @@ export function applySetAutoCommand(f: Faction, c: C<'setAutoCommand'>): Command
 export function applySetSalvoGroups(f: Faction, c: C<'setSalvoGroups'>): CommandOutcome {
   const arm = c.arm ?? 'salvo';
   if (!(arm in ARMS) || (c.n !== null && (!Number.isInteger(c.n) || c.n < 0 || c.n > ARMS[arm].playerMost))) return fail('BAD_VALUE');
-  if (arm === 'salvo') f.salvoGroups = c.n ?? undefined; else f.missileGroups = c.n ?? undefined;
+  if (arm === 'salvo') f.salvoGroups = c.n ?? undefined; else if (arm === 'tactical') f.tacticalGroups = c.n ?? undefined; else f.missileGroups = c.n ?? undefined;
   const type = ARMS[arm].type;
   if (c.n !== null && f.declined?.[type] !== undefined) { f.declined = { ...f.declined }; delete f.declined[type]; } // (he wants them after all)
   return OK;
