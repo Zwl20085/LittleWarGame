@@ -10,7 +10,7 @@ const MATCH_M = 8;
 /**
  * "Unit lost" report for the player's own units: a death effect is matched to the player's
  * unit last seen there that is no longer alive (the fx event carries no owner). Rate-limited
- * so a massacre is one report, not a drum roll. Off for spectators and the title battle.
+ * so a massacre is one report, not a drum roll. Off for spectators.
  */
 export class LossWatch {
   private readonly last = new Map<number, V2>();

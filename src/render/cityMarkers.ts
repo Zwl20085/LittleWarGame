@@ -5,7 +5,7 @@ import { headquartersGeometry, headquartersMaterial, HQ_FLAG_Y } from './headqua
 
 /**
  * Each faction's headquarters (headquarters.ts) with its flag and the coloured ring around it. Built
- * once into `scene`; never moves. Returns the rings (the start-screen diorama hides them).
+ * once into `scene`; never moves. Returns the rings (setDiorama hides them).
  */
 export function buildCityMarkers(scene: THREE.Scene, w: World): THREE.Mesh[] {
   const rings: THREE.Mesh[] = [];

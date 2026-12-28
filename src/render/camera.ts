@@ -194,7 +194,7 @@ export class CameraRig {
     return viewportH / (2 * this.halfHeight);
   }
 
-  /** Lowest pitch `setElevation` allows (5.1: the start-screen camera lowers it for cinematic shots). */
+  /** Lowest pitch `setElevation` allows (the filming scripts lower it for cinematic shots). */
   minElevation = 35;
 
   setElevation(deg: number): void {
