@@ -197,9 +197,13 @@ describe('ships', () => {
     const foe = w.spawnUnit(1, 'infantry', { x: at.x + 20, z: at.z });
     foe.manual = { type: 'hold', pos: { ...foe.pos } };
     const b = put(m, 0, 'battleship', off(m, 200));
-    setTask(w, b, { kind: 'bombard', at: { ...at }, from: { ...b.pos }, shots: 0 });
+    setTask(w, b, { kind: 'bombard', at: { ...at }, from: { ...b.pos }, shots: 0 }, true);
     run(m, 3);
-    expect(b.ship!.task).not.toMatchObject({ kind: 'bombard', at });
+    // (his order stands, her guns are silent until his troops are clear)
+    expect(b.ship!.task).toMatchObject({ kind: 'bombard', at, shots: 0 });
+    own.pos = { ...m.world.hqPos(0) };
+    run(m, 40);
+    expect((b.ship!.task as { shots: number }).shots).toBeGreaterThan(0);
   }, 60000);
 
   it('do not hold the quay of a port that has nothing to give', () => {

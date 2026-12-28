@@ -79,6 +79,23 @@ export function sameSea(world: World, a: V2, b: V2): boolean {
   return !!g && !!s && !!e && g.comp[cellAt(g, s)] === g.comp[cellAt(g, e)];
 }
 
+/** About how far it is by sea from `a` to `b` (m): round the land, the shorter way. */
+export function seaMiles(world: World, a: V2, b: V2): number {
+  const l = world.map.sea!.land;
+  const w = l.x1 - l.x0;
+  const h = l.z1 - l.z0;
+  // (where a point lies along the coast, from the corner x0 z0 on)
+  const along = (p: V2): number => {
+    const x = clamp(p.x - l.x0, 0, w);
+    const z = clamp(p.z - l.z0, 0, h);
+    const off = [p.z - l.z0, l.x1 - p.x, l.z1 - p.z, p.x - l.x0];
+    const side = off.indexOf(Math.min(...off));
+    return side === 0 ? x : side === 1 ? w + z : side === 2 ? w + h + (w - x) : 2 * w + h + (h - z);
+  };
+  const d = Math.abs(along(a) - along(b));
+  return Math.max(dist(a, b), Math.min(d, 2 * (w + h) - d));
+}
+
 /** The navigable water nearest `p` with `roomM` round it, within `r` (m); null: none. */
 export function nearestWater(world: World, p: V2, r: number, roomM = 1, ok?: (q: V2) => boolean): V2 | null {
   const g = seaGrid(world);

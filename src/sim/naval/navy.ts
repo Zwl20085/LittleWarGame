@@ -57,12 +57,12 @@ export function initNavy(world: World): void {
   firstShips(world);
 }
 
-/** Destroyers a side has when the war begins: one to so much of the size of the armies (at the size of the game: 3). */
+/** The fleet a side has when the war begins: a battleship, and one destroyer to so much of the size of the armies (at the size of the game: 3). */
 const FIRST_PER_SCALE = 12;
-/** ... and she who holds no port has none. */
+/** ... and who holds no home port has none; in a war too small for destroyers there is no battleship either. */
 function firstShips(world: World): void {
   const n = Math.floor((world.data.rules.proposed_defaults.army_scale ?? 1) / FIRST_PER_SCALE);
-  for (const p of world.places) if (p.battery && p.battery.home >= 0) for (let k = 0; k < n; k++) launch(world, world.factions[p.battery.home], 'destroyer', p.id, true);
+  for (const p of world.places) if (p.battery && p.battery.home >= 0) for (let k = 0; k < (n > 0 ? n + 1 : 0); k++) launch(world, world.factions[p.battery.home], k === 0 ? 'battleship' : 'destroyer', p.id, true);
 }
 
 export function seaTick(world: World): void {

@@ -29,7 +29,7 @@ export const FLEET = {
   /** Not more than this share of the destroyers goes with supply and merchant ships. */
   escorts: 0.5,
   /** Shelling the land (squads.bestStation): the least worth of all that lies in reach a ship goes there for, a mark x `frontMul` where own troops are near; how far a ship alone and a squadron go for troops (m); off the coast without a shot for this long: another place (s). */
-  shellWorth: 10, frontMul: 1.7, frontM: 320, shoreM: 1600, squadShoreM: 9000, blindS: 90,
+  shellWorth: 7, frontMul: 1.7, frontM: 320, shoreM: 1600, squadShoreM: 9000, blindS: 90,
   blockadeWorth: 2,
   /** A port's working battery in a fight at sea, in destroyers; what silencing one gains (as `shellWorth`). */
   batteryShips: 1.2, batteryWorth: 24,
@@ -326,14 +326,16 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     if (t.kind === 'escort') { const w = world.unitAlive(t.ship); if (!w?.ship || !escortable(w)) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
     if (t.kind === 'attack') { const k = known.find((q) => q.u.id === t.target); if (k && ((n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM * 1.15) || withHer(u, k) < against(u, k) * FLEET.flee)) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
     if (t.kind === 'support') {
-      // (nothing is left in reach, or nothing of it can be hit from here: another station, or something else to do)
+      // (no shot from here for a while: another station, or something else to do)
       if (u.ammo <= NAVAL_FIRE.keepAmmo) { home(); continue; }
       const blind = world.time - Math.max(u.lastFiredAt, s.since) > FLEET.blindS && dist(u.pos, t.from) < SQUAD.beatM * 1.5;
       if (blind) s.noShot = { ...t.from };
-      if (blind || reachable(world, u, t.from, marks).length === 0) { setTask(world, u, { kind: 'hold' }); rank = 0; }
+      const near = reachable(world, u, t.from, marks);
+      if (blind) { setTask(world, u, { kind: 'hold' }); rank = 0; }
+      // (nothing there just now: she stays for what comes, unless there is a better place)
+      else if (near.length === 0) rank = 2;
       else {
         // (those it came for have gone or are done with: the next in reach, and the spotter goes there)
-        const near = reachable(world, u, t.from, marks);
         if (!near.some((k) => dist(k.at, t.at) < SPOT_M)) t.at = { ...near.reduce((a, k) => (k.worth > a.worth ? k : a)).at };
       }
     }

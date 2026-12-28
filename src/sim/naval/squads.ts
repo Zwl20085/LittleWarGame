@@ -2,7 +2,7 @@ import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import type { Danger } from './seaNav';
-import { nearestWater, sameSea } from './seaNav';
+import { nearestWater, sameSea, seaMiles } from './seaNav';
 import { ownNear } from './navalFire';
 import { batteryAgainst, navyOf, ownWorth, shipWorth, type Squad } from './ships';
 import { spotterOf } from './shipAir';
@@ -91,6 +91,8 @@ export function landMarks(world: World, f: number, batteryWorth: number): Mark[]
   return out;
 }
 
+/** A station this far off counts for half (m). */
+const STATION_FAR_M = 1500;
 export interface Station { readonly from: V2; readonly at: V2; readonly worth: number }
 
 /** Where ship `u` (with her squadron) lies best to shell the coast: the water from which the most lies in reach, fighting troops of our own near it above all; null: nothing worth it. */
@@ -99,7 +101,8 @@ export function bestStation(world: World, u: Unit, marks: readonly Mark[], hot: 
   const flies = spotterOf(world, u) !== null;
   const clear = marks.filter((k) => (k.seen || flies) && !ownNear(world, u.owner, k.at, w.blastRadius + 40));
   const worth = clear.map((k) => k.worth * (world.spatial.findOwner(k.at.x, k.at.z, o.frontM, 1 << u.owner, (q) => q.hp > 0 && q.primary !== null) !== null ? o.frontMul : 1));
-  const order = clear.map((_, i) => i).filter((i) => clear[i].fixed || dist(clear[i].at, u.pos) < o.far).sort((a, b) => worth[b] - worth[a]);
+  const call = clear.map((k, i) => worth[i] / (1 + seaMiles(world, k.at, u.pos) / STATION_FAR_M));
+  const order = clear.map((_, i) => i).filter((i) => clear[i].fixed || dist(clear[i].at, u.pos) < o.far).sort((a, b) => call[b] - call[a]);
   let best: Station | null = null;
   let bs = 0;
   let tried = 0;
@@ -116,8 +119,9 @@ export function bestStation(world: World, u: Unit, marks: readonly Mark[], hot: 
     if (!from || o.barred(u.pos, from) || o.taken.some((t) => dist(t, from) < 500)) continue;
     let sum = 0;
     for (let k = 0; k < clear.length; k++) if (dist(clear[k].at, from) <= w.range * 0.95) sum += worth[k];
-    const v = sum / (1 + dist(from, u.pos) / 2500);
-    if (sum >= o.least && v > bs) { bs = v; best = { from, at, worth: sum }; }
+    // (the way there is time without a shot: a far place must be worth it)
+    const v = sum / (1 + seaMiles(world, from, u.pos) / STATION_FAR_M);
+    if (v >= o.least && v > bs) { bs = v; best = { from, at, worth: sum }; }
   }
   return best;
 }
