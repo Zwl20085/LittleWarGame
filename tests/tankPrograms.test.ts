@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { TankAsset } from '../src/render/units/manifest';
-import { LIFT_GLSL, LIFT_UNIFORM, newTankClock, tankMaterials } from '../src/render/units/tankMaterial';
+import { LIFT_GLSL, LIFT_UNIFORM, NOISE_GLSL, PAINT_GLSL, PAINT_VARYING, PAINT_VERTEX, newTankClock, tankMaterials } from '../src/render/units/tankMaterial';
 import { newVatClock, vatMaterials } from '../src/render/units/vatMaterial';
 import { parseAsset, parseIndex } from '../src/render/units/manifest';
 import { tankMaterials as bakedTankMaterials } from './fixtures/tankMaterialBaked';
@@ -135,10 +135,12 @@ describe('vehicle programs shared across assets (units stage 12)', () => {
         for (const [n, w, lib] of [[now.color, was.color, 'standard'], [now.depth, was.depth, 'depth']] as const) {
           const cn = compile(n, lib);
           const cw = compile(w, lib);
-          expect(bake(cn.vertex), `${a.id} ${wreck ? 'wreck' : 'live'} ${lib} vertex`).toBe(cw.vertex);
+          // 6.3: live vehicles also add the two-tone paint (PAINT_GLSL and what it reads).
+          const unpaint = (src: string) => (wreck ? src : src.replace(NOISE_GLSL, '').replace(PAINT_GLSL, '').replace(PAINT_VERTEX, '').replace(`${PAINT_VARYING}\n${LIFT_UNIFORM}`, LIFT_UNIFORM).replace(PAINT_VARYING, ''));
+          expect(unpaint(bake(cn.vertex)), `${a.id} ${wreck ? 'wreck' : 'live'} ${lib} vertex`).toBe(cw.vertex);
           // 5.1: live vehicles add the mid-zoom lift (tankMaterial.ts LIFT_GLSL); otherwise unchanged.
           const unlift = (src: string) => (wreck ? src : src.replace(LIFT_GLSL, '#include <emissivemap_fragment>').replace(`\n${LIFT_UNIFORM}`, '\n'));
-          expect(unlift(cn.fragment), `${a.id} ${wreck ? 'wreck' : 'live'} ${lib} fragment`).toBe(cw.fragment);
+          expect(unlift(unpaint(cn.fragment)), `${a.id} ${wreck ? 'wreck' : 'live'} ${lib} fragment`).toBe(cw.fragment);
           if (!wreck) {
             // Per-material uniforms: this asset's own values, in this material's own uniform objects.
             expect((cn.uniforms.uRigA.value as THREE.Vector4).toArray()).toEqual([r.turretPivot[0], r.gunPivot[0], r.gunPivot[1], r.recoil]);

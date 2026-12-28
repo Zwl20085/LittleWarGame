@@ -1,3 +1,4 @@
+import { CORPSE_LOD_PPM } from '../src/render/units/lodTable';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { DeadField, viewMoved, type DeadEntry } from '../src/render/units/deadField';
@@ -79,14 +80,14 @@ describe('dead-unit fields (persistent corpses and wrecks)', () => {
   });
 });
 
-describe('dead-unit field level bias', () => {
-  it('draws still bodies a level coarser than their scale asks', () => {
-    const ls = layers(3);
-    const f = new DeadField(ls, [3, 1], { life: 100, cap: 10, fadeS: 2, radius: 4, lodBias: 1 });
+describe('corpse levels', () => {
+  it('draws still bodies coarser than living men at the same scale, never at level 0', () => {
+    const ls = layers(4);
+    const f = new DeadField(ls, CORPSE_LOD_PPM, { life: 100, cap: 10, fadeS: 2, radius: 4 });
     const near = setLodView(newLodView(), 0, 10, 0, 40, 10, true);
     f.update(0, near, everything);
     f.add(entry(0, 0), 0, near, everything);
-    expect([ls[0].count, ls[1].count, ls[2].count]).toEqual([0, 1, 0]);
+    expect(ls.map((l) => l.count)).toEqual([0, 1, 0, 0]);
   });
 });
 
@@ -197,14 +198,13 @@ describe('dead-unit field: retirement in a running war (stage 12)', () => {
   it('stage 12: long-lived corpses are never retired: an old body at close range keeps its distance level (no coarse mannequins)', async () => {
     const { LONG_LIVES } = await import('../src/render/units/life');
     expect(LONG_LIVES.retireS).toBeUndefined();
-    // The corpse field as SoldierArt builds it (one-level bias, no retire): a 10-minute-old body at close range.
-    const ls = layers(3);
-    const f = new DeadField(ls, [9, 3], { life: Infinity, cap: 4000, fadeS: 3, radius: 4, lodBias: 1 });
+    // The corpse field as SoldierArt builds it (CORPSE_LOD_PPM, no retire): a 10-minute-old body at close range.
+    const ls = layers(4);
+    const f = new DeadField(ls, CORPSE_LOD_PPM, { life: Infinity, cap: 4000, fadeS: 3, radius: 4 });
     const close = setLodView(newLodView(), 0, 10, 0, 300, 10, true);
     f.update(0, close, everything);
     f.add(entry(0, 0), 0, close, everything);
     for (let i = 0; i < 30; i++) f.update(600 + i / 60, close, everything);
-    expect(ls[1].count).toBe(1);
-    expect(ls[2].count).toBe(0);
+    expect(ls.map((l) => l.count)).toEqual([0, 1, 0, 0]);
   });
 });

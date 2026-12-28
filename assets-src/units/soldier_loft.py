@@ -31,8 +31,9 @@ class Ring:
 class Loft:
     """`sides` per level; `rect` = (x, y, w, h) in atlas pixels; `weigh(point) -> (segment, segment, weight)`."""
 
-    def __init__(self, name, rings, sides, rect, weigh, paint=None, cap=(True, True), var=None, lod=2, fill=True):
+    def __init__(self, name, rings, sides, rect, weigh, paint=None, cap=(True, True), var=None, lod=3, fill=True, far_cap=False):
         self.name, self.rings, self.sides, self.rect, self.weigh, self.paint = name, rings, sides, rect, weigh, paint
+        self.far_cap = far_cap
         self.start = math.pi  # the seam: at the back (under the boot)
         self.cap, self.var, self.lod, self.fill = cap, var, lod, fill  # (lod: the coarsest level that has the part)
         d = [0.0]
@@ -60,7 +61,8 @@ class Loft:
                 t0, t1 = rows[i][1], rows[i + 1][1]
                 uvs.append([uv(k / n, t0), uv((k + 1) / n, t0), uv((k + 1) / n, t1), uv(k / n, t1)])
         for end, on in zip((0, len(rows) - 1), self.cap):
-            if not on:
+            # (the far figure closes only what is seen from above: the other ends are inside a neighbour)
+            if not on or (level == 3 and not (end and self.far_cap)):
                 continue
             c = len(pts)
             pts.append(rows[end][0].c.copy())

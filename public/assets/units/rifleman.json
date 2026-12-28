@@ -44,11 +44,18 @@
    "vertices": 269,
    "posOffset": 9770880,
    "nrmOffset": 10448760
+  },
+  {
+   "mesh": "lod3",
+   "vertices": 121,
+   "posOffset": 10674720,
+   "nrmOffset": 10979640
   }
  ],
  "lodPpm": [
   9.0,
-  3.0
+  3.0,
+  1.5
  ],
  "clips": {
   "idle": {
@@ -184,7 +191,8 @@
  "triangles": [
   3756,
   840,
-  413
+  413,
+  161
  ],
  "precisionMm": [
   0.093,
