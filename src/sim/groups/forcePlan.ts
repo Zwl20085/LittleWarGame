@@ -92,7 +92,7 @@ export const FORCE = {
   loseRatio: 1.0,
   /** The share of the batteries that fire for the main effort before a line that is not broken into gets one (x the template's main_share). */
   gunMass: 0.6,
-  /** Each battery of that mass, up to so many, lowers `minRatio` by this share of it. */
+  /** Each battery of that mass, up to so many, lowers the `minRatio` of the main effort by this share of it. */
   gunsEase: 0.1,
   gunsEaseMost: 3,
   /** A pincer's held arm is sent again only when the scale on its ground is this many times better than when it was last held. */
@@ -450,9 +450,7 @@ export const corridorOf = (from: V2, to: V2): number => Math.max(FORCE.attackDep
 export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (the template scales how much superiority an effort wants and how much is kept back)
   const ratio = FORCE.ratio * (inp.style?.ratio ?? 1);
-  // (THE BATTERIES THAT MASS FOR THE MAIN EFFORT ARE PART OF ITS WEIGHT: each of them takes something off the superiority asked for. Without it two
-  // equal sides waited for a superiority neither ever had)
-  const minRatio = FORCE.minRatio * (inp.style?.ratio ?? 1) * (1 - FORCE.gunsEase * Math.min(FORCE.gunsEaseMost, gunMass(inp.groups.filter((g) => g.owner === inp.owner && g.kind === 'artillery').length, inp.style?.reserve)));
+  const minRatio = FORCE.minRatio * (inp.style?.ratio ?? 1);
   const reserveShare = FORCE.reserveShare * (inp.style?.reserve ?? 1);
   const tasks = new Map<number, GroupTask>();
   const why = new Map<number, string>();
@@ -505,6 +503,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     free.push(g);
   }
   const guns = free.filter((g) => g.kind === 'artillery');
+  // THE BATTERIES THAT MASS FOR THE MAIN EFFORT ARE PART OF ITS WEIGHT, and of its alone: each of them (half its guns at least) takes something off the
+  // superiority it asks for. Without it two equal sides waited for a superiority neither ever had. Who strikes elsewhere has no such guns, and asks for `minRatio`.
+  const effortRatio = Math.max(FORCE.loseRatio, minRatio * (1 - FORCE.gunsEase * Math.min(FORCE.gunsEaseMost, gunMass(guns.filter((g) => (g.strength ?? 1) >= 0.5).length, inp.style?.reserve))));
   const fighting = free.filter((g) => g.kind !== 'artillery');
   // (refit ends on strength, not on standing somewhere)
   const refit = (m.refit ??= {});
@@ -567,7 +568,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
    * (The arms of a pincer too. Asked for the superiority over all who could come, both arms together wanted more than an army has once the front is
    * manned from end to end: of 567 looks with a pincer to be had 506 found it too dear, and none was begun after the first minutes.)
    */
-  const armLeast = (o: OpOption, k: number): number => Math.max(Math.max(1, Math.min((k === 0 ? o.axisEnemy : o.axisEnemy2) ?? Infinity, enemyOf(o, k))) * minRatio * (o.river ? FORCE.riverMul : 1), enemyOf(o, k) * FORCE.loseRatio);
+  const armLeast = (o: OpOption, k: number): number => Math.max(Math.max(1, Math.min((k === 0 ? o.axisEnemy : o.axisEnemy2) ?? Infinity, enemyOf(o, k))) * effortRatio * (o.river ? FORCE.riverMul : 1), enemyOf(o, k) * FORCE.loseRatio);
   const allEnemy = (o: OpOption): number => entriesOf(o).reduce((n, _, k) => n + enemyOf(o, k), 0);
   const sound = (o: OpOption): boolean => {
     const e = entriesOf(o);
@@ -653,7 +654,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     else if (inp.gone?.includes(cur.option.id)) end(cur.through || arms.some((a) => a.some((g) => sA(g) === 'done')) ? 'reached' : 'objective gone');
     // THE GROUND BEFORE THE ENTRY IS TAKEN: does it go on? Judged once, here, by who is there: those of the effort and behind it against what is
     // known on the rest of the way. Else it was paid as far as this, and that is won. (A smaller blow IS its ground: it ends with it)
-    else if (cur.option.kind === 'single' && !cur.through && (allDone() || swept()) && (cur.option.forward || (!cur.general && cameUp() < onward() * minRatio))) end('taken');
+    else if (cur.option.kind === 'single' && !cur.through && (allDone() || swept()) && (cur.option.forward || (!cur.general && cameUp() < onward() * effortRatio))) end('taken');
     // (not shut yet: it is judged at its events like every other operation, below)
     else if (planned && !cur.through && shut()) seal();
     else if (!cur.through && !planned && (allDone() || swept())) {
@@ -736,7 +737,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         cur.reported = [...(cur.reported ?? []), ...news.map((g) => g.id)];
         now();
         const liveAll = arms.reduce((n, a) => n + worthOf(a), 0) + behindIt.reduce((n, g) => n + w(g), 0);
-        const needAll = arms.reduce((n, _, k) => n + enemyOf(cur.option, k) * minRatio, 0);
+        const needAll = arms.reduce((n, _, k) => n + enemyOf(cur.option, k) * effortRatio, 0);
         // (feeding is worth it only when first and second together still carry the least against what he has there now)
         if (!insisted && arms.some((a) => a.length === 0 || a.every(out))) end('stopped');
         else if (outweighed()) end('outweighed');
@@ -762,7 +763,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
           cur.readAt = reading;
           now();
           if (outweighed()) end('outweighed');
-          else if (arms.every((a, k) => a.every(rdy) || a.filter(rdy).reduce((n, g) => n + w(g), 0) >= enemyOf(cur.option, k) * minRatio * (cur.option.river ? FORCE.riverMul : 1))) cur.judgedReady = true;
+          else if (arms.every((a, k) => a.every(rdy) || a.filter(rdy).reduce((n, g) => n + w(g), 0) >= enemyOf(cur.option, k) * effortRatio * (cur.option.river ? FORCE.riverMul : 1))) cur.judgedReady = true;
         }
       }
       // (AFTER THE GO the same event is read once more for one thing only: what is known on its axis has changed and
@@ -800,7 +801,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       if (there <= 0 || there <= m.failed[Number(id)] * FORCE.againShare) continue;
       const same = inp.common(was, waysOf(o, !o.ground));
       // (… and whoever else stands on its way at the usual price)
-      if (same > 0) v = Math.max(v, ((m.failedForce?.[Number(id)] ?? 0) / FORCE.againShare) * (same / there) + Math.max(0, (o.axisEnemy === undefined ? allEnemy(o) : o.axisEnemy + (o.kind === 'envelop' ? o.axisEnemy2 ?? enemyOf(o, 1) : 0)) - same) * minRatio);
+      if (same > 0) v = Math.max(v, ((m.failedForce?.[Number(id)] ?? 0) / FORCE.againShare) * (same / there) + Math.max(0, (o.axisEnemy === undefined ? allEnemy(o) : o.axisEnemy + (o.kind === 'envelop' ? o.axisEnemy2 ?? enemyOf(o, 1) : 0)) - same) * effortRatio);
     }
     lessons.set(o, v);
     return v;
@@ -1075,14 +1076,14 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (m.goal && m.goal.byPlayer && !inp.goalOrder) { goalLog('taken back'); delete m.goal; }
   if (m.goal && !(m.goal.byPlayer && inp.goalOrder?.id !== m.goal.id)) { const why = goalOver(m.goal, inp.goal ?? 'stands', total, FORCE.loseRatio, meanGroup); if (why) { goalLog(why); delete m.goal; } }
   if (inp.goalOrder && (m.goal?.id !== inp.goalOrder.id || !m.goal.byPlayer)) setGoal(inp.goalOrder, true);
-  else if (!m.goal && !m.op && !inp.noAttack && !opening && inp.goals) { const o = chooseGoal(inp.goals(), goalOwn, minRatio, meanGroup); if (o) setGoal(o, false); }
+  else if (!m.goal && !m.op && !inp.noAttack && !opening && inp.goals) { const o = chooseGoal(inp.goals(), goalOwn, effortRatio, meanGroup); if (o) setGoal(o, false); }
   if (m.goal && goalStand && !m.goal.stand) m.goal.stand = goalStand;
   /** What follows an effort: enough for the leg after it (for the leg itself, when the effort goes for those who stand on it); after the last leg, a share of the first echelon. */
   const followers = (o: OpOption, first: number, leg: number | undefined): number => {
     const legs = (m.goal?.legs ?? []).filter((l) => !l.walk);
     const i = legs.findIndex((l) => l.id === leg);
     const next = i < 0 ? undefined : legs[leg === o.id ? i + 1 : i];
-    return next ? Math.max(slack + 1, legPrice(next, meanGroup) * minRatio) : first * FORCE.echelonShare;
+    return next ? Math.max(slack + 1, legPrice(next, meanGroup) * effortRatio) : first * FORCE.echelonShare;
   };
   if (!m.op && inp.noAttack) idle = 'directive';
   else if (!m.op && opening && inp.prefer?.option === undefined) idle = 'opening';
@@ -1663,7 +1664,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const leastAll = firstNeeds.reduce((x, n) => x + (n.fixed ? 0 : n.least ?? 0), 0);
   // (what can really be had: the free groups, and of the quiet stretches the groups beyond the first, or the only one where a neighbour watches)
   const spareNow = left.reduce((x, g) => x + w(g), 0) + holds.reduce((x, n) => x + (n.hot || !n.donor ? 0 : n.groups.length > 1 ? n.got - w(n.groups[0]) : n.groups.length === 1 && spare(n) ? n.got : 0), 0);
-  const attackFirst = leastAll > 0 && spareNow < mustAll + leastAll && spareNow >= leastAll && firstNeeds.reduce((x, n) => x + (n.least ?? 0) / minRatio, 0) * FORCE.pinValue + meanGroup * FORCE.initiative >= mustAll - (spareNow - leastAll);
+  const attackFirst = leastAll > 0 && spareNow < mustAll + leastAll && spareNow >= leastAll && firstNeeds.reduce((x, n) => x + (n.least ?? 0) / effortRatio, 0) * FORCE.pinValue + meanGroup * FORCE.initiative >= mustAll - (spareNow - leastAll);
   const hotMust = (): void => { for (const n of holds) if (n.hot) fill(n, must(n), true, true); };
   if (!attackFirst) hotMust();
   // (in the calm a defended place may have its body from the reserve; nothing else gives for a place)

@@ -691,6 +691,16 @@ describe('the force plan: attack and defence in one judgement', () => {
     expect(d.main).toBeNull(); // 700 uncovered is more than the effort is worth
     expect(d.idle).toBe('no force');
   });
+  it('batteries massed for a main effort change nothing about who strikes at ground he entered', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const blow = (guns: number, enemy: number): number => {
+      const m = newPlanMemory();
+      const groups = [...line(6, 1, 3), ...Array.from({ length: guns }, (_, i) => grp(80 + i, -900, 800 + 40 * i, { kind: 'artillery' }))];
+      step(input(groups, st), m);
+      return [...step(input(groups, st, [], { now: 5, ...inside(m, 2, enemy) }), m).tasks.values()].filter((t) => t.kind === 'attack').length;
+    };
+    for (let e = 2; e <= 6; e += 0.25) expect(blow(5, e * W), `${e}`).toBe(blow(0, e * W));
+  });
   it('ground he entered that cannot be had back, its holders outweighed: the line goes back behind it, once and logged, and that is the end of it', () => {
     const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
     const m = newPlanMemory();
@@ -978,6 +988,10 @@ describe('the force plan: superiority', () => {
     const least = (n: number): number => { for (let extra = 0; extra < 30; extra++) if (planForce(input([...line(7, 1, extra), ...guns(n)], st(), [single(1, 3, 4 * W)]), newPlanMemory()).main) return extra; return Infinity; };
     expect(least(5)).toBeLessThan(least(0));
     expect(least(20)).toBe(least(5)); // (three count at most)
+    // those the player sent elsewhere fire for no effort of the plan's
+    const his: GroupTask = { id: 999, kind: 'support', area: { a: { x: -900, z: 0 }, b: { x: -900, z: 0 }, depthM: 100 }, facing: 0, level: 1, byPlayer: true, revision: 1 };
+    const without = planForce(input([...line(7, 1, least(5)), ...guns(5).map((g) => ({ ...g, task: his }))], st(), [single(1, 3, 4 * W)]), newPlanMemory());
+    expect(without.main).toBeNull();
   });
   it('when both arms are through the ring is held by block tasks and the pocket is reduced', () => {
     const groups = line(7, 1, 34);

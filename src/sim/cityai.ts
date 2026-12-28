@@ -24,8 +24,9 @@ export function knownEnemyMix(world: World, f: number): { armor: number; total: 
  * included, and more tanks of one's own do as well.
  */
 export const ENEMY_MIX = {
-  /** The share taken while nothing is known of him. */
+  /** What is known of him is weighed against so many units of an ordinary army, of this share of armour: the first tank met does not turn the production round. */
   plain: 0.12,
+  plainUnits: 25,
   /** AT guns stand in proportion to his armour: x 1 at this share, held within `atGun`. */
   atPar: 0.16,
   atGun: [0.6, 2] as readonly [number, number],
@@ -37,7 +38,7 @@ export const ENEMY_MIX = {
 /** The weights `w`, turned toward what the enemy is made of. */
 export function answerMix(w: Readonly<Record<string, number>>, mix: { readonly armor: number; readonly total: number }): Record<string, number> {
   const E = ENEMY_MIX;
-  const share = mix.total > 0 ? mix.armor / mix.total : E.plain;
+  const share = (mix.armor + E.plain * E.plainUnits) / (mix.total + E.plainUnits);
   const k = Math.max(0, Math.min(1, (share - E.mortarAt[0]) / (E.mortarAt[1] - E.mortarAt[0])));
   return {
     ...w,

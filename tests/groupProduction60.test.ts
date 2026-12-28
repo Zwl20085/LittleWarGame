@@ -463,13 +463,14 @@ describe('the scheduler builds toward it', () => {
   it('the mix answers the enemy\'s: mortars against foot and guns, AT guns in proportion to his armour, within the bounds', () => {
     const plain = data.rules.proposed_defaults.production_unit_weights;
     const of = (armor: number, total: number): Record<string, number> => withinBounds(world, answerMix(plain, { armor, total }));
-    const [foot, usual, tanks, all] = [of(5, 100), of(12, 100), of(18, 100), of(80, 100)];
+    const [foot, usual, tanks, all] = [of(10, 200), of(24, 200), of(40, 200), of(160, 200)];
     expect(foot.mortar).toBeGreaterThan(usual.mortar);
     expect(usual.mortar).toBeGreaterThan(tanks.mortar);
     expect(foot.at_gun).toBeLessThan(usual.at_gun);
     expect(usual.at_gun).toBeLessThan(tanks.at_gun);
     expect(all.at_gun).toBe(plain.at_gun * 2);
     expect(of(0, 0)).toEqual(usual); // (nothing known: an ordinary army)
+    expect(of(1, 1).at_gun).toBeLessThan(usual.at_gun * 1.4); // (the first tank met turns nothing round)
     expect({ ...foot, mortar: 0, at_gun: 0 }).toEqual({ ...plain, mortar: 0, at_gun: 0 });
   });
 });
