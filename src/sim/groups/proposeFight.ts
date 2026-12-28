@@ -20,6 +20,7 @@ import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
 import { choosePlace } from './proposePlace';
 import { isSalvo } from '../indirectTable';
+import { yields } from '../routTactics';
 import { loading, seatOf } from './salvoPlan';
 import { gunStep, keepsGunPlace } from '../tankHunt';
 import { namedFor } from './tankDeal';
@@ -55,7 +56,7 @@ const stand: Proposer = {
   propose: (c) => {
     const { world, u, target: t } = c;
     if (!isSquad(c) || !mayFight(c)) return null;
-    const near = t !== null && (!u.moving || dist(u.pos, t.pos) <= u.primary!.range * REFLEX.haltK);
+    const near = t !== null && !yields(t) && (!u.moving || dist(u.pos, t.pos) <= u.primary!.range * REFLEX.haltK);
     if (!near && !c.hit) return null;
     const open = inOpen(world, u);
     // (who attacks fires from where he stands, and looks for cover when he is hit: walking to it first at every new enemy cost half his fire)
@@ -84,6 +85,8 @@ const crew: Proposer = {
     const t = sightedTarget(world, u, c.target);
     if (!mayFight(c) && !meetsTank(c, t)) return null;
     if (!t) return holdsGun(world, u) ? { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.5, endsOn: ['taskChanged', 'broken'], holdsFire: true } : null;
+    // (broken men stop no crew that is on its way or attacks)
+    if (yields(t) && u.setup !== 'set' && (c.passing || c.task?.purpose === 'take')) return null;
     noteTarget(world, u);
     const waits = (atHoldsFire(u, t, sn.tank !== null) && mayWait(hidden(world, u), sn.underFire)) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire));
     if (!waits && u.setup !== 'set' && dist(u.pos, t.pos) >= u.primary!.range * 0.95) return null;

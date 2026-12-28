@@ -26,7 +26,7 @@ export interface RaceLook {
   readonly units: number;
 }
 /** Rows that are no defence of the ground they stand on: they leave it, or are what the answer is made of. */
-const NOT_HOLDING = /^(attack|exploit|reduce|block|raid|escort|reserve|counter|relief|meet|refit|breakout)\b/;
+const NOT_HOLDING = /^(attack|exploit|reduce|block|raid|escort|reserve|counter|sally|relief|meet|refit|breakout)\b/;
 
 /** Lies that place on the ground of the task, between its two ends? (Beside an end it is the neighbour's ground.) */
 function onGround(p: V2, a: Area, depthM: number): boolean {

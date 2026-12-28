@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { LIFT, LIFT_AB, MOVE_LIFT, MOVE_LIFT_AB, liftCapacity, liftSecond, liftTrucksFree, offerLift, offerMoveLift } from '../src/sim/liftRide';
+import { regroup } from '../src/sim/groups/battleGroups';
+import { newPlanMemory, type PlanMemory } from '../src/sim/groups/forcePlan';
 import { moveTo, stop } from '../src/sim/movement';
 import { musterDuty, registerMuster } from '../src/sim/muster';
 import { createMatch } from '../src/sim/sim';
@@ -216,5 +218,34 @@ describe('5.1 closing round: lift for a strategic move (liftRide.offerMoveLift)'
     seconds(w, MOVE_LIFT.scanS + 1);
     expect(us.filter((u) => isMotorized(u)).length).toBe(n);
     expect(liftTrucksFree(w, 0)).toBe(0);
+  });
+});
+
+describe('a breach is filled on wheels', () => {
+  /** An infantry group of the operation, in its assault, its ground `farM` ahead. */
+  const follow = (farM: number, through: boolean, kind: 'exploit' | 'hold' = 'exploit', foeM = 0): Unit[] => {
+    const w = makeWorld();
+    const f = w.factions[0];
+    for (const u of w.aliveUnits) if (u.owner === 1 && !u.fixed) u.hp = 0;
+    const us = Array.from({ length: 6 }, () => fresh(w, 'infantry', farM));
+    const g = regroup(w, f, us, 'infantry');
+    const c = us[0].pos;
+    const p = { x: c.x + farM, z: c.z };
+    g.centre = { ...c };
+    g.task = { id: 5, revision: 0, kind, area: { a: p, b: { ...p }, depthM: 200 }, facing: 0, level: 1, byPlayer: false, opId: 3, echelon: 1, go: true };
+    g.exec = { taskId: 5, revision: 0, phase: 'assault', legs: [], leg: 0, with: Object.fromEntries(us.map((u) => [u.id, true])) } as unknown as NonNullable<typeof g.exec>;
+    f.forcePlan = { ...newPlanMemory(), op: { option: { id: 3 }, through } as unknown as NonNullable<PlanMemory['op']> };
+    for (const u of us) u.order6 = { ...u.order6!, purpose: 'take' };
+    if (foeM) { const e = w.spawnUnit(1, 'infantry', { x: c.x + foeM, z: c.z }, {}); w.visibleTo[0].add(e.id); }
+    w.spatial.rebuild(w.aliveUnits);
+    seconds(w, MOVE_LIFT.scanS);
+    return us.filter((u) => u.liftRide);
+  };
+  it('the infantry that goes on through a taken entry rides together; before it is taken, near its ground, in the line or beside the enemy it walks', () => {
+    expect(follow(MOVE_LIFT.breachM + 200, true).length).toBe(6);
+    expect(follow(MOVE_LIFT.breachM + 200, false).length).toBe(0);
+    expect(follow(MOVE_LIFT.breachM - 100, true).length).toBe(0);
+    expect(follow(MOVE_LIFT.breachM + 200, true, 'hold').length).toBe(0);
+    expect(follow(MOVE_LIFT.breachM + 200, true, 'exploit', 150).length).toBe(0);
   });
 });

@@ -16,6 +16,7 @@ import { armies } from '../src/sim/armyWorth';
 import { createDefenceBoard } from '../src/sim/defenceTable';
 import { FOCUS, duelTrailer } from '../src/sim/warFocus';
 import { initTransport } from '../src/sim/rail';
+import { dumpAt } from '../src/sim/supplyDumps';
 import { step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import { Ground } from '../src/sim/terrain';
@@ -289,6 +290,27 @@ describe('the raiders', () => {
     expect(ask()!.raid).toBeUndefined();
     gun.moving = false;
     expect(ask()!.raid?.target).toBe(gun.id);
+  });
+
+  it('a supply dump behind his men is a target while its place is in sight, until it is gone; an ally\'s is none', () => {
+    withRaiders();
+    noRoads();
+    second();
+    fog();
+    const d = dumpAt(world, 1, 'p', { x: 2700, z: 1500 }, 30);
+    d.stock = 60;
+    expect(ask()!.raid).toBeUndefined(); // (nobody sees it)
+    (world.config as { infoMode: string }).infoMode = 'open';
+    const m = newRaidMemory();
+    const raid = ask(m)!.raid!;
+    expect([raid.what, raid.target]).toEqual(['dump', d.id]);
+    expect(raidUnfinished(world, 0, raid.area)).toBe(false); // (the plan has not taken the memory up)
+    f0().forcePlan = { ...newPlanMemory(), raids: m };
+    expect(raidUnfinished(world, 0, raid.area)).toBe(true);
+    d.stock = 0;
+    expect(raidUnfinished(world, 0, raid.area)).toBe(false);
+    second();
+    expect(ask(m)!.raid).toBeUndefined();
   });
 
   it('the raiders on the spot destroy a depot second by second; until then there is something left to do', () => {
@@ -684,7 +706,7 @@ describe('the raiders', () => {
     const { r } = withRaiders();
     const f = f0();
     world.tick = 1e4 * world.tickHz;
-    f.salvoGroups = 0; // (a battery of rockets alone would fill the small army of this field)
+    f.salvoGroups = f.missileGroups = 0; // (a battery of rockets, or the missile truck, alone would fill the small army of this field)
     const withIt = targetArmy(world, f);
     r.kind = 'armour';
     const without = targetArmy(world, f);

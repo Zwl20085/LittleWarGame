@@ -4,7 +4,7 @@ import { COMBAT } from './config';
 import type { NavGrid } from './nav';
 import { groundMul, moveClassOf, transportRules } from './transport';
 import { aboard, railLeg } from './rail';
-import { roadUnderFire } from './rideSafe';
+import { foeTooNear, roadUnderFire } from './rideSafe';
 import type { Unit } from './types';
 import { pivotRate } from './armourFacing';
 import { clamp, DEG, dist, headingTo, turnToward, type V2, angleDiff } from './vec';
@@ -286,7 +286,7 @@ export const motorSpeed = (world: World): number => MOTOR.speed * moveScale(worl
 
 /** May squad `u` not ride here? Riding: what it covers while it gets down must be out of fire; to get on: a trip worth it. */
 export const rideUnsafe = (world: World, u: Unit): boolean =>
-  roadUnderFire(world, u, u.mounted ? motorSpeed(world) * MOTOR.mountSeconds : MOTOR.minTripM, MOTOR.mountSeconds);
+  (!u.mounted && foeTooNear(world, u)) || roadUnderFire(world, u, u.mounted ? motorSpeed(world) * MOTOR.mountSeconds : MOTOR.minTripM, MOTOR.mountSeconds);
 
 /** The truck's stop is the nearest cell to the goal, not the nearest point: this much over TOW.pushMaxM is still the last stretch (m). */
 const PUSH_SLACK_M = 24;

@@ -15,7 +15,7 @@ import type { Unit } from '../types';
 import { dist } from '../vec';
 import type { World } from '../world';
 import { needsRetreat } from '../behavior';
-import { ROUT } from '../routTactics';
+import { ROUT, yields } from '../routTactics';
 import { ACTION_ORDER, type ActionEnd, type ActionKind, type Proposal } from './contracts';
 import { DUTY } from './proposeDuty';
 import { FIGHT6 } from './proposeFight';
@@ -144,7 +144,9 @@ function carryOut(c: Ctx, act: Act6): void {
   if (u.behavior !== 'evacuate') u.behavior = u.routing ? 'routing' : p.by === 'survive.retire' ? (p.to ? 'retreat' : 'recover') : 'advance';
   u.status = p.status;
   u.fireHalt = false;
-  u.fireMove = c.crossing || (p.by === 'fight.assault' && c.order.target !== null && dist(u.pos, c.order.target.pos) <= ASSAULT.startM);
+  // (on its way for its group it fires as it walks: it does not halt for whom it passes, and half of the squads near an enemy went by him without a shot. So does
+  // whoever goes after a broken enemy)
+  u.fireMove = c.crossing || c.task?.purpose === 'move' || (c.target !== null && yields(c.target)) || (p.by === 'fight.assault' && c.order.target !== null && dist(u.pos, c.order.target.pos) <= ASSAULT.startM);
   if (c.target || c.sn.underFire) mindOf(u).lastContact = world.time; // (closeAssault.closeDefence)
   if (c.hit && u.def.kind !== 'vehicle') u.groundUntil = world.time + TACTICS.groundHoldS;
   if (!p.to && u.setup === 'set' && u.targetId === null && !u.fireOrder && u.def.kind === 'crew') u.turret = c.facing;

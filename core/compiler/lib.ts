@@ -330,6 +330,7 @@ export function libProp(x: Fn, r: R, n: string, at: ts.Node, call?: ts.CallExpre
   }
   if (t.k === 'str') {
     switch (n) {
+      case 'indexOf': if (a.length === 1) return { c: `${c}.index_of(${x.exAs(a[0], STR)})`, t: NUM }; break;
       case 'startsWith': return { c: `${c}.starts_with(${x.exAs(a[0], STR)})`, t: BOOL };
       case 'endsWith': return { c: `${c}.ends_with(${x.exAs(a[0], STR)})`, t: BOOL };
       case 'includes': return { c: `${c}.includes(${x.exAs(a[0], STR)})`, t: BOOL };

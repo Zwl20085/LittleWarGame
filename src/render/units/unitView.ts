@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { ModelSpec } from '../unitModels';
 import type { Trail } from '../soldierMotion';
+import type { SquadLay } from './squadCover';
 import type { Slot } from './slotRegion';
 
 /** Per-unit render state (no Three.js objects — everything is drawn through shared batches). */
@@ -56,8 +57,12 @@ export interface UnitView {
   spd: number;
   pattern: string;
   patternN: number;
+  /** Men the places were made for. */
+  patternMen: number;
   patternFace: number;
   settled: boolean;
+  /** The place a squad has taken in a fight (squadCover.takePlace); null: it has none. */
+  lay: SquadLay | null;
   /** Cached soldier matrices for static squads (and their ground heights, for the blobs). */
   readonly cache: Float32Array;
   readonly cacheGround: Float32Array;
@@ -99,6 +104,8 @@ export interface UnitView {
   mounted: boolean;
   /** Trailing truck of the column: x, z, heading (allocated on first mount). */
   convoy: Float32Array | null;
+  /** Getting on its trucks: 0 on foot, 1 all aboard (convoy.stepRide). */
+  ride: number;
 }
 
 /**

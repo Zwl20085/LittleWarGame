@@ -3,6 +3,8 @@ import { spares } from '../pactRules';
 import type { RaidKind } from '../../data/templateRules';
 import { damageEcon, econRules } from '../econ';
 import { pointSeen } from '../fogview';
+import { dumpCap } from '../convoy';
+import { dumpsOf } from '../supplyDumps';
 import { fullValue, isSupplyTruck } from '../formulas';
 import { infiltrationReports } from '../infiltration';
 import { pointAlong } from '../rail';
@@ -54,6 +56,8 @@ export const RAID = {
   share: 0.12,
   /** A target lies this far beyond our line: nearer is the front's own business, farther the group does not come back from (m). */
   rearM: 500,
+  /** A supply dump lies close behind his men: from this far beyond the line on (m). It goes up when they stand on it (convoy.ts). */
+  dumpM: 150,
   rangeM: 1500,
   /** A target this far beyond the line is worth half of what it would be at it (m). */
   farM: 700,
@@ -98,7 +102,7 @@ export const RAID = {
   foeM: 400,
 };
 
-export type RaidWhat = 'road' | 'building' | 'gun' | 'rail';
+export type RaidWhat = 'road' | 'building' | 'gun' | 'rail' | 'dump';
 /** A raid under way. */
 export interface Raid {
   id: number;
@@ -175,6 +179,7 @@ function targetAt(world: World, f: Faction, what: RaidWhat, id: number, at: V2, 
     return b && !b.ruined && hostile(b.owner) ? b.pos : null;
   }
   if (what === 'road') return hostile(id) && (front > 0 || fed.some((k) => world.objectives[k]?.owner === id)) ? at : null;
+  if (what === 'dump') { const d = dumpsOf(world).find((x) => x.id === id); return d && d.stock > 0 && hostile(d.owner) ? d.pos : null; }
   if (what === 'rail') {
     const l = world.transport?.lines[id];
     return l && !l.cut && hostile(l.heldBy) ? at : null;
@@ -185,7 +190,7 @@ function targetAt(world: World, f: Faction, what: RaidWhat, id: number, at: V2, 
 interface Pick { what: RaidWhat; target: number; pos: V2; worth: number; road?: Road }
 
 /** What has been seen of the enemy's rear, with what it is worth to a raider. */
-function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Record<RaidKind, number>>, inReach: (p: V2) => boolean): Pick[] {
+function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Record<RaidKind, number>>, inReach: (p: V2, fromM?: number) => boolean): Pick[] {
   const out: Pick[] = [];
   const foes = world.factions.map((o) => world.isHostile(f.id, o.id) && !spares(world, f.id, o.id) && o.alive); // (the same for the whole look)
   const hostile = (o: number): boolean => o >= 0 && foes[o];
@@ -193,6 +198,10 @@ function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Recor
   const seen = (key: string, p: V2): boolean => world.config.infoMode === 'open' || m.seen[key] || (pointSeen(world, f.id, p) && (m.seen[key] = true));
   if (weight.econ > 0) for (const b of world.econ) {
     if (!b.ruined && hostile(b.owner) && inReach(b.pos) && seen(`b${b.id}`, b.pos)) out.push({ what: 'building', target: b.id, pos: b.pos, worth: weight.econ * (b.progress >= 1 ? 1 : 0.5) });
+  }
+  // (a dump is known while its place is in sight: it was not there yesterday)
+  if (weight.convoy > 0) for (const d of dumpsOf(world)) {
+    if (d.stock > 0 && hostile(d.owner) && inReach(d.pos, RAID.dumpM) && (world.config.infoMode === 'open' || pointSeen(world, f.id, d.pos))) out.push({ what: 'dump', target: d.id, pos: d.pos, worth: weight.convoy * (0.5 + (2 * d.stock) / dumpCap(world, d.owner)) });
   }
   if (weight.convoy > 0) for (const u of world.aliveUnits) {
     // (what it is and where it stands before whether it is known: most units are no gun)
@@ -554,12 +563,12 @@ function choose(world: World, f: Faction, mem: RaidMemory, m: RaidState, g: Batt
   if (line.length === 0) return null;
   const weight = steering(world, f).raid_targets;
   // (beyond the line: on the side it faces)
-  const beyond = (p: V2): boolean => {
+  const beyond = (p: V2, fromM: number = RAID.rearM): boolean => {
     let s = line[0];
     let d = Infinity;
     for (const x of line) { const e = offLine(p, x.area); if (e < d) { d = e; s = x; } }
     const n = near(p, s.area);
-    return d >= RAID.rearM && d <= RAID.rangeM && (p.x - n.x) * Math.cos(s.facing) + (p.z - n.z) * Math.sin(s.facing) > 0;
+    return d >= fromM && d <= RAID.rangeM && (p.x - n.x) * Math.cos(s.facing) + (p.z - n.z) * Math.sin(s.facing) > 0;
   };
   const c = g.centre;
   // (what it is worth against how far it is: his roads all run together at his capital, and the stretch that feeds most would always be the one at its door)
@@ -592,8 +601,8 @@ function choose(world: World, f: Faction, mem: RaidMemory, m: RaidState, g: Batt
   const seen = targets(world, f, mem, weight, beyond);
   // (the raiders are a group: they go for a place, or for as many men as they are)
   const road = (): Raid | null => (weight.convoy > 0 ? tryAll(roads(world, f, mean, line, beyond).filter((r) => r.feeds + r.trucks >= 1).map((r) => ({ what: 'road', target: r.of, pos: r.pos, worth: r.feeds + r.trucks, road: r }))) : null);
-  const guns = (): Raid | null => tryAll(seen.filter((t) => t.what === 'gun'));
-  return (m.last?.what === 'road' ? guns() ?? road() : road() ?? guns()) ?? tryAll(seen.filter((t) => t.what !== 'gun'));
+  const guns = (): Raid | null => tryAll(seen.filter((t) => t.what === 'gun' || t.what === 'dump'));
+  return (m.last?.what === 'road' ? guns() ?? road() : road() ?? guns()) ?? tryAll(seen.filter((t) => t.what !== 'gun' && t.what !== 'dump'));
 }
 
 /** What the raiders do now, for the group list: `way` (to a target), a target's sort (they are on it), `siege`, `home` (on the way), `refit`, `wait`. Null: no raiders, or the player leads them. */
@@ -722,7 +731,7 @@ export function stepRaids(world: World, f: Faction, groups: readonly BattleGroup
   for (const x of Object.values(f.forcePlan?.raids?.by ?? {})) if (x.now) stepRaid(world, f, groups, x.now);
 }
 function stepRaid(world: World, f: Faction, groups: readonly BattleGroup[], o: Raid): void {
-  if (o.what === 'road' || o.what === 'gun' || targetAt(world, f, o.what, o.target, o.area.a) === null) return;
+  if (o.what === 'road' || o.what === 'gun' || o.what === 'dump' || targetAt(world, f, o.what, o.target, o.area.a) === null) return;
   const g = groups.find((x) => onRaid(x, o));
   const there = (g?.members ?? []).map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !u.routing && !u.fixed && u.primary !== null && dist(u.pos, o.area.a) <= RAID.workM);
   if (there.length === 0) { delete o.cut; return; }

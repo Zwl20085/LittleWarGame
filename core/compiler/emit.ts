@@ -672,7 +672,7 @@ export class Fn {
     return undefined;
   }
   /** An element that may be past the end though its type does not say so. */
-  mayMiss(e: ts.Expression): boolean { const x = strip(e); return ts.isElementAccessExpression(x) || (ts.isConditionalExpression(x) && (this.mayMiss(x.whenTrue) || this.mayMiss(x.whenFalse))); }
+  mayMiss(e: ts.Expression): boolean { const x = strip(e); return ts.isElementAccessExpression(x) || (ts.isBinaryExpression(x) && x.operatorToken.kind === K.QuestionQuestionToken && this.mayMiss(x.right)) || (ts.isConditionalExpression(x) && (this.mayMiss(x.whenTrue) || this.mayMiss(x.whenFalse))); }
   /** An element of a plain object used as a table. */
   private inTable(e: ts.Expression): boolean { const x = strip(e); return ts.isElementAccessExpression(x) && bare(this.ty.conv(this.c.getTypeAtLocation(x.expression), 'table')).k === 'dict'; }
   private tested(s: ts.Symbol, d: ts.VariableDeclaration): boolean {
@@ -799,6 +799,7 @@ export class Fn {
     if (ts.isElementAccessExpression(e)) return this.index(this.ex(e.expression), e, maybe);
     if (maybe && ts.isConditionalExpression(e)) { const a = this.exRaw(e.whenTrue, true), b = this.exRaw(e.whenFalse, true); const t = opt(this.ty.join(bare(a.t), bare(b.t), 'cond')); return { c: `(if ${this.cond(e.condition)} { ${this.fit(a, t)} } else { ${this.fit(b, t)} })`, t }; }
     if (ts.isCallExpression(e)) return this.call(e, want);
+    if (maybe && ts.isBinaryExpression(e) && e.operatorToken.kind === K.QuestionQuestionToken) return this.binary(e, want, true);
     return this.ex(e, want);
   }
 
@@ -1051,7 +1052,7 @@ export class Fn {
     const r = this.exRaw(e, true, want);
     return r.t.k === 'opt' && r.t.t.k === 'bool' ? { c: this.truth(r), t: BOOL } : r;
   }
-  private binary(e: ts.BinaryExpression, want?: T): R {
+  private binary(e: ts.BinaryExpression, want?: T, maybe = false): R {
     const o = e.operatorToken.kind;
     switch (o) {
       case K.EqualsToken: return this.assign(e, true);
@@ -1088,7 +1089,7 @@ export class Fn {
         if (a.t.k === 'nul') return this.ex(e.right, want);
         if (a.t.k !== 'opt') return a;
         const er = strip(e.right); const b = this.exRaw(e.right, this.mayMiss(e.right), ts.isArrayLiteralExpression(er) && !er.elements.length ? a.t.t : want ?? (this.nullable(er) ? opt(a.t.t) : a.t.t));
-        const t = want && want.k !== 'any' ? want : this.ty.join(a.t.t, this.nullable(e.right) || (b.t.k === 'opt' && this.leads(e)) ? b.t : bare(b.t), `${this.at(e)} ??`);
+        const t = want && want.k !== 'any' ? want : this.ty.join(a.t.t, this.nullable(e.right) || (b.t.k === 'opt' && (maybe || this.leads(e))) ? b.t : bare(b.t), `${this.at(e)} ??`);
         return { c: `(match ${a.c} { Some(x_) => ${this.fit({ c: 'x_', t: a.t.t }, t)}, None => ${this.fit(b, t)} })`, t };
       }
       case K.EqualsEqualsEqualsToken: case K.EqualsEqualsToken: case K.ExclamationEqualsEqualsToken: case K.ExclamationEqualsToken: {

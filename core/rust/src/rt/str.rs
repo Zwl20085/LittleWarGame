@@ -84,6 +84,9 @@ impl Str {
     pub fn includes(self, o: Str) -> bool {
         self.0.s.contains(&o.0.s)
     }
+    pub fn index_of(self, o: Str) -> f64 {
+        self.0.s.find(&*o.0.s).map_or(-1.0, |i| self.0.s[..i].chars().count() as f64)
+    }
     pub fn slice(self, a: f64, b: Option<f64>) -> Str {
         let c: Vec<char> = self.0.s.chars().collect();
         let (a, b) = range(c.len(), a, b);
