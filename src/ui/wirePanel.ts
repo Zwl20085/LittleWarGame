@@ -27,8 +27,8 @@ const FEED = {
   /** The log keeps this many lines out of `most` for itself. */
   mostLog: 4,
 } as const;
-/** An air raid or a missile is called out over the map too: there is little time to get away. */
-const ALARM: ReadonlySet<string> = new Set(['log.missileInbound', 'log.raidInbound']);
+/** An air raid is called out over the map too: there is little time to get away. */
+const ALARM: ReadonlySet<string> = new Set(['log.raidInbound']);
 const STORE = 'lwg.wire';
 const GRAVE = /^(loss|crit|rout|lost|cut|ammoOut|losing|homeThreat)/;
 const GLAD = /^(kill|taken|relinked|resupplied|rally|gaining|enemyCapital|ownPlane)/;
