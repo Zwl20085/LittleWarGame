@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RAIL_GUNS } from '../sim/railGunTable';
 import { trs } from './instancing';
-import { cylGeo, Kit, paint, sphereGeo } from './modelKit';
+import { cylGeo, Kit, paint as armyPaint, sphereGeo } from './modelKit';
 import { GAUGE_M, RAIL_H_M, RAIL_TOP_M, SLEEPER, SLEEPER_PITCH } from './trains/trackGeometry';
 
 /**
@@ -30,6 +30,8 @@ const C = {
   rail: new THREE.Color('#8f8c86'), shell: new THREE.Color('#9b7a3a'), canvas: new THREE.Color('#8d8a68'), bed: new THREE.Color('#6b655b'),
 };
 const WHEEL_R = 0.78;
+/** Brighter than the vehicles' paint: these are large dark shapes, and nothing is painted on them. */
+const paint = (shade = 1): [THREE.Color, number] => armyPaint(shade * 1.6);
 
 /** A bogie of `axles` axles in the middle of x, `z` off the centre line; returns nothing: its top is at 1.9 m. */
 function bogie(k: Kit, x: number, z: number, axles: number, pitch = 2): void {
@@ -79,7 +81,7 @@ function girder(k: Kit, low: readonly (readonly [number, number])[], top: readon
     const x = x0 + ((x1 - x0) * i) / n;
     const y0 = at(low, x);
     const y1 = at(top, x);
-    k.box(0.12, y1 - y0, 0.14, x, (y0 + y1) / 2, z + Math.sign(z) * (thick / 2 + 0.05), pc.clone().multiplyScalar(0.85), pt);
+    k.box(0.12, y1 - y0, 0.14, x, (y0 + y1) / 2, z + Math.sign(z) * (thick / 2 + 0.05), pc.clone().multiplyScalar(0.8), pt * 0.8);
   }
 }
 
