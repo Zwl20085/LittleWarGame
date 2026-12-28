@@ -4,7 +4,7 @@ import { CoverageBudget, lastingCost, lastingLife } from './coverageBudget';
 import type { FxSystem } from './fxSystem';
 import type { Recipe } from './recipeTypes';
 import { RECIPES, RECIPES_WINTER } from './recipes';
-import { blastRecipe, type BlastId } from './recipes/blast';
+import { blastLooks, blastRecipe, SOIL, type BlastId, type BlastLook } from './recipes/blast';
 import type { BurnBuilding, BurnLedger, BurnLook, TownFires } from './towns';
 
 export const BATTLE = {
@@ -13,8 +13,8 @@ export const BATTLE = {
    * (coverageBudget.ts). Tuned in the survey view (town under attack, close zoom).
    */
   coverageCap: 0.35,
-  /** Events whose lasting stages go through the budget (columns of towns and wrecks never do). */
-  gated: [...(['shell', 'mortar', 'rocket', 'bomb', 'heavy', 'shot', 'charge', 'air', 'splash', 'building'] as BlastId[]).map(blastRecipe), 'collapse', 'haze'] as readonly string[],
+  /** Events whose lasting stages go through the budget: every burst whose smoke hangs (columns of towns and wrecks never do). */
+  gated: [...(Object.entries(blastLooks(SOIL.summer)) as [BlastId, BlastLook][]).filter(([, b]) => b.hang).map(([id]) => blastRecipe(id)), 'collapse', 'haze'] as readonly string[],
 } as const;
 
 /**

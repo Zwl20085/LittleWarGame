@@ -5,13 +5,24 @@
 mod books;
 mod fluid;
 mod render;
-use std::{env, fs::File, io::BufWriter};
+use std::{env, fs::File, io::{BufReader, BufWriter}};
 
 pub const CELL: usize = 256;
 
 pub struct Sheet { pub cols: usize, pub rows: usize, pub px: Vec<u8> }
 impl Sheet {
     pub fn new(cols: usize, rows: usize) -> Self { Sheet { cols, rows, px: vec![0; cols * rows * CELL * CELL * 4] } }
+    /// The sheet that is there already, for a bake of some of its books only.
+    pub fn open(path: &str, cols: usize, rows: usize) -> Self {
+        let mut s = Sheet::new(cols, rows);
+        if let Ok(f) = File::open(path) {
+            let mut r = png::Decoder::new(BufReader::new(f)).read_info().unwrap();
+            let i = r.info();
+            assert!(i.width as usize == cols * CELL && i.height as usize == rows * CELL && i.color_type == png::ColorType::Rgba && i.bit_depth == png::BitDepth::Eight, "{path}: not this layout, bake it whole");
+            r.next_frame(&mut s.px).unwrap();
+        }
+        s
+    }
     pub fn put(&mut self, frame: usize, cell: &[[f32; 4]]) {
         let (cx, cy) = (frame % self.cols * CELL, frame / self.cols * CELL);
         for y in 0..CELL { for x in 0..CELL {
@@ -34,15 +45,18 @@ fn main() {
     let n: usize = a.get(2).and_then(|s| s.parse().ok()).unwrap_or(192);
     let only = a.get(3).cloned().unwrap_or_default();
     let want = |s: &str| only.is_empty() || only.split(',').any(|o| o == s);
-    let (mut p, mut m) = (Sheet::new(16, 8), Sheet::new(16, 8));
+    let sheet = |file: &str, cols: usize, rows: usize| if only.is_empty() { Sheet::new(cols, rows) } else { Sheet::open(&format!("{out}/{file}"), cols, rows) };
+    let (mut p, mut m) = (sheet("smoke_p.png", 16, 8), sheet("smoke_n.png", 16, 8));
     for (v, (name, book)) in books::SMOKE.iter().enumerate() {
         if want(name) { book(n, &mut |f, a, b| { p.put(v * books::FRAMES + f, a); m.put(v * books::FRAMES + f, b); }); }
     }
-    p.save(&format!("{out}/smoke_p.png"));
-    m.save(&format!("{out}/smoke_n.png"));
-    let mut s = Sheet::new(8, 8);
+    if books::SMOKE.iter().any(|(name, _)| want(name)) {
+        p.save(&format!("{out}/smoke_p.png"));
+        m.save(&format!("{out}/smoke_n.png"));
+    }
+    let mut s = sheet("fire.png", 8, 8);
     for (v, (name, book)) in books::FIRE.iter().enumerate() {
         if want(name) { book(n, &mut |f, a| s.put(v * books::FIRE_FRAMES + f, a)); }
     }
-    s.save(&format!("{out}/fire.png"));
+    if books::FIRE.iter().any(|(name, _)| want(name)) { s.save(&format!("{out}/fire.png")); }
 }

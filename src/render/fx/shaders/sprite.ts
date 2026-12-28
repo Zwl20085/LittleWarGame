@@ -121,7 +121,9 @@ void main() {
   }
   mv.xy += q;
   // Pull the quad toward the camera by part of its size: less of it cuts into the ground.
-  mv.xyz *= max(0.3, 1.0 - uTowardCam * size / max(1.0, dist)); // (along its own ray: it stays where it is on the screen)
+  // (along its own ray, which in the orthographic view is z: it stays where it is on the screen)
+  if (uIsOrtho > 0.5) mv.z += uTowardCam * size;
+  else mv.xyz *= max(0.3, 1.0 - uTowardCam * size / max(1.0, dist));
   gl_Position = projectionMatrix * mv;
   vec3 fr = fxFrames(iG.w, age, life, iH.y);
   vUv0 = fxFrameUv(fr.x, at + 0.5);

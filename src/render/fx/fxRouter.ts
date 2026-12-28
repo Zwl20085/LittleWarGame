@@ -226,7 +226,8 @@ export class FxRouter {
     this.fire(plan.recipe, x, y, z, plan.scale ?? 1, seed, dir, plan.elevation);
     if (plan.dust) {
       const g = this.heightAt(x, z);
-      if (y - g < 6 || plan.scale) this.fire('muzzle.dust', x, g, z, plan.scale ?? 1, hashFinal(hashMix(seed, 1)), dir, 0);
+      const afloat = this.terrain && !Number.isNaN(waterHitAt(this.terrain, this.heightAt, x, z));
+      if (!afloat && (y - g < 6 || plan.scale)) this.fire('muzzle.dust', x, g, z, plan.scale ?? 1, hashFinal(hashMix(seed, 1)), dir, 0);
     }
     if (plan.light) this.fireLights?.muzzle(x, y, z);
   }

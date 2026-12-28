@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { ARSENAL } from '../src/render/fx/arsenal';
+import { BATTLE } from '../src/render/fx/battleSmoke';
+import { lastingCost } from '../src/render/fx/coverageBudget';
 import { expandRecipe, type SpawnCtx } from '../src/render/fx/expand';
 import { REC, SMOKE_FILL, UPRIGHT } from '../src/render/fx/layout';
 import { planExplosion, planMuzzle } from '../src/render/fx/ordnance';
@@ -64,6 +66,13 @@ describe('the template', () => {
         const foot = j.r[REC.py] - 5 - j.r[REC.size0] * SMOKE_FILL * JET_FOOT;
         expect(Math.abs(foot), id).toBeLessThan(j.r[REC.size0] * 0.06);
       }
+    }
+  });
+  it('counts the smoke that hangs after every burst against the budget of the view', () => {
+    for (const [id, b] of Object.entries(blastLooks(SOIL.summer))) {
+      const r = RECIPES.get(blastRecipe(id as BlastId));
+      const lasts = r !== undefined && lastingCost(r) > 0;
+      expect([id, lasts, BATTLE.gated.includes(blastRecipe(id as BlastId))]).toEqual([id, !!b.hang, !!b.hang]);
     }
   });
   it('keeps a burst cheap: a shell is under fifty pictures of smoke', () => {
