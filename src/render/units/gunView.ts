@@ -6,6 +6,7 @@ import { SC, snapSoldier, SOL_STRIDE, SS, step, stepSoldier, SV, SX, SZ, walkCap
 import { setYZ, writeYZcs } from '../unitMatrices';
 import { SOLDIER_SCALE } from '../unitModels';
 import { drawTankUpgrades } from '../upgradeModels';
+import { isMissile } from '../../sim/indirectTable';
 import { armourLevel, gunLevel } from '../../sim/upgradestats';
 import { crewPosture, crewVariant, gunElevation, missileElev, raiseTo, setupAmount, upgradeMask } from './kits';
 import { drawStaff } from './staffView';
@@ -55,15 +56,20 @@ export function drawHardware(h: ViewHost, v: UnitView, u: Unit, dt: number, draw
   if (spec.turret === 'staff' && drawStaff(h, v, u, dt, draw)) return;
   if (!draw && spec.crew.length === 0) return;
   // The missile truck: without its missile once that has gone, and the cradle upright while one stands ready.
-  const missile = u.def.id === 'missile_launcher';
-  if (missile) v.raise = raiseTo(v.raise, u.ammo > 0 ? setupAmount(u.setup, u.setupTimer, u.def.setupSeconds, u.def.packSeconds) : 0, dt);
-  const tank = draw && spec.vehicle ? h.art?.tankFor(missile && u.ammo <= 0 ? 'missile_launcher_empty' : u.def.id) : undefined;
+  const missile = isMissile(u);
+  if (missile) {
+    const goal = u.ammo > 0 ? setupAmount(u.setup, u.setupTimer, u.def.setupSeconds, u.def.packSeconds) : 0;
+    v.raise = raiseTo(v.raise, goal, dt);
+    v.raising = v.raise !== goal;
+  }
+  const tank = draw && spec.vehicle ? h.art?.tankFor(u.def.id === 'missile_launcher' && u.ammo <= 0 ? 'missile_launcher_empty' : u.def.id) : undefined;
   if (tank) {
     if (!h.showSoldiers) v.drawn = false;
     // An asset with authored upgrade parts shows them by mask; else the 4.x parts hang on the
     // same hull / turret frames (no bob).
     const authored = tank.loaded.asset.rig.upgrades;
-    const mask = authored && u.upg !== 0 ? upgradeMask(armourLevel(u.upg), gunLevel(u.upg)) : 0;
+    // (the tactical truck: its two missiles are such parts, bits 1 and 2)
+    const mask = authored && missile ? (u.ammo > 0.75 ? 3 : u.ammo > 0.25 ? 1 : 0) : authored && u.upg !== 0 ? upgradeMask(armourLevel(u.upg), gunLevel(u.upg)) : 0;
     // Filled field by field (no doubles passed as arguments, units stage 10).
     const p = h.art!.tankPose();
     p.x = v.x; p.y = v.y; p.z = v.z; p.heading = v.heading; p.pitch = v.pitch; p.roll = v.roll; p.scale = spec.scale;

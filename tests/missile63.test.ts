@@ -154,12 +154,53 @@ describe('the missile', () => {
     settle();
     const h = world.terrain.buildingH.bind(world.terrain);
     world.terrain.buildingH = (x, z) => (Math.hypot(x - 1500, z - 1500) < 60 ? 400 : h(x, z));
-    me.salvo = { seq: 2, by: { [salvosOf(world, 0, 'missile')[0].id]: { out: true, spot: { x: 1500, z: 1500 }, spotId: 1, facing: 0, bad: [] } }, asks: [], shots: [], fired: { salvo: 0, missile: 0 } };
+    me.salvo = { seq: 2, by: { [salvosOf(world, 0, 'missile')[0].id]: { out: true, spot: { x: 1500, z: 1500 }, spotId: 1, facing: 0, bad: [] } }, asks: [], shots: [], fired: { salvo: 0, tactical: 0, missile: 0 } };
     thinkSalvo(world, me);
     expect(u.fireOrder).toBeUndefined();
     const to = seatOf(world, u)!;
     expect(Math.hypot(to.x - 1500, to.z - 1500)).toBeGreaterThan(60);
     expect(hasIndirectSolution(world, { ...u, pos: to, y: world.terrain.heightAt(to.x, to.z) }, u.primary!, { x: 2500, z: 1500 })).toBe(true);
+  });
+  it('has a small one: two to a truck, each truck at a crowd of its own, where one or two squads are not enough for the big one', () => {
+    const us = [0, 1, 2].map((i) => { const u = put(0, 'tactical_launcher', 1500, 1420 + i * 80); u.ammo = 1; u.setup = 'set'; return u; });
+    crowd(2500, 1500, 1);
+    settle();
+    thinkSalvo(world, me);
+    expect(us.some((u) => u.fireOrder)).toBe(false); // (one squad is nothing for it either)
+    const foes = [crowd(2500, 1200, 4), crowd(2500, 1800, 4)];
+    settle();
+    thinkSalvo(world, me);
+    const at = us.filter((u) => u.fireOrder).map((u) => u.fireOrder!.at);
+    expect(at.length).toBe(2);
+    expect(Math.hypot(at[0].x - at[1].x, at[0].z - at[1].z)).toBeGreaterThan(400);
+    for (const f of foes.flat()) f.manual = { type: 'hold', pos: { ...f.pos } };
+    let up = 0;
+    for (let i = 0; i < 45 * world.tickHz; i++) { step(match); up = Math.max(up, world.projectiles.length); }
+    expect(up).toBe(4);
+    expect(foes.flat().filter((f) => f.hp <= 0).length).toBeGreaterThanOrEqual(4);
+    expect(told(1).filter((k) => k.includes('issile'))).toEqual([]);
+    expect(ARMS.tactical.playerMost).toBeGreaterThan(ARMS.missile.playerMost);
+  });
+  it('keeps one truck for a salvo of the player that has to wait, and the others go on; a number he sets is built as fast as the staff builds', () => {
+    const us = [0, 1, 2].map((i) => { const u = put(0, 'tactical_launcher', 1500, 1420 + i * 80); u.ammo = 1; u.setup = 'set'; return u; });
+    const [mine] = [put(0, 'infantry', 2500, 1500)];
+    settle();
+    const at = { x: 2500, z: 1500 };
+    me.salvo = undefined;
+    thinkSalvo(world, me);
+    for (const b of Object.values(me.salvo!.by)) b.out = true;
+    mine.pos.x = 2000;
+    settle();
+    expect(orderSalvo(world, me, { a: at, b: at, halfW: 10 }, 'tactical').ok).toBe(true);
+    mine.pos.x = 2500; // (ours walk in)
+    crowd(2500, 1000, 4);
+    crowd(2500, 2000, 4);
+    settle();
+    thinkSalvo(world, me);
+    expect(me.salvo!.asks.map((a) => a.why)).toEqual(['TOO_CLOSE']);
+    expect(us.filter((u) => u.fireOrder).length).toBe(2);
+    me.tacticalGroups = 9;
+    expect(salvosBuilt(world, me, 'tactical')).toBe(9);
   });
   it('breaks every house within its wide blast', () => {
     match = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, armyScale: 1 });

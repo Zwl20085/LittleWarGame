@@ -258,7 +258,7 @@ describe('the battery', () => {
     battery();
     settle();
     expect(salvosBuilt(world, me)).toBe(1);
-    me.salvo = { seq: 1, by: {}, asks: [], shots: [], fired: { salvo: ARMS.salvo.moreFrom, missile: 0 } };
+    me.salvo = { seq: 1, by: {}, asks: [], shots: [], fired: { salvo: ARMS.salvo.moreFrom, tactical: 0, missile: 0 } };
     expect(salvosBuilt(world, me)).toBe(2);
     me.salvoGroups = 0;
     expect(salvosBuilt(world, me)).toBe(0);

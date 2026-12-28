@@ -82,8 +82,8 @@ export const AIR = {
     strikeCellM: 30,
     strikeCells: 8,
     takes: 0.55,
-    /** Guns first (they stand still and cost most), then vehicles. */
-    worth: { gun: 1.6, vehicle: 0.9, foot: 1 },
+    /** A missile truck before all (it is seen for a moment only, and nothing else takes so much), then guns (they stand still and cost most), then vehicles. */
+    worth: { launcher: 4, gun: 1.6, vehicle: 0.9, foot: 1 },
     /** Every known anti-aircraft gun that covers the place leaves this share of its worth. */
     aaMul: 0.45,
     /** The staff saves for the next aircraft, or for the refit of one that is back, from so long before it can be bought (s); how much: purse.AIR_SHARE. */

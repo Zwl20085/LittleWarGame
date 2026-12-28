@@ -388,7 +388,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   if (snap.rubble) for (const k of snap.rubble) razeBuilding(w.terrain, k);
   for (let i = 0; i < w.places.length && i < snap.placeStock.length; i++) {
     w.places[i].stock = snap.placeStock[i];
-    w.places[i].heavy = HEAVY_KINDS.some((k) => snap.placeHeavy[k][i] > 0) ? { salvo: snap.placeHeavy.salvo[i], missile: snap.placeHeavy.missile[i] } : undefined;
+    w.places[i].heavy = HEAVY_KINDS.some((k) => snap.placeHeavy[k][i] > 0) ? { salvo: snap.placeHeavy.salvo[i], tactical: snap.placeHeavy.tactical[i], missile: snap.placeHeavy.missile[i] } : undefined;
     w.places[i].contestedSince = snap.placeContestedSince[i];
     const b = w.places[i].battery;
     if (b && snap.batteries) [b.hp, b.dir] = snap.batteries[i];
