@@ -57,8 +57,6 @@ export interface NavClass {
    * town-street cells are unchanged, so the cheapest cost per metre (hMul) is unchanged too.
    */
   readonly marchCost?: number;
-  /** 5.1 (navWorks.ts): cost factor of a cell crossed by a finished trench bay (trucks x8, tanks x1.5; unset = 1). */
-  readonly trenchCost?: number;
 }
 
 /** Off-road cost factor of a march grid: lifts open ground to `marchCost` × a road cell (1 when unset). */
@@ -170,8 +168,7 @@ export class NavGrid {
     if (built > 0.55 || base.house[k] === 1) return 0;
     const fordMul = g === Ground.Ford ? this.cls.ford ?? 1 : 1;
     const bias = g === Ground.Road || g === Ground.Town ? 1 : this.offRoadBias;
-    const works = base.trench[k] > 0 ? this.cls.trenchCost ?? 1 : 1;
-    return (works * bias * fordMul * (1 + built * (this.cls.vehicle ? 4 : 2))) / (mul * slopeMul);
+    return (bias * fordMul * (1 + built * (this.cls.vehicle ? 4 : 2))) / (mul * slopeMul);
   }
 
   /**

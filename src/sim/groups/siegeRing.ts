@@ -3,7 +3,7 @@ import { ledger } from '../bridgeLedger';
 import { exitPosts } from '../exitBlock';
 import { AXES } from '../sectorAxis';
 import { dist, type V2 } from '../vec';
-import { segDist } from '../works';
+import { segDist } from '../vec';
 import type { World } from '../world';
 import type { Area } from './contracts';
 

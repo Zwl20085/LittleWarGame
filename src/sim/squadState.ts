@@ -1,9 +1,7 @@
 import { Ground } from './terrain';
 import { shieldBuilding } from './buildings';
-import { inTrench } from './protection';
 import { housedIn } from './shelter';
 import { LADDER_AB, POSITION, STATE, type CombatState, type CoverKind } from './squadTable';
-import { isStructure } from './structures';
 import { footFacing } from './protection';
 import type { Unit } from './types';
 import type { V2 } from './vec';
@@ -38,12 +36,7 @@ export function onCrest(world: World, p: V2, face: number): boolean {
 
 /** What `u` lies behind, facing `face`. */
 export function coverObject(world: World, u: Unit, face: number): CoverKind {
-  if (inTrench(world, u)) return 'trench';
-  const f = u.fortId === null ? undefined : world.fortById(u.fortId);
-  if (f && isStructure(f.kind)) return 'house';
-  if (housedIn(world, u) >= 0) return 'house';
-  if (u.worksFacing !== null) return 'work';
-  if (f) return 'pit';
+  if (u.fortId !== null || housedIn(world, u) >= 0) return 'house';
   if (u.cover === 3 && shieldBuilding(world, u.pos, { x: u.pos.x + Math.cos(face) * 60, z: u.pos.z + Math.sin(face) * 60 }) >= 0) return 'wall';
   if (world.terrain.groundAt(u.pos.x, u.pos.z) === Ground.Forest) return 'wood';
   return onCrest(world, u.pos, face) ? 'crest' : 'none';

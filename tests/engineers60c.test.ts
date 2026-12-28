@@ -7,30 +7,25 @@ import { BRIDGE_STATE, bridgeView } from '../src/sim/bridgeDamage';
 import { ledger } from '../src/sim/bridgeLedger';
 import { BRIDGE_REPAIR, creditRepair, repairFortOf, startRepair } from '../src/sim/bridgeRepair';
 import { planDemolition, blowBridge, chargeOf, chargePoints, demolitionDuty, demolitionSecond, demolitionVerdict, onlySupplyRoute, ownEnd, prepareDemolition, spanEnds, SUPPLY_ROUTE } from '../src/sim/demolition';
-import { DEMOLITION, ENGINEER_JOBS, PONTOON_ORDER, WIRE } from '../src/sim/engineerTable';
+import { DEMOLITION, ENGINEER_JOBS, PONTOON_ORDER } from '../src/sim/engineerTable';
 import { CROSSING } from '../src/sim/crossingTable';
-import { collectJobs, engineerDuty, engineerSecond, planWire, sendEngineers } from '../src/sim/engineerJobs';
-import { breachDuty, obstaclesOn } from '../src/sim/breach';
+import { collectJobs, engineerDuty, engineerSecond, sendEngineers } from '../src/sim/engineerJobs';
 import { dutyOf } from '../src/sim/engineerDuty';
+import { speedOf } from '../src/sim/movement';
 import { completeBridge, PONTOON } from '../src/sim/engineering';
-import { layoutDefenceLine } from '../src/sim/drawnLines';
-import { TEMPLATE_RULES } from '../src/sim/drawnOrders';
-import { mineSpeedMul } from '../src/sim/minefields';
 import { axisRiverEntry, checkPontoon, openPontoon, planAxisPontoons, pontoonDuty, pontoonSecond, RIVER_API, spannable } from '../src/sim/pontoon';
-import { pontoonDecks } from '../src/sim/pontoonDeck';
+import { pontoonDecks, pontoonSpeedMul } from '../src/sim/pontoonDeck';
 import { fordableStretches } from '../src/sim/riverProfile';
 import { createMatch, step, type Match } from '../src/sim/sim';
-import { assignJob, jobOf } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
 import { ENGINEER_AB } from '../src/sim/engineerTable';
 import type { GroupRegister } from '../src/sim/groups/battleGroups';
-import type { Fort, Unit } from '../src/sim/types';
+import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
-import { inWire, startWire, wireBeltSpeedMul, wireSecond, wireSections } from '../src/sim/wire';
 import type { World } from '../src/sim/world';
 
 /**
- * 6.0 stage C, part 2: engineers change the map (demolition.ts, pontoon.ts, wire.ts, breach.ts, engineerJobs.ts).
+ * 6.0 stage C, part 2: engineers change the map (demolition.ts, pontoon.ts, engineerJobs.ts).
  * One seed 7 map; every case is a few direct calls (no game is run).
  */
 const cfg = { mapId: 'generated' as const, factions: 4, infoMode: 'open' as const, seed: 7, difficulty: 'normal' as const, playerSlot: 0, spectate: true };
@@ -312,9 +307,15 @@ describe('pontoon bridges', () => {
     expect(crossable(a, b, tank, chk.site.mid)).toBe(true);
     // On the deck a vehicle moves at the pontoon row.
     place(tank, chk.site.mid);
-    expect(mineSpeedMul(w, tank)).toBeCloseTo(CROSSING.pontoon.vehicleSpeedMul, 6);
+    const onDeck = speedOf(w, tank, 0);
+    expect(pontoonSpeedMul(w, tank)).toBeCloseTo(CROSSING.pontoon.vehicleSpeedMul, 6);
+    // (what it moves at: the ground under it held the same, only the deck's row between them)
+    const mul = CROSSING.pontoon.vehicleSpeedMul;
+    (CROSSING.pontoon as { vehicleSpeedMul: number }).vehicleSpeedMul = 1;
+    expect(onDeck / speedOf(w, tank, 0)).toBeCloseTo(mul, 6);
+    (CROSSING.pontoon as { vehicleSpeedMul: number }).vehicleSpeedMul = mul;
     place(tank, a);
-    expect(mineSpeedMul(w, tank)).toBe(1);
+    expect(pontoonSpeedMul(w, tank)).toBe(1);
     // Fragile: damage sinks it; what stood on it is thrown to a bank.
     place(tank, chk.site.mid);
     const hp0 = tank.hp;
@@ -336,102 +337,16 @@ describe('pontoon bridges', () => {
   });
 });
 
-describe('wire belts', () => {
-  let ground: V2;
-  const openGround = (): V2 => {
-    const hq = w.hqPos(0);
-    for (let r = 300; r < 2400; r += 40) for (let a = 0; a < Math.PI * 2; a += 0.2) {
-      const mid = { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r };
-      let ok = true;
-      for (let dx = -60; dx <= 60 && ok; dx += 15) for (let dz = -30; dz <= 30 && ok; dz += 15) {
-        const p = { x: mid.x + dx, z: mid.z + dz };
-        const g = w.terrain.inBounds(p.x, p.z) ? w.terrain.groundAt(p.x, p.z) : Ground.Water;
-        ok = g !== Ground.Water && g !== Ground.Ford && g !== Ground.Road && g !== Ground.Town && g !== Ground.Forest && w.terrain.buildingH(p.x, p.z) === 0;
-      }
-      if (ok && !w.forts.some((f) => dist(f.pos, mid) < 150)) return mid;
-    }
-    throw new Error('no open ground');
-  };
-
-  it('slows foot a lot, more under fire; a tank opens a gap; engineers cut it', () => {
-    ground = openGround();
-    for (const u of w.aliveUnits) if (dist(u.pos, ground) < 300) u.hp = 0;
-    w.spatial.rebuild(w.aliveUnits);
-    const f = w.factions[0];
-    const secs = wireSections({ x: ground.x - 24, z: ground.z }, { x: ground.x + 24, z: ground.z });
-    expect(secs.length).toBe(3);
-    const p0 = f.p;
-    const belt = secs.map(([a, b]) => startWire(w, f, a, b, Math.PI / 2)!);
-    expect(belt.every(Boolean)).toBe(true);
-    expect(f.p).toBeLessThan(p0);
-    expect(startWire(w, f, secs[0][0], secs[0][1], Math.PI / 2)).toBeNull();
-    // Unfinished wire does nothing.
-    const foot = spawn(1, 'infantry', belt[0].pos);
-    wireSecond(w);
-    expect(wireBeltSpeedMul(w, foot)).toBe(1);
-    // Engineers lay it through the works job.
-    const eng = spawn(0, 'engineer', belt[0].pos);
-    assignJob(eng, belt[0]);
-    expect(jobOf(eng)).toBe(belt[0].id);
-    for (const s of belt) s.progress = 1;
-    wireSecond(w);
-    expect(inWire(belt[0], foot.pos)).toBe(true);
-    expect(wireBeltSpeedMul(w, foot)).toBe(WIRE.footMul);
-    expect(mineSpeedMul(w, foot)).toBe(WIRE.footMul);
-    foot.moraleState = 'suppressed';
-    expect(wireBeltSpeedMul(w, foot)).toBe(WIRE.footUnderFireMul);
-    foot.moraleState = 'normal';
-    // The owner's own troops are not slowed.
-    const own = spawn(0, 'infantry', belt[0].pos);
-    wireSecond(w);
-    expect(wireBeltSpeedMul(w, own)).toBe(1);
-    // A hostile tank crushes the section it is in: a gap, the neighbours stand.
-    const tank = spawn(1, 'medium_tank', belt[1].pos);
-    wireSecond(w);
-    expect(belt[1].hp).toBe(0);
-    expect(belt[0].hp).toBeGreaterThan(0);
-    expect(belt[2].hp).toBeGreaterThan(0);
-    expect(wireBeltSpeedMul(w, tank)).toBe(WIRE.tankMul);
-    // A hostile engineer cuts the section it stands at.
-    const cutter = spawn(1, 'engineer', belt[2].pos);
-    const hp = belt[2].hp;
-    wireSecond(w);
-    expect(belt[2].hp).toBeCloseTo(hp - WIRE.clearHpPerS, 6);
-    for (const u of [foot, eng, own, tank, cutter]) u.hp = 0;
-    for (const s of belt) s.hp = 0;
-    w.spatial.rebuild(w.aliveUnits);
-  });
-
-  it('is a drawn-line template, alone and in front of a trench', () => {
-    expect(TEMPLATE_RULES.wire.wireAheadM).toBe(0);
-    expect(TEMPLATE_RULES.wireTrench.trench).toBe(1);
-    const pts = [{ x: ground.x - 50, z: ground.z - 40 }, { x: ground.x + 50, z: ground.z - 40 }];
-    const lay = layoutDefenceLine(w, 0, pts, 'wire');
-    const wires = lay.sites.filter((s) => s.kind === 'wire');
-    expect(wires.length).toBe(Math.round(100 / WIRE.sectionM));
-    expect(lay.sites.length).toBe(wires.length);
-    expect(lay.costP).toBeGreaterThan(0);
-    const both = layoutDefenceLine(w, 0, pts, 'wireTrench');
-    expect(both.sites.some((s) => s.kind === 'trench')).toBe(true);
-    const wire = both.sites.find((s) => s.kind === 'wire')!;
-    const bay = both.sites.find((s) => s.kind === 'trench')!;
-    // The wire lies on the enemy side of the trench.
-    const ahead = (wire.pos.x - bay.pos.x) * Math.cos(bay.facing) + (wire.pos.z - bay.pos.z) * Math.sin(bay.facing);
-    expect(ahead).toBeGreaterThan(TEMPLATE_RULES.wireTrench.wireAheadM! - 8 - 1e-6);
-    expect(run({ type: 'drawDefenceLine', points: pts, template: 'wire' }).ok).toBe(true);
-  });
-});
-
 describe('engineer jobs', () => {
   it('ranks the jobs by the one table', () => {
     const R = ENGINEER_JOBS.rank;
     expect(R.repair).toBeLessThan(R.pontoon);
-    expect(R.pontoon).toBeLessThan(R.drawn);
-    expect(R.drawn).toBeLessThan(R.front);
-    expect(R.front).toBeLessThan(R.upgrade);
+    expect(R.pontoon).toBeLessThan(R.demolition);
+    expect(R.demolition).toBeLessThan(R.rail);
+    expect(R.rail).toBeLessThan(R.road);
     const f = w.factions[0];
     // The list a faction publishes is in rank order.
-    const list = collectJobs(w, f).list;
+    const list = collectJobs(w, f);
     for (let i = 1; i < list.length; i++) expect(R[list[i].kind]).toBeGreaterThanOrEqual(R[list[i - 1].kind]);
   });
 });
@@ -509,7 +424,7 @@ describe('the HQ uses the same orders', () => {
       // Asked once: not again for this axis within the retry time.
       planAxisPontoons(w, f, ownerAt);
       expect(w.forts.filter((x) => x.kind === 'pontoon').length).toBe(n0 + 1);
-      expect(collectJobs(w, f).list.some((j) => j.kind === 'pontoon' && j.id === made[0].id)).toBe(true);
+      expect(collectJobs(w, f).some((j) => j.kind === 'pontoon' && j.id === made[0].id)).toBe(true);
       made[0].hp = 0;
       pontoonSecond(w, ownerAt);
       expect(w.forts.includes(made[0])).toBe(false);
@@ -519,85 +434,11 @@ describe('the HQ uses the same orders', () => {
     w.spatial.rebuild(w.aliveUnits);
   });
 
-  it('the engineers of an attack go to the wire ahead and cut it', () => {
-    const hq = w.hqPos(1);
-    // Open ground near faction 1's capital: its wire, faction 0's axis through it.
-    let at: V2 | null = null;
-    for (let r = 300; r < 2000 && !at; r += 40) for (let a = 0; a < Math.PI * 2 && !at; a += 0.3) {
-      const p = { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r };
-      let ok = w.terrain.inBounds(p.x, p.z);
-      for (let d = -80; d <= 80 && ok; d += 16) {
-        const g = w.terrain.inBounds(p.x + d, p.z) ? w.terrain.groundAt(p.x + d, p.z) : Ground.Water;
-        ok = g !== Ground.Water && g !== Ground.Ford && w.terrain.buildingH(p.x + d, p.z) === 0;
-      }
-      if (ok) at = p;
-    }
-    expect(at).not.toBeNull();
-    for (const u of w.aliveUnits) if (dist(u.pos, at!) < 300) u.hp = 0;
-    w.spatial.rebuild(w.aliveUnits);
-    const wire = startWire(w, w.factions[1], { x: at!.x, z: at!.z - 8 }, { x: at!.x, z: at!.z + 8 }, Math.PI)!;
-    expect(wire).toBeTruthy();
-    wire.progress = 1;
-    const inf = spawn(0, 'infantry', { x: at!.x - 70, z: at!.z });
-    const eng = spawn(0, 'engineer', { x: at!.x - 75, z: at!.z });
-    const pts = [{ x: at!.x - 80, z: at!.z }, { x: at!.x + 80, z: at!.z }];
-    expect(obstaclesOn(w, 0, pts, [inf, eng]).map((x) => x.id)).toEqual([wire.id]);
-    attackAlong(0, pts, [inf.id, eng.id]);
-    sendEngineers(w);
-    expect(dutyOf(eng)).toMatchObject({ kind: 'breach', target: wire.id });
-    expect(breachDuty(w, eng)).toBe(true);
-    expect(eng.status).toBe('status.breaching');
-    expect(collectJobs(w, w.factions[0]).list.some((j) => j.kind === 'breach' && j.id === wire.id)).toBe(true);
-    // At the wire it cuts it (wire.ts); with the wire gone the duty ends.
-    place(eng, { x: at!.x - 1, z: at!.z });
-    const hp = wire.hp;
-    wireSecond(w);
-    expect(wire.hp).toBeLessThan(hp);
-    wire.hp = 0;
-    expect(breachDuty(w, eng)).toBe(false);
-    expect(dutyOf(eng)).toBeNull();
-    dropAxis(0);
-    for (const u of [inf, eng]) u.hp = 0;
-    w.spatial.rebuild(w.aliveUnits);
-  });
-
-  it('lays wire in front of its trench lines of level 2 and up, and one tick hook runs it all', () => {
+  it('one tick hook runs it all: in the running sim the list is published on the faction', () => {
     const f = w.factions[0];
-    const hq = w.hqPos(0);
-    let at: V2 | null = null;
-    for (let r = 300; r < 2000 && !at; r += 40) for (let a = 0; a < Math.PI * 2 && !at; a += 0.3) {
-      const p = { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r };
-      let ok = true;
-      for (let dx = -30; dx <= 30 && ok; dx += 10) for (let dz = -30; dz <= 30 && ok; dz += 10) {
-        const q = { x: p.x + dx, z: p.z + dz };
-        const g = w.terrain.inBounds(q.x, q.z) ? w.terrain.groundAt(q.x, q.z) : Ground.Water;
-        ok = g !== Ground.Water && g !== Ground.Ford && g !== Ground.Road && w.terrain.buildingH(q.x, q.z) === 0;
-      }
-      if (ok && !w.forts.some((x) => dist(x.pos, p) < 120)) at = p;
-    }
-    expect(at).not.toBeNull();
-    for (const u of w.aliveUnits) if (u.owner !== 0 && dist(u.pos, at!) < 400) u.hp = 0;
-    w.spatial.rebuild(w.aliveUnits);
-    const bay: Fort = { id: w.newId(), owner: 0, kind: 'trench', pos: at!, facing: 0, start: { x: at!.x, z: at!.z - 12 }, end: { x: at!.x, z: at!.z + 12 }, length: 24, hp: 500, maxHp: 500, progress: 1, occupant: null, tier: 0 };
-    w.forts.push(bay);
-    const count = (): number => w.forts.filter((x) => x.kind === 'wire' && x.hp > 0 && dist(x.pos, at!) < 60).length;
-    planWire(w, f);
-    expect(count()).toBe(0); // level 1: none
-    bay.tier = WIRE.aiMinLevel - 1;
-    planWire(w, f);
-    const n = count();
-    expect(n).toBeGreaterThanOrEqual(1);
-    expect(n).toBeLessThanOrEqual(WIRE.aiPerThink);
-    const wire = w.forts.find((x) => x.kind === 'wire' && x.hp > 0 && dist(x.pos, at!) < 60)!;
-    expect(wire.pos.x - at!.x).toBeCloseTo(WIRE.aiAheadM, 6);
-    expect(collectJobs(w, f).list.some((j) => j.kind === 'wire' && j.id === wire.id)).toBe(true);
-    // The one hook of the tick: no throw, the list is published on the faction.
     engineerSecond(w, ownerAt);
-    // ... and in the running sim (3 s of real ticks): the list is published on the faction.
     for (let i = 0; i < 3 * w.tickHz; i++) step(match);
     expect(Array.isArray(f.engJobs)).toBe(true);
-    bay.hp = 0;
-    for (const x of w.forts) if (x.kind === 'wire') x.hp = 0;
   });
 });
 

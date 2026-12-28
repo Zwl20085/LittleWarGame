@@ -1,6 +1,5 @@
 import type { GameData } from '../../../src/data/types';
 import { atCrossing } from '../../../src/sim/crossingArbiter';
-import { layoutDefenceLine } from '../../../src/sim/drawnLines';
 import { isCommander } from '../../../src/sim/formulas';
 import { goalState } from '../../../src/sim/goalState';
 import { updateHeight } from '../../../src/sim/movement';
@@ -14,8 +13,7 @@ import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
 import { step, type Match } from '../../../src/sim/sim';
 import { unitValue } from '../../../src/sim/strength';
 import { isCutOff } from '../../../src/sim/supplyState';
-import { trenchProtection } from '../../../src/sim/trenchSlots';
-import type { Fort, Unit } from '../../../src/sim/types';
+import type { Unit } from '../../../src/sim/types';
 import type { V2 } from '../../../src/sim/vec';
 import { FOCUS_AB } from '../../../src/sim/warFocus';
 import type { World } from '../../../src/sim/world';
@@ -74,7 +72,7 @@ export interface Sample {
   readonly contactA: number; readonly localMedian: number; readonly localMax: number; readonly nominal: number;
   /** The defender's line in the drill's width: longest stretch without a steady unit within BT.coverM (m), and where (z). */
   readonly gap: number; readonly gapZ: number;
-  readonly past: number; readonly inTrenchD: number;
+  readonly past: number;
   /** Defender units that started outside the lane and stand in it now. */
   readonly shifted: number;
   readonly assignedA: number;
@@ -148,8 +146,8 @@ export interface BtResult {
   /** LAB_BT_TRACK=1: every second, every living unit of both sides, 10 numbers each: id, class index, owner, x past the defender's line, z, hp %, state (3 routing, 2 pinned, 0), fired within 1 s, its target's x past the line (9999: none; a fire order's place for a gun), 6.0 phase and role (index into trackKeys; -1 none). */
   readonly track?: readonly number[][]; readonly trackKeys?: readonly string[];
   readonly classes: readonly string[];
-  /** Layout for the film: half extents (m), the defender's line, trench bays (x, z pairs), places (x, z, owner at the end). */
-  readonly ground: { readonly halfX: number; readonly halfZ: number; readonly trenches: number[]; readonly places: number[] };
+  /** Layout for the film: half extents (m), the defender's line, places (x, z, owner at the end). */
+  readonly ground: { readonly halfX: number; readonly halfZ: number; readonly places: number[] };
   /** Damage by attacker side and class -> victim class (the war recorder): `side|class|victimClass` -> [damage, kills]. */
   readonly damage: Readonly<Record<string, readonly [number, number]>>;
   readonly counts: Readonly<Record<string, number>>;
@@ -200,7 +198,7 @@ function mixed(ids: string[]): string[] {
   return [...out, ...rest.slice(k)];
 }
 
-interface Placed { readonly atk: Unit[]; readonly def: Unit[]; readonly trenches: Fort[] }
+interface Placed { readonly atk: Unit[]; readonly def: Unit[] }
 
 function place(g: Ground, sc: Scenario): Placed {
   const w = g.match.world;
@@ -215,7 +213,7 @@ function place(g: Ground, sc: Scenario): Placed {
   const blob = (side: number, ids: string[], x: number, z: number): Unit[] => ids.map((id, i) => { const r = 9 * Math.sqrt(i + 0.5); return put(side, id, x + Math.cos(i * 2.399963) * r, z + Math.sin(i * 2.399963) * r); });
 
   /** Rung 5: each side `onLine` groups along 2.8 km, the others and the tanks at the places behind (the attacker's further forces too), guns 380 m back. */
-  const placeLed = (): Omit<Placed, 'trenches'> => {
+  const placeLed = (): Placed => {
     const side = (o: 0 | 1, times: number): Unit[] => {
       const s = o === 0 ? -1 : 1;
       const foot = mixed(idsOf(FORCE_LED.foot, times));
@@ -232,20 +230,7 @@ function place(g: Ground, sc: Scenario): Placed {
   };
 
   // The defender.
-  const trenches: Fort[] = [];
-  if (sc.trenches) {
-    const spans: [number, number][] = sc.neighbours || sc.led ? [[-1500, 1500]] : [[-BT.lineHalfM - 40, BT.lineHalfM + 40]];
-    for (const [a, b] of spans) {
-      const lay = layoutDefenceLine(w, 1, [{ x: c.x + BT.defLineX, z: c.z + a }, { x: c.x + BT.defLineX, z: c.z + b }], 'trench1');
-      for (const s of lay.sites) {
-        if (!s.ok || s.kind !== 'trench' || !s.start || !s.end) continue;
-        const fort = { id: w.newId(), owner: 1, kind: 'trench', pos: { ...s.pos }, facing: s.facing, progress: 1, hp: 5000, occupant: null, occupants: [], start: { ...s.start }, end: { ...s.end } } as unknown as Fort;
-        w.forts.push(fort);
-        trenches.push(fort);
-      }
-    }
-  }
-  if (sc.led) return { ...placeLed(), trenches };
+  if (sc.led) return placeLed();
   const def = line(1, mixed(idsOf(sc.establishment ? FORCE_EST.defLine : FORCE.defLine)), BT.defLineX, -BT.lineHalfM, BT.lineHalfM);
   if (sc.defArty) { def.push(...line(1, ['mortar'], BT.defLineX + 160, 0, 0), ...line(1, ['howitzer', 'howitzer'], BT.defLineX + 360, -120, 120)); }
   if (sc.defReserve) def.push(...blob(1, idsOf(FORCE.defReserve), BT.defLineX + 380, 60));
@@ -281,7 +266,7 @@ function place(g: Ground, sc: Scenario): Placed {
     line(side, mixed(fl.filter((id) => !GUNS.has(id))), x, s * 750, s * 1450);
     line(side, fl.filter((id) => GUNS.has(id)), x + (side === 0 ? -320 : 320), s * 1000, s * 1200);
   }
-  return { atk, def, trenches };
+  return { atk, def };
 }
 
 /** `file:line` of who called movement's moveTo (the first frames outside the movement layer and this file). */
@@ -339,7 +324,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   FOCUS_AB.duelHome = false; // a war in its middle, not the end-game duel
   EXEC_RULES.playerPresses = false; // (hand tasks are the player's only so that the plan leaves them: the drill measures the rule)
   const count0 = { ...SECTOR_COUNT };
-  const { atk, def, trenches } = place(g, sc);
+  const { atk, def } = place(g, sc);
   w.spatial.rebuild(w.aliveUnits);
   const money = w.factions.map((f) => ({ p: f.p, m: f.m }));
   for (const f of w.factions) for (const id of w.data.units.keys()) f.paused[id] = true;
@@ -383,7 +368,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const tail = { x: c.x + BT.startLineX - 15, z: c.z };
   // (rung 5: nothing is ever given by hand, the plan leads; the one word given is to the defender: defend)
   let orderAt = sc.led ? Infinity : 2;
-  if (sc.led) setDirective(w, w.factions[1], 'defend', null, null, true, true);
+  if (sc.led) setDirective(w, w.factions[1], 'defend', null, true, true);
   /**
    * 6.0 groups: the tasks the force plan would give, by hand (byPlayer, so no plan writes over them).
    * Defender: its infantry groups hold the line, each its share of it; armour stands in reserve 350 m behind; guns support where they stand.
@@ -764,7 +749,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
         pinnedA: liveA.filter((u) => u.moraleState === 'pinned').length, pinnedD: liveD.filter((u) => u.moraleState === 'pinned').length,
         moraleA: mean(liveA.map((u) => u.morale)), suppressionA: mean(liveA.map((u) => u.suppression)), moraleD: mean(liveD.map((u) => u.morale)), suppressionD: mean(liveD.map((u) => u.suppression)),
         contactA, localMedian: median(ratios), localMax: ratios.length ? Math.max(...ratios) : NaN, nominal,
-        gap, gapZ, past, inTrenchD: liveD.filter((u) => trenchProtection(u) !== null).length,
+        gap, gapZ, past,
         shifted: liveD.filter((u) => Math.abs(homeZ.get(u.id)!) > BT.laneHalfM && Math.abs(Z(u)) <= BT.laneHalfM).length,
         assignedA: liveA.filter((u) => attacking(u)).length,
         slotX: median(liveA.flatMap((u) => (u.order6 ? [(u.order6.area.a.x + u.order6.area.b.x) / 2] : []))) - c.x - BT.defLineX,
@@ -852,7 +837,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     reserveStartS, reserveFireS,
     ...(sc.led ? { plans, tanks } : {}), routs, follow: follow ? { past: follow.past, echelon: follow.echelon.size, reasons: follow.reasons, tasks: follow.tasks } : null,
     film, classes, ...(trackOn ? { track, trackKeys } : {}),
-    ground: { halfX: g.halfX, halfZ: g.halfZ, trenches: trenches.flatMap((f) => [Math.round(f.pos.x - c.x), Math.round(f.pos.z - c.z)]), places: w.objectives.flatMap((o, k) => [Math.round(o.pos.x - c.x), Math.round(o.pos.z - c.z), first[k], o.owner]) },
+    ground: { halfX: g.halfX, halfZ: g.halfZ, places: w.objectives.flatMap((o, k) => [Math.round(o.pos.x - c.x), Math.round(o.pos.z - c.z), first[k], o.owner]) },
     damage, counts, record: null,
   };
 }

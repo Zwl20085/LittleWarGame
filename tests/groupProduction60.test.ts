@@ -8,8 +8,6 @@ import { armyTarget, gunsFor, PRODUCTION6, surplus, targetArmy, withinBounds, ty
 import { applyCancelOrder, applyQueueUnit, applyResetProduction, applySetCap, applySetWeight, applyTogglePause } from '../src/sim/commands/production';
 import { answerMix, thinkCity } from '../src/sim/cityai';
 import { templateWeights } from '../src/sim/template';
-import { applyDrawn } from '../src/sim/commands/drawn';
-import { planStructures } from '../src/sim/fortplans';
 import { createMatch } from '../src/sim/sim';
 import { advanceProduction, byNeed, cancelOrder, gatesAsked, populationCap, roomFreed, roomKept, scheduleProduction } from '../src/sim/production';
 import { isArmedThreat, isThreat } from '../src/sim/threat';
@@ -381,17 +379,6 @@ describe('the scheduler builds toward it', () => {
     have.set('engineer', have.get('engineer')! + 2);
     expect(surplus(world, f, 'engineer', army, have)).toBe(false);
     expect(surplus(world, f, 'infantry', army, have)).toBe(true);
-  });
-  it('automatic engineering off: engineers are still asked for the lines he has drawn himself, and for nothing else', () => {
-    at(100);
-    (f as { isPlayer: boolean }).isPlayer = true;
-    f.autoEngineering = false;
-    planStructures(world, f);
-    expect(f.engineersAsked).toBe(0);
-    const p = world.places.find((x) => world.objectives[x.objIdx]?.owner === f.id && x.capitalOf < 0)!.pos;
-    expect(applyDrawn(match, f, { type: 'drawDefenceLine', points: [{ x: p.x, z: p.z - 100 }, { x: p.x, z: p.z + 100 }], template: 'trench1' })).toEqual({ ok: true });
-    planStructures(world, f);
-    expect(f.engineersAsked).toBeGreaterThan(0);
   });
   it('the reset goes back to the mix he chose at the start', () => {
     f.startWeights = { ...f.weights, mg: 7 };

@@ -20,11 +20,8 @@ export const COVER_ROWS: Readonly<Record<CoverKind, CoverRow>> = {
   none: { closeM: 34, midM: 15, depthM: 5 },
   wood: { closeM: 32, midM: 15, depthM: 6 },
   crest: { closeM: 34, midM: 16, depthM: 1.6 },
-  pit: { closeM: 20, midM: 14, depthM: 3 },
   wall: { closeM: 22, midM: 15, depthM: 1 },
   house: { closeM: 22, midM: 15, depthM: 1 },
-  work: { closeM: 26, midM: 16, depthM: 0.6 },
-  trench: { closeM: 26, midM: 16, depthM: 0.6 },
 };
 /** Least distance between two men close in and at the mid zoom (m; the ranks of squadTight.TIGHT.line stood 2.4 m apart). */
 export const MAN_GAP = { close: 3.6, mid: 2.5 } as const;
@@ -89,7 +86,7 @@ export function takePlace(lay: SquadLay | null, state: CombatState, halted: bool
 export function fightPosture(state: CombatState, kind: CoverKind, k: number, gunner: boolean): PoseInput['posture'] {
   if (state === 'pinned') return 'prone';
   if (state === 'assault') return 'kneel'; // throwing
-  const high = kind === 'wall' || kind === 'house' || kind === 'work' || kind === 'trench';
+  const high = kind === 'wall' || kind === 'house';
   if (high) return 'kneel';
   if (k === 1 && gunner) return 'prone';
   return k === 0 && kind !== 'none' ? 'kneel' : 'prone';

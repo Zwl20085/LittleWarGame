@@ -4,7 +4,6 @@ import { DECK_LANE, deckDest } from '../src/sim/deckLane';
 import { goalCounters, goalCounterLines } from '../src/sim/goalCounters';
 import { GOAL, MOVE_CONTRACT_AB } from '../src/sim/goalTable';
 import { moveTo, stop, updateMovement } from '../src/sim/movement';
-import { NAV_CELL, navBase } from '../src/sim/navPool';
 import { createMatch } from '../src/sim/sim';
 import { goalState, standPoint } from '../src/sim/standPoint';
 import type { Unit } from '../src/sim/types';
@@ -92,23 +91,6 @@ describe('standPoint', () => {
     const s = standPoint(w, u, h);
     expect(s.verdict).toBe('moved');
     valid(u, s.point);
-  });
-
-  it('keeps a vehicle, not a squad, off a trench band', () => {
-    const tank = put('medium_tank');
-    const squad = put('infantry', tank.pos);
-    const base = navBase(w.terrain);
-    const k = Math.round(tank.pos.z / NAV_CELL) * base.nx + Math.round(tank.pos.x / NAV_CELL);
-    base.trench[k] = 1;
-    try {
-      const s = standPoint(w, tank, tank.pos);
-      expect(s.verdict).toBe('moved');
-      expect(s.movedM).toBeLessThan(24);
-      valid(tank, s.point);
-      expect(standPoint(w, squad, tank.pos).verdict).toBe('ok');
-    } finally {
-      base.trench[k] = 0;
-    }
   });
 
   it('puts a point over a river on the deck', () => {

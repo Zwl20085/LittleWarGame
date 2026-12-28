@@ -1,17 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { chargeMul, grenadeShare } from '../src/sim/closeAssault';
-import { coverAgainst } from '../src/sim/damage';
 import { activeShare, mayGo } from '../src/sim/fireGroups';
-import { directDamageMul, flankAt, flankRow, LETHALITY, levelOf, postureMul, PROTECTION, protectionAgainst, worthOf } from '../src/sim/protection';
+import { directDamageMul, flankAt, flankRow, LETHALITY, postureMul, PROTECTION, worthOf } from '../src/sim/protection';
 import { breakAt, breakLimits, heldDown, steadyAt, sustainMul } from '../src/sim/squadMorale';
 import { bestPosition, type Search } from '../src/sim/squadPosition';
 import { nextState, wantedState } from '../src/sim/squadState';
-import { ASSAULT, BREAK, BREAK_AB, ENFILADE, FLANK, GROUP, LADDER_AB, PROTECT_AB, ROLES, STATE, SUPPRESSED } from '../src/sim/squadTable';
-import { refreshTrenchSlot } from '../src/sim/trenchSlots';
+import { ASSAULT, BREAK, BREAK_AB, FLANK, GROUP, LADDER_AB, PROTECT_AB, ROLES, STATE, SUPPRESSED } from '../src/sim/squadTable';
 import type { Unit } from '../src/sim/types';
 import { DEG, dist } from '../src/sim/vec';
-import { at, clear, openField, setSide, squad, work } from './fixtures/firefight';
+import { at, clear, openField, setSide, squad, grove } from './fixtures/firefight';
 
 /** 5.2 infantry combat: the rules one by one (squadTable.ts and the modules that read it). */
 const f = openField(loadGameData());
@@ -51,30 +49,18 @@ describe('combat state', () => {
 
 describe('one protection table', () => {
   const rifle = (l: keyof typeof PROTECTION): number => PROTECTION[l].hit * PROTECTION[l].small;
-  it('orders the levels, and houses and trenches differ', () => {
+  it('orders the levels, and houses and pillboxes differ', () => {
     expect(rifle('open')).toBe(1);
     expect(rifle('light')).toBeLessThan(rifle('open'));
     expect(rifle('field')).toBeLessThan(rifle('light'));
     expect(rifle('house')).toBeLessThan(rifle('field'));
     expect(PROTECTION.house).not.toEqual(PROTECTION.work);
-    expect(worthOf('trench')).toBeGreaterThan(worthOf('light'));
+    expect(worthOf('work')).toBeGreaterThan(worthOf('light'));
   });
   it('small arms keep the 5.1 lethality in the open; guns do not get it', () => {
     expect(directDamageMul('rifle', 8, PROTECTION.open)).toBe(LETHALITY.rifle);
     expect(directDamageMul('mg', 8, PROTECTION.open)).toBe(LETHALITY.mg);
     expect(directDamageMul('medium_cannon', 100, PROTECTION.open)).toBe(1);
-  });
-  it('a trench protects from its front and loses most of that in enfilade', () => {
-    work(f, 0, 'trench', at(f, 0), 0);
-    const u = put('infantry', 0);
-    refreshTrenchSlot(w, u);
-    const front = at(f, 80);
-    const side = at(f, 0, 80);
-    expect(levelOf(w, u, front, coverAgainst(w, u, front))).toBe('trench');
-    const a = protectionAgainst(w, u, front, coverAgainst(w, u, front));
-    const b = protectionAgainst(w, u, side, coverAgainst(w, u, side));
-    expect(b.hit).toBeCloseTo(1 - (1 - a.hit) * ENFILADE.share, 6);
-    expect(b.small).toBeGreaterThan(a.small * 1.5);
   });
   it('lying, pinned and running men are harder to hit than standing ones', () => {
     const u = put('infantry', 0);
@@ -175,22 +161,24 @@ describe('the assault moves only while the target is held down', () => {
 
 describe('positions', () => {
   const search = (u: Unit, t: Unit): Search => ({ anchor: u.pos, leashM: 35, threat: t.pos, target: t, reachM: 60 });
-  it('takes a pit in reach that sees the enemy, stays within the leash, and stays put when it is good', () => {
+  it('takes a wood in reach that sees the enemy, stays within the leash, and stays put when it is good', () => {
     const u = put('infantry', 0);
     const t = put('infantry', 70, 0, 1);
     const pit = at(f, -5, 20);
-    work(f, 0, 'field_cover', pit, 0);
-    expect(bestPosition(w, u, search(u, t))).toEqual(pit);
+    grove(f, pit);
+    const q = bestPosition(w, u, search(u, t))!;
+    expect(q).not.toBeNull();
+    expect(w.terrain.coverAt(q.x, q.z)).toBeGreaterThan(0);
+    expect(dist(q, u.pos)).toBeLessThanOrEqual(35);
     const far = at(f, -5, 20 + ROLES.hold.leashM * 3);
-    w.forts.length = 0;
-    work(f, 0, 'field_cover', far, 0);
+    grove(f, far);
     const p = bestPosition(w, u, search(u, t));
     if (p) expect(dist(p, u.pos)).toBeLessThanOrEqual(35);
   });
 });
 
 describe('close assault', () => {
-  it('grenades keep little of the protection of a trench', () => {
+  it('grenades keep little of the protection of cover', () => {
     expect(grenadeShare(1)).toBe(1);
     expect(grenadeShare(0.5)).toBeCloseTo(1 - 0.5 * (1 - ASSAULT.through), 6);
     expect(grenadeShare(0.5)).toBeGreaterThan(0.85);

@@ -191,7 +191,7 @@ export const CELLS: Readonly<Record<string, (r: Report) => void>> = {
       r.check(`cancel waiting: ${gone ? 'gone, nothing paid' : 'refused'}`, gone);
     }
     {
-      // sites that wait for engineers: the staff asks for hands while his order waits for money
+      // jobs that wait for engineers: the staff asks for hands while his order waits for money
       const s = field(700, 0, true); fill(s, 0.5); lose(s, units(s, 'engineer')); s.f.m = 30;
       s.f.engineersAsked = 14;
       cmd(s, { type: 'queueUnit', unitId: 'heavy_tank' });

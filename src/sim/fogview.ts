@@ -3,7 +3,7 @@ import type { Train } from './transportstate';
 import { dist, type V2 } from './vec';
 import { visionBoundFor } from './vision';
 import { settlementWatches } from './visionSettlements';
-import { mannedObservationM } from './worksTiers';
+import { mannedObservationM } from './structures';
 import type { World } from './world';
 
 /**
