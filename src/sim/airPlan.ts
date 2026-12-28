@@ -8,7 +8,7 @@ import { isSalvo } from './indirectTable';
 import { spares } from './pactRules';
 import { backToStock, freeM, freeP, setAside } from './purse';
 import { unitValue } from './strength';
-import { beforeMain } from './groups/salvoPlan';
+import { beforeMain, lookSent, missileLook } from './groups/salvoPlan';
 import { dumpTargets } from './dumpTargets';
 import { placeOwner } from './settlements';
 import type { Dump } from './supplyDumps';
@@ -20,7 +20,7 @@ import type { World } from './world';
  * 6.1 WHERE THE STAFF SENDS ITS AIRCRAFT. Both questions are asked when an aircraft is ready, and answered by worth:
  *
  *   recon    over the place where the most is known to stand that nobody sees now, places its own guns can reach first
- *            (that is what it is for: guns fire only at what is seen)
+ *            (that is what it is for: guns fire only at what is seen); before that where a loaded missile looks for a crowd (salvoPlan.missileLook)
  *   attack   at the enemy that is SEEN now, where its bombs take more than the sortie costs; nobody of ours beside him
  *
  *   raid     over two or three of his towns on one way, all bombers together: where the most is known to stand, those before our main attack first
@@ -31,11 +31,12 @@ export function thinkAir(world: World, f: Faction): void {
   const say = f.air;
   payFor(world, f);
   // (his place is for one of them: whichever is ready while none is there)
-  const scouts = planesFor(world, f.id, 'recon');
-  if (say.recon && !scouts.some((p) => p.ordered && (p.state === 'out' || p.state === 'over'))) {
-    const p = nearestReady(world, scouts, say.recon);
-    if (p) sendPlane(p, say.recon, null, true);
+  let his = say.recon !== null && !planesFor(world, f.id, 'recon').some((p) => p.ordered && (p.state === 'out' || p.state === 'over'));
+  if (say.recon && his) {
+    const p = nearestReady(world, planesFor(world, f.id, 'recon'), say.recon);
+    if (p) { sendPlane(p, say.recon, null, true); his = false; }
   }
+  if (say.auto && !his) lookFor(world, f);
   if (say.strike) {
     const p = nearestReady(world, planesFor(world, f.id, 'attack'), say.strike);
     if (p) { sendPlane(p, say.strike, null, true); f.air.strike = null; }
@@ -50,6 +51,23 @@ export function thinkAir(world: World, f: Faction): void {
   }
   strikeTogether(world, f, pack);
   raid(world, f);
+}
+
+/**
+ * The one recon aircraft that looks for a loaded missile's target (salvoPlan.missileLook); the others scout as ever. The one that is at it goes on from a place where nothing was to the
+ * next that is known of; else the first that is ready takes off for it, else one that circles for the staff goes over.
+ */
+function lookFor(world: World, f: Faction): void {
+  const mine = planesOf(world, f.id, 'recon').filter((p) => !p.ordered || p.state === 'ready');
+  const at = mine.find((p) => p.id === f.salvo?.look?.plane && (p.state === 'out' || p.state === 'over'));
+  if (at?.state === 'out') return;
+  const p = at ?? mine.find((x) => x.state === 'ready') ?? mine.find((x) => x.state === 'over');
+  if (!p) return;
+  const look = missileLook(world, f, at ? p.id : -1);
+  if (!look || (p.state === 'over' && !look.sure)) return;
+  if (p.state === 'ready') sendPlane(p, look.at, null, false);
+  else { p.aim = { x: look.at.x, z: look.at.z }; p.state = 'out'; }
+  lookSent(f, p.id, look.at, !at);
 }
 
 /** The attackers that stand ready go in together, each at a target of its own near the first one's, the last ones at his. */
