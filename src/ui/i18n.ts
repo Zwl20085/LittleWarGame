@@ -345,13 +345,13 @@ const unitNames: Record<string, [string, string]> = {
   supply_truck: ['补给卡车（GMC式）', 'Supply Truck (GMC-type)'],
   commander: ['前线指挥官', 'Front Commander'],
   train: ['军列', 'Train'],
-  supply_ship: ['补给船', 'Supply Ship'], merchant_ship: ['商船', 'Merchant Ship'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
+  supply_ship: ['补给船', 'Supply Ship'], troop_ship: ['运兵船', 'Troop Ship'], merchant_ship: ['商船', 'Merchant Ship'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
 };
 const unitShort: Record<string, [string, string]> = {
   infantry: ['步兵', 'Rifles'], recon: ['侦察', 'Recon'], mg: ['机枪', 'HMG'], engineer: ['工兵', 'Engineers'], motor_inf: ['摩步', 'Motor rifles'],
   at_gun: ['反坦克', 'AT gun'], aa_gun: ['高射炮', 'AA gun'], mortar: ['迫击炮', 'Mortar'], light_tank: ['轻坦', 'Light tk'], medium_tank: ['中坦', 'Medium tk'],
   heavy_tank: ['重坦', 'Heavy tk'], howitzer: ['榴弹炮', 'Howitzer'], salvo_launcher: ['火箭炮', 'Rockets'], missile_launcher: ['导弹车', 'Missile'], supply_truck: ['补给车', 'Truck'], commander: ['指挥官', 'Commander'], train: ['军列', 'Train'],
-  supply_ship: ['补给船', 'Supply ship'], merchant_ship: ['商船', 'Merchant'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
+  supply_ship: ['补给船', 'Supply ship'], troop_ship: ['运兵船', 'Troop ship'], merchant_ship: ['商船', 'Merchant'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
 };
 const weaponNames: Record<string, [string, string]> = {
   rifle: ['步枪火力', 'rifles'], recon_rifle: ['侦察火力', 'carbines'], engineer_rifle: ['工兵火力', 'SMGs'], mg: ['机枪', 'machine gun'],
