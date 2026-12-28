@@ -26,7 +26,7 @@ describe('the telegrams (ui/wire): the texts', () => {
         expect(line.replace(/\{\w\}/g, ''), `${k}: ${line}`).not.toMatch(/[{}]/);
       }
       // (what is not always known, e.g. the enemy, may be missing: some line does without it)
-      for (const k of keys) expect(texts[k].some((l) => slotsOf(l).every((s) => 'pha'.includes(s) || (/^(loss|kill)/.test(k) && s !== 'f'))), k).toBe(true);
+      for (const k of keys) expect(texts[k].some((l) => slotsOf(l).every((s) => 'pha'.includes(s) || (/^(loss|kill|mourn)/.test(k) && s !== 'f') || /^(pact|sideOut)/.test(k))), k).toBe(true);
     }
   });
 });
@@ -46,6 +46,9 @@ describe('the telegrams: the packs', () => {
     const d = new Decks({ a: ['{f} at {p}', 'here: {p}'] }, () => 0);
     for (let i = 0; i < 4; i++) expect(d.deal('a', { p: 'X' })).toBe('here: X');
     expect(new Decks({ a: ['{f}'] }, () => 0).deal('a', {})).toBeNull();
+    // (one kept for an attack aircraft)
+    expect(new Decks({ a: ['B:it dives'] }, () => 0).deal('a', { B: 1 })).toBe('it dives');
+    expect(new Decks({ a: ['B:it dives'] }, () => 0).deal('a', {})).toBeNull();
     // (a line kept for a tank)
     const kept = new Decks({ a: ['T:steel', 'any'] }, () => 0);
     expect([kept.deal('a', { F: 1 }), kept.deal('a', { T: 1 })]).toEqual(['any', 'steel']);
@@ -63,7 +66,8 @@ function board(known: boolean): { w: World; own: Unit[]; foe: Unit; t: { now: nu
   const foe = unit(9, 1, 'medium_tank', 200);
   const units = new Map([...own, foe].map((u) => [u.id, u]));
   const w = {
-    get time() { return t.now; }, get tick() { return t.now * 20; }, tickHz: 20, units, get aliveUnits() { return [...units.values()]; }, ships: [], planes: [], projectiles: [], objectives: [], log: [],
+    get time() { return t.now; }, get tick() { return t.now * 20; }, tickHz: 20, units, get aliveUnits() { return [...units.values()]; }, ships: [], planes: [], projectiles: [], bombs: [], objectives: [], log: [],
+    data: { rules: { simulation: { gravity_mps2: 9.8 } } }, terrain: { heightAt: () => 0 },
     factions: [{ id: 0, alive: true }, { id: 1, alive: true }], hqPos: () => ({ x: 9999, z: 9999 }),
     isHostile: (a: number, b: number) => a !== b, knows: (f: number, u: Unit) => u.owner === f || known,
     spatial: { query: (x: number, z: number, r: number) => [...units.values()].filter((u) => Math.hypot(u.pos.x - x, u.pos.z - z) <= r) },
@@ -144,5 +148,103 @@ describe('the telegrams: the reporter', () => {
       r.scan();
       expect(r.waiting).toBe(known ? 1 : 0);
     }
+  });
+
+  it('a landing: silence in the hold, the run in, the step ashore, the fight on the beach', () => {
+    const { w, own, foe, t } = board(true);
+    const r = new Reporter(w, () => [0], () => 0, () => 0.5);
+    const ship = { id: 50, owner: 0, def: { id: 'troop_ship', role: 'ship', maxHp: 100 }, primary: null, hp: 100, pos: { x: 0, z: 900 }, status: 'status.shipTroops', lastFiredAt: -99, ship: { aboard: [1], task: { kind: 'lift' } } } as unknown as Unit;
+    w.units.set(50, ship);
+    const man = own[0] as { rail: unknown };
+    (w.ships as Unit[]).push(ship);
+    // (the mirror has the stage of a ride and no more: transportsnap.mirrorRide)
+    man.rail = { stage: 'aboard', trainId: -1 };
+    r.scan();
+    expect(r.doing(own[0]).map(([k]) => k)).toEqual(['aboard']);
+    // (whoever walks to a station or rides a train is not at sea)
+    ship.ship!.aboard.length = 0;
+    t.now += 1;
+    r.scan();
+    expect(r.doing(own[0])).toEqual([]);
+    for (let k = 0; k < 4; k++) expect(r.next()?.from.id).not.toBe(1);
+    man.rail = { stage: 'craft', trainId: -1 };
+    t.now += 1;
+    r.scan();
+    expect(r.doing(own[0]).map(([k]) => k)).toEqual(['craftRun']);
+    man.rail = null;
+    own[0].targetId = foe.id;
+    own[0].lastFiredAt = t.now += 1;
+    r.scan();
+    expect(r.waiting).toBe(1);
+    expect(r.doing(own[0]).map(([k]) => k)).toContain('beachFight');
+    expect(r.next()).toMatchObject({ key: 'landed', from: { id: 1 } });
+  });
+
+  it('knows by what it was struck from afar; its own side sees its heavy shells come down', () => {
+    for (const owner of [1, 0]) {
+      const { w, own, t } = board(false);
+      const r = new Reporter(w, () => [0], () => 0, () => 0.5);
+      r.scan();
+      // (2 s before it comes down 400 m on, at own[0] or in front of it)
+      w.projectiles.push({ id: 77, owner, weapon: { id: 'rail_heavy' }, kind: 'shell', pos: { x: -400 - (owner === 0 ? 200 : 0), y: 219.6, z: 0 }, vel: { x: 200, y: -100, z: 0 } } as never);
+      t.now += 1;
+      r.scan();
+      w.projectiles.length = 0;
+      expect(r.doing(own[0]).some(([k]) => k === 'heavyHelp')).toBe(false); // (it is still in the air)
+      t.now += 2;
+      if (owner === 1) own[0].hp = 60;
+      r.scan();
+      if (owner === 1) expect(r.next()).toMatchObject({ key: 'railHit', from: { id: 1 } });
+      expect(r.doing(own[0]).some(([k]) => k === 'heavyHelp')).toBe(owner === 0);
+    }
+  });
+
+  it('a pact made and broken, and the end of an enemy, are told once each', () => {
+    const { w, t } = board(false);
+    const r = new Reporter(w, () => [0], () => 0, () => 0.5);
+    let friends = false;
+    (w as { isHostile: unknown }).isHostile = (a: number, b: number) => a !== b && !friends;
+    r.scan();
+    const said: (string | undefined)[] = [];
+    for (const change of [() => { friends = true; }, () => { friends = false; }, () => { (w.factions[1] as { alive: boolean }).alive = false; }]) {
+      change();
+      t.now += 1; r.scan();
+      t.now += 1; r.scan();
+      expect(r.waiting).toBe(1);
+      const m = r.next();
+      expect(m?.foe).toBe(1);
+      said.push(m?.key);
+      t.now += 91; // (the sender rests)
+      r.scan();
+    }
+    expect(said).toEqual(['pactMade', 'pactEnd', 'sideOut']);
+  });
+
+  it('mourns those who fell beside it, when it has been quiet for a while', () => {
+    const { w, own, t } = board(false);
+    const r = new Reporter(w, () => [0], () => 0, () => 0.5);
+    own[1].lastDamagedAt = 99;
+    r.scan();
+    t.now += 1;
+    w.units.delete(own[1].id);
+    fell(w, own[1], 1);
+    r.scan();
+    const mourns = (): unknown => r.doing(own[0]).find(([k]) => k === 'mourn')?.[2]?.lost;
+    expect(mourns()).toBeUndefined();
+    for (let k = 0; k < 6; k++) { t.now += 20; r.scan(); }
+    expect(mourns()).toBe('infantry');
+  });
+
+  it('hears each entry of the log once, one written in the very tick of its last look too', () => {
+    const { w, own, t } = board(false);
+    const r = new Reporter(w, () => [0], () => 0, () => 0.5);
+    r.scan();
+    w.log.push({ tick: w.tick, key: 'log.raidInbound', params: { n: 6, x: 0, z: 0 }, faction: 0, severity: 'warn' });
+    t.now += 1;
+    r.scan();
+    t.now += 1;
+    r.scan();
+    expect(r.waiting).toBe(1);
+    expect(r.next()).toMatchObject({ key: 'raidWarn', foes: 6, from: { id: own[0].id } });
   });
 });
