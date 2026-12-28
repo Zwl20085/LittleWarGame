@@ -53,12 +53,11 @@ float fxFade(float age, float life, float fadeIn, float fadeOut) {
 
 /** Flipbook frame pair → two UVs and a blend (mirrors atlas.ts frameAt / frameUv). */
 export const FLIPBOOK_GLSL = /* glsl */ `
-uniform vec2 uFlip; // grid (frames per side), frames per variant
+uniform vec3 uFlip; // frames across, frames per variant, rows
 vec2 fxFrameUv(float index, vec2 corner) {
-  float g = uFlip.x;
-  float col = mod(index, g);
-  float row = floor(index / g);
-  return (vec2(col, g - 1.0 - row) + corner) / g;
+  float col = mod(index, uFlip.x);
+  float row = floor(index / uFlip.x);
+  return (vec2(col, uFlip.z - 1.0 - row) + corner) / uFlip.xz;
 }
 // Returns (f0, f1, blend).
 vec3 fxFrames(float frame, float age, float life, float fps) {
@@ -70,7 +69,7 @@ vec3 fxFrames(float frame, float age, float life, float fps) {
     float b = floor(f);
     return vec3(start + mod(b, n), start + mod(b + 1.0, n), f - b);
   }
-  float f = clamp(age / life, 0.0, 1.0) * (n - 1.0);
+  float f = sqrt(clamp(age / life, 0.0, 1.0)) * (n - 1.0);
   float b = min(n - 1.0, floor(f));
   return vec3(start + b, start + min(n - 1.0, b + 1.0), f - b);
 }
@@ -109,4 +108,15 @@ float fxPxPerM(float dist) { return uIsOrtho > 0.5 ? uPxK : uPxK / max(1e-3, dis
 /** Collapse a vertex off screen (dead or not yet born). */
 export const CULL_GLSL = /* glsl */ `
 #define FX_CULL { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+`;
+
+/** Black body-ish ramp: soot → deep red → orange → yellow-white, brightness rising with temperature. */
+export const FIRE_RAMP_GLSL = /* glsl */ `
+vec3 fireRamp(float t) {
+  vec3 c = mix(vec3(0.02, 0.012, 0.008), vec3(0.55, 0.07, 0.015), smoothstep(0.0, 0.3, t));
+  c = mix(c, vec3(1.0, 0.36, 0.06), smoothstep(0.25, 0.6, t));
+  c = mix(c, vec3(1.0, 0.72, 0.34), smoothstep(0.55, 0.85, t));
+  c = mix(c, vec3(1.0, 0.93, 0.78), smoothstep(0.85, 1.0, t));
+  return c * (0.15 + 1.6 * t * t);
+}
 `;

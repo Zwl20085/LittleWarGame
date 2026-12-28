@@ -3,7 +3,6 @@ import { menuItems, isPanel } from '../src/ui/menu/items';
 import { LAB_ENTRIES, labHref } from '../src/ui/menu/labs';
 import { hillShade, rasterSheet, SHEET_COLORS } from '../src/ui/menu/mapRaster';
 import { previewKey } from '../src/ui/menu/mapPreviewTypes';
-import { bridgeSpots, columnSpot, fitToMap, nearestOnLine, riverTownSpots, staticCycle, type SpotMap } from '../src/ui/menu/scenicSpots';
 import { defaultState, parseState, quickConfig, spectateConfig, toConfig } from '../src/ui/menu/setupState';
 import { HOVER_HOOKS, pickHook } from '../src/ui/menu/sound';
 import { MENU_EN, MENU_ZH } from '../src/ui/menu/text';
@@ -65,50 +64,6 @@ describe('setup state', () => {
     expect([q.mapId, q.infoMode, q.spectate, q.factions, q.difficulty]).toEqual(['generated', 'fog', false, 4, 'normal']);
     const v = spectateConfig(def);
     expect([v.spectate, v.infoMode, v.templates]).toEqual([true, 'open', ['random', 'random', 'random', 'random']]);
-  });
-});
-
-describe('scenic spots', () => {
-  const river = { points: [{ x: 0, z: 500 }, { x: 1000, z: 500 }], width: 30 };
-  const map: SpotMap = {
-    width: 1000, depth: 1000,
-    towns: [{ x: 300, z: 580, r: 60, kind: 'town' }, { x: 800, z: 100, r: 60, kind: 'town' }, { x: 600, z: 520, r: 20, kind: 'village' }],
-    rivers: [river],
-    rails: [{ pts: [{ x: 700, z: 300 }, { x: 700, z: 500 }, { x: 700, z: 700 }] }],
-    roads: [[{ x: 200, z: 300 }, { x: 200, z: 500 }, { x: 200, z: 700 }]],
-  };
-  it('finds the nearest point on a polyline', () => {
-    const n = nearestOnLine({ x: 250, z: 520 }, river.points);
-    expect(n.d).toBeCloseTo(20);
-    expect([n.x, n.z]).toEqual([250, 500]);
-  });
-  it('frames river towns (not villages, not towns far from water) looking from the water', () => {
-    const s = riverTownSpots(map);
-    expect(s).toHaveLength(1);
-    expect(s[0].z).toBeGreaterThan(500);
-    expect(s[0].heading).toBeCloseTo(Math.PI / 2);
-  });
-  it('puts rail bridges before road bridges and looks along the river', () => {
-    const b = bridgeSpots(map);
-    expect(b.map((x) => x.x)).toEqual([700, 200]);
-    expect(Math.abs(Math.cos(b[0].heading))).toBeCloseTo(1);
-  });
-  it('turns a shot round when its far side would fall off the table, and scores edge spots down', () => {
-    const edge = fitToMap({ kind: 'bridge', x: 500, z: 900, heading: Math.PI / 2, zoom: 1, score: 100 }, map);
-    expect(edge.heading).toBeCloseTo(Math.PI * 1.5);
-    expect(edge.score).toBeLessThan(100);
-    const mid = fitToMap({ kind: 'bridge', x: 500, z: 500, heading: Math.PI / 2, zoom: 1, score: 100 }, map);
-    expect([mid.heading, mid.score]).toEqual([Math.PI / 2, 100]);
-  });
-  it('interleaves towns and bridges in the static cycle', () => {
-    expect(staticCycle(map).map((s) => s.kind)).toEqual(['riverTown', 'bridge', 'bridge']);
-  });
-  it('finds the heaviest marching group side-on, or nothing for stragglers', () => {
-    const movers = Array.from({ length: 8 }, (_, i) => ({ x: 62 + i * 3, z: 100, heading: 0, w: 1 }));
-    const c = columnSpot([...movers, { x: 900, z: 900, heading: 1, w: 1 }]);
-    expect(c?.x).toBeCloseTo(72.5);
-    expect(c?.heading).toBeCloseTo(Math.PI / 2);
-    expect(columnSpot(movers.slice(0, 2))).toBeNull();
   });
 });
 

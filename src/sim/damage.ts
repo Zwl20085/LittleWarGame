@@ -217,7 +217,7 @@ export function resolveBlast(
   // radius, and so do sounds and the effects' choice of mortar bomb or howitzer shell; `burst` sizes what is drawn.
   const worksR = kind === 'shell' ? radius / (world.data.artySplash ?? 1) : radius;
   // `quiet` (stage E cue): a round the plate turned away shows its ricochet only, not the burst of a round that went in.
-  if (!quiet) world.emit({ t: 'explosion', pos: at, radius: worksR, kind, ...(radius > worksR ? { burst: radius } : {}) });
+  if (!quiet) world.emit({ t: 'explosion', pos: at, radius: worksR, kind, weapon: weaponId, ...(radius > worksR ? { burst: radius } : {}) });
   if (radius <= 0) return;
   // Structural damage: AP rounds are shaped for armour, not walls (capped and halved).
   const structural = kind === 'ap' ? Math.min(damage, 150) * 0.5 : damage;

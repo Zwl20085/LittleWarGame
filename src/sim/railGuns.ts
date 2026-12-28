@@ -94,8 +94,8 @@ function legsTo(world: World, u: Unit, r: Reach, to: TrackPos): TrackPos[] {
   const g = u.railGun!;
   const l = st.lines[to.line];
   const m = wayM(world, u, r, to);
-  if (to.line === g.line && Math.abs(to.s - g.s) <= m) return [to];
-  const out: TrackPos[] = [to];
+  if (to.line === g.line && Math.abs(to.s - g.s) <= m) return [{ line: to.line, s: to.s }];
+  const out: TrackPos[] = [{ line: to.line, s: to.s }]; // (a post has its heading too: no part of a leg)
   let c = r.d[l.a] + to.s <= r.d[l.b] + l.len - to.s ? l.a : l.b;
   for (let k = 0; k <= st.stations.length; k++) {
     const x = st.lines[r.via[c]];

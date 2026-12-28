@@ -206,7 +206,7 @@ export const createFireBoard = (side = 0): FireBoard => ({ side, seq: 1, mission
 export const missionLive = (m: FireMission): boolean => m.state === 'waiting' || m.state === 'firing';
 
 /** What a gun of the group is to fire at next (Unit.fireOrder; sim side only). */
-export interface FireOrder { readonly missionId: number; readonly at: V2; readonly sigma: number; readonly notBefore: number; /** A SALVO: every round that is loaded, one after the other, spread over this radius (m); it ends when the launcher is empty (groups/salvoPlan.ts). */ readonly burst?: number }
+export interface FireOrder { readonly missionId: number; readonly at: V2; readonly sigma: number; readonly notBefore: number; /** A SALVO: every round that is loaded, one after the other, spread over this radius (m); it ends when the launcher is empty (groups/salvoPlan.ts). */ readonly burst?: number; /** ... at this ship, wherever it sails (naval/coastMissile.ts); `anyway`: the player's, who has the place itself fired at when it is lost. */ readonly ship?: number; readonly anyway?: boolean }
 
 /** The aim points of a shape, spread evenly; neighbours are not taken one after the other. */
 export function aimPoints(s: FireShape, step: number = FIRE.aimStepM): V2[] {

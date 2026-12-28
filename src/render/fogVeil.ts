@@ -36,12 +36,12 @@ export function linearVeilAlpha(shown: number): number {
 
 /**
  * Start-path flag (game.ts): the veil and the renderer's fog filtering apply when the match is fought
- * in fog mode by a player. Spectators (`spectate`, the title's attract battle) see every side, as the
+ * in fog mode by a player. Spectators (`spectate`) see every side, as the
  * sim's fogview does for them, so they get no veil: a veil for one faction over all sides' units
  * would misstate what that faction knows.
  */
-export function fogVeilOn(config: Pick<MatchConfig, 'infoMode' | 'spectate'>, attract: boolean): boolean {
-  return config.infoMode === 'fog' && !config.spectate && !attract;
+export function fogVeilOn(config: Pick<MatchConfig, 'infoMode' | 'spectate'>): boolean {
+  return config.infoMode === 'fog' && !config.spectate;
 }
 
 /**

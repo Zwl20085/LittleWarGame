@@ -510,8 +510,8 @@ export interface Fort {
 export type FxEvent =
   | { t: 'muzzle'; pos: V3; dir: number; big: boolean; weapon: string }
   | { t: 'tracer'; from: V3; to: V3; hit: boolean; weapon: string }
-  /** `radius` tells the ordnance (and what works, craters and sounds see); `burst` = the blast radius against troops when it is wider (5.1 artillery splash scale): the size of flash, smoke and dust. */
-  | { t: 'explosion'; pos: V3; radius: number; kind: ProjectileKind | 'he'; burst?: number }
+  /** `radius` tells the ordnance (and what works, craters and sounds see); `burst` = the blast radius against troops when it is wider (5.1 artillery splash scale): the size of flash, smoke and dust. `weapon` picks its look (render/fx/arsenal.ts). */
+  | { t: 'explosion'; pos: V3; radius: number; kind: ProjectileKind | 'he'; burst?: number; weapon?: string }
   | { t: 'death'; pos: V3; vehicle: boolean; unitType: string }
   | { t: 'ricochet'; pos: V3 }
   /** 6.1: an anti-aircraft shell bursting in the air. */

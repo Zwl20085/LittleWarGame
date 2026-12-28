@@ -265,7 +265,7 @@ toward it and unescorted tanks are wary.
 
 - One soldier of a carrier squad has a launcher in his kit (`render/units/kits.ts` is the place; medium tier:
   the same instanced soldier with one more prop, only at the zoom where props are drawn).
-- Flight: the AP projectile with a smoke trail look of its own in `fxRouter.ts`; back-blast by the `muzzle` event with
+- Flight: the AP projectile with a smoke trail look of its own in `arsenal.ts`; back-blast by the `muzzle` event with
   `weapon: 'rocket_launcher'`. Sound: one new recipe in `audio/recipesGuns.ts`.
 - `stats.ts`: new cause `rocket` in `REPORT_CAUSES` and `CAUSE_OF`; strings in `i18n-report.ts`.
 
@@ -278,7 +278,7 @@ toward it and unescorted tanks are wary.
   `Sector.required` squads without it. It leaves the sector through `transfer`, and the budget does not deal it until it is back.
 - A focus order on a plated target brings a squad with a loaded launcher to 0.9 x 80 m, not to rifle range.
 - The enemy counts a launcher once he has seen the squad (`armourFacing.launcherSeen`); he does not know its rockets or the hold.
-- The rocket leaves a smoke trail (`fxRouter.TRAIL_ROCKET`, the shell trails' ribbon pool). `ARMOUR_FACING_AB.waitSide` is on.
+- The rocket leaves a smoke trail (`arsenal.ts` `TRAILS.bazooka`, the shell trails' ribbon pool). `ARMOUR_FACING_AB.waitSide` is on.
 - The third man of a carrier squad has the launcher in his hands (kit bit 512, `kits.LAUNCHER_MAN`; the soldier's own build,
   `assets-src/units/soldier_body.py`). A squad down to two men no longer shows it.
 - Not built: its own sound recipe (it uses the mortar tube's), dealing carriers to sectors by threat.
