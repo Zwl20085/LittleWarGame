@@ -35,7 +35,8 @@ import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
 import { shellable } from './observation';
 import { blastAtSea, isTorpedo, runTorpedo, shipInRange } from './naval/navalFire';
-import { hullDist } from './naval/ships';
+import { COAST_MISSILE, aheadOf, seaRound, shotDown, steer } from './naval/coastMissile';
+import { dived, hullDist } from './naval/ships';
 import type { FireOrder } from './fireTable';
 import { armOf, isMissile, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
 
@@ -356,10 +357,13 @@ const MISSILE_RETRY = { everyS: 1, forS: 15 } as const;
 /** One launcher of a salvo: its rockets at their own pace, whatever the crew suffers; one that would burst on the crest before it is let go with the rest (not a missile: that is all there is). */
 function salvo(world: World, u: Unit, w: WeaponDef, o: FireOrder, spread: number): void {
   if (u.moving || u.setup !== 'set') { u.fireOrder = undefined; return; } // (driven off: what is left stays aboard)
-  if (!aim(world, u, o.at) || u.cooldown1 > 0 || world.time < o.notBefore) return;
+  const hull = o.ship === undefined ? null : world.unitAlive(o.ship);
+  if (o.ship !== undefined && (!hull || !world.visibleTo[u.owner].has(hull.id) || dived(world, hull))) { u.fireOrder = undefined; return; } // (sunk, or out of sight: what is left is for another)
+  const at = hull ? aheadOf(hull) : o.at;
+  if (!aim(world, u, at) || u.cooldown1 > 0 || world.time < o.notBefore) return;
   const a = world.rngScatter.range(0, Math.PI * 2);
   const r = spread * Math.sqrt(world.rngScatter.range(0, 1));
-  const gone = fireAtPlace(world, u, w, { x: o.at.x + Math.cos(a) * r, z: o.at.z + Math.sin(a) * r }, o.sigma);
+  const gone = fireAtPlace(world, u, w, { x: at.x + Math.cos(a) * r, z: at.z + Math.sin(a) * r }, o.sigma, hull?.id ?? null);
   if (isMissile(u)) {
     if (gone && armOf(u) === 'missile') world.note(u.owner, 'log.missileAway', { x: Math.round(o.at.x), z: Math.round(o.at.z) }, 'info'); // (the enemy is told nothing: missileSight.ts)
     else if (!gone) {
@@ -431,9 +435,9 @@ function canLay(world: World, u: Unit, w: WeaponDef, at: V2): boolean {
 }
 
 /** 6.0 stage E: one round at a place, whoever is there. */
-export function fireAtPlace(world: World, u: Unit, w: WeaponDef, at: V2, sigma: number): boolean {
+export function fireAtPlace(world: World, u: Unit, w: WeaponDef, at: V2, sigma: number, ship: number | null = null): boolean {
   const m = muzzlePos(u);
-  if (!fireAt(world, u, w, at, sigma, m)) return false;
+  if (!fireAt(world, u, w, at, sigma, m, ship)) return false;
   spend(world, u, w, at, m);
   return true;
 }
@@ -561,7 +565,7 @@ function fireIndirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): bool
 }
 
 /** Lay on `aimAt` and fire with scatter `sigma`: the arc, its clearance, the shell. */
-function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m: V3): boolean {
+function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m: V3, ship: number | null = null): boolean {
   const g = world.data.rules.simulation.gravity_mps2;
   const preferHigh = indirectRow(w.id).high;
   const land = { x: aimAt.x + world.rngScatter.normal() * sigma, z: aimAt.z + world.rngScatter.normal() * sigma };
@@ -585,7 +589,7 @@ function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m
   }
   const fp = firepowerScale(u.def, u.hp, u.def.maxHp);
   spawnProjectile(world, {
-    owner: u.owner, weapon: w, kind: 'shell', pos: m, vel: sol.vel, targetId: null, intendedHit: false, sourceId: u.id, srcType: u.def.id,
+    owner: u.owner, weapon: w, kind: 'shell', pos: m, vel: sol.vel, targetId: ship, intendedHit: false, sourceId: u.id, srcType: u.def.id,
     damage: w.damage * fp, blastRadius: w.blastRadius, suppression: w.suppression, penetration: w.penetration,
   });
   return true;
@@ -619,9 +623,12 @@ export function updateProjectiles(world: World): void {
     if (isTorpedo(pr)) { runTorpedo(world, pr); continue; }
     // In place: no two object allocations per projectile per tick.
     pr.prev.x = pr.pos.x; pr.prev.y = pr.pos.y; pr.prev.z = pr.pos.z;
+    const led = seaRound(pr);
+    if (led) steer(world, pr);
     pr.vel.y -= g * dt;
     pr.pos.x += pr.vel.x * dt; pr.pos.y += pr.vel.y * dt; pr.pos.z += pr.vel.z * dt;
     pr.age += dt;
+    if (led && shotDown(world, pr)) { pr.done = true; world.emit({ t: 'explosion', pos: { ...pr.pos }, radius: 9, kind: 'he' }); continue; }
     const segLen = Math.hypot(pr.pos.x - pr.prev.x, pr.pos.y - pr.prev.y, pr.pos.z - pr.prev.z);
     const steps = Math.max(1, Math.ceil(segLen / 1.5));
     let impact: V3 | null = null;
@@ -655,7 +662,7 @@ export function updateProjectiles(world: World): void {
     } else {
       resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, pr.kind, null, pr.srcType);
     }
-    if (world.map.sea) blastAtSea(world, impact, pr.blastRadius, pr.damage, pr.penetration, pr.owner, wid, pr.srcType, hitUnit?.id ?? null);
+    if (world.map.sea) blastAtSea(world, impact, pr.blastRadius, led ? pr.damage * COAST_MISSILE.hullMul : pr.damage, led ? Infinity : pr.penetration, pr.owner, wid, pr.srcType, hitUnit?.id ?? null);
     world.tap?.impact(null);
   }
   for (let i = world.projectiles.length - 1; i >= 0; i--) if (world.projectiles[i].done) world.projectiles.splice(i, 1);

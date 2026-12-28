@@ -20,15 +20,17 @@ export interface ShipSpec {
   readonly worth: number;
   /** Shells of one salvo (their scatter: indirectTable.ts). */
   readonly salvo: number;
+  /** Its chance to shoot down one missile that comes down near it (coastMissile.ts). */
+  readonly intercept: number;
 }
 export const SHIPS: Readonly<Record<string, ShipSpec>> = {
-  supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0 },
-  merchant_ship: { lengthM: 66, beamM: 11, accel: 1.5, worth: 0, salvo: 0 },
-  troop_ship: { lengthM: 84, beamM: 13, accel: 1.4, worth: 0, salvo: 0 },
-  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 4 },
-  submarine: { lengthM: 62, beamM: 6, accel: 1.6, worth: 1, salvo: 0 },
-  carrier: { lengthM: 134, beamM: 21, accel: 0.9, worth: 2.5, salvo: 2 },
-  battleship: { lengthM: 112, beamM: 17, accel: 0.9, worth: 5, salvo: 9 },
+  supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0, intercept: 0 },
+  merchant_ship: { lengthM: 66, beamM: 11, accel: 1.5, worth: 0, salvo: 0, intercept: 0 },
+  troop_ship: { lengthM: 84, beamM: 13, accel: 1.4, worth: 0, salvo: 0, intercept: 0 },
+  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 4, intercept: 0.45 },
+  submarine: { lengthM: 62, beamM: 6, accel: 1.6, worth: 1, salvo: 0, intercept: 0 },
+  carrier: { lengthM: 134, beamM: 21, accel: 0.9, worth: 2.5, salvo: 2, intercept: 0.25 },
+  battleship: { lengthM: 112, beamM: 17, accel: 0.9, worth: 5, salvo: 9, intercept: 0.2 },
 };
 /** What a yard builds (merchant ships come over the sea: seaTrade.ts). */
 export type ShipType = 'supply_ship' | 'troop_ship' | 'destroyer' | 'submarine' | 'battleship' | 'carrier';
@@ -104,6 +106,8 @@ export interface ShipState {
   fishAt: number;
   /** ... and the depth charges. */
   chargeAt: number;
+  /** ... and when its anti-aircraft guns can take on the next missile (coastMissile.ts). */
+  flakAt: number;
   /** Salvos fired one after the other at the same target: the fall of shot is seen and the aim put right (navalFire.ts). */
   ranged: number;
   /** Where on land they were laid last. */
@@ -155,7 +159,7 @@ export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
  */
 export const TORPEDO = { weapon: 'torpedo', loads: { destroyer: 2, submarine: 5 } as Readonly<Record<string, number | undefined>>, spread: 4, fanDeg: 3.2, launchM: 480, minM: 110, speed: 58, runM: 900, gapS: 45, armM: 60 } as const;
 
-export const newShipState = (now: number, type: string): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null, pace: 1, fish: TORPEDO.loads[type] ?? 0, fishAt: 0, chargeAt: 0, ranged: 0, laid: { x: 0, z: 0 }, ward: null });
+export const newShipState = (now: number, type: string): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null, pace: 1, fish: TORPEDO.loads[type] ?? 0, fishAt: 0, chargeAt: 0, flakAt: 0, ranged: 0, laid: { x: 0, z: 0 }, ward: null });
 
 /**
  * The gun battery at the quay of every port: it belongs to whoever holds the town. It delays warships and makes them pay, it does not close the

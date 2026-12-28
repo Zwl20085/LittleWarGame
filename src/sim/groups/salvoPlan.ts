@@ -15,6 +15,10 @@ import { spares } from '../pactRules';
 import { drawRadius, placeById, placeContested, placeOwner } from '../settlements';
 import { unitValue } from '../strength';
 import { TOW } from '../tow';
+import { ownHullNear, seenHull } from '../naval/airSea';
+import { portsOf } from '../naval/seaSupply';
+import { hullDist, isWarship, knownShips } from '../naval/ships';
+import { hitOf, menaces, stops } from '../naval/coastMissile';
 import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
@@ -139,7 +143,7 @@ export interface Battery {
   idle?: boolean;
 }
 export interface SalvoAsk { readonly id: number; readonly arm: SalvoArm; readonly at: V2; readonly spread: number; readonly until: number; /** Why nobody has fired it yet. */ why: FireFail }
-export interface SalvoShot { readonly arm: SalvoArm; readonly at: V2; readonly t: number; readonly group: number; readonly spread: number; readonly n: number; readonly byPlayer: boolean }
+export interface SalvoShot { readonly arm: SalvoArm; readonly at: V2; readonly t: number; readonly group: number; readonly spread: number; readonly n: number; readonly byPlayer: boolean; /** At this ship. */ readonly ship?: number }
 export interface SalvoBoard {
   seq: number;
   /** By group. */
@@ -379,7 +383,8 @@ export function salvosBuilt(world: World, f: Faction, arm: SalvoArm = 'salvo'): 
   if (said !== undefined) return Math.min(said, Math.max(row.start, has + 1));
   if (foot < row.footFrom) return 0;
   // (one more only when those he has find work)
-  return Math.min(row.most, 1 + Math.floor((foot - row.footFrom) / row.footPerBattery), Math.max(row.start, (f.salvo?.fired[arm] ?? 0) >= row.moreFrom * has ? has + 1 : has));
+  const coast = arm === 'tactical' && world.ships.length > 0 && portsOf(world, f.id).length > 0 ? Math.min(SEA.coast, Math.ceil(knownShips(world, f.id).filter((k) => isWarship(k.u)).length / 2)) : 0;
+  return coast + Math.min(row.most, 1 + Math.floor((foot - row.footFrom) / row.footPerBattery), Math.max(row.start, (f.salvo?.fired[arm] ?? 0) >= row.moreFrom * has ? has + 1 : has));
 }
 
 // ---------------------------------------------------------------- the side's second
@@ -410,6 +415,9 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     if (by !== null) held.add(by); else if (b.asks.includes(a)) open.push(a);
   }
   const auto = fireBoard(f).auto;
+  const sea = arm === 'tactical' && auto && world.ships.length > 0 ? seaMark(world, f, b, Math.max(1, Math.floor(loadedOf(world, b, gs, held).length * SEA.share))) : null;
+  const guards = sea ? loadedOf(world, b, gs, held).sort((x, y) => dist(x.centre, sea.u.pos) - dist(y.centre, sea.u.pos) || x.id - y.id).slice(0, sea.trucks) : [];
+  if (sea) volley(world, f, b, guards, sea);
   for (const g of gs) {
     const us = menOf(world, g);
     if (us.length === 0) continue;
@@ -430,7 +438,8 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     const post = firesFrom(t, ours[0]);
     const asked = held.has(g.id) || open.some((a) => laysOn(world, arm, ours[0], at, a.at) || laysOn(world, arm, ours[0], post, a.at));
     t.idle = undefined;
-    if (t.out && auto && !asked) {
+    const guard = guards.includes(g);
+    if (t.out && auto && !asked && !guard) {
       if (fireBest(world, f, arm, b, g, us, ms)) continue;
       if (ours.some(ready)) t.idle = true;
     }
@@ -439,14 +448,61 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     if (!t.out) { goLoad(world, f, g.id, arm, b, t, at); continue; }
     if (held.has(g.id) || open.some((a) => t.spot && laysOn(world, arm, ours[0], post, a.at))) continue; // (on its way for the player)
     const safe = t.spot !== null && enemyDistance(world, f.id, t.spot) >= row.enemyM * 0.6;
-    const all = bs.reduce((n, x) => n + x.v, 0);
+    const to = guard ? [sea!.bin] : bs;
+    const all = to.reduce((n, x) => n + x.v, 0);
     if (all <= 0 && safe) continue;
-    if (safe && laysOnAny(world, arm, ours[0], post, bs)) continue;
-    if (safe && ready(ours[0]) && covered(world, arm, bs, t.spot!) > 0) t.bad = [...t.bad.slice(-5), t.spot!]; // (in range, and the way up is barred)
-    const p = all > 0 ? layPost(world, f, arm, ours[0], at, bs, [...t.bad, ...othersAt(b, g.id)]) : null;
-    if (p && (!safe || covered(world, arm, bs, p) >= all * SALVO.relayShare)) go(b, t, p, headingTo(p, bs[0].p));
+    // (from where it is, when it can: it does not drive on past a target to a post farther away)
+    if (ours[0].ammo >= ours[0].primary!.ammoCost && (!t.spot || dist(at, t.spot) > SALVO.gapM * 3) && laysOnAny(world, arm, ours[0], at, to)) {
+      const here = standsAt(world, f, at, null, row.enemyM);
+      if (here && dist(here, at) <= SALVO.gapM * 2 && ![...t.bad, ...othersAt(b, g.id)].some((x) => dist(x, here) < 100) && laysOnAny(world, arm, ours[0], here, to)) { go(b, t, here, headingTo(here, to[0].p)); continue; }
+    }
+    if (safe && laysOnAny(world, arm, ours[0], post, to)) continue;
+    if (safe && ready(ours[0]) && covered(world, arm, to, t.spot!) > 0) t.bad = [...t.bad.slice(-5), t.spot!]; // (in range, and the way up is barred)
+    const p = all > 0 ? layPost(world, f, arm, ours[0], at, to, [...t.bad, ...othersAt(b, g.id)]) : null;
+    if (p && (!safe || covered(world, arm, to, p) >= all * SALVO.relayShare)) go(b, t, p, headingTo(p, to[0].p));
     else if (!safe) goLoad(world, f, g.id, arm, b, t, at); // (nowhere to fire from: it waits in the city)
   }
+}
+
+// ---------------------------------------------------------------- at ships (docs/SALVO_DESIGN.md 9)
+
+/** A ship to be fired at, and how many trucks together take the most of it for what they cost: what its escort stops comes off every volley once. */
+interface SeaMark { readonly u: Unit; readonly trucks: number; readonly bin: Bin }
+const SEA = {
+  /** The most trucks in one volley, and the share of those that are loaded that may be kept for it. */
+  most: 6, share: 0.5,
+  /** One truck more for every two of his warships that are known of, up to so many. */
+  coast: 4,
+  /** The HQ fires when what it takes is worth so much of what the missiles cost: a ship that fights us costs us more than its price. */
+  gain: 0.4,
+  /** The player's aim is a ship when it lies this near to one (m). */
+  snapM: 30,
+} as const;
+/** The ship most worth a volley (none within againS of the last at sea or near it: one volley at a time). */
+function seaMark(world: World, f: Faction, b: SalvoBoard, can: number): SeaMark | null {
+  const hit = hitOf(world);
+  const per = Math.max(1, Math.floor(1 / world.data.weapons.get(ARMS.tactical.weapon)!.ammoCost + 1e-6));
+  let best: SeaMark | null = null;
+  for (const u of menaces(world, f.id)) {
+    if (b.shots.some((s) => s.ship !== undefined || dist(s.at, u.pos) < ARMS.tactical.sameM) || ownHullNear(world, f.id, u.pos)) continue;
+    const lost = stops(world, f.id, u);
+    for (let trucks = 1; trucks <= Math.min(can, SEA.most); trucks++) {
+      const v = unitValue(u) * Math.min(1, (Math.max(0, trucks * per - lost) * hit) / u.hp);
+      if (v < trucks * loadPrice('tactical') * SEA.gain) continue;
+      if (!best || v / trucks > best.bin.v / best.trucks) best = { u, trucks, bin: { p: { ...u.pos }, v } };
+    }
+  }
+  return best;
+}
+/** The batteries that are loaded and free for it. */
+function loadedOf(world: World, b: SalvoBoard, gs: readonly BattleGroup[], held: ReadonlySet<number>): BattleGroup[] {
+  return gs.filter((g) => { if (held.has(g.id)) return false; const us = menOf(world, g); return b.by[g.id]?.out && us.length > 0 && !g.task?.byPlayer && us.every((u) => !u.manual && !u.fireOrder); });
+}
+/** All of them together, or none: one after the other is shot down one after the other. */
+function volley(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGroup[], m: SeaMark): void {
+  const by = gs.map((g) => shooters(world, menOf(world, g), m.u.pos));
+  if (gs.length === 0 || by.some((us) => us.length === 0)) return;
+  gs.forEach((g, i) => fire(world, 'tactical', b, g, by[i], m.u.pos, 0, false, f.id, m.u));
 }
 
 const inRange = (world: World, arm: SalvoArm, from: V2, p: V2): boolean => { const r = range(world, arm); const d = dist(from, p); return d >= r.min && d <= r.max * SALVO.reach; };
@@ -480,10 +536,13 @@ function shooters(world: World, us: readonly Unit[], p: V2): Unit[] {
   return r.length > 0 && r.length >= us.length * SALVO.readyShare ? r : [];
 }
 
-function fire(world: World, arm: SalvoArm, b: SalvoBoard, g: BattleGroup | null, us: readonly Unit[], p: V2, spread: number, byPlayer: boolean, owner: number): void {
+function fire(world: World, arm: SalvoArm, b: SalvoBoard, g: BattleGroup | null, us: readonly Unit[], p: V2, spread: number, byPlayer: boolean, owner: number, at?: Unit): void {
+  // (the player's, laid on the water beside a ship, is for the ship)
+  const near = !at && byPlayer && arm === 'tactical' ? seenHull(world, owner, p) : null;
+  const ship = at ?? (near && hullDist(near, p) < SEA.snapM ? near : undefined);
   const seen = placeSeen(world, owner, p);
-  us.forEach((u, i) => { u.fireOrder = { missionId: -1, at: { ...p }, sigma: placeSigma(dist(u.pos, p), seen || !byPlayer, false, 0, ARMS[arm].weapon), notBefore: world.time + i * SALVO.apartS, burst: spread }; });
-  b.shots.push({ arm, at: { ...p }, t: world.time, group: g?.id ?? -1, spread, n: us.length, byPlayer });
+  us.forEach((u, i) => { u.fireOrder = { missionId: -1, at: { ...p }, sigma: placeSigma(dist(u.pos, p), seen || !byPlayer, false, 0, ARMS[arm].weapon), notBefore: world.time + i * SALVO.apartS, burst: ship ? 0 : spread, ship: ship?.id }; });
+  b.shots.push({ arm, at: { ...p }, t: world.time, group: g?.id ?? -1, spread, n: us.length, byPlayer, ship: ship?.id });
   if (!b.shots.some((s) => s.group === (g?.id ?? -1) && s.t < world.time && world.time - s.t < ARMS[arm].againS)) b.fired[arm]++; // (launchers ordered one by one: one salvo)
   const t = g ? b.by[g.id] : undefined;
   if (t) { t.out = false; t.bad = []; t.depot = undefined; } // (to be loaded again, whatever is left)
