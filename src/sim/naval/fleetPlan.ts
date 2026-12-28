@@ -34,8 +34,8 @@ export const FLEET = {
   shellWorth: 7, frontMul: 1.7, frontM: 320, shoreM: 1600, squadShoreM: 9000, blindS: 90,
   /** From this game second on it keeps two troop ships. */
   secondLiftS: 1200,
-  /** Destroyers that go with a troop ship; a squadron on the coast this near by sea to the beach of a landing goes there to shell it (m). */
-  landingEscorts: 3, joinM: 2500,
+  /** Destroyers that go with a troop ship; a squadron on the coast this near by sea to the beach of a landing goes there to shell it (m); one of the destroyers goes for no enemy farther from the troop ship than `wardM`. */
+  landingEscorts: 3, joinM: 2500, wardM: 700,
   /** Hostile warships this near the way of a troop ship count against those that go with her (m). */
   wayM: 900,
   blockadeWorth: 2,
@@ -375,7 +375,10 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     if (n.shelter && s.task.kind !== 'port' && s.task.kind !== 'attack') { home(); rank = 0; }
     // Over: the enemy that was fought is gone (navalExec), the ward is in port, the place has had its salvos, nobody stands there now.
     if (t.kind === 'escort') { const w = world.unitAlive(t.ship); if (!w?.ship || !escortable(w)) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
-    if (t.kind === 'attack') { const k = known.find((q) => q.u.id === t.target); if (k && ((n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM * 1.15) || withHer(u, k) < against(u, k) * FLEET.flee)) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
+    // (the first of a landing's own destroyers goes for nothing that is not near her: the others hunt)
+    const by = s.ward !== null && !ships.some((o) => o.id < u.id && o.ship!.ward === s.ward) ? world.unitAlive(s.ward) : null;
+    const strays = (p: V2): boolean => by !== null && dist(p, by.pos) > FLEET.wardM;
+    if (t.kind === 'attack') { const k = known.find((q) => q.u.id === t.target); if (k && ((n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM * 1.15) || strays(k.pos) || withHer(u, k) < against(u, k) * FLEET.flee)) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
     if (t.kind === 'support') {
       // (no shot from here for a while: another station, or something else to do)
       if (u.ammo <= NAVAL_FIRE.keepAmmo) { home(); continue; }
@@ -402,7 +405,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
       for (const k of known) {
         const d = dist(k.pos, u.pos);
         if (d > (big ? FLEET.bigHuntM : FLEET.huntM) || (big && isSubmarine(k.u))) continue;
-        if (n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM) continue;
+        if ((n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM) || strays(k.pos)) continue;
         if (withHer(u, k) < against(u, k) * FLEET.dare) continue;
         const v = (k.u.primary ? 1 : big ? 0.4 : 1.4) * (k.seen ? 1 : 0.4) * (2 - d / FLEET.huntM);
         if (v > bs) { bs = v; best = k; }
