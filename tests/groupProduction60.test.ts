@@ -470,6 +470,8 @@ describe('the gates of a capital on a generated map', () => {
     let turned = 0;
     let line = 0;
     let out = 0;
+    // (without guns, as before they came with the size of the army: whoever comes out is gone at once here, and they would be built again and again, at four times the time of a squad)
+    f.caps.howitzer = 0;
     const old = new Set(w.units.keys());
     for (let s = 0; s < 180; s++) {
       w.tick += Math.round(1 / w.dt);
