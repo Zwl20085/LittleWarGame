@@ -17,6 +17,7 @@ import { noteFacts } from './groupFacts';
 import { thinkGroupFires } from './groupFires';
 import { stepRaids } from './raidInput';
 import { manRaiders } from './raiders';
+import { thinkPrep } from './prepPlan';
 import { thinkLandings } from './landing';
 import { thinkSalvo } from './salvoPlan';
 import { stormsCapital } from './storms';
@@ -33,7 +34,8 @@ import { stormsCapital } from './storms';
  *   ORDER (orderCommand), COMMAND_TICKS.order later, to the groups as they are then
  *      takeForce        the staff's answer: the plan's memory, and which group does which task     forcePlanInput.ts
  *      orderForce       the table into the register                                                forcePlanInput.ts / handOver.ts
- *   3. thinkGroupFires  the artillery groups: what they fire on, the preparation of an assault     groupFires.ts
+ *   3. thinkPrep        the covering fire of every attack: where, how much, since when             prepPlan.ts
+ *      thinkGroupFires  the artillery groups: what they fire on, the covering fire among it        groupFires.ts
  *   4. stepGroups       every group: its task -> a UnitTask for each member, its state upward       groupExec.ts
  *   5. thinkCommanders  who leads which group, his place behind it, his replacement                 groupCommanders.ts
  * The unit layer (unitAction.ts) then reads Unit.order6 at the unit's own think.
@@ -66,6 +68,7 @@ export function orderCommand(world: World, f: Faction): void {
   }
   orderForce(world, f);
   opNews(world, f); // the events of the plan's operation, told to the side's own log (opNews.ts)
+  thinkPrep(world, f); // the covering fire of the attack: where, how much, since when (prepPlan.ts)
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));
   dealTanks(world, f.id, groupsOf(world, f.id)); // (who deals with the tanks that reach a group's foot: tankDeal.ts)

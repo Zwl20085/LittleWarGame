@@ -8,7 +8,9 @@ import { isMissile, isSalvo } from './indirectTable';
 import { spares } from './pactRules';
 import { backToStock, freeM, freeP, setAside } from './purse';
 import { unitValue } from './strength';
+import { allCircles, openCircles } from './groups/prepPlan';
 import { beforeMain, lookSent, missileLook } from './groups/salvoPlan';
+import { placeSeen } from './fireMission';
 import { dumpTargets } from './dumpTargets';
 import { placeOwner } from './settlements';
 import type { Dump } from './supplyDumps';
@@ -19,8 +21,8 @@ import type { World } from './world';
 /**
  * 6.1 WHERE THE STAFF SENDS ITS AIRCRAFT. Both questions are asked when an aircraft is ready, and answered by worth:
  *
- *   recon    over the place where the most is known to stand that nobody sees now, places its own guns can reach first
- *            (that is what it is for: guns fire only at what is seen); before that where a loaded missile looks for a crowd (salvoPlan.missileLook)
+ *   recon    over the ground our attack is to go into (groups/prepPlan.ts), then where a loaded missile looks for a crowd (salvoPlan.missileLook), else over the place where
+ *            the most is known to stand that nobody sees now, places its own guns can reach first (that is what it is for: guns fire only at what is seen)
  *   attack   at the enemy that is SEEN now, where its bombs take more than the sortie costs; nobody of ours beside him
  *
  *   raid     over two or three of his towns on one way, all bombers together: where the most is known to stand, those before our main attack first
@@ -36,7 +38,14 @@ export function thinkAir(world: World, f: Faction): void {
     const p = nearestReady(world, planesFor(world, f.id, 'recon'), say.recon);
     if (p) { sendPlane(p, say.recon, null, true); his = false; }
   }
-  if (say.auto && !his) lookFor(world, f);
+  if (say.auto && !his) {
+    for (let at = coverPlace(world, f); at; at = coverPlace(world, f)) {
+      const p = nearestReady(world, planesOf(world, f.id, 'recon'), at);
+      if (!p) break;
+      sendPlane(p, at, null, false);
+    }
+    lookFor(world, f);
+  }
   if (say.strike) {
     const p = nearestReady(world, planesFor(world, f.id, 'attack'), say.strike);
     if (p) { sendPlane(p, say.strike, null, true); f.air.strike = null; }
@@ -58,7 +67,9 @@ export function thinkAir(world: World, f: Faction): void {
  * next that is known of; else the first that is ready takes off for it, else one that circles for the staff goes over.
  */
 function lookFor(world: World, f: Faction): void {
-  const mine = planesOf(world, f.id, 'recon').filter((p) => !p.ordered || p.state === 'ready');
+  // (one over the ground our attack goes into stays there)
+  const covers = (p: Plane): boolean => !!p.aim && allCircles(f).some((c) => dist(p.aim!, c.at) < AIR.sightM);
+  const mine = planesOf(world, f.id, 'recon').filter((p) => p.state === 'ready' || (!p.ordered && !covers(p)));
   const at = mine.find((p) => p.id === f.salvo?.look?.plane && (p.state === 'out' || p.state === 'over'));
   if (at?.state === 'out') return;
   const p = at ?? mine.find((x) => x.state === 'ready') ?? mine.find((x) => x.state === 'over');
@@ -73,7 +84,10 @@ function lookFor(world: World, f: Faction): void {
 /** The attackers that stand ready go in together, each at a target of its own near the first one's, the last ones at his. */
 export function strikeTogether(world: World, f: Faction, pack: readonly Plane[], has = planesOf(world, f.id, 'attack').length): void {
   if (pack.length === 0 || pack.length < Math.min(AIR.plan.packN, has)) return;
-  const first = strikeTarget(world, f, pack[0]);
+  // (the covering fire of our attack first: where it is laid the ground falls to us)
+  let first: Unit | Dump | null = null;
+  for (const c of openCircles(f)) if (!first) first = strikeTarget(world, f, pack[0], c.at);
+  first ??= strikeTarget(world, f, pack[0]);
   if (!first) return;
   sendAt(pack[0], first);
   for (const p of pack.slice(1)) {
@@ -188,6 +202,16 @@ function payFor(world: World, f: Faction): void {
     fund.p += p; fund.m += m;
   }
   if (next && !back) buyPlane(world, f, next, fund);
+}
+
+/**
+ * Where our attack is to go in: the dearest circle of its covering fire (groups/prepPlan.ts) that nobody of ours looks at now, before anything else (null: all
+ * are seen, one is on its way there, or his guns would have it down).
+ */
+export function coverPlace(world: World, f: Faction): V2 | null {
+  const gone = planesOf(world, f.id, 'recon').filter((p) => p.aim && (p.state === 'out' || p.state === 'over'));
+  const c = allCircles(f).find((x) => !placeSeen(world, f.id, x.at) && !gone.some((p) => dist(p.aim!, x.at) < AIR.sightM) && aaOver(world, f.id, x.at) < AIR.plan.coverAa);
+  return c?.at ?? null;
 }
 
 /** The place where the most is known to stand unseen (null: nothing worth the flight). */
