@@ -1115,7 +1115,7 @@ export class Fn {
       case K.InKeyword: {
         const b = this.ex(e.right);
         if (b.t.k === 'dict') return { c: `${b.c}.has(${this.ex(e.left).c})`, t: BOOL };
-        if (b.t.k === 'obj' && ts.isStringLiteral(e.left)) { const f = this.ty.props(b.t.s).get(e.left.text); if (f?.k === 'opt') return { c: `${b.c}.${id(e.left.text)}.is_some()`, t: BOOL }; }
+        if (b.t.k === 'obj' && ts.isStringLiteral(e.left)) { const f = this.ty.props(b.t.s).get(e.left.text); if (f?.k === 'opt') return { c: `${b.c}.${id(e.left.text)}.is_some()`, t: BOOL }; if (f && f.k !== 'bool') return { c: `!${b.c}.${id(e.left.text)}.gone(false)`, t: BOOL }; }
         if (b.t.k === 'obj') { const names = [...this.ty.props(b.t.s)].filter(([, t]) => t.k !== 'opt').map(([n]) => this.g.lit(n)); if (names.length === this.ty.props(b.t.s).size) return { c: `{ let _ = ${b.c}; [${names.join(', ')}].contains(&${this.exAs(e.left, STR)}) }`, t: BOOL }; }
         return this.g.err(e, 'in');
       }
