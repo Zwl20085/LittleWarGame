@@ -217,6 +217,6 @@ describe('transport jobs', () => {
     for (let i = 0; i < 40 && w.transport!.jobs.length === 0; i++) { second(w); thinkCommand(w, f); }
     const job = w.transport!.jobs.find((j) => j.owner === 0 && j.kind === 'road');
     expect(job).toBeDefined();
-    expect(Math.min(dist(job!.a, at), dist(job!.b, at))).toBeLessThan(1);
+    expect(Math.min(dist(job!.pts[0], at), dist(job!.pts[1], at))).toBeLessThan(1);
   });
 });

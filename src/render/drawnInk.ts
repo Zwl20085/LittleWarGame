@@ -176,6 +176,7 @@ export class DrawnInk {
       }
       if (f.id === playerId && !spectator) for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) h = mix(mix(h, m.id * 8 + m.state.length + 5), Math.round(m.shape.a.x + m.shape.b.z));
       if (f.id === playerId && !spectator && f.salvo) h = mix(mix(h, (f.salvo.fired.salvo + f.salvo.fired.missile) * 64 + f.salvo.shots.length), f.salvo.asks.reduce((n, a) => n + a.id, 7));
+      if (f.id === playerId && !spectator) for (const r of f.railBooks ?? []) h = mix(mix(h, r.id), r.from !== undefined && r.from <= w.time ? 3 : 2);
     }
     if (h === this.sig) return;
     this.sig = h;
@@ -192,6 +193,7 @@ export class DrawnInk {
       // (rocket salvos: solid while they fall, dashed while the order waits for a battery)
       for (const s of f.salvo?.shots ?? []) drawBarrage(b, { a: s.at, b: s.at, halfW: s.spread || ARMS[s.arm].beatenM }, s.byPlayer ? BARRAGE_COLOR : HQ_FIRE, false, false);
       for (const a of f.salvo?.asks ?? []) drawBarrage(b, { a: a.at, b: a.at, halfW: a.spread || ARMS[a.arm].beatenM }, BARRAGE_COLOR, false, true);
+      for (const r of f.railBooks ?? []) drawBarrage(b, { a: r.at, b: r.at, halfW: r.spread }, r.byPlayer ? BARRAGE_COLOR : HQ_FIRE, false, r.from === undefined || r.from > w.time);
       for (const p of this.pending) {
         if (p.tool === 'barrage') { if (p.shape) drawBarrage(b, p.shape, BARRAGE_COLOR, false, true); }
         else if (p.tool === 'line') drawLine(b, { points: p.points as V2[], side: p.side as 1 | -1 }, 0.8, false, true);

@@ -21,6 +21,8 @@ const STATES: Train['state'][] = ['boarding', 'running', 'unloading'];
 
 export interface TransportSnap {
   readonly lineState: Int8Array;
+  /** Who holds each station that belongs to no settlement (`RailStation.held`). */
+  readonly held: Int8Array;
   readonly trains: Float32Array;
   /** Open engineer jobs (review MEDIUM 11): kind and rail line for all, the worker for the observer's own. */
   readonly jobs: readonly TransportJobView[];
@@ -36,6 +38,7 @@ export interface TransportSnap {
 export function packTransport(w: World, cur: SnapshotCursor, observer = -1): TransportSnap | null {
   const st = w.transport;
   if (!st) return null;
+  const held = Int8Array.from(st.stations, (s) => s.held);
   const lineState = Int8Array.from(st.lines, (l) => (l.cut ? LINE_CUT : l.owner));
   // Review HIGH 2: in fog only the trains the observer sees, and the load of its own trains only.
   const fog = observer >= 0 && fogFiltered(w, observer);
@@ -49,8 +52,8 @@ export function packTransport(w: World, cur: SnapshotCursor, observer = -1): Tra
     ? { stations: st.stations.map((s) => ({ pos: s.pos, placeIdx: s.placeIdx })), lines: st.lines.map((l) => ({ a: l.a, b: l.b, pts: l.pts, built: l.built })), builtRoads: st.builtRoads }
     : null;
   cur.transportVersion = st.version;
-  const jobs = st.jobs.map((j) => ({ owner: j.owner, kind: j.kind, lineId: j.lineId, worker: j.owner === observer ? j.worker : -1 }));
-  return { lineState, trains, jobs, version: st.version, geo };
+  const jobs = st.jobs.map((j) => ({ owner: j.owner, kind: j.kind, lineId: j.lineId, worker: j.owner === observer ? j.worker : -1, ...(j.kind === 'rail' && j.lineId < 0 && (observer < 0 || j.owner === observer) ? { way: Float32Array.from(j.pts.flatMap((p) => [p.x, p.z])), progress: j.progress } : {}) }));
+  return { lineState, held, trains, jobs, version: st.version, geo };
 }
 
 export function applyTransport(w: World, snap: TransportSnap): void {
@@ -59,14 +62,14 @@ export function applyTransport(w: World, snap: TransportSnap): void {
   if (snap.geo) {
     const g = snap.geo;
     for (let i = st.stations.length; i < g.stations.length; i++) {
-      const s: RailStation = { id: i, pos: g.stations[i].pos, placeIdx: g.stations[i].placeIdx, lines: [] };
+      const s: RailStation = { id: i, pos: g.stations[i].pos, placeIdx: g.stations[i].placeIdx, held: -1, lines: [] };
       st.stations.push(s);
     }
     for (let i = st.lines.length; i < g.lines.length; i++) {
       const l = g.lines[i];
       const cum = [0];
       for (let k = 1; k < l.pts.length; k++) cum.push(cum[k - 1] + Math.hypot(l.pts[k].x - l.pts[k - 1].x, l.pts[k].z - l.pts[k - 1].z));
-      const line: RailLine = { id: i, a: l.a, b: l.b, pts: l.pts, cum, len: cum[cum.length - 1], cut: false, owner: -1, heldBy: -1, built: l.built };
+      const line: RailLine = { id: i, a: l.a, b: l.b, pts: l.pts, cum, len: cum[cum.length - 1], cut: false, cutS: 0, owner: -1, heldBy: -1, built: l.built };
       st.lines.push(line);
       st.stations[l.a]?.lines.push(i);
       st.stations[l.b]?.lines.push(i);
@@ -77,6 +80,7 @@ export function applyTransport(w: World, snap: TransportSnap): void {
     }
     st.version = snap.version;
   }
+  for (let i = 0; i < st.stations.length && i < snap.held.length; i++) st.stations[i].held = snap.held[i];
   for (let i = 0; i < st.lines.length && i < snap.lineState.length; i++) {
     const v = snap.lineState[i];
     st.lines[i].cut = v === LINE_CUT;

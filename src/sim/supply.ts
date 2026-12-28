@@ -57,6 +57,7 @@ export function supplyTick(world: World, u: Unit, seconds: number): void {
     u.ammo = Math.min(1, u.ammo + s.ammo_regeneration_per_second * seconds);
     return;
   }
+  if (u.railGun) return; // (shells and mending come by rail: railGuns.serve)
   // 2.2: ammunition comes only from settlement stocks (settlements.drawSecond) and convoys.
   if (u.hp >= u.def.maxHp || u.moving || world.time - u.lastDamagedAt < 5) return;
   const hq = world.hqPos(u.owner);

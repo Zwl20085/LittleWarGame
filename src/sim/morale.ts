@@ -7,6 +7,7 @@ import type { World } from './world';
 
 /** Suppression decay, morale regen and hysteresis state machine (§5). */
 export function updateMorale(world: World, u: Unit, seconds: number): void {
+  if (u.railGun) return; // (nobody runs from a railway carriage)
   const m = world.data.rules.morale;
   if (world.time - u.lastSuppressedAt >= m.suppression_decay_delay_seconds) {
     u.suppression = Math.max(0, u.suppression - m.suppression_decay_per_second * seconds);

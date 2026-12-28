@@ -8,6 +8,7 @@ import { headingTo, type V2 } from '../vec';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
 import { focusShips, orderShips } from './navy';
 import { clearDuty } from '../engineerDuty';
+import { orderRailGuns } from '../railGuns';
 
 const UNIT_ORDERS: readonly string[] = ['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'face', 'resume'];
 
@@ -47,6 +48,16 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
     if (left === ships.length && ships.length === units.length) return fail('UNREACHABLE');
     if (ships.length === units.length) return left > 0 ? { ok: true, skipped: { of: ships.length, routing: 0, unreachable: left } } : OK;
     return applyUnitOrder(match, { ...c, unitIds: units.filter((u) => !u.ship).map((u) => u.id) }, actor);
+  }
+  // Railway guns go where the lines go (railGuns.ts).
+  const guns = units.filter((u) => u.railGun);
+  if (guns.length > 0) {
+    const left = orderRailGuns(w, guns, c.order === 'retreat' || c.order === 'resume' || c.order === 'face' ? c.order : c.order === 'hold' || !c.pos ? 'hold' : 'move', c.pos, c.queue === true);
+    if (guns.length === units.length) return left === guns.length ? fail('NO_TRACK') : left > 0 ? { ok: true, skipped: { of: guns.length, routing: 0, unreachable: left } } : OK;
+    const rest = applyUnitOrder(match, { ...c, unitIds: units.filter((u) => !u.railGun).map((u) => u.id) }, actor);
+    // (who can not is told for the whole selection; it fails only when nobody can)
+    if (!rest.ok) return left === guns.length ? rest : { ok: true, skipped: { of: units.length, routing: 0, unreachable: left + units.length - guns.length } };
+    return left === 0 ? rest : { ok: true, skipped: { of: units.length, routing: rest.skipped?.routing ?? 0, unreachable: left + (rest.skipped?.unreachable ?? 0) } };
   }
   if (c.order === 'resume') {
     for (const u of units) {

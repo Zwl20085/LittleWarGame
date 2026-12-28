@@ -5,7 +5,7 @@ import { OK, fail, finiteV2 } from './shared';
 
 const JOB_FAIL: Record<string, CommandFail> = {
   DISABLED: 'TRANSPORT_OFF', LENGTH: 'TOO_LONG', WATER: 'BAD_TERRAIN', SLOPE: 'BAD_TERRAIN', OUT_OF_BOUNDS: 'OUT_OF_BOUNDS',
-  NO_BUDGET: 'INSUFFICIENT_M', NOT_CUT: 'NOT_CUT', NOT_HELD: 'NOT_HELD', BUSY: 'JOB_BUSY', NO_SUCH: 'STALE_TARGET', HAS_STATION: 'HAS_STATION', BAD_TARGET: 'BAD_VALUE',
+  NO_BUDGET: 'INSUFFICIENT_M', NOT_CUT: 'NOT_CUT', NOT_HELD: 'NOT_HELD', BUSY: 'JOB_BUSY', NO_SUCH: 'STALE_TARGET', HAS_STATION: 'HAS_STATION', BAD_TARGET: 'BAD_VALUE', NO_WAY: 'BAD_TERRAIN', ENEMY_GROUND: 'NOT_HELD',
 };
 
 /** Map an engineer-job refusal (transportjobs.ts) to a structured command failure. */
@@ -26,6 +26,8 @@ export function applyRepairRail(match: Match, c: Extract<Command, { type: 'repai
 }
 
 export function applyExtendRail(match: Match, c: Extract<Command, { type: 'extendRail' }>, actor: number): CommandOutcome {
-  if (!Number.isInteger(c.stationIdx) || !Number.isInteger(c.to) || c.stationIdx < 0 || c.to < 0) return fail('BAD_VALUE');
+  if (!Number.isInteger(c.stationIdx) || c.stationIdx < 0) return fail('BAD_VALUE');
+  if (c.at) return finiteV2(c.at) ? jobOutcome(startRailExtension(match.world, actor, c.stationIdx, { x: c.at.x, z: c.at.z })) : fail('BAD_VALUE');
+  if (!Number.isInteger(c.to) || c.to < 0) return fail('BAD_VALUE');
   return jobOutcome(startRailExtension(match.world, actor, c.stationIdx, c.to));
 }

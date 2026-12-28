@@ -14,6 +14,8 @@ import { setAside } from './purse';
 import { fillRounds } from './rounds';
 import { PRODUCTION6, standing, surplus, targetArmy, trucksNeeded, weightMul } from './groups/groupProduction';
 import { trucksAsked } from './convoy';
+import { railYard } from './railGuns';
+import { RAIL_GUN, RAIL_GUNS, railGunRow } from './railGunTable';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -119,6 +121,9 @@ function unlocked(world: World, def: UnitDef): boolean {
 /** Why `unitId` cannot start right now (null = can start). `kept`: population kept free for others; `now`: what the caller has counted already. */
 export function canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve = { p: 0, m: 0 }, kept = 0, now?: { readonly pop: number; readonly cap: number; readonly count: number }): OrderBlock | null {
   if (!unlocked(world, def)) return 'LOCKED';
+  // (railway guns: so many at most, the player's too, and none without a railway at the capital)
+  const rail = railGunRow(def);
+  if (rail && ((now?.count ?? unitCount(world, f, def.id)) >= rail.most || !railYard(world, f))) return 'CAP';
   if (!manual && (now?.count ?? unitCount(world, f, def.id)) >= (f.caps[def.id] ?? Infinity)) return 'CAP';
   if ((now?.pop ?? populationSum(world, f)) + kept + def.population > (now?.cap ?? populationCap(world, f))) return 'POP_FULL';
   if (f.p - reserve.p + 1e-9 < def.costP) return reserve.p > 0 && f.p >= def.costP ? 'SAVED' : 'INSUFFICIENT_P';
@@ -226,7 +231,7 @@ interface Claim { readonly unitId: string; readonly p: number; readonly m: numbe
  * its whole price and its population alone. One that is locked or has no slot claims nothing. Each that waits is told why
  * (`why`).
  */
-function ownOrders(world: World, f: Faction): Claim | null {
+export function ownOrders(world: World, f: Faction): Claim | null {
   let claim: Claim | null = null;
   f.manualQueue = f.manualQueue.filter((q) => {
     const def = world.data.units.get(q.unitId)!;
@@ -246,6 +251,9 @@ function ownOrders(world: World, f: Faction): Claim | null {
     } else at = pickPlace(world, f, def.facility);
     if (!unlocked(world, def)) return wait('locked');
     if (contested) return wait('contested');
+    const rail = railGunRow(def);
+    if (rail && !railYard(world, f)) return wait('noRail');
+    if (rail && unitCount(world, f, def.id) >= rail.most) return wait('most');
     if (!at) return wait(q.placeId ? 'slot' : noPlace(world, f, def));
     const block = canStart(world, f, def, true, claim ?? undefined, claim?.pop ?? 0);
     if (block === null) return buy(world, f, def, at, true) ? false : wait('start');
@@ -321,7 +329,7 @@ function missingUnits(world: World, f: Faction, rows: readonly { readonly id: st
 /** Why the automatic does not build a type now, as the scheduler found it (Faction.why; the cards and the lab show it). `for`: the unit that has the room or the money. */
 export type Why =
   | 'start' | 'enough' | 'cap' | 'off' | 'declined' | 'guns' | 'truckCap' | 'locked' | 'supply' | 'slot' | 'threat'
-  | 'contested' | 'room' | 'popFull' | 'saving' | 'savingFor' | 'shells' | 'noP' | 'noM';
+  | 'contested' | 'most' | 'noRail' | 'room' | 'popFull' | 'saving' | 'savingFor' | 'shells' | 'noP' | 'noM';
 
 /** One look of the automatic: orders for what is furthest below its number, and why the rest waits. */
 function automatic(world: World, f: Faction, claim: Claim | null): void {
@@ -499,6 +507,21 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
     done.push(o);
   }
   for (const o of byNeed(world, f, done)) {
+    // (a railway gun leaves the works on the track of the capital's station)
+    if (o.unitId in RAIL_GUNS) {
+      const yard = railYard(world, f);
+      o.blocked = !yard;
+      if (!yard) {
+        o.noYardSince ??= world.time;
+        if (world.time - o.noYardSince >= RAIL_GUN.noYardS) { world.note(f.id, 'log.queueLost', { unit: o.unitId, point: o.placeId }, 'warn'); cancelOrder(world, f, o.id); }
+        continue;
+      }
+      o.noYardSince = undefined;
+      if (siegeBlocked(world, f, o, yard)) continue;
+      spawnOrder(world, f, o, yard).ammo = 1;
+      f.orders.splice(f.orders.indexOf(o), 1);
+      continue;
+    }
     if (muster) {
       // 5.1: every unit comes out of the capital (the besieged rule reads the capital exit).
       if (siegeBlocked(world, f, o, world.cityOf(f.id).exit)) continue;

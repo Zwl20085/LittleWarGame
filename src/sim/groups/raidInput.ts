@@ -7,7 +7,7 @@ import { dumpCap } from '../convoy';
 import { dumpsOf } from '../supplyDumps';
 import { fullValue, isSupplyTruck } from '../formulas';
 import { infiltrationReports } from '../infiltration';
-import { pointAlong } from '../rail';
+import { cutLine, pathS, pointAlong } from '../rail';
 import { createDefenceBoard } from '../defenceTable';
 import { knownFoes, wouldSee } from '../knownFoes';
 import { cellOf, nearCell, staticGrid, truckFlood, truckPos, type StaticGrid, type TruckFlood } from '../supplyField';
@@ -737,9 +737,8 @@ function stepRaid(world: World, f: Faction, groups: readonly BattleGroup[], o: R
   if (there.length === 0) { delete o.cut; return; }
   if (o.what === 'rail') {
     o.cut = (o.cut ?? 0) + 1;
-    const st = world.transport!;
-    const l = st.lines[o.target];
-    if (o.cut >= RAID.cutS) { l.cut = true; st.version++; world.note(l.heldBy, 'log.railCutRaid', {}, 'warn'); }
+    const l = world.transport!.lines[o.target];
+    if (o.cut >= RAID.cutS) cutLine(world, l, pathS(l.pts, l.cum, o.area.a), 'log.railCutRaid');
     return;
   }
   const r = econRules(world)?.demolish_hp_per_second;

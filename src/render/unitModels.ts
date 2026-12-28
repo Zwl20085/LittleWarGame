@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { RAIL_GUNS } from '../sim/railGunTable';
 import { trs } from './instancing';
 import { barrel, Kit, ZERO } from './modelKit';
 import { PAL } from './palette';
 import { soldierGeometry, staffGeo, type SoldierKey } from './soldierModels';
+import { railGunModel } from './railGunModels';
 import { tankDeckY, TANKS, vehicleGeometry } from './vehicleModels';
 import { upgradeGeometry } from './upgradeModels';
 
@@ -39,7 +41,8 @@ const SOLDIER_KEYS: ReadonlySet<string> = new Set<SoldierKey>(['soldier', 'soldi
 
 /**
  * Geometry by key: soldier | soldierKneel | soldierRecon | soldierMG | soldierOfficer |
- * soldierEngineer | hull:<tank> | turret:<tank> | truck | troopTruck | missileTruck | gun:<id> | bunker | staff.
+ * soldierEngineer | hull:<tank> | turret:<tank> | truck | troopTruck | missileTruck | gun:<id> | bunker | staff |
+ * rail / railBarrel / railSiding:<railway gun>.
  */
 export function unitGeometry(key: string): THREE.BufferGeometry {
   let g = cache.get(key);
@@ -48,6 +51,9 @@ export function unitGeometry(key: string): THREE.BufferGeometry {
   if (SOLDIER_KEYS.has(a)) g = soldierGeometry(a as SoldierKey);
   else if (a === 'bunker') g = bunkerGeo();
   else if (a === 'staff') g = staffGeo();
+  else if (a === 'rail') g = railGunModel(b).carriage;
+  else if (a === 'railBarrel') g = railGunModel(b).barrel;
+  else if (a === 'railSiding') g = railGunModel(b).siding;
   else if (a === 'upg') g = upgradeGeometry(b) ?? undefined;
   else g = vehicleGeometry(a, b) ?? undefined;
   if (!g) throw new Error(`unknown unit geometry ${key}`);
@@ -111,6 +117,11 @@ function buildSpec(unitType: string, fixed: boolean): ModelSpec {
       return { ...base, body: 'truck', turret: null, scale: VEHICLE_SCALE, vehicle: true, wreck: true, top: 9, foot: TRUCK_FOOT, tilt: true };
     case 'missile_launcher':
       return { ...base, body: 'missileTruck', turret: null, scale: VEHICLE_SCALE, vehicle: true, wreck: true, top: 9, foot: [4.2, 1.1], tilt: true };
+    case 'rail_gun_light': case 'rail_gun_heavy': case 'rail_gun_super': {
+      // (drawn by units/railGunView.ts, at its real size)
+      const m = railGunModel(unitType);
+      return { ...base, body: `rail:${unitType}`, turret: `railBarrel:${unitType}`, pivot: [m.pivot[0], m.pivot[1], 0], vehicle: true, wreck: true, top: m.pivot[1] + 6, foot: [RAIL_GUNS[unitType]!.lengthM / 2, m.widthM / 2] };
+    }
     case 'commander':
       // Staff group drawn as one turret-space part so it faces where the commander looks; no crew
       // slots (the four figures are in the geometry); it falls as a squad when killed.
