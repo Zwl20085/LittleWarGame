@@ -47,7 +47,7 @@ const DARK = new THREE.Color('#2b2a26');
 const STEEL = new THREE.Color('#5a5b55');
 const BAND = new THREE.Color('#15130f');
 
-export function missileGeometry(): THREE.BufferGeometry {
+function missileGeometry(): THREE.BufferGeometry {
   const k = new Kit();
   const hue = paint(0.95);
   const r = 0.44;
@@ -62,7 +62,7 @@ export function missileGeometry(): THREE.BufferGeometry {
 }
 
 /** A rocket of a salvo (or of a squad), its tail at the origin: a dart a few pixels long, so no more than that. */
-export function rocketGeometry(): THREE.BufferGeometry {
+function rocketGeometry(): THREE.BufferGeometry {
   const k = new Kit();
   const ring = (x: number, q: number): readonly [number, number, number, number] => [x, q, q, 0];
   body(k, [ring(2.5, 0.01), ring(2.25, 0.08), ring(1.8, 0.13)], [PALE, 0], 6);
@@ -71,7 +71,7 @@ export function rocketGeometry(): THREE.BufferGeometry {
   return k.build();
 }
 
-const MAX_ROCKETS = 200;
+const MAX_ROCKETS = 450;
 /** How large each is drawn (times rocketGeometry). */
 const ROCKET_SIZE: Readonly<Record<string, number>> = { salvo_rocket: 1.25, rocket_launcher: 0.5 };
 

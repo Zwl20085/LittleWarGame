@@ -181,6 +181,7 @@ export class Ribbons {
     if (d >= look.spacing || (now - t.t >= look.maxGap && d > 0.05)) {
       this.segment(t, x, y, z, now, d);
     }
+    t.look = look; // (a motor that burns out: from the next segment on)
   }
 
   private segment(t: Track, x: number, y: number, z: number, now: number, d: number): void {

@@ -49,9 +49,9 @@ const TRAIL_AP: TrailLook = { width: 0.25, grow: 0.9, life: 0.9, alpha: 0.22, sp
 /** Stage E: an infantry rocket burns all the way: a short, thick white trail that hangs over the ground it crossed (at most 25 segments a rocket). */
 const TRAIL_ROCKET: TrailLook = { width: 1.7, grow: 2, life: 3.2, alpha: 0.9, spacing: 3.5, maxGap: 0.05, rise: 0.3, wind: 0.6 };
 
-/** ... and one of a salvo: its motor burns for the first SALVO_BURN_S of the flight, then only a thread is left (36 of them are in the air at once, their way is nearly straight: long segments). */
-const TRAIL_SALVO: TrailLook = { width: 1.3, grow: 2.2, life: 5, alpha: 0.75, spacing: 11, maxGap: 0.1, rise: 0.3, wind: 0.6 };
-const TRAIL_COAST: TrailLook = { width: 0.6, grow: 1.2, life: 2.4, alpha: 0.2, spacing: 17, maxGap: 0.15, rise: 0.25, wind: 0.6 };
+/** ... and one of a salvo: its motor burns for the first SALVO_BURN_S of the flight, then only a thread is left (a battery has up to 108 of them in the air at once; their way is nearly straight: long segments). */
+const TRAIL_SALVO: TrailLook = { width: 1.3, grow: 2.2, life: 5, alpha: 0.7, spacing: 8, maxGap: 0.08, rise: 0.3, wind: 0.6 };
+const TRAIL_COAST: TrailLook = { width: 0.6, grow: 1.2, life: 2.4, alpha: 0.28, spacing: 17, maxGap: 0.15, rise: 0.25, wind: 0.6 };
 const SALVO_BURN_S = 2.2;
 /** The ballistic missile: a thick white column as long as its motor burns, that stands over the field for a while. */
 const TRAIL_MISSILE: TrailLook = { width: 4.2, grow: 3.2, life: 16, alpha: 0.95, spacing: 9, maxGap: 0.08, rise: 0.2, wind: 0.5 };
@@ -398,7 +398,7 @@ export class FxRouter {
       rec[REC.r0] = rec[REC.r1] = c[0] * gain; rec[REC.g0] = rec[REC.g1] = c[1] * gain; rec[REC.b0] = rec[REC.b1] = c[2] * gain;
       rec[REC.alpha] = 1; rec[REC.colT] = 1; rec[REC.land] = NEVER; rec[REC.fadeOut] = 0;
       rec[REC.aux] = look.stretch * (1 + plunge); rec[REC.grow] = 1; rec[REC.add] = 1;
-      this.sys.spawn('streak', 'short', rec);
+      if (dt > 0) this.sys.spawn('streak', 'short', rec); // (paused: the last one stays, more would pile up on it)
       if (this.smokeScale > 0) trails.track(p.id, x, y, z, !shell ? (p.weapon?.id === 'rocket_launcher' ? TRAIL_ROCKET : TRAIL_AP) : burns ? TRAIL_SALVO : salvo ? TRAIL_COAST : howitzer ? TRAIL_HOWITZER : TRAIL_MORTAR, p.id);
     }
     trails.end();
@@ -410,7 +410,7 @@ export class FxRouter {
     missileAt(p, alpha, 0.05, _at, _way);
     const burns = p.age < MISSILE_BURN_S;
     const falls = p.vel.y < 0 ? Math.min(1, -p.vel.y / 120) : 0;
-    if (!burns && falls <= 0) return;
+    if (dt <= 0 || (!burns && falls <= 0)) return;
     const c = HOT.shellHead;
     const k = burns ? 1 : falls;
     const flick = 0.85 + 0.3 * Math.abs(Math.sin(p.age * 47));
