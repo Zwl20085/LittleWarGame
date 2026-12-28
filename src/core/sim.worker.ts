@@ -13,7 +13,7 @@ import { pack, unpack } from './wire';
  * Simulation worker: owns the authoritative war, in the Rust core (sim/war.ts names what it can be asked). The main thread sends
  * commands and "advance N ticks" requests and receives compact snapshots back. The force plans are judged in a second
  * thread (staff.worker.ts), and where a tick needs an answer that is not there yet, this one waits for it. The page starts
- * that thread and hands over a line to it: a worker started by a worker does not load in the desktop game (WebView2).
+ * that thread and hands over a line to it: started by this worker, it did not load in the desktop game (6.3.4, WebView2).
  */
 export type ToWorker =
   /** `core`: where the code of the core is; `map`: the map of the match as it was made (sim/world.ts makeMap), packed (wire.ts). */
@@ -36,7 +36,8 @@ export type FromWorker =
   | { t: 'cmdResult'; env: CommandEnvelope; out: CommandOutcome }
   /** The staff's thread is given up. */
   | { t: 'staffGone' }
-  | { t: 'error'; message: string; at?: number };
+  /** `fatal`: the war could not be opened. */
+  | { t: 'error'; message: string; at?: number; fatal?: boolean };
 
 const post = (msg: FromWorker, transfer: Transferable[] = []): void => (self as unknown as Worker).postMessage(msg, transfer);
 
@@ -51,11 +52,11 @@ function send(c: Core, ran: number, ff = false, req = ran, still = false): void 
 
 /** An error in the war's own code is told, once for each; the war goes on with the next tick. */
 const told = new Set<string>();
-function tell(err: unknown): void {
+function tell(err: unknown, fatal = false): void {
   const what = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
   if (told.has(what)) return;
   told.add(what);
-  post({ t: 'error', message: what, at: core ? core.tick / hz : 0 });
+  post({ t: 'error', message: what, at: core ? core.tick / hz : 0, fatal });
 }
 
 /** The line to the staff's thread; null: there is none (any more), and the core judges for itself. */
@@ -189,7 +190,7 @@ async function handle(msg: ToWorker): Promise<void> {
 
 self.onmessage = (e: MessageEvent<ToWorker>): void => {
   handle(e.data).catch((err: unknown) => {
-    tell(err);
+    tell(err, e.data.t === 'init');
     // (whoever asked for ticks is answered all the same, or he waits for ever)
     if (e.data.t === 'advance') post({ t: 'snap', ran: e.data.ticks, req: e.data.ticks });
     else if (e.data.t === 'ff' || e.data.t === 'ffTo') post({ t: 'snap', ran: 0, req: 0, ff: true });

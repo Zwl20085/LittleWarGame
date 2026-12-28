@@ -56,7 +56,6 @@ export class SimHost {
     switch (msg.t) {
       case 'ready':
         this.ready = true;
-        this.failed = false; // (an error on the way, such as a lost staff thread, has not stopped it)
         break;
       case 'snap':
         try {
@@ -97,7 +96,7 @@ export class SimHost {
         this.staff.terminate();
         break;
       case 'error':
-        this.failed = !this.ready; // (once it runs it goes on after an error)
+        if (msg.fatal) this.failed = true; // (after any other it goes on)
         this.onError?.(msg.message, msg.at);
         break;
     }
