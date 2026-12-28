@@ -1,3 +1,4 @@
+// Part of the Rust core (scripts/quickwar/watched.ts): after a change run `npm run core:check` (docs/CORE.md).
 import { packRounds } from '../../../src/sim/rounds';
 import { groupsHash } from '../../../src/sim/groups/battleGroups';
 import type { UnitDef, WeaponDef } from '../../../src/data/types';

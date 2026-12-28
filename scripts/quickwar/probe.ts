@@ -1,3 +1,4 @@
+// Part of the Rust core (scripts/quickwar/watched.ts): after a change run `npm run core:check` (docs/CORE.md).
 import type { Unit } from '../../src/sim/types';
 import { dist, type V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';

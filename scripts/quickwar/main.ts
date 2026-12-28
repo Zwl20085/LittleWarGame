@@ -53,7 +53,6 @@ function worker(setup: Setup): (t: Task) => Promise<Reply> {
 const BUILD_FROM = 5000;
 /** The Rust core, about 1.4 times as fast, the same war: as it was built last, or built now where the runs are long enough for it (`asked`: rust | ts). */
 async function coreOf(asked: string | undefined, work: number): Promise<WebAssembly.Module | null> {
-  if (asked !== undefined && asked !== 'rust' && asked !== 'ts') throw new Error(`--core is rust or ts, not "${asked}"`);
   if (asked === 'ts') return null;
   const { coreWasm } = (await import(pathToFileURL(resolve('core/build.mjs')).href)) as { coreWasm(made?: boolean): BufferSource | null };
   try {
@@ -106,7 +105,11 @@ async function main(argv: readonly string[]): Promise<void> {
   const staff = !a.opts.has('profile') && Math.min(jobs, tasks.length) * 2 <= availableParallelism();
   const plain = variants.filter((v) => !parseTweaks(v.tweaks, TABLES).tables.length).length * seeds.length;
   // (the profile is one of the TypeScript, and the fires meter is written for it)
-  const core = plain === 0 || a.opts.has('profile') || a.opts.has('fires') ? null : await coreOf(a.opts.get('core')?.at(-1), Math.ceil(plain / jobs) * preset.untilS * preset.factions * ((preset.armyScale ?? 36) / 36));
+  const asked = a.opts.get('core')?.at(-1);
+  if (asked !== undefined && asked !== 'rust' && asked !== 'ts') throw new Error(`--core is rust or ts, not "${asked}"`);
+  const onlyTs = plain === 0 || a.opts.has('profile') || a.opts.has('fires');
+  if (onlyTs && asked === 'rust') throw new Error('--core rust: --fires, --profile and changed tables run in TypeScript only');
+  const core = onlyTs ? null : await coreOf(asked, Math.ceil(plain / jobs) * preset.untilS * preset.factions * ((preset.armyScale ?? 36) / 36));
   const setup: Setup = { text, variants: variants.map((v) => v.tweaks), preset, profile: a.opts.has('profile'), staff, fires: a.opts.has('fires'), record: a.opts.has('norecord') ? null : a.opts.has('bin') ? { binS: countOpt(a, 'bin', 30) } : {}, core };
   process.stderr.write(`${tasks.length} wars (${preset.factions} sides, ${preset.mapSize} map, army scale ${preset.armyScale ?? 'as shipped'}, to ${preset.untilS} s), ${jobs} at a time, ${core ? (plain < tasks.length ? 'in Rust (changed tables: in TypeScript)' : 'in Rust') : 'in TypeScript'}\n`);
   const res = await runPool<Setup, Task, Reply>(fileURLToPath(import.meta.url), setup, tasks, jobs, (n) => process.stderr.write(`  ${n}/${tasks.length} done, ${((performance.now() - t0) / 1000).toFixed(0)} s\n`));

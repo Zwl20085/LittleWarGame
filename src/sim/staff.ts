@@ -37,8 +37,8 @@ import { TERRAIN_CHANGE_PAD_M, World } from './world';
  * At its look (groups/command6.ts) a side writes down what the plan reads (`StaffAsk`, plain data) and hands it over; at its order, a fixed
  * number of ticks later, it takes the answer. In between the judgement (forcePlanInput.judgeForce, a quarter of all the work of a big war) is
  * nobody's business in the war itself. WHO does it is a matter of the machine and never of the war:
- *   in the game     a thread of its own (staff.worker.ts, started by sim.worker.ts);
- *   everywhere else the same thread, at once (labs, tests, headless wars, or where a second thread cannot be had).
+ *   in the game     a thread of its own (staff.worker.ts, started by sim.worker.ts), and in whole wars without a screen when cores are free (scripts/quickwar);
+ *   everywhere else the same thread, at once (labs, tests, or where a second thread cannot be had).
  * Both do the same with the same data: the judgement ALWAYS runs on a copy (`StaffCopy`), a World with navigation grids and caches of its own,
  * brought up to the look by the ask alone. So the same seed gives the same war with and without the thread, and if the answer is not
  * there at the order the war waits for it (`staffMissing`) and never goes on without.

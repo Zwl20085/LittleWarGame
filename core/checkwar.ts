@@ -90,7 +90,13 @@ if (war && core && every('WATCH')) {
   const until = war.match.world.time + 30;
   const x = watchWar(war, until, true, 10);
   core.call('watch', until, true, 10);
-  for (;;) { const did = watchSecond(x, until); if (did !== core.call('watchSecond', until)) stop('one watches longer than the other'); if (did === WATCH.over) break; }
+  for (;;) {
+    const did = watchSecond(x, until);
+    let also = core.call<number>('watchSecond', until);
+    // (with a staff of its own it stops wherever something is asked)
+    while (also === WATCH.waits || (staff && also === WATCH.more && core.tick < war.match.world.tick)) { serve(); also = core.call<number>('watchSecond', until); }
+    if (did !== also) stop('one watches longer than the other'); if (did === WATCH.over) break;
+  }
   const d = differ(watchResult(x, 1), core.call('watchResult', 1), true, 'watched');
   if (d.length) stop('they tell different things of it', d);
 }

@@ -335,7 +335,7 @@ export function libProp(x: Fn, r: R, n: string, at: ts.Node, call?: ts.CallExpre
   if (t.k === 'str') {
     switch (n) {
       case 'charCodeAt': return { c: `${c}.code_at(${num(0)})`, t: NUM };
-      case 'padStart': return { c: `${c}.pad_start(${num(0)}, ${x.exAs(a[1], STR)})`, t: STR };
+      case 'padStart': if (a.length !== 2 || !ts.isStringLiteral(a[1]) || a[1].text.length !== 1) break; return { c: `${c}.pad_start(${num(0)}, ${x.exAs(a[1], STR)})`, t: STR };
       case 'indexOf': if (a.length === 1) return { c: `${c}.index_of(${x.exAs(a[0], STR)})`, t: NUM }; break;
       case 'startsWith': return { c: `${c}.starts_with(${x.exAs(a[0], STR)})`, t: BOOL };
       case 'endsWith': return { c: `${c}.ends_with(${x.exAs(a[0], STR)})`, t: BOOL };
@@ -358,7 +358,7 @@ export function libProp(x: Fn, r: R, n: string, at: ts.Node, call?: ts.CallExpre
     if (n === 'test') return { c: `re::test(${c}, ${x.exAs(a[0], STR)})`, t: BOOL };
     if (n === 'exec') return { c: `re::exec(${c}, ${x.exAs(a[0], STR)})`, t: opt(arr(STR)) };
   }
-  if (t.k === 'num' && n === 'toString' && a.length === 1 && a[0].getText() === '16') return { c: `s(&format!("{:x}", ${c} as i64))`, t: STR }; // (whole and not below 0)
+  if (t.k === 'num' && n === 'toString' && a.length === 1 && a[0].getText() === '16') return { c: `s(&num::to_hex(${c}))`, t: STR };
   if (t.k === 'num' && n === 'toFixed') return { c: `s(&num::to_fixed(${c}, ${a.length ? num(0) : '0.0'}))`, t: STR };
   void at;
   return null;
