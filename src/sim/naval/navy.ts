@@ -45,7 +45,10 @@ function homeGuns(world: World, h: HarbourDef): V3[] {
 export function initNavy(world: World): void {
   const all = world.map.sea?.harbours ?? [];
   const ownerOf = (h: HarbourDef): number => world.objectives.find((o) => o.id === h.place)?.owner ?? -1;
-  const homes = world.factions.map((f) => all.filter((h) => ownerOf(h) === f.id).sort((a, b) => dist(world.hqPos(f.id), a.quay) - dist(world.hqPos(f.id), b.quay))[0]);
+  const homes = world.factions.map((f): HarbourDef | null => {
+    const own = all.filter((h) => ownerOf(h) === f.id).sort((a, b) => dist(world.hqPos(f.id), a.quay) - dist(world.hqPos(f.id), b.quay));
+    return own.length > 0 ? own[0] : null;
+  });
   for (const h of world.map.sea?.harbours ?? []) {
     const p = world.places.find((q) => q.id === h.place);
     const home = homes.indexOf(h);
