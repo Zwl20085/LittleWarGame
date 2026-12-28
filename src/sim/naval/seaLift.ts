@@ -51,12 +51,13 @@ function outweighed(world: World, u: Unit): boolean {
   return foes > ownWorth(world, u.owner, u.pos, SEA_LIFT.mateM);
 }
 
-/** The warships told to sail with troop ship `u`: how far off the nearest is (Infinity: none is told to), and the pace of the slowest of those that are with it (m/s). */
+/** The warships that belong to troop ship `u` on her way: how far off the nearest is (Infinity: none is told to), and the pace of the slowest of those that are with it (m/s). */
 function convoy(world: World, u: Unit): { near: number; pace: number } {
   const out = { near: Infinity, pace: Infinity };
   for (const o of world.ships) {
     const t = o.ship!.task;
-    if (o.owner !== u.owner || o.hp <= 0 || t.kind !== 'escort' || t.ship !== u.id) continue;
+    // (those that have turned on an enemy are still hers: she does not run on without them)
+    if (o.owner !== u.owner || o.hp <= 0 || !(o.ship!.ward === u.id || (t.kind === 'escort' && t.ship === u.id))) continue;
     const d = dist(o.pos, u.pos);
     out.near = Math.min(out.near, d);
     if (d < SEA_LIFT.mateM) out.pace = Math.min(out.pace, topSpeed(world, o) * 0.92);

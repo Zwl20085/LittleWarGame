@@ -186,6 +186,8 @@ function goOn(world: World, f: Faction, g: BattleGroup, d: SeaDuty, own: boolean
     const home = port !== undefined && placeOwner(world, port) === f.id;
     if (g.task?.byPlayer || !home || (!d.byPlayer && (!own || f.besieged || (f.command.homeThreat.alert && !boarded))) || (d.stage === 'port' && !shipsOf(world, f.id).some(isTroopShip) && !navyOf(f).orders.some((o) => o.unitId === 'troop_ship'))) { end(world, g); return; }
     if (d.stage === 'port') return;
+    // (shot to pieces at the quay: it fills up again first)
+    if (g.state === 'spent' && !d.byPlayer) { putBack(world, d); return; }
   }
   const goal = placeOf(world, d.goal);
   if (!goal) { end(world, g); return; }
