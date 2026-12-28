@@ -120,13 +120,6 @@ describe('the same directive again', () => {
     give({});
     expect(f.directive.axis).toBeNull();
   });
-  it('a line named again is not a second zone', () => {
-    const f = w.factions[0];
-    applySetDirective(match, f, { type: 'setDirective', kind: 'fortify', line: { a: { x: 1500, z: 1400 }, b: { x: 1500, z: 1600 } } });
-    const n = f.zones.length;
-    applySetDirective(match, f, { type: 'setDirective', kind: 'fortify', force: true });
-    expect([f.zones.length, !!f.directive.line, f.directive.forced]).toEqual([n, true, true]);
-  });
 });
 
 describe('texts', () => {
@@ -139,7 +132,7 @@ describe('texts', () => {
     expect(whole.length).toBeGreaterThan(80);
     // the keys put together at run time: every one of them must be listed here with its endings
     const ends: Record<string, string[]> = {
-      'log.directive.': ['offensive', 'advance', 'defend', 'fortify', 'contract'],
+      'log.directive.': ['offensive', 'advance', 'defend', 'contract'],
       'log.op.begun.': ['single', 'single.bare', 'envelop', 'envelop.bare'],
       'log.op.done.': [], 'log.op.end.': [],
     };
@@ -157,8 +150,7 @@ describe('texts', () => {
   });
   it('every kind of work has a name', () => {
     const kinds: Record<FortKind, true> = {
-      field_cover: true, mg_bunker: true, trench: true, sandbag: true, pontoon: true, pillbox: true, bunker: true, fortress: true, at_emplacement: true,
-      strongpoint: true, minefield: true, mg_nest: true, gun_casemate: true, mg_cupola: true, gun_fort: true, wire: true,
+      pontoon: true, pillbox: true, strongpoint: true,
     };
     expect(Object.keys(kinds).flatMap((k) => both(`work.${k}`))).toEqual([]);
   });

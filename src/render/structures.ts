@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain';
 import type { V2 } from '../sim/vec';
-import { fieldWorkParts } from './fieldWorkParts';
 import { InstanceBatch, tintedMaterial, trs } from './instancing';
 import { DiffBatch } from './diffBatch';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -127,7 +126,6 @@ export class StructureViews {
   private readonly _pv = new THREE.Matrix4();
   private readonly _sphere = new THREE.Sphere();
   private readonly tints = new Map<number, THREE.Color>();
-  private readonly artDefs = new Map<string, StructureKindDef>();
   /** Bytes the authored layers would upload now (pending ranges), cleared by the call (tests, profile). */
   takeUploadBytes(): number {
     return this.art?.takeUploadBytes() ?? 0;
@@ -153,7 +151,7 @@ export class StructureViews {
     const shared = sharedStructureParts();
     this.footing = new DiffBatch(this.group, shared.footing, this.mat, 8).named('structures:footing');
     this.rubble = new DiffBatch(this.group, shared.rubble, this.mat, 8).named('structures:rubble');
-    this.flags = new DiffBatch(this.group, fieldWorkParts().pennant, tintedMaterial(0.85, 0.02), 16).named('structures:flags');
+    this.flags = new DiffBatch(this.group, sharedStructureParts().pennant, tintedMaterial(0.85, 0.02), 16).named('structures:flags');
   }
 
   private batchesOf(kind: string, def: StructureKindDef): KindBatches {
@@ -174,13 +172,13 @@ export class StructureViews {
 
   /**
    * Per frame: signature check; instances are rebuilt only when something visible changed.
-   * Records of kinds without a registered definition (trenches, sandbags…) are ignored.
+   * Records of kinds without a registered definition are ignored.
    */
   sync(records: readonly StructureRecord[], time: number): void {
     const f = ++this.frame;
     let h = 2166136261;
     for (const rec of records) {
-      const def = structureKind(rec.kind) ?? this.artOnlyDef(rec.kind);
+      const def = structureKind(rec.kind);
       if (!def) continue;
       let k = this.known.get(rec.id);
       if (!k) {
@@ -289,10 +287,7 @@ export class StructureViews {
       c.st.clip = st.clip;
       c.st.damage = st.damage;
       c.lvl = lvl;
-      // Kinds sized by the rules (minefields) stretch the authored model to the record's footprint.
-      const sx = k.footprint ? def.footprint.x / k.footprint[0] : 1;
-      const sz = k.footprint ? def.footprint.z / k.footprint[1] : 1;
-      trs(x, y, z, 0, -facing, 0, sx, 1, sz, _m).toArray(c.m);
+      trs(x, y, z, 0, -facing, 0, 1, 1, 1, _m).toArray(c.m);
       c.site = st.mode === 'site';
       const layer = art.layerFor(rec.kind, c.st, lvl);
       if (layer) {
@@ -323,23 +318,6 @@ export class StructureViews {
       trs(x - Math.cos(facing) * def.flag.back, c.m[13] + def.flag.top, z - Math.sin(facing) * def.flag.back, 0, -facing, 0, 0.8, 0.8, 0.8, _m);
       this.flags.push(_m, _fc);
     }
-  }
-
-  /**
-   * Kinds no 4.x structure part exists for (the squad's field cover and the MG nest, drawn 4.x by
-   * the renderer's fort models): drawn here only from an authored asset, with a definition made
-   * from it. Undefined when the art does not draw the kind (the renderer keeps the 4.x model).
-   */
-  private artOnlyDef(kind: string): StructureKindDef | undefined {
-    if (!this.useArt(kind)) return undefined;
-    let d = this.artDefs.get(kind);
-    if (!d) {
-      const k = this.art!.kindDef(kind)!;
-      const f = k.footprint ?? [6, 6];
-      d = { body: EMPTY, height: k.top, footprint: { x: f[0], z: f[1] }, flag: null };
-      this.artDefs.set(kind, d);
-    }
-    return d;
   }
 
   /** The kind is drawn by these views from an authored asset (the renderer then skips its 4.x model). */
@@ -451,7 +429,6 @@ export class StructureViews {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
-const EMPTY = new THREE.BufferGeometry();
 /** The owner pennant's asset kind, and the state it is drawn in. */
 const PENNANT = 'pennant';
 const COMPLETE = { mode: 'complete', clip: 1e4, damage: 0 } as const;

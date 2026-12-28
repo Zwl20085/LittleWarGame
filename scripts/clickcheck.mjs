@@ -1,6 +1,6 @@
 // Click-reliability check for the supreme-HQ UI (2.2 bug: "assigning commands by click sometimes
 // does not work"). Plays a quick match in Edge at ×4 speed, then N times: presses a directive button,
-// clicks (or for Fortify drags) the map, and folds a section of the groups list — each press held ~110 ms like a
+// clicks the map, and folds a section of the groups list — each press held ~110 ms like a
 // human click while the HUD keeps refreshing at 5 Hz. Every click must register: the command is
 // issued, the simulation applies it (or refuses it with a toast), the card opens.
 //
@@ -75,8 +75,8 @@ const outcome = async (i) => {
   return null;
 };
 
-const KINDS = ['offensive', 'defend', 'fortify', 'advance', 'contract'];
-const PLACED = new Set(['offensive', 'defend', 'fortify']);
+const KINDS = ['offensive', 'defend', 'advance', 'contract'];
+const PLACED = new Set(['offensive', 'defend']);
 const tally = { palette: 0, paletteOk: 0, map: 0, mapOk: 0, cards: 0, cardsOk: 0, reaims: 0, refused: {}, lost: [] };
 let outIdx = await page.evaluate(() => window.__outs.length);
 for (let i = 0; i < N; i++) {
@@ -92,15 +92,14 @@ for (let i = 0; i < N; i++) {
   const applied = o1 && (o1.ok ? await page.waitForFunction((k) => window.__game.match.world.factions[window.__game.ctx.playerId].directive.kind === k, kind, { timeout: 5000 }).then(() => true, () => false) : true);
   if (c1 > c0 && applied) tally.paletteOk++;
   else tally.lost.push({ i, what: `button ${kind}`, issued: c1 > c0, outcome: o1 });
-  // 2. Map: the axis (or for Fortify every other time a dragged line).
+  // 2. Map: the axis.
   if (PLACED.has(kind)) {
     const mode = await page.evaluate(() => window.__game.ctx.mode.kind);
     const x = 700 + ((i * 97) % 300);
     const y = 300 + ((i * 53) % 220);
-    const drag = kind === 'fortify' && i % 2 === 1 ? [x + 320, y + 60] : null;
     const m0 = await count();
     const w0 = await page.evaluate(() => window.__toasts.filter((t) => t.sev === 'warn').length);
-    await press(x, y, drag);
+    await press(x, y);
     tally.map++;
     const m1 = await count();
     const o2 = m1 > m0 ? await outcome(outIdx) : null;
@@ -108,7 +107,7 @@ for (let i = 0; i < N; i++) {
     if (o2 && !o2.ok) tally.refused[o2.reason] = (tally.refused[o2.reason] ?? 0) + 1;
     const toasted = o2 && !o2.ok ? await page.evaluate((n) => window.__toasts.filter((t) => t.sev === 'warn').length > n, w0) : true;
     if (mode === 'directive' && m1 > m0 && o2 && toasted) tally.mapOk++;
-    else tally.lost.push({ i, what: `map ${kind}${drag ? ' line' : ''}`, mode, issued: m1 > m0, outcome: o2 });
+    else tally.lost.push({ i, what: `map ${kind}`, mode, issued: m1 > m0, outcome: o2 });
     // (Esc only while still placing: in normal mode it opens the pause menu.)
     if (await page.evaluate(() => window.__game.ctx.mode.kind === 'directive')) await page.keyboard.press('Escape');
   }

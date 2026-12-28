@@ -152,7 +152,7 @@ export const jobFront = (j: TransportJob): V2 => ({ x: j.a.x + (j.b.x - j.a.x) *
  */
 export function transportDuty(world: World, u: Unit): boolean {
   const d = dutyOf(u);
-  if (d?.kind !== 'road') return false;
+  if (d?.kind !== 'road' && d?.kind !== 'rail') return false;
   const job = world.transport?.jobs.find((j) => j.id === d.target);
   if (!job) {
     clearDuty(u);
@@ -233,13 +233,13 @@ export function paintRoad(world: World, a: V2, b: V2, w: number): void {
   if (surface) t.surfaceRev++;
 }
 
-/** Every open job wants one engineer; one on a works job stays there. */
-export const roadNeeds = (world: World): Need[] => (world.transport?.jobs ?? [])
-  .map((j) => ({ kind: 'road', owner: j.owner, targets: [{ id: j.id, pos: jobFront(j) }], want: 1, reachM: ASSIGN_RADIUS_M, takesWorks: false }));
+/** Every open job wants one engineer. */
+export const transportNeeds = (world: World): Need[] => (world.transport?.jobs ?? [])
+  .map((j) => ({ kind: j.kind, owner: j.owner, targets: [{ id: j.id, pos: jobFront(j) }], want: 1, reachM: ASSIGN_RADIUS_M }));
 
 /** After the deal: who is on each job, for the snapshot and the panel. */
-export function noteRoadWorkers(world: World): void {
-  for (const j of world.transport?.jobs ?? []) j.worker = workersOf(world, j.owner, 'road', j.id)[0]?.id ?? -1;
+export function noteJobWorkers(world: World): void {
+  for (const j of world.transport?.jobs ?? []) j.worker = workersOf(world, j.owner, j.kind, j.id)[0]?.id ?? -1;
 }
 
 // ------------------------------------------------------------------ AI helper

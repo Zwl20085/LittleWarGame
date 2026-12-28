@@ -170,7 +170,7 @@ export const SEPARATION = {
   /**
    * 5.1: a moving foot unit keeps at least this from another foot unit (m) off town ground (the
    * radii above give 7.4 m at the shipped scale, which set the spacing of a group walking abreast).
-   * Stopped units and town ground keep the radii above (posts in houses and trench bays).
+   * Stopped units and town ground keep the radii above (posts in houses).
    * 5.1 crowding round 4 (C3): 12 -> 16 m.
    */
   marchFootM: 16,
@@ -198,20 +198,6 @@ export const MARCH = {
   contactLeaveM: 800,
   /** A motorized squad mounts its trucks for a trip longer than this (m; movement.MOTOR.minTripM). */
   mountTripM: 180,
-} as const;
-
-/**
- * Finished trench bays on the nav grids (navWorks.ts): cells within bandM of a bay's line cost this
- * many times more for trucks and tanks (never impassable: nothing can be sealed in by a trench line).
- * Foot is unchanged. Road cells are never marked (trench lines break at roads).
- */
-export const TRENCH_NAV = {
-  wheeledCost: 8,
-  trackedCost: 1.5,
-  /** Half-width of the marked band (m): >= one nav cell, so a crossing always pays at least two cells. */
-  bandM: 8,
-  /** Seconds between syncs of the mask with the finished bays (sim per-second pass). */
-  syncSeconds: 1,
 } as const;
 
 /** Formation kind of a unit (table row). */

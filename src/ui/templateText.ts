@@ -14,6 +14,6 @@ export function templateText(rules: TemplateRules, set: number): string {
     t('tpl.stay', { n: p.stay_ratio.toFixed(2) }),
     t('tpl.reserve', { n: pct(FORCE.reserveShare / p.main_share) }),
     t('tpl.press', { n: p.press_above.toFixed(2) }), t('tpl.pincer', { n: pct(p.pincer) }), t('tpl.raid', { n: pct(p.raid_share) }), t('tpl.invest', { n: pct(p.invest) }),
-    t(`tpl.${p.defend_kind}`, { n: pct(p.defend_below) }), t('tpl.retreat', { n: pct(p.retreat_hp) }),
+    t('tpl.defend', { n: pct(p.defend_below) }), t('tpl.retreat', { n: pct(p.retreat_hp) }),
   ].join(t('tpl.sep'));
 }

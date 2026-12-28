@@ -27,8 +27,8 @@ const at = (w: World, s: number): void => { w.tick = Math.round(s * w.tickHz); }
 const army = (w: World, owner: number, n: number, p: V2 = w.hqPos(owner)): void => { for (let i = 0; i < n; i++) w.spawnUnit(owner, 'medium_tank', { x: p.x + (i % 6) * 8, z: p.z + Math.floor(i / 6) * 8 }); w.spatial.rebuild(w.aliveUnits); };
 
 describe('the stance of the HQ', () => {
-  it('clearly outmatched it defends, or digs in, as its template says: the plan begins nothing; who defends invests nothing either', () => {
-    for (const [n, kind] of [[2, 'defend'], [3, 'fortify']] as const) {
+  it('clearly outmatched it defends: the plan begins nothing; who defends invests nothing either', () => {
+    for (const n of [2, 3]) {
       const w = make(3); // (of two sides the weaker one contracts: warFocus.duelTrailer)
       const f = w.factions[1];
       Object.assign(f, { template: { ...data.rules.templates.base, ...data.rules.templates.sets[n - 1], set: n } });
@@ -39,9 +39,9 @@ describe('the stance of the HQ', () => {
       army(w, 0, 120);
       at(w, 310);
       think(w, f);
-      expect(f.stance?.kind).toBe(kind);
+      expect(f.stance?.kind).toBe('defend');
       expect(forceInput(w, f).noAttack).toBe(true);
-      expect(investAppetite(w, f).appetite === 0).toBe(kind === 'defend');
+      expect(investAppetite(w, f).appetite).toBe(0);
     }
   });
 

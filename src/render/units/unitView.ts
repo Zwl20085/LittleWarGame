@@ -74,8 +74,6 @@ export interface UnitView {
   cacheFace: number;
   /** 5.1: the tight-layout weight (squadTight.ts tightWeight) the cache was written with. */
   cacheSpread: number;
-  /** 5.1: the trench bay a halted squad stands in (units/trenchView.ts cachedBay record). */
-  readonly bay: Float64Array;
   /** Stage 12: the stamp this unit was last drawn with (null: never / stamps off). */
   stamp: Float64Array | null;
   /** Stage 12: everything of it is in kept slots and its stamp held: skippable. */

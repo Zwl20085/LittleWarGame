@@ -60,7 +60,7 @@ Switches: `ROUNDS_AB` (`grenades`, `closeDefence`). The open-field `infantry`
 scenarios hardly ever reach grenade range (switching grenades off changes nothing there), so the two `nade-*` scenarios start 45 m apart.
 
 ```
-npm run lab -- nade-trench --n 48 --ab ROUNDS_AB.grenades=off
+npm run lab -- nade-wood --n 48 --ab ROUNDS_AB.grenades=off
 npm run lab -- nade-defence --n 48 --ab ROUNDS_AB.closeDefence=off
 npm run lab -- rockets
 ```
@@ -128,8 +128,8 @@ the squads on its line).
 
 | Scenario | What it is |
 |---|---|
-| `fires-assault-both`, `-attacker`, `-defender`, `-none` | 29 units assault a trench line; guns on both sides, one, neither |
-| `fires-v-massed`, `-spread`, `-trench`, `-moving` | 4 mortars and 2 howitzers against 12 squads 12 m apart / 40 m apart / dug in / walking |
+| `fires-assault-both`, `-attacker`, `-defender`, `-none` | 29 units assault a line in woods; guns on both sides, one, neither |
+| `fires-v-massed`, `-spread`, `-wood`, `-moving` | 4 mortars and 2 howitzers against 12 squads 12 m apart / 40 m apart / in woods / walking |
 
 `npm run quickwar -- smoke --fires` prints the same tables for a war: 20 - 50 kills, so its share is good to +-6 to 11
 points. A lab's artillery share is not a match's: the armies start near contact and the ground is level.
@@ -235,7 +235,7 @@ treasuries and ammunition put back every second; `"realSupply": true` leaves the
 
 **Cells:** `bt-g3`, `bt-g4` and their `-2to1`, and the establishment cells `bt-e3`, `bt-e4` and `-2to1` (`establishment: true`:
 crew weapons per battle group's establishment on both sides, `FORCE_EST`; not comparable with the bt-g figures);
-`bt-e4-600` and `bt-e4-2to1-600` run 600 s. Rung 3 (`3`): the defender stands in finished trench bays with a mortar and two howitzers, under
+`bt-e4-600` and `bt-e4-2to1-600` run 600 s. Rung 3 (`3`): the defender stands with a mortar and two howitzers, under
 hold-here orders. Rung 4 (`4`): his groups command themselves, with a local reserve. The drill hands the
 groups their tasks as the plan would and gives them as the player's (`byPlayer`) only so that the force plan leaves them
 alone; because a player's own task is never `outmatched`, the drill sets `EXEC_RULES.playerPresses = false` (groupExec.ts)
@@ -246,7 +246,7 @@ result: every second, every living unit of both sides (id, class, owner, x past 
 6.0 phase / role / act as an index into `trackKeys`); about 2 MB a seed, for the split of an attack by step.
 
 **The plan's own battle** (rung 5, key `led`): `bt-led` (1:1) and `bt-led-2to1`, 600 s, on the wide map (2800 x 3200 m). THE FORCE PLAN LEADS
-BOTH SIDES and no task is given by hand: East (five infantry groups by establishment, one of armour, one of guns, `FORCE_LED`; a trench
+BOTH SIDES and no task is given by hand: East (five infantry groups by establishment, one of armour, one of guns, `FORCE_LED`; a
 line of 3 km) is told `defend` and keeps the reserve its plan keeps; West has the same (x ratio) and chooses its place itself. For what an
 attack costs against a live reserve and what counter-attacks do; not comparable with the cells above, `held` is over the whole line.
 `plans` in results.json: both plans' operation, break-in, counter and groups (a row where they changed and every 5 s), the worth lost and
@@ -259,8 +259,7 @@ lost, plus break-throughs. Clear = more than two errors better in one of them an
 on one cell moves by some 30 m by chance and decides nothing. `scripts/lab/breakthrough/judge.py BASE STATE...` prints it
 from the results files (`LAB_JUDGE_ROOT/<STATE>-s<K>/<cell>/r/results.json`).
 
-Every layer is also a scenario key (`trenches`,
-`defArty`, `defLive`, `defReserve`, `gather`, `neighbours`, `atkArty`), so one layer can
+Every layer is also a scenario key (`defArty`, `defLive`, `defReserve`, `gather`, `neighbours`, `atkArty`), so one layer can
 be switched by itself; `--ab` / `--set` work as in every family.
 
 **Sensors** (read only; sampled every second, series every 2 s):

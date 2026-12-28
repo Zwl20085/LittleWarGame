@@ -6,7 +6,6 @@ import { thinkInvestment } from '../src/sim/econai';
 import { SUPPLY_ECON } from '../src/sim/supplyTable';
 import { logisticsDemand } from '../src/sim/settlements';
 import { stewardStep } from '../src/sim/economy';
-import { planStructures } from '../src/sim/fortplans';
 import { targetArmy } from '../src/sim/groups/groupProduction';
 import { forecastNeeds, populationCap, populationOf, scheduleProduction, unitCount } from '../src/sim/production';
 import { freeM, setAside } from '../src/sim/purse';
@@ -184,14 +183,6 @@ describe('the staff\'s engineers are part of the automatic', () => {
     f.paused = { ...f.paused, engineer: true };
     for (let i = 0; i < 90; i++) second(0);
     expect(unitCount(w, f, 'engineer')).toBe(0);
-  });
-  it('none are asked for with automatic engineering off', () => {
-    f.zones = [{ id: w.newId(), a: { x: 700, z: 700 }, b: { x: 700, z: 900 }, createdAt: w.time, cancelled: false }];
-    planStructures(w, f);
-    expect(f.engineersAsked).toBeGreaterThan(0);
-    f.autoEngineering = false;
-    planStructures(w, f);
-    expect(f.engineersAsked).toBe(0);
   });
 });
 

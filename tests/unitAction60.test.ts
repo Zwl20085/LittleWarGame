@@ -2,12 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { type Area, type UnitPurpose } from '../src/sim/groups/contracts';
 import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { inArea } from '../src/sim/groups/groupExec';
-import { assignJob } from '../src/sim/structures';
 import { supplyTick } from '../src/sim/supply';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import { loadGameData } from '../src/data';
-import { at, clear, openField, run, squad, work, type Field } from './fixtures/firefight';
+import { at, clear, openField, run, squad, grove, pillbox, type Field } from './fixtures/firefight';
 
 /** 6.0 command structure: what a unit does with a UnitTask (groups/unitAction.ts), on hand-made tasks. East (+x) is toward side 1. */
 const f: Field = openField(loadGameData(), 8); // (jumps under fire hang on the dice: 0 or 0.3 a minute on 7 of the fields of seeds 1-9, 0.6 on 2)
@@ -57,8 +56,8 @@ describe('6.0 unitAction: march and place', () => {
     expect(tr.outside).toBe(0);
   });
 
-  it('squads with one area take different places in it, and the bay when there is one', () => {
-    work(f, 0, 'trench', at(f, 0, 10), 0);
+  it('squads with one area take different places in it, and the wood when there is one', () => {
+    grove(f, at(f, 0, 10));
     const us = [0, 1, 2].map((i) => squad(f, 0, 'infantry', at(f, -80, i * 15 - 15)));
     for (const u of us) give(u, 'hold', line(0, -50, 50, 50));
     run(f, 120);
@@ -80,7 +79,7 @@ describe('6.0 unitAction: march and place', () => {
 describe('6.0 unitAction: fight', () => {
   it('squads hold an area under fire: nearly no goal jumps, none outside but to survive', () => {
     const us = [-40, 0, 40].map((z) => squad(f, 0, 'infantry', at(f, -60, z)));
-    for (const [i, u] of us.entries()) { work(f, 0, 'trench', at(f, -50, i * 40 - 40), 0); give(u, 'hold', line(-50, -60, 60, 60)); }
+    for (const [i, u] of us.entries()) { grove(f, at(f, -50, i * 40 - 40)); give(u, 'hold', line(-50, -60, 60, 60)); }
     const foes = [-40, 0, 40, 20].map((z) => squad(f, 1, 'infantry', at(f, 110, z)));
     for (const e of foes) give(e, 'take', line(-50, -60, 60, 60), Math.PI);
     const tr = trace(us);
@@ -149,16 +148,6 @@ describe('6.0 unitAction: fight', () => {
     }
     expect(fled).toBe(0);
     expect(hits).toBeGreaterThanOrEqual(4);
-  });
-
-  it('a squad that holds stays in the trench it is in; one free place beside it does not draw it out', () => {
-    work(f, 0, 'trench', at(f, 0, 0), 0);
-    const u = squad(f, 0, 'infantry', at(f, 0));
-    run(f, 3);
-    const p = { ...u.pos };
-    give(u, 'hold', disc(at(f, 0), 60));
-    run(f, 40);
-    expect(dist(u.pos, p)).toBeLessThan(5);
   });
 
   it('a base of fire with nobody in reach looks again when an enemy comes into reach of its area, and fires', () => {
@@ -252,32 +241,24 @@ describe('6.0 unitAction: fight', () => {
 });
 
 describe('6.0 unitAction: works', () => {
-  it.each([['engineer', 'work.site'], ['infantry', 'work.man']] as const)('%s on its trucks keeps the goal of its work: it gets on once and does it', (id, by) => {
-    const u = squad(f, 0, id, at(f, -100));
+  it('a squad on its trucks keeps the goal of its work: it gets on once and mans the pillbox', () => {
+    const u = squad(f, 0, 'infantry', at(f, -100));
     u.liftRide = true;
-    const fort = work(f, 0, 'trench', at(f, 90), 0);
-    if (id === 'engineer') {
-      fort.progress = 0;
-      assignJob(u, fort);
-      give(u, 'standBy', disc(at(f, -100), 30));
-    } else {
-      fort.kind = 'pillbox';
-      give(u, 'hold', line(0, -40, 40, 110));
-    }
+    const fort = pillbox(f, 0, at(f, 90), 0);
+    give(u, 'hold', line(0, -40, 40, 110));
     let rides = 0;
     let left = 0;
     let was = false;
     let far = true;
-    run(f, 240, () => fort.progress >= 1 && (id === 'engineer' || u.fortId === fort.id), () => {
+    run(f, 240, () => u.fortId === fort.id, () => {
       if (u.mounted && !was) rides++;
       was = u.mounted;
       far = far && dist(u.pos, fort.pos) > 30;
-      if (rides > 0 && far && u.act6?.p.by !== by) left++;
+      if (rides > 0 && far && u.act6?.p.by !== 'work.man') left++;
     });
     expect(rides).toBe(1);
     expect(left).toBe(0);
-    expect(fort.progress).toBeGreaterThanOrEqual(1);
-    if (id === 'infantry') expect(u.fortId).toBe(fort.id);
+    expect(u.fortId).toBe(fort.id);
   });
 });
 

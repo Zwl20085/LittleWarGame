@@ -1,8 +1,7 @@
 import { perch, sightLine } from './buildings';
 import { TERRAIN_COMBAT as TC, BUILDING } from './config';
 import { Ground } from './terrain';
-import { garrisonConcealed, isGarrisoned } from './structures';
-import { mannedObservationM, mannedSpotting } from './worksTiers';
+import { garrisonConcealed, isGarrisoned, mannedObservationM } from './structures';
 import { groundVisionR } from './vision';
 import type { Unit } from './types';
 import type { V2 } from './vec';
@@ -91,7 +90,7 @@ export function observerOf(world: World, u: Unit): Observer {
     obs.z = b.z;
     obs.y = world.terrain.heightAt(b.x, b.z) + Math.min(b.h, BUILDING.perchEyeMaxM) + 1;
   } else {
-    // 3.0: occupants of a manned work observe farther (worksTiers.ts).
+    // 3.0: occupants of a manned work observe farther (structures.ts).
     obs.r = ground + (u.fortId !== null && isGarrisoned(u) ? mannedObservationM(world) : 0);
     obs.x = u.pos.x;
     obs.z = u.pos.z;
@@ -112,8 +111,8 @@ export function hasHighObserver(world: World, f: number, t: Unit): boolean {
   for (const o of world.spatial.query(t.pos.x, t.pos.z, TC.highObserverRange)) {
     if (o.owner !== f || o.hp <= 0 || o.routing) continue;
     const high = o.y - t.y >= TC.highGroundM;
-    // 3.0: a manned work spots for the artillery like high ground (worksTiers.ts).
-    const manned = o.fortId !== null && isGarrisoned(o) && mannedSpotting(world);
+    // 3.0: a manned work spots for the artillery like high ground.
+    const manned = o.fortId !== null && isGarrisoned(o);
     if (!high && !manned && o.cover !== 3) continue;
     const ob = observerOf(world, o);
     if (!high && !manned && !ob.perched) continue;

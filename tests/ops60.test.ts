@@ -3,7 +3,6 @@ import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { routeContract, AXES } from '../src/sim/sectorAxis';
 import { capacityOf } from '../src/sim/supplyLines';
-import { inOwnObstacle, standPoint } from '../src/sim/standPoint';
 import { longRouteSlopeDeg } from '../src/sim/march';
 import { type Match } from '../src/sim/sim';
 import type { Faction, Unit } from '../src/sim/types';
@@ -84,20 +83,6 @@ describe('compatibility review, items 2-11', () => {
     expect(c.route.length).toBeGreaterThanOrEqual(2);
     expect(dist(c.route[0], { x: 1600, z: 800 })).toBeLessThan(1);
     expect(dist(c.route[c.route.length - 1], { x: 2300, z: 800 })).toBeLessThan(45);
-  });
-
-  it('nobody is told to stand in its own wire or minefield (standPoint)', () => {
-    const { world } = field();
-    const [a] = blob(world, 0, { x: 1500, z: 800 }, 1);
-    const at = { x: 1560, z: 800 };
-    expect(inOwnObstacle(world, 0, at)).toBe(false);
-    world.forts.push({ id: world.newId(), owner: 0, kind: 'wire', pos: { ...at }, facing: 0, hp: 100, maxHp: 100, progress: 1, occupant: null, length: 60, start: { x: 1560, z: 770 }, end: { x: 1560, z: 830 } } as never);
-    world.tick += world.tickHz * 2;
-    expect([inOwnObstacle(world, 0, at), inOwnObstacle(world, 1, at), inOwnObstacle(world, 0, { x: 1600, z: 800 })]).toEqual([true, false, false]);
-    const sp = standPoint(world, a, at, { withinM: 60 });
-    expect(sp.point).not.toBeNull();
-    expect(inOwnObstacle(world, 0, sp.point!)).toBe(false);
-    expect(dist(sp.point!, at)).toBeLessThan(60);
   });
 
   it('the shared long-route grid of the tracked classes is the least any of them climbs, read from the unit table', () => {

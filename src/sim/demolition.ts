@@ -203,7 +203,7 @@ export function chargePoints(s: Pick<BridgeSite, 'x' | 'z' | 'angle' | 'length'>
 export function demolitionNeeds(world: World): Need[] {
   const l = ledger(world);
   return [...(states.get(world)?.charges ?? [])].filter(([, c]) => c.progress < 1)
-    .map(([i, c]) => ({ kind: 'demolition', owner: c.owner, targets: [{ id: i, pos: l.sites[i] }], want: 1, reachM: DEMOLITION.workerM, hands: c.hands, takesWorks: true }));
+    .map(([i, c]) => ({ kind: 'demolition', owner: c.owner, targets: [{ id: i, pos: l.sites[i] }], want: 1, reachM: DEMOLITION.workerM, hands: c.hands }));
 }
 
 /** Unit hook (engineerJobs.engineerDuty, next to the repair duty): the site's engineer walks to the span and lays the charges. */

@@ -149,8 +149,8 @@ export class EngineeringPanel {
       ...jobs.map((j) => h('div', { class: 'row' },
         h('span', { class: 'small', style: 'cursor:pointer', title: t('eng.jobGo'), onclick: () => this.ctx.renderer.orderMarker({ x: j.x, z: j.z }, '#d9c27a') },
           t('eng.jobRow', { kind: t(`eng.job.${j.kind}`), p: pct(j.progress), n: j.workers })),
-        // (command priority: the job's level, one click to the next; a drawn line's is set in the drawing panel)
-        ...(j.kind === 'drawn' ? [] : [h('button', { class: `btn dr-level lv-${j.level ?? 'normal'}`, title: t('prio.tip'), onclick: () => { this.ctx.issue({ type: 'setPriority', target: 'job', kind: j.kind, id: j.id, level: nextLevel(j.level) }); this.sig = ''; } }, t(`prio.${j.level ?? 'normal'}`))]))),
+        // (command priority: the job's level, one click to the next)
+        h('button', { class: `btn dr-level lv-${j.level ?? 'normal'}`, title: t('prio.tip'), onclick: () => { this.ctx.issue({ type: 'setPriority', target: 'job', kind: j.kind, id: j.id, level: nextLevel(j.level) }); this.sig = ''; } }, t(`prio.${j.level ?? 'normal'}`)))),
       h('div', { class: 'small' }, t('eng.idle')),
       ...(w.transport ? [h('div', { class: 'title small' }, t('eng.repair'))] : []),
       ...(w.transport && cuts.length === 0 ? [h('div', { class: 'small' }, t('eng.noCut'))] : []),

@@ -1,6 +1,5 @@
 // A player who orders at random, some of it impossible: every command must do the same in both cores.
 import type { Command } from '../src/sim/commands';
-import { DEFENCE_TEMPLATES } from '../src/sim/drawnOrders';
 import { LEVELS } from '../src/sim/orderPriority';
 import type { World } from '../src/sim/world';
 import type { V2 } from '../src/sim/vec';
@@ -25,14 +24,13 @@ export function player(seed: number): (w: World) => Command {
       () => ({ type: one(['setAuto', 'setAutoInvest', 'setAutoResearch', 'setAutoEngineering', 'setAutoCommand', 'setAutoAir', 'setAutoArtillery', 'setAutoFleet'] as const), on: yes(0.8) }),
       () => ({ type: 'setRaidGroups', n: yes() ? null : 2 }), () => ({ type: 'setSalvoGroups', n: yes() ? null : 1, arm: one(['salvo', 'missile', undefined] as const) }), () => ({ type: 'buyPlane', kind: one(['recon', 'attack', 'bomber'] as const) }),
       () => ({ type: 'flyRecon', at: yes() ? p : null }), () => ({ type: 'flyRaid', at: yes() ? p : null }), () => ({ type: 'flyStrike', at: yes(0.8) ? p : null }), () => ({ type: 'setLock', index: 1, locked: on }), () => ({ type: 'resetAlloc' }),
-      () => ({ type: 'setDirective', kind: one(['offensive', 'advance', 'defend', 'fortify', 'contract'] as const), ...(yes() ? { axis: p } : {}), ...(yes(0.3) ? { line: { a: p, b: near(p, 300) } } : {}), ...(yes(0.3) ? { force: on } : {}) }),
-      () => ({ type: 'cancelZone', zoneId: 1 }), () => ({ type: 'upgradeWork', fortId: w.forts.length ? one(w.forts).id : 1 }), () => ({ type: 'upgradeLine', fortId: w.forts.length ? one(w.forts).id : 1 }), () => ({ type: 'layMines', pos: p, facing: r() * 6 }),
+      () => ({ type: 'setDirective', kind: one(['offensive', 'advance', 'defend', 'contract'] as const), ...(yes() ? { axis: p } : {}), ...(yes(0.3) ? { force: on } : {}) }),
       ...Array.from({ length: 6 }, () => (): Command => ({ type: 'unitOrder', unitIds: some(), order: one(['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'face', 'resume'] as const), ...(yes(0.9) ? { pos: p } : {}), ...(yes(0.3) ? { queue: true } : {}) })),
       () => ({ type: 'focus', unitIds: some(), targetId: foe.length ? one(foe).id : 1 }), () => ({ type: 'holdRockets', unitIds: some('rocket'), on }), () => ({ type: 'holdTow', unitIds: some('gun'), on }),
       () => ({ type: 'research', upgradeId: one(Object.keys(w.data.rules.upgrades.items)) }), () => ({ type: 'cancelResearch' }), () => ({ type: 'buildRoad', a: p, b: near(p, 200) }), () => ({ type: 'repairRail', lineId: Math.floor(r() * 6) }),
       () => ({ type: 'extendRail', stationIdx: 0, to: Math.floor(r() * w.objectives.length) }),
-      () => ({ type: 'drawDefenceLine', points: [p, near(p, 200), near(p, 300)], template: one(DEFENCE_TEMPLATES), ...(yes(0.3) ? { flip: true } : {}), ...(yes() ? { unitIds: some('engineer') } : {}) }), () => ({ type: 'cancelDefenceLine', lineId: 1 }),
-      () => ({ type: 'assignLineEngineers', lineId: 1, unitIds: some('engineer') }), () => ({ type: 'drawAttackArrow', points: [near(p, 400), p], ...(yes() ? { unitIds: some() } : {}), level }), () => ({ type: 'cancelAttackArrow', taskId: 1 }),
+      () => ({ type: 'drawDefenceLine', points: [p, near(p, 200), near(p, 300)], ...(yes(0.3) ? { flip: true } : {}) }), () => ({ type: 'cancelDefenceLine', lineId: 1 }),
+      () => ({ type: 'drawAttackArrow', points: [near(p, 400), p], ...(yes() ? { unitIds: some() } : {}), level }), () => ({ type: 'cancelAttackArrow', taskId: 1 }),
       ...Array.from({ length: 3 }, () => (): Command => ({ type: 'groupTask', groupId: groups.length ? one(groups).id : 1, task: one(['hold', 'attack', 'reserve', 'withdraw', 'none'] as const), pos: p, level })),
       () => ({ type: 'setPriority', target: one(['arrow', 'line', 'barrage', 'job', 'unit'] as const), id: 1, level, kind: 'repair', unitIds: some() }), () => ({ type: 'orderBarrage', a: p, b: near(p, 100), halfW: 30, ...(yes() ? { rounds: 4 } : {}), ...(yes(0.3) ? { arm: 'salvo' as const } : {}) }),
       () => ({ type: 'cancelBarrage', missionId: 1 }), () => ({ type: 'prepareDemolition', site: 0, unitIds: some('engineer'), blow: on }), () => ({ type: 'blowBridge', site: 0 }), () => ({ type: 'cancelDemolition', site: 0 }), () => ({ type: 'buildPontoon', pos: p }), () => ({ type: 'cancelPontoon', fortId: 1 }),

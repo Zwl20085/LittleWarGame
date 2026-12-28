@@ -1,8 +1,7 @@
 import { DISPERSE, formationOf, type FormationRow } from './formationTable';
-import { STRUCT, isStructure } from './structures';
+import { isStructure } from './structures';
 import type { Fort, Unit } from './types';
 import { dist, type V2 } from './vec';
-import { onTrenchCell } from './navWorks';
 import { Ground } from './terrain';
 import type { World } from './world';
 
@@ -18,7 +17,7 @@ import type { World } from './world';
  * the caller's order: the front's depth rank, then id) keeps its slot if no placed slot is within the
  * larger of the two units' minGapM; else it tries lateralM steps to each side along the line, then
  * the same one echelon (echelonDepthM) further back, and so on; the last echelon is the reserve.
- * Manning posts (building rooms, trench bays) are kept as they are. Deterministic, O(n × tries),
+ * Manning posts (building rooms) are kept as they are. Deterministic, O(n × tries),
  * pure: returns a new map.
  */
 export interface DisperseEnv {
@@ -26,7 +25,7 @@ export interface DisperseEnv {
   free(p: V2, u: Unit, from: V2): boolean;
   /** Is `p` a manning post of a work for `u` (kept as is)? */
   isPost(p: V2, u: Unit): boolean;
-  /** May `u` keep its original slot `p` (default yes)? 5.1: a vehicle never parks on a trench band. */
+  /** May `u` keep its original slot `p` (default yes)? */
   keep?(p: V2, u: Unit): boolean;
   /**
    * The unit's slot from the previous pass: kept (when the new slot itself is taken) while it is clear
@@ -166,17 +165,8 @@ const WORKS_MARGIN_M = 80;
 /** A building's manning points lie within this of its centre (m). */
 const STRUCTURE_POST_M = 14;
 
-/** Distance from p to segment a-b. */
-function segDist(p: V2, a: V2, b: V2): number {
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  const l2 = dx * dx + dz * dz;
-  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
-  return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
-}
-
 /**
- * Is p a manning post for u: inside a house, at an own building's manning points, or in a trench bay?
+ * Is p a manning post for u: inside a house, or at an own building's manning points?
  * Vehicles man no works: a tank slot beside a pillbox is an ordinary slot.
  */
 function postTest(world: World, works: readonly Fort[]): (p: V2, u: Unit) => boolean {
@@ -188,8 +178,6 @@ function postTest(world: World, works: readonly Fort[]): (p: V2, u: Unit) => boo
     for (const w of works) {
       if (isStructure(w.kind)) {
         if (dist(p, w.pos) <= STRUCTURE_POST_M) return true;
-      } else if (w.kind === 'trench' && w.start && w.end) {
-        if (segDist(p, w.start, w.end) <= STRUCT.trenchSlotBackM + postM) return true;
       } else if (dist(p, w.pos) <= postM) return true;
     }
     return false;
@@ -198,23 +186,17 @@ function postTest(world: World, works: readonly Fort[]): (p: V2, u: Unit) => boo
 
 
 
-/** Open ground of the unit's own class, no house, same connected ground as `from`; vehicles off trench bands. */
+/** Open ground of the unit's own class, no house, same connected ground as `from`. */
 function standFree(world: World): DisperseEnv['free'] {
-  const keep = keepFree(world);
   return (p, u, from) => {
     const nav = world.navFor(u);
-    return nav.passableXZ(p.x, p.z) && world.terrain.buildingH(p.x, p.z) === 0 && nav.regionAt(p) === nav.regionAt(from) && keep(p, u);
+    return nav.passableXZ(p.x, p.z) && world.terrain.buildingH(p.x, p.z) === 0 && nav.regionAt(p) === nav.regionAt(from);
   };
 }
 
 /** Town ground: the gaps shrink to DISPERSE.townGapShare (the floor for units fighting in a town). */
 function townGap(world: World): NonNullable<DisperseEnv['gapMul']> {
   return (p) => (world.terrain.groundAt(p.x, p.z) === Ground.Town ? DISPERSE.townGapShare : 1);
-}
-
-/** A vehicle does not stand on a finished trench's band (navWorks.ts). */
-function keepFree(world: World): NonNullable<DisperseEnv['keep']> {
-  return (p, u) => u.def.kind !== 'vehicle' || !onTrenchCell(world.terrain, p);
 }
 
 /** What spreadPoint needs of a unit (a unit not yet spawned can pass id -1). */
@@ -234,7 +216,7 @@ const spreadScratch: Unit[] = [];
  * post (house, work) is returned as is. Deterministic; cost: one spatial query of the search reach.
  */
 export function spreadPoint(world: World, u: SpreadWho, p: V2, facing: number): V2 {
-  const env: DisperseEnv = { free: standFree(world), isPost: postTest(world, worksNear(world, u.owner, { 0: p })), keep: keepFree(world), gapMul: townGap(world) };
+  const env: DisperseEnv = { free: standFree(world), isPost: postTest(world, worksNear(world, u.owner, { 0: p })), gapMul: townGap(world) };
   if (env.isPost(p, u as Unit)) return p;
   const row = formationOf(u as Unit);
   const reach = DISPERSE.lateralTries * row.lateralM + (DISPERSE.echelons + RESERVE_EXTRA_ECHELONS) * row.echelonDepthM + SPREAD_SCAN_PAD_M;
@@ -246,10 +228,10 @@ export function spreadPoint(world: World, u: SpreadWho, p: V2, facing: number): 
     others.push(o);
     slots[o.id] = standPoint(o);
   }
-  if (others.length === 0 && (env.keep?.(p, u as Unit) ?? true)) return p;
+  if (others.length === 0) return p;
   // The others are fixed obstacles (posts first, kept as they are); then this unit is placed.
   const mine = { x: p.x, z: p.z };
-  const pinned: DisperseEnv = { free: env.free, isPost: (q) => q !== mine, keep: env.keep, gapMul: env.gapMul };
+  const pinned: DisperseEnv = { free: env.free, isPost: (q) => q !== mine, gapMul: env.gapMul };
   const me = u as Unit;
   return disperseSlots(pinned, [...others, me], { ...slots, [me.id]: mine }, facing)[me.id];
 }

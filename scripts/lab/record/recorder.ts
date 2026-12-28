@@ -6,7 +6,6 @@ import type { ArmorFacing } from '../../../src/sim/formulas';
 import { housedIn } from '../../../src/sim/shelter';
 import { hostileMask } from '../../../src/sim/spatial';
 import { garrisonCover, weaponOf } from '../../../src/sim/structures';
-import { trenchProtection } from '../../../src/sim/trenchSlots';
 import type { Projectile, Unit } from '../../../src/sim/types';
 import { dist, type V2 } from '../../../src/sim/vec';
 import type { WarTap } from '../../../src/sim/warTap';
@@ -26,8 +25,6 @@ export function placeOf(w: World, u: Unit): PlaceOf {
   if (garrisonCover(u) !== null || u.fixed) return 'pillbox';
   if (u.def.kind === 'vehicle') return 'open';
   if (housedIn(w, u) >= 0) return 'house';
-  if (u.worksFacing !== null || trenchProtection(u) !== null) return 'trench';
-  if (u.fortId !== null) return 'pit';
   return u.cover > 0 ? 'near' : 'open';
 }
 /** On the way to the rear: by order, by a reflex (groups/proposeSurvive.ts) or hurt. */

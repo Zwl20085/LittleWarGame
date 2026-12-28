@@ -1,7 +1,7 @@
 import type { Faction } from '../types';
 import type { V2 } from '../vec';
 
-/** A live attack axis of a side, as the engineers read it (pontoon.ts: crossings on it; breach.ts: obstacles in front of it). */
+/** A live attack axis of a side, as the engineers read it (pontoon.ts: crossings on it). */
 export interface LiveAxis { readonly id: number; readonly points: readonly V2[]; readonly force: readonly number[] }
 
 /** The attack axes under way: those of the battle groups' tasks (the player's arrows are among them). */

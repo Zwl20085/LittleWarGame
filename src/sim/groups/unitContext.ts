@@ -42,8 +42,6 @@ export interface Act6 {
   bound?: V2;
   /** The tank this gun has taken a place for (proposeFight `fight.tankGun`): it stays with that until the tank is gone from there, whoever else has him under fire by then. */
   gunFor?: number;
-  /** Where it last began to dig, or found no ground for it (proposeWork.ts). */
-  dugAt?: V2;
   /** Where the nearest enemy in reach of its area was when it last looked for a place to fire from (proposePlace.outOfReach). */
   lookedAt?: V2;
 }
