@@ -92,6 +92,9 @@ export const FORCE = {
   loseRatio: 1.0,
   /** The share of the batteries that fire for the main effort before a line that is not broken into gets one (x the template's main_share). */
   gunMass: 0.6,
+  /** Each battery of that mass, up to so many, lowers `minRatio` by this share of it. */
+  gunsEase: 0.1,
+  gunsEaseMost: 3,
   /** A pincer's held arm is sent again only when the scale on its ground is this many times better than when it was last held. */
   armStep: 1.15,
   /** A group that refits is fit again from this strength on (BattleGroup.strength). */
@@ -437,6 +440,9 @@ const toSeg = (p: V2, a: Area): number => {
 };
 const need = (o: Partial<Need> & Pick<Need, 'key' | 'kind' | 'area' | 'facing' | 'why'>): Need => ({ want: 0, floor: 0, level: 1, got: 0, groups: [], ...o });
 
+/** How many of `n` batteries mass for the main effort. */
+const gunMass = (n: number, reserve = 1): number => Math.round(n * Math.min(1, FORCE.gunMass / reserve));
+
 /** The complete table. `m` is read and written: it is the plan's memory between two computations. */
 /** THE CORRIDOR of a thrust (m, either side): as far as the thrust is long, `corridorM` at most, a weapon's reach at least. What stands in it is the price; what is sent goes in there. */
 export const corridorOf = (from: V2, to: V2): number => Math.max(FORCE.attackDepthM, Math.min(FORCE.corridorM, dist(from, to)));
@@ -444,7 +450,9 @@ export const corridorOf = (from: V2, to: V2): number => Math.max(FORCE.attackDep
 export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (the template scales how much superiority an effort wants and how much is kept back)
   const ratio = FORCE.ratio * (inp.style?.ratio ?? 1);
-  const minRatio = FORCE.minRatio * (inp.style?.ratio ?? 1);
+  // (THE BATTERIES THAT MASS FOR THE MAIN EFFORT ARE PART OF ITS WEIGHT: each of them takes something off the superiority asked for. Without it two
+  // equal sides waited for a superiority neither ever had)
+  const minRatio = FORCE.minRatio * (inp.style?.ratio ?? 1) * (1 - FORCE.gunsEase * Math.min(FORCE.gunsEaseMost, gunMass(inp.groups.filter((g) => g.owner === inp.owner && g.kind === 'artillery').length, inp.style?.reserve)));
   const reserveShare = FORCE.reserveShare * (inp.style?.reserve ?? 1);
   const tasks = new Map<number, GroupTask>();
   const why = new Map<number, string>();
@@ -2129,7 +2137,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       fireRows.push({ key: `hold:${id}`, level: n.level, by: by.id, ground, line: true, now: !!(s?.attacked ?? n.hot), soon: !!s?.threatened, formsIn: 0, area: place(ground) });
     }
   }
-  const dealt = dealGuns(guns, fireRows, { mass: Math.max(1, Math.round(guns.length * Math.min(1, FORCE.gunMass / (inp.style?.reserve ?? 1)))), had: (g) => (m.given[g.id]?.startsWith(`support:${g.id}:`) ? m.given[g.id].slice(`support:${g.id}:`.length) : undefined), called: (g) => m.called?.[g.id], inReach: inp.inReach ?? (() => 0), arrive: (g, a) => arrive(g, mid(a)), clear: inp.gunsWay });
+  const dealt = dealGuns(guns, fireRows, { mass: Math.max(1, gunMass(guns.length, inp.style?.reserve)), had: (g) => (m.given[g.id]?.startsWith(`support:${g.id}:`) ? m.given[g.id].slice(`support:${g.id}:`.length) : undefined), called: (g) => m.called?.[g.id], inReach: inp.inReach ?? (() => 0), arrive: (g, a) => arrive(g, mid(a)), clear: inp.gunsWay });
   m.called = Object.fromEntries([...dealt].filter(([, r]) => r.called).map(([id, r]) => [id, r.key]));
   m.dealtFor = lead?.key;
   const standing = (g: BattleGroup): Area => ({ a: { ...g.centre }, b: { ...g.centre }, depthM: 200 });

@@ -6,7 +6,7 @@ import { trucksAsked } from '../src/sim/convoy';
 import { GROUPS } from '../src/sim/groups/battleGroups';
 import { armyTarget, gunsFor, PRODUCTION6, surplus, targetArmy, withinBounds, type ArmyType } from '../src/sim/groups/groupProduction';
 import { applyCancelOrder, applyQueueUnit, applyResetProduction, applySetCap, applySetWeight, applyTogglePause } from '../src/sim/commands/production';
-import { thinkCity } from '../src/sim/cityai';
+import { answerMix, thinkCity } from '../src/sim/cityai';
 import { templateWeights } from '../src/sim/template';
 import { applyDrawn } from '../src/sim/commands/drawn';
 import { planStructures } from '../src/sim/fortplans';
@@ -41,7 +41,6 @@ describe('armyTarget', () => {
   it('batteries follow the tanks that stand, not the infantry and not the clock', () => {
     const perBattery = PRODUCTION6.armourPerBattery * est.armour.tank;
     expect(armyTarget(600, all(), 0).get('howitzer')).toBe(0);
-    expect(armyTarget(600, all(), est.armour.tank - 1).get('howitzer')).toBe(0);
     // (was a gun for each armour group: a battery of one gun is none, coordinator's review B; whole batteries, the first at half the tanks)
     expect(armyTarget(600, all(), perBattery / 2 - 1).get('howitzer')).toBe(0);
     expect(armyTarget(600, all(), perBattery / 2).get('howitzer')).toBe(est.artillery.howitzer);
@@ -460,6 +459,18 @@ describe('the scheduler builds toward it', () => {
     lookAround(world, f);
     thinkCity(world, f);
     expect(targetArmy(world, f).get('at_gun')!).toBeGreaterThan(before * 1.2);
+  });
+  it('the mix answers the enemy\'s: mortars against foot and guns, AT guns in proportion to his armour, within the bounds', () => {
+    const plain = data.rules.proposed_defaults.production_unit_weights;
+    const of = (armor: number, total: number): Record<string, number> => withinBounds(world, answerMix(plain, { armor, total }));
+    const [foot, usual, tanks, all] = [of(5, 100), of(12, 100), of(18, 100), of(80, 100)];
+    expect(foot.mortar).toBeGreaterThan(usual.mortar);
+    expect(usual.mortar).toBeGreaterThan(tanks.mortar);
+    expect(foot.at_gun).toBeLessThan(usual.at_gun);
+    expect(usual.at_gun).toBeLessThan(tanks.at_gun);
+    expect(all.at_gun).toBe(plain.at_gun * 2);
+    expect(of(0, 0)).toEqual(usual); // (nothing known: an ordinary army)
+    expect({ ...foot, mortar: 0, at_gun: 0 }).toEqual({ ...plain, mortar: 0, at_gun: 0 });
   });
 });
 

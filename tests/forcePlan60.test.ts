@@ -972,6 +972,13 @@ describe('the force plan: superiority', () => {
     expect(poor.main!.option.kind).toBe('single');
     expect(poor.main!.ratio[0]).toBeGreaterThanOrEqual(FORCE.minRatio);
   });
+  it('the batteries that mass for the main effort lower the superiority it asks for', () => {
+    const guns = (n: number): BattleGroup[] => Array.from({ length: n }, (_, i) => grp(80 + i, -900, 800 + 40 * i, { kind: 'artillery' }));
+    // the least force it goes with against 4 W, by the number of batteries
+    const least = (n: number): number => { for (let extra = 0; extra < 30; extra++) if (planForce(input([...line(7, 1, extra), ...guns(n)], st(), [single(1, 3, 4 * W)]), newPlanMemory()).main) return extra; return Infinity; };
+    expect(least(5)).toBeLessThan(least(0));
+    expect(least(20)).toBe(least(5)); // (three count at most)
+  });
   it('when both arms are through the ring is held by block tasks and the pocket is reduced', () => {
     const groups = line(7, 1, 34);
     const m = newPlanMemory();

@@ -31,13 +31,13 @@ import { ARM_KINDS, ARMS, salvosBuilt } from './salvoPlan';
 export const PRODUCTION6 = {
   /** Infantry groups for each armour group, armour groups for each battery. */
   infantryPerArmour: 2.5,
-  armourPerBattery: 2,
+  armourPerBattery: 1,
   /** The share of a slot of the establishment that is built up (not listed: all of it). Mortars: at two a group they alone would do most of the killing. */
   fill: { mortar: 0.6 } as Record<string, number>,
   /** A type not unlocked yet is part of the army from this long before its unlock (s). */
   aheadS: 240,
   /** Weight / default weight of the HQs and the presets, least and most (cityai.ts). */
-  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 1.5], howitzer: [0.5, 1.5], at_gun: [0.5, 2], aa_gun: [0.5, 2], engineer: [0.5, 2], light_tank: [0.5, 1.7], medium_tank: [0.5, 1.7], heavy_tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
+  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 2], howitzer: [0.5, 1.5], at_gun: [0.5, 2], aa_gun: [0.5, 2], engineer: [0.5, 2], light_tank: [0.5, 1.7], medium_tank: [0.5, 1.7], heavy_tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
   /** The convoys' need of trucks is taken as its mean over this time (s): one fight does not buy a park. */
   truckMeanS: 60,
 };
