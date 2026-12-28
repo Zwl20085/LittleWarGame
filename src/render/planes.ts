@@ -1,15 +1,19 @@
 import * as THREE from 'three';
 import { inTheAir, type Bomb, type Plane } from '../sim/air';
 import { AIR, PLANE_KINDS } from '../sim/airTable';
+import type { AirHeight } from './airHeight';
 import { hardwareSurface } from './hardwareSurface';
 import { tintedMaterial } from './instancing';
+import { drawPlaneGlyph } from './planeGlyph';
 import { attackGeometry, bombGeometry, bomberGeometry, reconGeometry } from './planeModels';
+import type { ScreenOverlay } from './screenOverlay';
+import { counterAlpha } from './units/lodTable';
 
 /**
  * 6.1 aircraft (sim/air.ts): a high-winged observation machine and a low-winged ground-attack one, their propellers, and the
  * bombs on their way down. A model looks along +x, y is up, and it is drawn larger than life like the trains: from the
  * height the battle is watched from a true wing would be a hyphen. Only what is in the air is drawn; on the ground they stand under
- * nets at the capital. Bank and pitch come from the flight itself (the change of heading and height).
+ * nets at the capital. How high: airHeight.ts. From afar each has a sign over it as the units have their counters (`draw`). Bank and pitch come from the flight itself (the change of heading and height).
  */
 const MAX = 40;
 const MAX_BOMBS = 160;
@@ -17,6 +21,9 @@ const SCALE = 1.75;
 
 /** The bomber's propellers (x, y, z). */
 const BOMBER_PROPS = [[4.75, -0.05, 3.9], [4.75, -0.05, -3.9], [4.75, 0.27, 7.8], [4.75, 0.27, -7.8]] as const;
+
+/** How long the sign of an aircraft is on the screen (px). */
+const SIGN_PX: Readonly<Record<Plane['kind'], number>> = { recon: 20, attack: 21, bomber: 27 };
 
 interface Pose { bank: number; pitch: number; heading: number; smoke: number }
 
@@ -34,10 +41,12 @@ export class PlaneView {
   private readonly e = new THREE.Euler();
   private readonly s = new THREE.Vector3();
   private readonly c = new THREE.Color();
+  private readonly at = { x: 0, y: 0 };
+  private readonly nose = { x: 0, y: 0 };
   /** Smoke of a machine that has been hit (effects.chimneySmoke). */
   onSmoke: ((x: number, y: number, z: number) => void) | null = null;
 
-  constructor(private readonly colorOf: (owner: number) => string) {
+  constructor(private readonly colorOf: (owner: number) => string, private readonly height: AirHeight) {
     this.group.name = 'planes';
     const mesh = (g: THREE.BufferGeometry, mat: THREE.Material, n: number, shadow: boolean): THREE.InstancedMesh => {
       const x = new THREE.InstancedMesh(g, mat, n);
@@ -64,7 +73,7 @@ export class PlaneView {
       const back = (1 - f) * AIR.rows.attack.speed * AIR.bombFallS;
       const g = this.groundY(b.x, b.z);
       this.e.set(0, -b.heading, -f * 1.2, 'YXZ');
-      this.p.set(b.x - Math.cos(b.heading) * back, g + (b.y - g) * (1 - f * f), b.z - Math.sin(b.heading) * back);
+      this.p.set(b.x - Math.cos(b.heading) * back, g + (this.height.drawn(b.y, g) - g) * (1 - f * f), b.z - Math.sin(b.heading) * back);
       this.bombs.setMatrixAt(bombs++, this.m.compose(this.p, this.q.setFromEuler(this.e), this.s.setScalar(SCALE)));
     }
     for (const p of planes) {
@@ -72,8 +81,8 @@ export class PlaneView {
       let o = this.poses.get(p.id);
       if (!o) this.poses.set(p.id, (o = { bank: 0, pitch: 0, heading: p.heading, smoke: 0 }));
       const x = p.px + (p.x - p.px) * alpha;
-      const y = p.py + (p.y - p.py) * alpha;
       const z = p.pz + (p.z - p.pz) * alpha;
+      const y = this.height.drawn(p.py + (p.y - p.py) * alpha, this.groundY(x, z));
       if (dt > 0) {
         const turn = Math.atan2(Math.sin(p.heading - o.heading), Math.cos(p.heading - o.heading));
         const ease = Math.min(1, dt * 2.2);
@@ -104,6 +113,25 @@ export class PlaneView {
     for (const k of PLANE_KINDS) this.flush(this.bodies[k], n[k]);
     this.flush(this.discs, discs);
     this.flush(this.bombs, bombs);
+  }
+
+  /** The signs, over the counters of the units; they fade out where those do, for by then the machines are large enough. */
+  draw(o: ScreenOverlay, planes: readonly Plane[], alpha: number, ppm: number, scale: number): void {
+    const k = counterAlpha(ppm, false);
+    if (k <= 0) return;
+    o.ctx.globalAlpha = k;
+    for (const p of planes) {
+      if (!inTheAir(p)) continue;
+      const x = p.px + (p.x - p.px) * alpha;
+      const z = p.pz + (p.z - p.pz) * alpha;
+      const y = this.height.drawn(p.py + (p.y - p.py) * alpha, this.groundY(x, z));
+      if (!o.project(x, y, z, this.at) || !o.onScreen(this.at)) continue;
+      if (!o.project(x + Math.cos(p.heading) * 10, y, z + Math.sin(p.heading) * 10, this.nose)) continue;
+      // (nearer, where the machine itself can be made out, above it and not on it)
+      const up = Math.max(0, ppm - 0.7) * 26;
+      drawPlaneGlyph(o.ctx, p.kind, this.at.x, this.at.y - up, SIGN_PX[p.kind] * scale, Math.atan2(this.nose.y - this.at.y, this.nose.x - this.at.x), this.colorOf(p.owner));
+    }
+    o.ctx.globalAlpha = 1;
   }
 
   groundY: (x: number, z: number) => number = () => 0;

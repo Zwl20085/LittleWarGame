@@ -146,6 +146,9 @@ export class FxRouter {
   private markMs = 0;
   private markArrived = false;
 
+  /** The height to draw what is up there (airHeight.ts): the aircraft are drawn lower from near by, and the fire at them follows. */
+  skyY: (x: number, y: number, z: number) => number = (_, y) => y;
+
   constructor(readonly heightAt: (x: number, z: number) => number, soft: boolean) {
     this.sys = new FxSystem(heightAt, soft);
     this.group = this.sys.group;
@@ -216,7 +219,7 @@ export class FxRouter {
       case 'muzzle': this.muzzle(e.pos.x, e.pos.y, e.pos.z, e.dir, e.big, e.weapon, seed); break;
       case 'tracer': this.tracer(e.from, e.to, e.weapon, e.hit, seed); break;
       case 'explosion': this.explosion(e.pos.x, e.pos.y, e.pos.z, e.radius, e.kind, seed, burstScale(e.radius, e.burst)); break;
-      case 'flak': this.fire('impact.flak', e.pos.x, e.pos.y, e.pos.z, 1, seed); break;
+      case 'flak': this.fire('impact.flak', e.pos.x, this.skyY(e.pos.x, e.pos.y, e.pos.z), e.pos.z, 1, seed); break;
       case 'ricochet':
         this.fire('impact.ricochet', e.pos.x, e.pos.y, e.pos.z, 1, seed);
         break;
@@ -253,7 +256,8 @@ export class FxRouter {
   private tracer(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, weapon: string, hit: boolean, seed: number): void {
     const look = tracerLook(weapon);
     const dx = b.x - a.x;
-    const dy = b.y - a.y;
+    const ay = this.skyY(a.x, a.y, a.z);
+    const dy = this.skyY(b.x, b.y, b.z) - ay;
     const dz = b.z - a.z;
     const dist = Math.hypot(dx, dy, dz);
     if (dist < 1) return;
@@ -261,7 +265,7 @@ export class FxRouter {
     const k = look.speed / dist;
     const now = this.tNow;
     rec.fill(0);
-    rec[REC.px] = a.x; rec[REC.py] = a.y; rec[REC.pz] = a.z; rec[REC.t0] = now;
+    rec[REC.px] = a.x; rec[REC.py] = ay; rec[REC.pz] = a.z; rec[REC.t0] = now;
     rec[REC.vx] = dx * k; rec[REC.vy] = dy * k; rec[REC.vz] = dz * k; rec[REC.life] = life;
     rec[REC.size0] = rec[REC.size1] = look.width;
     const c = look.color === 'mg' ? HOT.tracerMg : HOT.tracerRifle;
