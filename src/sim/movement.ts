@@ -1,4 +1,4 @@
-import { worksNear } from './worksNear';
+import { pontoonSpeedMul } from './pontoonDeck';
 import { supplyMoveMul, supplyMoveMulAs, noFuelStop } from './supplyState';
 import { COMBAT } from './config';
 import type { NavGrid } from './nav';
@@ -9,12 +9,10 @@ import type { Unit } from './types';
 import { pivotRate } from './armourFacing';
 import { clamp, DEG, dist, headingTo, turnToward, type V2, angleDiff } from './vec';
 import type { World } from './world';
-import { updateWorksCover } from './works';
-import { isStructure, updateStructureGarrison } from './structures';
+import { updateStructureGarrison } from './structures';
 import { queuedRoute, queueRoute } from './routeQueue';
 import { pocketExit } from './pocket';
 import { zocMul } from './zoc';
-import { mineSpeedMul } from './minefields';
 import { isMotorized } from './upgradestats';
 import { longRouteNav } from './march';
 import { columnMul, crossingState, onRoute } from './column';
@@ -22,7 +20,6 @@ import { fileRoute } from './files';
 import { deckDest, deckRoute, deckWalk, keepFooting, laneTick } from './deckLane';
 import { COLUMN, SEPARATION, formationOf } from './formationTable';
 import { Ground } from './terrain';
-import { offTrench } from './navWorks';
 import { contractFor } from './goalContract';
 import { failGoal, goalBlocked, goalRests, goalTick, pauseGoal, settleShort } from './goalState';
 import { GOAL, MOVE_CONTRACT_AB, type WaitCause } from './goalTable';
@@ -173,10 +170,9 @@ function orderPoint(world: World, u: Unit, dest: V2, force: boolean, opts: Stand
   return contractFor(world, u, dest, opts, byRail).point;
 }
 
-/** The 5.1 snaps after reachableDest (MOVE_CONTRACT_AB.stand off): out of houses, a vehicle off trench bands, a goal over a river onto the deck. */
+/** The 5.1 snaps after reachableDest (MOVE_CONTRACT_AB.stand off): out of houses, a goal over a river onto the deck. */
 function snaps51(world: World, u: Unit, dest: V2): V2 {
-  const free = world.terrain.freeNear(dest, 40);
-  return deckDest(world, u, u.def.kind === 'vehicle' ? offTrench(world, world.navFor(u), free) : free);
+  return deckDest(world, u, world.terrain.freeNear(dest, 40));
 }
 
 /** What keeps `u` from getting on right now (goalState.ts: how long that may last). */
@@ -327,7 +323,7 @@ export function speedOf(world: World, u: Unit, heading: number): number {
     // 3.0: riding its trucks = wheeled off road (transport.ts); 2.2 vehicle table when transport is off.
     // Slowed as a unit on foot is: pinned or suppressed (the strongest only; routing is not held back), cut off from supply (supplyState.ts).
     const status = u.routing ? 1 : u.moraleState === 'pinned' ? 0.25 : u.moraleState === 'suppressed' ? 0.7 : 1;
-    return motorSpeed(world) * rideSpeedShare(u) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * status * mineSpeedMul(world, u) * zocMul(world, u) * supplyMoveMulAs(world, u, tows(u));
+    return motorSpeed(world) * rideSpeedShare(u) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * status * pontoonSpeedMul(world, u) * zocMul(world, u) * supplyMoveMulAs(world, u, tows(u));
   }
   const veh = u.def.kind === 'vehicle';
   // Ground type and grade change slowly along a path: sample them every few ticks (perf).
@@ -347,9 +343,7 @@ export function speedOf(world: World, u: Unit, heading: number): number {
   s *= status;
   if (veh && u.hp < u.def.maxHp * 0.25) s *= COMBAT.lowHpVehicleSpeedMul;
   if (veh && u.primary !== null && u.ammo <= 0) s *= world.data.rules.supply.empty_vehicle_speed_multiplier;
-  // 3.0: minefields slow hostile vehicles; 5.2: a level-4 belt's wire slows foot too (minefields.ts, beltWorks.ts: rules belts).
-  s *= mineSpeedMul(world, u);
-  return s * zocMul(world, u) * supplyMoveMul(world, u); // 6.0 stage D: cut off = slower; a vehicle out of fuel stands (supplyState.ts)
+  return s * pontoonSpeedMul(world, u) * zocMul(world, u) * supplyMoveMul(world, u); // 6.0 stage D: cut off = slower; a vehicle out of fuel stands (supplyState.ts)
 }
 
 /**
@@ -640,8 +634,6 @@ const UNSTICK_AGAIN_S = 150;
 const SLIDE_ANGLES = [0, 0.52, 1.05, 1.57];
 /** Ticks between terrain speed samples per unit (0.25 s). */
 const TERRAIN_SAMPLE_TICKS = 5;
-/** Ticks between garrison (field-work occupancy) checks per unit. */
-const GARRISON_CHECK_TICKS = 5;
 /** Ticks between terrain-cover samples for a moving unit. */
 const COVER_CHECK_TICKS = 4;
 /** Stuck watchdog: seconds without 1 m of progress before a forced re-plan / dropping the order. */
@@ -745,14 +737,8 @@ export function updateHeight(world: World, u: Unit): void {
   // position; separation nudges happen after it is taken, so this comparison is exact).
   const moved = u.pos.x !== u.prev.x || u.pos.z !== u.prev.z || u.terrainMulAt < 0;
   if (moved) u.y = world.terrain.heightAt(u.pos.x, u.pos.z);
-  if (world.forts.length > 0) {
-    const dense = world.aliveUnits.length > 1000;
-    if (!dense || moved || (world.tick + u.id) % 4 === 0) updateWorksCover(world, u);
-    // Pillboxes / bunkers: enter / leave (structures.ts, staggered every 10th tick per unit).
-    updateStructureGarrison(world, u);
-    // Scanning every work for every squad each tick is O(units × works): stagger it.
-    if ((world.tick + u.id) % (dense ? 8 : GARRISON_CHECK_TICKS) === 0) updateGarrison(world, u);
-  }
+  // Pillboxes: enter / leave (structures.ts, staggered every 10th tick per unit).
+  if (world.forts.length > 0) updateStructureGarrison(world, u);
   // Terrain/building cover samples nine raster cells: refresh it a few times a second when moving
   // (a squad crosses a 2 m cell in ~0.7 s), or once a second when stopped.
   if (u.def.kind !== 'vehicle' && u.fortId === null && !u.fixed && (u.terrainMulAt < 0 || ((moved ? (world.tick + u.id) % (world.aliveUnits.length > 1000 ? 8 : COVER_CHECK_TICKS) === 0 : (world.tick + u.id) % 20 === 0)))) {
@@ -760,26 +746,3 @@ export function updateHeight(world: World, u: Unit): void {
   }
 }
 
-/** Infantry/crew standing in a finished friendly work occupy it (one squad); leaving frees it. */
-function updateGarrison(world: World, u: Unit): void {
-  if (u.def.kind === 'vehicle' || u.fixed) return;
-  if (u.fortId !== null) {
-    const f = world.fortById(u.fortId);
-    if (f && isStructure(f.kind)) return; // pillbox / bunker occupancy: structures.ts
-    if (!f || f.hp <= 0 || dist(f.pos, u.pos) > 7) {
-      if (f && f.occupant === u.id) f.occupant = null;
-      u.fortId = null;
-    }
-    return;
-  }
-  if (u.moving) return;
-  for (const f of worksNear(world, u.pos.x, u.pos.z)) {
-    if (f.hp <= 0 || f.progress < 1 || f.occupant !== null || isStructure(f.kind) || world.isHostile(u.owner, f.owner)) continue;
-    if (Math.abs(f.pos.x - u.pos.x) > 5 || Math.abs(f.pos.z - u.pos.z) > 5) continue;
-    if (dist(f.pos, u.pos) <= 5) {
-      f.occupant = u.id;
-      u.fortId = f.id;
-      return;
-    }
-  }
-}

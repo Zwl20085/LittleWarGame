@@ -1,9 +1,9 @@
 import { alertPost } from './alertSpread';
 import { arcHit, ARMOUR_FACING, ARMOUR_FACING_AB } from './armourFacing';
-import { placeFor } from './behaviorUtil';
+import { findCover, placeFor } from './behaviorUtil';
 import { moveTo, stop } from './movement';
 import { enemyDistance } from './frontai';
-import { coverNear, inOpen } from './tacticsCover';
+import { inOpen } from './tacticsCover';
 import { armoured, flankShot, hasAntiTank, type Sense } from './tacticsSense';
 import { TACTICS } from './tacticsTable';
 import { Ground } from './terrain';
@@ -39,7 +39,7 @@ export function avoidTank(world: World, u: Unit, sn: Sense, holdLine: boolean, i
     stop(u);
     return true;
   }
-  const c = coverNear(world, u, u.pos, TACTICS.coverReachM, tank.pos);
+  const c = findCover(world, u, u.pos, TACTICS.coverReachM, tank.pos);
   if (c && dist(c, tank.pos) > TACTICS.coverHereM) {
     moveTo(world, u, c);
     return true;

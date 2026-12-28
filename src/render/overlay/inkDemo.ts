@@ -4,19 +4,17 @@ import type { V2 } from '../../sim/vec';
 import type { World } from '../../sim/world';
 import type { FrontLines } from '../frontLines';
 import type { OpArrows } from '../opArrows';
-import type { OrderLines } from '../orderLines';
 import type { RouteInk, RouteSpec, RingSpec } from './routeInk';
 
 /**
  * Debug specimen sheet of the 5.0 map ink (`?inkdemo`, window.__inkDemo(x, z)): fixed synthetic
- * operations, zones, routes and a two-faction contact line laid out around (x, z), so
+ * operations, routes and a two-faction contact line laid out around (x, z), so
  * every ink type can be judged and timed on one page whatever the battle is doing. The real
  * inputs are replaced for the rest of the session (the overlays keep their per-frame zoom work).
  */
 
 export interface InkDemoParts {
   readonly opArrows: OpArrows;
-  readonly orderLines: OrderLines;
   readonly routeInk: RouteInk;
   readonly frontLines: FrontLines;
   readonly heightAt: (x: number, z: number) => number;
@@ -29,17 +27,16 @@ type Pt = V2;
 /** Offsets from the sheet centre, scaled by `k` (1 = the full ±900 m layout). */
 const at = (cx: number, cz: number, k: number) => (dx: number, dz: number): Pt => ({ x: cx + dx * k, z: cz + dz * k });
 
-/** The synthetic world: faction 0 (player) and faction 1, one of each ink type (operation arrows, fortified zones). */
+/** The synthetic world: faction 0 (player) and faction 1, one of each ink type (operation arrows). */
 function demoWorld(p: InkDemoParts, cx: number, cz: number, k: number): unknown {
   const o = at(cx, cz, k);
-  const zone = (id: number, a: Pt, b: Pt, cancelled: boolean): object => ({ id, a, b, createdAt: 0, cancelled });
   const plan = (kind: string, axis: Pt[], axis2?: Pt[]): object => ({ given: {}, op: { option: { id: 1, kind, entry: axis[0], axis: axis.slice(1), ...(axis2 ? { entry2: axis2[0], axis2: axis2.slice(1) } : {}) } } });
   return {
     terrain: { def: { towns: p.towns } },
     hqPos: (id: number) => (id === 0 ? o(-1400, 0) : o(1400, 0)),
     factions: [
-      { id: 0, color: p.colors[0] ?? '#3D78A8', alive: true, zones: [zone(1, o(-200, 420), o(200, 520), false), zone(2, o(-500, 420), o(-300, 440), true)], groups: { list: [] }, forcePlan: plan('envelop', [o(-700, 350), o(-150, 120), o(250, -40)], [o(-650, -300), o(-100, -260), o(250, -60)]) },
-      { id: 1, color: p.colors[1] ?? '#BA7D34', alive: true, zones: [], groups: { list: [] }, forcePlan: plan('attack', [o(650, -420), o(150, -200)]) },
+      { id: 0, color: p.colors[0] ?? '#3D78A8', alive: true, groups: { list: [] }, forcePlan: plan('envelop', [o(-700, 350), o(-150, 120), o(250, -40)], [o(-650, -300), o(-100, -260), o(250, -60)]) },
+      { id: 1, color: p.colors[1] ?? '#BA7D34', alive: true, groups: { list: [] }, forcePlan: plan('attack', [o(650, -420), o(150, -200)]) },
     ],
   };
 }
@@ -79,9 +76,6 @@ export function runInkDemo(p: InkDemoParts, cx: number, cz: number, k = 1): void
   const ops = p.opArrows;
   const opSync = ops.sync.bind(ops);
   ops.sync = (_w: World, _id: number, _spec: boolean, visible: boolean): void => opSync(w, 0, true, visible);
-  const ol = p.orderLines;
-  const olSync = ol.sync.bind(ol);
-  ol.sync = (_w: World, _id: number, _spec: boolean, visible: boolean, ppm: number): void => olSync(w, 0, false, visible, ppm);
   const { routes, rings } = demoRoutes(cx, cz, k);
   const ri = p.routeInk;
   const riSet = ri.set.bind(ri);

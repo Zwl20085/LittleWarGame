@@ -27,7 +27,7 @@ function installProbe() {
   add(tv.group.children[0], 'ground'); add(tv.water?.mesh, 'water'); add(tv.forests.group ?? tv.forests, 'vegetation (4.x)'); add(tv.scatter, 'scatter');
   add(tv.settlements.group, 'settlements (4.x)'); add(tv.vegetation?.group, 'vegetation'); add(tv.cover?.group, 'ground cover');
   for (const c of tv.group.children) if (!roots.has(c)) roots.set(c, 'ground (table/bridges)');
-  add(r.buildingArt?.group, 'buildings'); add(r.units.group, 'units'); add(r.effects.group, 'effects (scene)'); add(r.fieldWorks.group, 'field works');
+  add(r.buildingArt?.group, 'buildings'); add(r.units.group, 'units'); add(r.effects.group, 'effects (scene)');
   add(r.structureViews.group, 'structures'); add(r.extraViews.group, 'structures'); add(r.railField.group, 'rail'); add(r.objectiveMarkers.group, 'markers');
   add(fxp?.halfScene, 'fx translucent half-res'); add(fxp?.fullScene, 'fx translucent full-res'); add(r.ink, 'ink (native)');
   const postMat = new Map();

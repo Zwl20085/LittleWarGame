@@ -15,31 +15,27 @@ import { airRow, airSig } from './airPanel';
 import { fmtTime, h, PressGuard } from './dom';
 import { t } from './i18n';
 import { objectiveLabel } from './labels';
-import { ZonesSection } from './zones';
-import { TrenchLinesSection } from './trenchLines';
 
 /**
- * The supreme-HQ panel (left column): the HQ card with the directive in force and its palette, the fortified zones and
- * trench lines, and the opening briefing (the event log is in the wire on the right: ui/wirePanel.ts). The list of the battle
+ * The supreme-HQ panel (left column): the HQ card with the directive in force and its palette, and the opening briefing (the event log is in the wire on the right: ui/wirePanel.ts). The list of the battle
  * groups (ui/groupsPanel.ts) is mounted under the HQ card (`mount`).
  */
 
-/** The five directives: palette order, hotkey (input.ts DIRECTIVE_KEYS), glyph and the order colour they read as. */
+/** The four directives: palette order, hotkey (input.ts DIRECTIVE_KEYS), glyph and the order colour they read as. */
 export const DIRECTIVES: readonly { kind: DirectiveKind; key: string; glyph: string; tone: OrderKind }[] = [
   { kind: 'offensive', key: 'Z', glyph: '➤', tone: 'attack' },
   { kind: 'advance', key: 'X', glyph: '✥', tone: 'auto' },
   { kind: 'defend', key: 'C', glyph: '┳', tone: 'defend' },
-  { kind: 'fortify', key: 'V', glyph: '♜', tone: 'fortify' },
   { kind: 'contract', key: 'B', glyph: '↶', tone: 'fallBack' },
 ];
 export const DIRECTIVE_TONE = Object.fromEntries(DIRECTIVES.map((d) => [d.kind, d.tone])) as Record<DirectiveKind, OrderKind>;
-/** Directives that take an optional place after the button: an axis click, or (fortify) a dragged line. */
-const PLACED = new Set<DirectiveKind>(['offensive', 'defend', 'fortify']);
+/** Directives that take an optional place after the button: the main effort, the threatened place. */
+const PLACED = new Set<DirectiveKind>(['offensive', 'defend']);
 /** Game seconds the opening briefing stays up (unless dismissed or a directive is given). */
 const BRIEFING_S = 150;
 /** Game seconds the line about an enemy army on its way outlasts the last look that saw it march. */
 const ARRIVAL_KEEP_S = 12;
-/** Name of the settlement nearest `p` (for axis / line captions). */
+/** Name of the settlement nearest `p` (for the captions). */
 function placeNear(w: World, p: V2): string {
   let best = '';
   let bd = Infinity;
@@ -58,18 +54,12 @@ export class HqPanel {
   readonly guard: PressGuard;
   private cmdSig = '';
   private briefingDone = false;
-  /** Fortified-zone list on the supreme-HQ card (2.1). */
-  private readonly zones: ZonesSection;
-  /** Trench lines with their levels (5.2). */
-  private readonly lines: TrenchLinesSection;
   /** 3.0 HUD toggle 强制执行 / Force: directives are issued forced (compliance.ts): the plan begins the operation in the named direction whatever its ratio. */
   private forceOn = false;
 
   constructor(private readonly ctx: GameContext) {
     this.command = h('section', { class: 'hq-card orders panel paper-stack' });
     this.briefing = h('div', { class: 'briefing panel' });
-    this.zones = new ZonesSection(ctx);
-    this.lines = new TrenchLinesSection(ctx);
     this.el = h('aside', { class: 'left' }, this.command);
     this.guard = new PressGuard(this.el);
   }
@@ -86,12 +76,10 @@ export class HqPanel {
   relabel(): void {
     this.cmdSig = '';
     this.briefing.innerHTML = '';
-    this.zones.relabel();
-    this.lines.relabel();
   }
 
   /**
-   * Palette / hotkey: the directive is issued at once; offensive / defend / fortify then wait for an
+   * Palette / hotkey: the directive is issued at once; offensive / defend then wait for an
    * optional place on the map (the same key again, Esc or RMB ends the placing).
    */
   pickDirective(kind: DirectiveKind): void {
@@ -143,10 +131,10 @@ export class HqPanel {
     return this.come && { ...this.come.a, etaS: Math.max(0, this.come.a.etaS - (w.time - this.come.at)) };
   }
 
-  /** The input controller placed the directive's axis / line (the command is already issued). */
-  placed(kind: DirectiveKind, at: V2, line: boolean): void {
+  /** The input controller placed the directive's axis (the command is already issued). */
+  placed(kind: DirectiveKind, at: V2): void {
     const w = this.ctx.match.world;
-    this.ctx.toast(line ? t('dir.lineSet', { place: placeNear(w, at) }) : t('dir.axisSet', { dir: t(`dir.${kind}`), place: placeNear(w, at) }));
+    this.ctx.toast(t('dir.axisSet', { dir: t(`dir.${kind}`), place: placeNear(w, at) }));
   }
 
   /** Mode hint while a directive's place is being picked. */
@@ -165,18 +153,15 @@ export class HqPanel {
     if (this.guard.held) return;
     if (!hide) {
       this.renderCommand();
-      this.zones.refresh();
-      this.lines.refresh();
       this.renderBriefing();
     }
   }
 
-  /** Caption of the directive in force: its axis / line and when it was issued. */
+  /** Caption of the directive in force: its axis and when it was issued. */
   private directiveRow(w: World, d: Directive): HTMLElement {
     const tone = DIRECTIVE_TONE[d.kind];
-    const where = d.line ? t('dir.line', { place: placeNear(w, { x: (d.line.a.x + d.line.b.x) / 2, z: (d.line.a.z + d.line.b.z) / 2 }) })
-      : d.axis ? t(d.kind === 'offensive' ? 'dir.axis' : 'dir.threat', { place: placeNear(w, d.axis) }) : '';
-    const focus = d.line ? { x: (d.line.a.x + d.line.b.x) / 2, z: (d.line.a.z + d.line.b.z) / 2 } : d.axis;
+    const where = d.axis ? t(d.kind === 'offensive' ? 'dir.axis' : 'dir.threat', { place: placeNear(w, d.axis) }) : '';
+    const focus = d.axis;
     return h('button', {
       class: `hq-row dir-now k-${tone}`, title: focus ? t('hq.goto') : t(`dir.tip.${d.kind}`),
       onclick: () => { if (focus) this.ctx.renderer.rig.lookAt(focus.x, focus.z); },
@@ -285,8 +270,6 @@ export class HqPanel {
         }, h('span', { class: 'og', 'aria-hidden': 'true' }, o.glyph), h('span', { class: 'on' }, t(`dir.short.${o.kind}`)), h('kbd', {}, o.key)))),
       this.autoRow(w, f),
       h('div', { class: 'order-how' }, armed ? t(`dir.pick.${armed}`) : t('dir.how')),
-      this.zones.el,
-      this.lines.el,
     );
   }
 

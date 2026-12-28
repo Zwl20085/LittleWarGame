@@ -149,7 +149,7 @@ function validateLogistics(rules: Rules): void {
   }
 }
 
-/** rules.json `construction.defensive`: unique ids, positive HP / work, known units and weapons. */
+/** rules.json `construction.defensive`: unique ids, positive HP, known units and weapons. */
 function validateDefensive(d: DefensiveRules | undefined, units: Map<string, UnitDef>, weapons: Map<string, WeaponDef>): void {
   if (!d || !Array.isArray(d.structures)) throw new Error('rules.json: construction.defensive.structures is required');
   const seen = new Set<string>();
@@ -157,56 +157,21 @@ function validateDefensive(d: DefensiveRules | undefined, units: Map<string, Uni
     if (!STRUCTURE_IDS.includes(s.id)) throw new Error(`rules.json: unknown defensive structure "${s.id}"`);
     if (seen.has(s.id)) throw new Error(`rules.json: duplicate defensive structure "${s.id}"`);
     seen.add(s.id);
-    if (!(s.max_hp > 0) || !(s.work_seconds > 0)) throw new Error(`rules.json: ${s.id} needs max_hp > 0 and work_seconds > 0`);
-    if (s.cost_p < 0 || s.cost_m < 0) throw new Error(`rules.json: ${s.id} has a negative cost`);
+    if (!(s.max_hp > 0)) throw new Error(`rules.json: ${s.id} needs max_hp > 0`);
     if (!(s.capacity >= 1) || s.max_crews < 0 || s.max_crews > s.capacity) throw new Error(`rules.json: ${s.id} capacity / max_crews invalid`);
     if (s.weapon !== null && !weapons.has(s.weapon)) throw new Error(`rules.json: ${s.id} references unknown weapon "${s.weapon}"`);
     if (s.fire_mul && !(s.fire_mul.damage > 0 && s.fire_mul.range > 0 && (s.fire_mul.accuracy ?? 1) > 0)) throw new Error(`rules.json: ${s.id} fire_mul needs damage, range (and accuracy) > 0`);
     if (s.absorb_share !== undefined && !(s.absorb_share >= 0 && s.absorb_share <= 1)) throw new Error(`rules.json: ${s.id} absorb_share must be in [0, 1]`);
     for (const id of s.accepts) if (!units.has(id)) throw new Error(`rules.json: ${s.id} accepts unknown unit "${id}"`);
   }
-  validateTiers(d, seen);
-  validateBelts(d, weapons, units);
+  for (const id of STRUCTURE_IDS) if (!seen.has(id)) throw new Error(`rules.json: defensive structure "${id}" is missing`);
   const g = d.garrison;
-  if (!g || !(g.enter_radius_m > 0) || !(g.leave_radius_m >= g.enter_radius_m) || g.absorb_share < 0 || g.absorb_share > 1) {
+  if (!g || !(g.enter_radius_m > 0) || !(g.leave_radius_m >= g.enter_radius_m) || g.absorb_share < 0 || g.absorb_share > 1 || !(g.observation_bonus_m >= 0)) {
     throw new Error('rules.json: construction.defensive.garrison invalid');
   }
 }
 
-const STRUCTURE_IDS: readonly string[] = ['pillbox', 'bunker', 'fortress', 'at_emplacement', 'strongpoint', 'mg_nest', 'gun_casemate', 'mg_cupola', 'gun_fort'];
-
-/** rules.json `construction.defensive.belts` (5.2): levels with known built-in works and sane costs. */
-function validateBelts(d: DefensiveRules, weapons: ReadonlyMap<string, WeaponDef>, units: ReadonlyMap<string, UnitDef>): void {
-  for (const s of d.structures) {
-    if (s.integral && (!units.has(s.integral.crew_unit) || !weapons.has(s.integral.fires_as) || s.weapon === null)) throw new Error(`rules.json: ${s.id} integral needs a known crew_unit, fires_as and a weapon`);
-  }
-  const b = d.belts;
-  if (!b) return;
-  if (!Array.isArray(b.levels) || b.levels.length < 1 || !(b.per_m > 0)) throw new Error('rules.json: belts needs levels and per_m > 0');
-  const builtIn = (k: string): boolean => !!d.structures.find((s) => s.id === k)?.integral;
-  for (const [i, l] of b.levels.entries()) {
-    if (l.cost_p < 0 || l.cost_m < 0 || !(l.hp_mul > 0) || (i > 0 && !(l.work_seconds > 0))) throw new Error(`rules.json: belts.levels[${i}] invalid cost / work / hp_mul`);
-    for (const w of l.works) {
-      if (!builtIn(w.kind) || (w.replaces && !builtIn(w.replaces)) || !(w.every_m > 0)) throw new Error(`rules.json: belts.levels[${i}] names an unknown built-in work "${w.kind}"`);
-    }
-  }
-  if (b.ai.level_after_s.length < b.levels.length) throw new Error('rules.json: belts.ai.level_after_s needs one entry per level');
-  if (!(b.ai.budget_share >= 0 && b.ai.budget_share <= 1)) throw new Error('rules.json: belts.ai.budget_share must be in [0, 1]');
-}
-
-/** rules.json `construction.defensive.tiers` (3.0): upgrades between known kinds, a sane minefield. */
-function validateTiers(d: DefensiveRules, kinds: ReadonlySet<string>): void {
-  const t = d.tiers;
-  if (!t) return;
-  for (const u of t.upgrades ?? []) {
-    const known = (k: string): boolean => kinds.has(k) || k === 'trench';
-    if (!known(u.from) || !known(u.to)) throw new Error(`rules.json: tiers upgrade ${u.from} → ${u.to} names an unknown work`);
-    if (!(u.work_seconds > 0) || u.cost_p < 0 || u.cost_m < 0) throw new Error(`rules.json: tiers upgrade ${u.from} → ${u.to} invalid cost / work`);
-  }
-  const m = t.minefield;
-  if (!m || !(m.max_hp > 0) || !(m.charge_hp > 0) || !(m.length_m > 0) || !(m.depth_m > 0) || !(m.work_seconds > 0)) throw new Error('rules.json: tiers.minefield invalid');
-  if (!(m.vehicle_speed_mul > 0 && m.vehicle_speed_mul <= 1) || !(m.trigger_chance_per_second >= 0 && m.trigger_chance_per_second <= 1)) throw new Error('rules.json: tiers.minefield speed / chance out of range');
-}
+const STRUCTURE_IDS: readonly string[] = ['pillbox', 'strongpoint'];
 
 /** rules.json `capital_defence` (3.0). */
 function validateCapitalDefence(rules: Rules, units: Map<string, UnitDef>): void {

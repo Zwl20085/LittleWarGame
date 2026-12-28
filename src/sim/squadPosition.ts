@@ -3,12 +3,10 @@ import { inCircle, type Circle } from './captureHold';
 import { worthOf } from './protection';
 import { POSITION, REFLEX } from './squadTable';
 import { onCrest } from './squadState';
-import { inOpen, spotTaken } from './tacticsCover';
+import { spotTaken } from './tacticsCover';
 import { coverSpot } from './terrainai';
-import { trenchProtection, nearestTrenchSlot } from './trenchSlots';
 import type { Unit } from './types';
-import { angleDiff, dist, headingTo, type V2 } from './vec';
-import { WORKS } from './works';
+import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 
 /**
@@ -20,11 +18,7 @@ export interface Search { readonly anchor: V2; readonly leashM: number; readonly
 /** Share of rifle fire kept off at p against fire from `threat` (1 = all). `u` null: a place, else where `u` stands now. */
 export function coverWorth(world: World, u: Unit, p: V2, threat: V2, here: boolean): number {
   const crest = onCrest(world, p, headingTo(p, threat)) ? POSITION.crestWorth : 0;
-  if (here && !inOpen(world, u)) {
-    if (trenchProtection(u) !== null) return worthOf('trench');
-    if (u.worksFacing !== null) return Math.abs(angleDiff(u.worksFacing, headingTo(p, threat))) <= WORKS.frontArc ? worthOf('work') : 0;
-    if (u.fortId !== null) return worthOf('field');
-  }
+  if (here && u.fortId !== null) return worthOf('work');
   const light = world.terrain.coverAt(p.x, p.z) > 0 || shieldBuilding(world, p, threat) >= 0;
   return (light ? worthOf('light') : 0) + crest;
 }
@@ -48,12 +42,6 @@ export function scoreAt(world: World, u: Unit, p: V2, worth: number, s: Search):
 
 export function candidates(world: World, u: Unit, s: Search): { p: V2; worth: number }[] {
   const out: { p: V2; worth: number }[] = [];
-  const bay = nearestTrenchSlot(world, s.anchor.x, s.anchor.z, u.owner, s.leashM);
-  if (bay && Math.abs(angleDiff(bay.facing, headingTo(bay.pos, s.threat))) <= WORKS.frontArc) out.push({ p: bay.pos, worth: worthOf('trench') });
-  for (const f of world.forts) {
-    if (f.kind !== 'field_cover' || f.progress < 1 || f.hp <= 0 || (f.occupant !== null && f.occupant !== u.id) || world.isHostile(u.owner, f.owner)) continue;
-    if (dist(f.pos, s.anchor) <= s.leashM) out.push({ p: f.pos, worth: worthOf('field') });
-  }
   const spots: V2[] = [];
   const c = coverSpot(world, u, s.anchor, s.leashM, s.threat);
   if (c) spots.push({ x: c.x, z: c.z });

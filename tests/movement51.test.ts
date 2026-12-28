@@ -9,9 +9,7 @@ import { COLUMN, MARCH, FORMATION, formationOf } from '../src/sim/formationTable
 import { disperseSlots, spreadPoint, type DisperseEnv } from '../src/sim/formation';
 import { thinkConvoyTruck } from '../src/sim/convoy';
 import { thinkUnit } from '../src/sim/behavior';
-import { markTrench, onTrenchCell, syncTrenchNav } from '../src/sim/navWorks';
-import { newBay } from '../src/sim/fieldworks';
-import { DISPERSE, TRENCH_NAV } from '../src/sim/formationTable';
+import { DISPERSE } from '../src/sim/formationTable';
 import { createMatch } from '../src/sim/sim';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { longRouteNav, setMovePosture, isMarching } from '../src/sim/march';
@@ -172,7 +170,7 @@ describe('5.1 formation: per-kind spacing and echelons', () => {
     expect(openPairs).toBeGreaterThan(0);
   });
 
-  it('keeps manning posts (buildings, trench bays) where the works put them', () => {
+  it('keeps manning posts (buildings) where the works put them', () => {
     const units = [1, 2, 3].map((id) => fake(id, 'infantry', 'infantry'));
     const slots: Record<number, V2> = { 1: { x: 0, z: 0 }, 2: { x: 0, z: 3 }, 3: { x: 0, z: 6 } };
     const env: DisperseEnv = { free: () => true, isPost: (p) => p.z <= 3 };
@@ -300,74 +298,6 @@ describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out', () => {
     expect(world.terrain.buildingH(p.x, p.z)).toBe(0);
   });
 
-});
-
-/** Flat 2 km square, a road along z = 1080 and a trench line along x = 1000 broken at the road. */
-function trenchMap(): MapDef {
-  return { ...roadMap(), id: 'test-trench', roads: [[{ x: 0, z: 1080 }, { x: 2000, z: 1080 }]] };
-}
-
-describe('5.1 trenches on the vehicle nav grids', () => {
-  const rules = scaleRules(data.rules, GAME_SCALE);
-  const a = { x: 940, z: 1000 };
-  const b = { x: 1060, z: 1000 };
-  const crossesBand = (t: Terrain, pts: readonly V2[]): boolean => {
-    let prev = a;
-    for (const q of pts) {
-      const n = Math.max(1, Math.ceil(dist(prev, q) / 2));
-      for (let k = 1; k <= n; k++) if (onTrenchCell(t, { x: prev.x + ((q.x - prev.x) * k) / n, z: prev.z + ((q.z - prev.z) * k) / n })) return true;
-      prev = q;
-    }
-    return false;
-  };
-
-  it('a truck goes round through the road gap 80 m away; a tank may cross', () => {
-    const t = new Terrain(trenchMap());
-    markTrench(t, { x: 1000, z: 500 }, { x: 1000, z: 1062 }, 1);
-    markTrench(t, { x: 1000, z: 1098 }, { x: 1000, z: 1600 }, 1);
-    expect(onTrenchCell(t, { x: 1000, z: 1080 })).toBe(false);
-    const truck = new NavGrid(t, { vehicle: true, maxSlopeDeg: 22, ...navCostFns(rules, true, true), trenchCost: TRENCH_NAV.wheeledCost });
-    const r = truck.findPath(a, b, 30000);
-    expect(r.ok && !r.bestEffort).toBe(true);
-    if (!r.ok) return;
-    expect(crossesBand(t, r.points)).toBe(false);
-    expect(r.points.some((q) => Math.abs(q.z - 1080) < 20)).toBe(true);
-    const tank = new NavGrid(t, { vehicle: true, maxSlopeDeg: 22, ...navCostFns(rules, true), trenchCost: TRENCH_NAV.trackedCost });
-    const rt = tank.findPath(a, b, 30000);
-    expect(rt.ok && crossesBand(t, rt.points)).toBe(true);
-  });
-
-  it('a bay finished / destroyed in a match updates the grids through the terrain refresh; trucks do not park on it', () => {
-    const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: GAME_SCALE });
-    const w = match.world;
-    const truckDef = { def: data.units.get('supply_truck')! } as Unit;
-    const footDef = { def: data.units.get('infantry')! } as Unit;
-    const truckNav = w.navFor(truckDef);
-    const footNav = w.navFor(footDef);
-    // An open, flat, off-road spot near faction 0's exit.
-    const c = truckNav.nearestPassable(w.cityOf(0).exit, 60)!;
-    let p = c;
-    for (let k = 0; k < 400; k++) {
-      // (on a node of the 8 m grid: the bay is narrower than a cell, and the cost is read at the node)
-      const q = { x: Math.round((c.x + ((k * 37) % 400) - 200) / 8) * 8, z: Math.round((c.z + ((k * 53) % 400) - 200) / 8) * 8 };
-      if (truckNav.passable(q) && w.terrain.groundAt(q.x, q.z) === Ground.Open && w.terrain.buildingH(q.x, q.z) === 0) { p = q; break; }
-    }
-    const cost = (g: NavGrid): number => (g as unknown as { cost: Float32Array }).cost[Math.round(p.z / 8) * g.nx + Math.round(p.x / 8)];
-    const truck0 = cost(truckNav);
-    const foot0 = cost(footNav);
-    const bay = newBay(w, 0, { x: p.x, z: p.z - 12 }, { x: p.x, z: p.z + 12 }, 0, 1);
-    w.forts.push(bay);
-    syncTrenchNav(w);
-    expect(cost(truckNav)).toBeCloseTo(truck0 * TRENCH_NAV.wheeledCost, 4);
-    expect(cost(footNav)).toBe(foot0);
-    const u = w.spawnUnit(0, 'supply_truck', truckNav.nearestPassable({ x: p.x - 80, z: p.z }, 40)!);
-    moveTo(w, u, p, true);
-    expect(u.dest && onTrenchCell(w.terrain, u.dest)).toBe(false);
-    bay.hp = 0;
-    w.tick += Math.ceil(TRENCH_NAV.syncSeconds * w.tickHz);
-    syncTrenchNav(w);
-    expect(cost(truckNav)).toBe(truck0);
-  });
 });
 
 /** Value at quantile q of a sample. */

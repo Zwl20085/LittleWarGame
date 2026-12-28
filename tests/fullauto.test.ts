@@ -149,7 +149,7 @@ describe('3.0.1 full auto: a hands-off player', () => {
     expect(autoCommandActive(w, f)).toBe(true);
     expect(f.directive.manual).toBe(false);
     // A manual advance hands it back at once; the toggle does too.
-    run(m, 2, [{ at: Math.round(w.time), cmd: { type: 'setDirective', kind: 'fortify' } }]);
+    run(m, 2, [{ at: Math.round(w.time), cmd: { type: 'setDirective', kind: 'defend' } }]);
     expect(autoCommandActive(w, f)).toBe(false);
     run(m, 1, [{ at: Math.round(w.time), cmd: { type: 'setDirective', kind: 'advance' } }]);
     expect(autoCommandActive(w, f)).toBe(true);

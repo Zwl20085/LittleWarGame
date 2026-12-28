@@ -1,13 +1,12 @@
 import { boundBack, routPoint } from './tacticsFallback';
-import { placeFor } from './behaviorUtil';
+import { findCover, placeFor } from './behaviorUtil';
 import { moveTo } from './movement';
 import { coverWorth } from './squadPosition';
 import { hostileMask } from './spatial';
-import { claimSpot, coverNear, inOpen, spotTaken } from './tacticsCover';
+import { claimSpot, inOpen, spotTaken } from './tacticsCover';
 import { sense, underFire } from './tacticsSense';
 import { burstsNear } from './tacticsFire';
 import { TACTICS } from './tacticsTable';
-import { trenchProtection } from './trenchSlots';
 import { garrisonCover } from './structures';
 import type { Unit } from './types';
 import { angleDiff, dist, headingTo, type V2 } from './vec';
@@ -20,7 +19,7 @@ import type { World } from './world';
  *   1 to the nearest place within reach that hides or covers it (away from the enemy, never toward him);
  *   2 nothing within reach: straight away from the enemy until it is out of his reach;
  *   3 not shot at any more: to the rally point (tacticsFallback.routPoint), as before.
- * It does NOT stay in the trench or pit it broke in: a squad left lying there rallied on the spot and the place was
+ * It does NOT stay in the place it broke in: a squad left lying there rallied on the spot and the place was
  * held again (infantry-v-fortified: 8 of 48 taken with it, 25 without).
  * It is still broken all the way: no shot fired, no order taken. It is out of the fight and has lost its ground: it
  * holds, denies and stops nothing, rests for long if it was driven off a place it held, and lays
@@ -60,7 +59,7 @@ export const ROUT = {
   awayM: 70,
   /** A rallied squad that was driven off the ground it held sorts itself out at its rally point this long before it goes back into the fight; one that broke going forward goes on with the next wave. */
   lostGroundS: 60,
-  /** It surrenders to steady enemy foot this near; in a trench, a house or a pit; and this near when he stands across its way out (within cutDeg of it). */
+  /** It surrenders to steady enemy foot this near; in a house or a pillbox; and this near when he stands across its way out (within cutDeg of it). */
   overrunM: 12,
   workM: 20,
   cutM: 40,
@@ -128,7 +127,7 @@ function hidingPlace(world: World, u: Unit, threat: V2, eyes: readonly Unit[], n
     bs = v;
     best = { x: p.x, z: p.z };
   };
-  const c = coverNear(world, u, u.pos, ROUT.reachM, threat);
+  const c = findCover(world, u, u.pos, ROUT.reachM, threat);
   if (c) look(c, Math.max(0.3, coverWorth(world, u, c, threat, false)));
   for (const r of ROUT.rings) for (let i = 0; i < ROUT.bearings; i++) {
     const a = from + ((i / (ROUT.bearings - 1)) * 2 - 1) * (ROUT.halfDeg * Math.PI) / 180;
@@ -174,7 +173,7 @@ export const yields = (u: Unit): boolean => ROUT_AB.on && u.routing && u.def.kin
 
 /** The steady enemy foot unit a broken squad surrenders to; null: none is near enough, it runs. */
 export function captorOf(world: World, u: Unit): Unit | null {
-  const inWork = trenchProtection(u) !== null || garrisonCover(u) !== null || !inOpen(world, u);
+  const inWork = garrisonCover(u) !== null || !inOpen(world, u);
   const out = headingTo(u.pos, routPoint(world, u, world.hqPos(u.owner)));
   let best: Unit | null = null;
   let bd = Infinity;

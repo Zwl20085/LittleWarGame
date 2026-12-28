@@ -30,14 +30,8 @@ export function goalLost(u: Unit, p: V2, nearM = 25): boolean {
   return g.state === 'unreachable' || (g.state === 'blocked' && (g.reason === 'route' || g.reason === 'stuck'));
 }
 
-/** Look for a nearby covered cell (town/forest/free fort) within r metres. */
+/** Look for a nearby covered cell (town, forest, wall, crest) within r metres. */
 export function findCover(world: World, u: Unit, around: V2, r: number, faceFrom: V2): V2 | null {
-  for (const f of world.forts) {
-    if (f.progress < 1 || f.hp <= 0 || f.kind !== 'field_cover') continue;
-    if (f.occupant !== null && f.occupant !== u.id) continue;
-    if (world.isHostile(u.owner, f.owner)) continue;
-    if (dist(f.pos, around) < r) return f.pos;
-  }
   // Holding a point (faceFrom = the point itself): face the known threat instead.
   const from = dist(faceFrom, around) < 5 ? threatCentre(world, u.owner, around, 400) ?? faceFrom : faceFrom;
   // Buildings (lee wall = garrison), crests, town/forest ground: terrainai.coverSpot (§7.1).
