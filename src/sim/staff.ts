@@ -25,6 +25,7 @@ import type { Bridge, Terrain } from './terrain';
 import { mirrorRide } from './transportsnap';
 import { aboard } from './rail';
 import type { RailLine, TransportState } from './transportstate';
+import type { MapDef } from './mapdef';
 import type { Behavior, EconBuilding, Faction, Fort, FortKind, LogEntry, MatchConfig, Objective, Unit } from './types';
 import { refit } from './upgradestats';
 import type { V2 } from './vec';
@@ -71,7 +72,7 @@ export interface StaffAsk {
   readonly econ: EconBuilding[];
   readonly dumps: readonly Dump[];
   readonly planes: Plane[];
-  readonly factions: readonly Partial<Faction>[];
+  readonly factions: readonly FactionRow[];
   /** The side's own: its register, orders and what it knows. */
   readonly own: Pick<Faction, 'groups' | 'directive' | 'stance' | 'salvo'>;
   readonly sectors: readonly (readonly [number, SectorBoard | undefined])[];
@@ -156,11 +157,23 @@ export function takeStaff(world: World, f: Faction): StaffAnswer | null {
  * its own waits for it before he steps on. `needs`: the sides that order at that tick (command6.commandWait).
  */
 export function staffWait(world: World, needs: (side: number) => boolean): Promise<void> | null {
+  if (!staffMissing(world, needs)) return null;
+  const o = offices.get(world)!;
+  return new Promise((resolve) => { o.wake = () => { if (staffMissing(world, needs)) return; o.wake = null; resolve(); }; });
+}
+
+/** Is an answer missing that one of these sides needs? */
+export function staffMissing(world: World, needs: (side: number) => boolean): boolean {
   const o = offices.get(world);
-  if (!o) return null;
-  const missing = (): boolean => { for (const [side, job] of o.open) if (!job.answer && world.factions[side]?.alive && needs(side)) return true; return false; };
-  if (!missing()) return null;
-  return new Promise((resolve) => { o.wake = () => { if (missing()) return; o.wake = null; resolve(); }; });
+  if (!o) return false;
+  for (const [side, job] of o.open) if (!job.answer && world.factions[side]?.alive && needs(side)) return true;
+  return false;
+}
+
+/** What has been asked and is neither answered nor waited for (`waits`): the judgement has failed. The side goes without. */
+export function dropAsks(world: World, waits: (side: number) => boolean): void {
+  const o = offices.get(world);
+  if (o) for (const [side, job] of o.open) if (!job.answer && !waits(side)) o.open.delete(side);
 }
 
 function packUnits(world: World, own: number): { units: Float64Array; ways: [number, V2[]][] } {
@@ -201,7 +214,8 @@ function packForts(world: World): StaffAsk['forts'] {
 }
 
 /** What everybody may know of a side, and what the judgement of any side reads of it. */
-const factionRow = (f: Faction): Partial<Faction> => ({
+type FactionRow = Pick<Faction, 'id' | 'isPlayer' | 'cityIdx' | 'template' | 'difficulty' | 'alive' | 'popPresent' | 'autoCommand' | 'besieged' | 'raidGroups' | 'upgrades' | 'trucksUnderFire'>;
+const factionRow = (f: Faction): FactionRow => ({
   id: f.id, isPlayer: f.isPlayer, cityIdx: f.cityIdx, template: f.template, difficulty: f.difficulty,
   alive: f.alive, popPresent: f.popPresent, autoCommand: f.autoCommand, besieged: f.besieged, raidGroups: f.raidGroups, upgrades: f.upgrades, trucksUnderFire: f.trucksUnderFire,
 });
@@ -286,10 +300,13 @@ function replace<T>(list: T[], by: readonly T[]): void {
 export class StaffCopy {
   readonly world: World;
   private readonly ownGround: boolean;
+  /** Whose ground this is, where it is not the copy's own. */
+  private readonly shared: Terrain | null;
 
   /** `of`: over the ground of that world (the same thread); else a ground of its own, made from the config. */
-  constructor(data: GameData, config: MatchConfig, of?: World) {
+  constructor(data: GameData, config: MatchConfig, of?: World, map?: MapDef) {
     this.ownGround = !of;
+    this.shared = of?.terrain ?? null;
     if (of) {
       // (the same cells through another object: grids, fields and all that is kept by terrain are the copy's own)
       const terrain = Object.create(of.terrain) as Terrain;
@@ -306,7 +323,7 @@ export class StaffCopy {
       copyTrenchMask(terrain, trenchMask(of.terrain));
       w.frontInfo = [...of.frontInfo];
     } else {
-      this.world = new World(data, config);
+      this.world = new World(data, config, map && { map });
       ledger(this.world); // (the bridge sites are those of the map as it was made)
     }
   }
@@ -327,8 +344,10 @@ export class StaffCopy {
   apply(ask: StaffAsk): void {
     const w = this.world;
     w.tick = ask.tick;
+    // (the cells are the same ones; the counters of their changes are numbers, and each object has its own: core/ copies the object)
+    if (this.shared) { w.terrain.surfaceRev = this.shared.surfaceRev; w.terrain.bridgesRev = this.shared.bridgesRev; }
     for (const row of ask.factions) {
-      const f = w.factions[row.id!];
+      const f = w.factions[row.id];
       if (f) Object.assign(f, row, { groups: undefined, forcePlan: undefined });
       else w.factions.push({ ...row, command: {}, upgrades: { owned: 0 } } as unknown as Faction);
     }
@@ -490,4 +509,4 @@ export function deskThere(worker: Worker, world: World, onFail: (message: string
 }
 
 /** The copy in the thread (staff.worker.ts): made from the config as the match itself is. */
-export const openCopy = (base: GameData, config: MatchConfig): StaffCopy => new StaffCopy(matchData(base, config), config);
+export const openCopy = (base: GameData, config: MatchConfig, map?: MapDef): StaffCopy => new StaffCopy(matchData(base, config), config, undefined, map);

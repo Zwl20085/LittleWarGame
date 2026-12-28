@@ -23,7 +23,7 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
     return no ? fail(no) : OK;
   }
   if (c.at === null) {
-    f.air = { ...f.air, [c.type === 'flyRecon' ? 'recon' : c.type === 'flyRaid' ? 'raid' : 'strike']: null };
+    f.air = c.type === 'flyRecon' ? { ...f.air, recon: null } : c.type === 'flyRaid' ? { ...f.air, raid: null } : { ...f.air, strike: null };
     return OK;
   }
   if (!c.at || !Number.isFinite(c.at.x) || !Number.isFinite(c.at.z) || !w.terrain.inBounds(c.at.x, c.at.z)) return fail('OUT_OF_BOUNDS');
@@ -53,7 +53,7 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
   const p = mine.find((x) => x.state === 'ready');
   const on = p ? null : mine.find((x) => x.state === 'out' && !x.ordered);
   if (p) sendPlane(p, at, null, true);
-  else if (on) { on.aim = at; on.targetId = null; on.ordered = true; }
+  else if (on) { on.aim = at; on.targetId = null; on.dump = null; on.ordered = true; }
   else f.air = { ...f.air, strike: at };
   return OK;
 }

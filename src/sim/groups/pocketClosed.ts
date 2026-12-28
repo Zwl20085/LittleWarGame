@@ -134,9 +134,9 @@ export function pocketWays(inp: PocketInput): PocketAnswer {
       const gate = cellPos(g, r);
       const to = goals[outside.src[r]];
       const near = inside.filter((e) => cellOf(g, e.pos) === sources[f.src[r]]).map((e) => e.id);
-      const s = inp.march ? inp.march(near, gate, to.pos) : undefined;
-      if (s !== null) found.push({
-        gate, ...across(ring, gate), goal: { ...to.pos }, capital: !!to.capital, routeM: f.cost[r] + outside.cost[r], ...(s !== undefined ? { marchS: s } : {}),
+      const s = inp.march ? inp.march(near, gate, to.pos) : null;
+      if (s !== null || !inp.march) found.push({
+        gate, ...across(ring, gate), goal: { ...to.pos }, capital: !!to.capital, routeM: f.cost[r] + outside.cost[r], ...(s !== null ? { marchS: s } : {}),
         heldBy: holders ? heldOn([...back(r, f.parent), ...back(r, outside.parent)]) : [],
       });
       disc(shut, gate, POCKET_CLOSED.gateHalfM);

@@ -82,7 +82,7 @@ vBurnP = vec3(bc * position.x - bs * position.z, position.y, bs * position.x + b
 `;
 
 /** Cheap 3D value noise for the wreck burn pattern. */
-const NOISE_GLSL = `
+export const NOISE_GLSL = `
 float wHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float wNoise(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -104,6 +104,22 @@ if (vTrack < 0.5) {
   float rust = smoothstep(0.35, 0.75, n2) * vRust;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.085, 0.035) * (0.55 + bl * 2.2), rust * 0.75);
   diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - vRust) * smoothstep(0.45, 0.85, 1.0 - n2);
+}`;
+
+/**
+ * Paint of live vehicles and guns: the baked albedo is one drab tone, so the hull read as one brown lump. Two tones in broad blotches
+ * (fixed to the model, a turret takes its own along), and more light and dark in what is baked. Rubber, steel and glass are too dark for it.
+ */
+export const PAINT_VARYING = 'varying vec3 vPaintP;';
+export const PAINT_VERTEX = 'vPaintP = position;';
+export const PAINT_GLSL = `
+if (vTrack < 0.5) {
+  float pl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  // (not the map table's paper either)
+  float paintK = smoothstep(0.035, 0.09, pl) * (1.0 - smoothstep(0.34, 0.46, pl));
+  float blot = smoothstep(0.46, 0.54, wNoise(vPaintP * 0.95) * 0.75 + wNoise(vPaintP * 2.7 + 9.0) * 0.25);
+  vec3 tone = mix(vec3(1.34, 1.2, 0.88), vec3(0.68, 0.86, 0.57), blot);
+  diffuseColor.rgb *= mix(vec3(0.8), tone * mix(0.85, 1.3, smoothstep(0.05, 0.22, pl)), paintK);
 }`;
 
 /** Upgrade parts whose bit is not in the instance's mask (iArt0.w) collapse to a point. */
@@ -209,7 +225,7 @@ attribute vec3 iTint;
 varying float vTintK;
 varying vec3 vFaction;
 varying float vTrack;
-${wreck ? BURN_VARYINGS : ''}
+${wreck ? BURN_VARYINGS : PAINT_VARYING}
 `}`)
     .replace('#include <begin_vertex>', `vec3 transformed = vec3(position);
 { vec3 nn = vec3(0.0, 1.0, 0.0); articulate(transformed, nn); }`);
@@ -222,14 +238,14 @@ vTrack = aPart > 2.5 && aPart < 3.5 ? 1.0 : 0.0;
 ${wreck ? '' : `vMapUv.y += vTrack * (position.z > 0.0 ? iArt1.y : iArt1.x) * uRigB.y;`}
 vTintK = ${wreck ? '0.0' : 'aTint'};
 vFaction = ${wreck ? 'vec3(0.0)' : 'iTint'};
-${wreck ? BURN_VERTEX : ''}`);
+${wreck ? BURN_VERTEX : PAINT_VERTEX}`);
 }
 
 function patchFragment(shader: THREE.WebGLProgramParametersWithUniforms, wreck: boolean): void {
   if (!wreck) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', () => LIFT_GLSL);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
-${wreck ? BURN_VARYINGS + NOISE_GLSL : LIFT_UNIFORM}
+${wreck ? BURN_VARYINGS : `${PAINT_VARYING}\n${LIFT_UNIFORM}`}${NOISE_GLSL}
 uniform sampler2D trackMap;
 varying float vTintK;
 varying vec3 vFaction;
@@ -238,7 +254,7 @@ varying float vTrack;`)
 vec4 texel = vTrack > 0.5 ? texture2D(trackMap, vMapUv) : texture2D(map, vMapUv);
 ${wreck ? 'texel.rgb *= vTrack > 0.5 ? 0.4 : 1.0;' : ''}
 diffuseColor *= texel;
-${wreck ? BURN_GLSL : ''}
+${wreck ? BURN_GLSL : PAINT_GLSL}
 float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
 vec3 painted = vFaction * (lum * 1.5 + 0.03);
 float body = ${BODY_TINT.toFixed(2)} * (1.0 - vTrack) * step(0.001, dot(vFaction, vec3(1.0)));

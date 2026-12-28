@@ -21,6 +21,7 @@ const ROWS: Readonly<Record<string, IndirectRow>> = {
   // Ships and the guns of the ports (naval/navalFire.ts).
   destroyer_gun: { sigma: { base: 6, perRange: 0.03 }, high: false, safeM: 35 },
   battleship_gun: { sigma: { base: 9, perRange: 0.032 }, high: false, safeM: 35 },
+  home_gun: { sigma: { base: 7, perRange: 0.02 }, high: false, safeM: 35 },
   coastal_gun: { sigma: { base: 7, perRange: 0.03 }, high: false, safeM: 35 },
   salvo_rocket: { sigma: DISPERSION.salvo_rocket, high: false, safeM: 15 },
   // (thrown up steeply; its blast reaches 90 m, and next to nothing of it the last fifteen)
@@ -40,6 +41,8 @@ export const isTube = (d: UnitDef): boolean => TUBES.has(d.id);
 export type SalvoArm = 'salvo' | 'missile';
 const ARM_OF: Readonly<Record<string, SalvoArm>> = { salvo_launcher: 'salvo', missile_launcher: 'missile' };
 export const isSalvo = (u: { readonly def: UnitDef }): boolean => u.def.id in ARM_OF;
+export const isMissile = (u: { readonly def: UnitDef }): boolean => ARM_OF[u.def.id] === 'missile';
+/** Of a launcher (isSalvo). */
 export const armOf = (u: { readonly def: UnitDef }): SalvoArm => ARM_OF[u.def.id];
 /** Everything that fires indirectly: worth a counter-battery, a raid; denies no ground. */
 export const isArtillery = (u: Unit): boolean => isTube(u.def) || isSalvo(u);

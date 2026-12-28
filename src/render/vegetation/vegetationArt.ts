@@ -15,7 +15,7 @@ import { GeometryCopies } from './geometryCopies';
 import { billboardSet, type BillboardSet } from './billboards';
 import { CROWN_GAIN, CROWN_TWIG_LIGHT, fillCrownAtlas, newCrownShared, newCrownSpecies, type CrownAtlasSpecies } from './crownAtlas';
 import { seatLevelAt, type SnowAt } from './snowSeat';
-import { clearNear, townTreePlants, type TownTreePoint, type TownTreeSink } from './townTrees';
+import { clearNear, HEDGE_SPECIES, townTreePlants, type TownTreePoint, type TownTreeSink } from './townTrees';
 
 /**
  * 5.0 authored vegetation (stage 1): forests, forest edges and floor, orchards and hedgerows drawn
@@ -242,7 +242,7 @@ export class VegetationArt implements TownTreeSink {
     }
     if (this.town.length > 0 && this.active.trees) {
       const used = new Set<string>(this.town.map((p) => p.sp));
-      this.townField = this.makeField(this.town, TREE_SPECIES.filter((s) => used.has(s)), 'town', this.townGeo);
+      this.townField = this.makeField(this.town, [...TREE_SPECIES, ...HEDGE_SPECIES].filter((s) => used.has(s)), 'town', this.townGeo);
     }
     this.dirty = true;
   }

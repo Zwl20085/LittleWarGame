@@ -10,7 +10,7 @@ import { board, byLand, portsOf } from '../src/sim/naval/seaSupply';
 import { nearestWater } from '../src/sim/naval/seaNav';
 import { blastAtSea } from '../src/sim/naval/navalFire';
 import { SEA_TRADE, cargoWorth, tradeIncome } from '../src/sim/naval/seaTrade';
-import { BATTERY, harbourOf, isMerchant, navyOf } from '../src/sim/naval/ships';
+import { BATTERY, gunReach, harbourOf, isMerchant, navyOf } from '../src/sim/naval/ships';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { Unit } from '../src/sim/types';
@@ -47,6 +47,8 @@ const put = (m: Match, f: number, type: 'supply_ship' | 'destroyer' | 'battleshi
   u.pos.z = u.prev.z = at.z;
   return u;
 };
+/** Every port has the ordinary battery only, the home ports too. */
+const plain = (m: Match): void => { for (const p of m.world.places) if (p.battery) p.battery = { ...p.battery, home: -1 }; };
 /** The ships of the sides without the merchant ships, which come by themselves. */
 const fleet = (m: Match): Unit[] => m.world.ships.filter((u) => !isMerchant(u));
 const alone = (m: Match): void => { for (const f of m.world.factions) navyOf(f).auto = false; };
@@ -216,6 +218,7 @@ describe('ships', () => {
     const m = match();
     const w = m.world;
     alone(m);
+    plain(m);
     const h = harbourOf(w, portOf(m, 0))!;
     const town = placeOf(w, h.place)!;
     const u = put(m, 1, 'battleship', off(m, 250));
@@ -235,6 +238,7 @@ describe('ships', () => {
     const m = match();
     const w = m.world;
     alone(m);
+    plain(m);
     run(m, 1);
     const p = placeOf(w, portOf(m, 0))!;
     const h = harbourOf(w, p.id)!;
@@ -258,6 +262,67 @@ describe('ships', () => {
     expect(c.ship!.task).toEqual(u.ship!.task);
     expect(v.world.aliveUnits.some((s) => s.id === u.id)).toBe(false);
   });
+});
+
+describe('the home port', () => {
+  it('has heavy guns that beat ships off and cannot be destroyed, for its own side only', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const p = placeOf(w, portOf(m, 0))!;
+    const h = harbourOf(w, p.id)!;
+    expect(p.battery!.home).toBe(0);
+    expect(p.battery!.guns.length).toBeGreaterThanOrEqual(6);
+    for (const g of p.battery!.guns) expect(w.terrain.shoreM(g.x, g.z)).toBeGreaterThan(5);
+    expect(gunReach(w, p, 0)).toBeGreaterThan(w.data.weapons.get(BATTERY.weapon)!.range);
+    const u = put(m, 1, 'destroyer', off(m, 450));
+    setTask(w, u, { kind: 'hold' }, true);
+    blastAtSea(w, { x: h.quay.x, y: 2, z: h.quay.z }, 40, 9000, 300, 1, 'battleship_gun', 'battleship', null);
+    run(m, 90, () => u.hp <= 0);
+    expect(u.hp).toBeLessThanOrEqual(0);
+    expect(p.battery!.hp).toBe(BATTERY.hp);
+    // The town falls: the new owner has the ordinary battery, and nothing more.
+    w.objectives[p.objIdx].owner = 1;
+    expect(gunReach(w, p, 1)).toBe(w.data.weapons.get(BATTERY.weapon)!.range);
+  }, 90000);
+
+  it('has no dead ground: a ship in the very mouth of the port is beaten off too', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const u = put(m, 1, 'destroyer', { ...harbourOf(w, portOf(m, 0))!.exit });
+    setTask(w, u, { kind: 'hold' }, true);
+    run(m, 60, () => u.hp <= 0);
+    expect(u.hp).toBeLessThanOrEqual(0);
+  }, 60000);
+
+  it('is not shut by ships that lie under its guns', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    for (const k of [-60, 0, 60]) setTask(w, put(m, 1, 'battleship', off(m, 300, k)), { kind: 'hold' }, true);
+    run(m, 1);
+    expect(approach(w, 0, 0, portOf(m, 0))).toBe(1);
+  }, 60000);
+
+  it('keeps the fleet of the weaker side, and the stronger one stays out of its guns', () => {
+    const m = match();
+    const w = m.world;
+    const h = harbourOf(w, portOf(m, 0))!;
+    const last = put(m, 0, 'destroyer', { ...h.exit });
+    const foes = [0, 1, 2, 3].map((k) => put(m, 1, k < 2 ? 'battleship' : 'destroyer', nearestWater(w, { x: h.exit.x, z: h.exit.z }, 1600, 32, (q) => dist(q, h.quay) > 1000 + 60 * k)!));
+    let nearest = Infinity;
+    run(m, 200, () => { nearest = Math.min(nearest, ...foes.map((u) => dist(u.pos, h.quay))); return false; });
+    expect(navyOf(w.factions[0]).shelter).toBe(true);
+    expect(last.hp).toBeGreaterThan(0);
+    expect(dist(last.pos, h.quay)).toBeLessThan(400);
+    // (what is out of sight is not forgotten)
+    for (const u of foes) { w.visibleTo[0].delete(u.id); u.pos.x = u.prev.x = 40; u.pos.z = u.prev.z = 40; w.lastSeen[0]?.delete(u.id); }
+    expect(nearest).toBeGreaterThan(gunReach(w, placeOf(w, h.place)!, 0));
+    navyOf(w.factions[1]).auto = false;
+    run(m, 30);
+    expect(navyOf(w.factions[0]).shelter).toBe(true);
+  }, 120000);
 });
 
 describe('trade by sea', () => {
@@ -288,6 +353,7 @@ describe('trade by sea', () => {
     const m = match();
     const w = m.world;
     alone(m);
+    plain(m);
     run(m, 60, () => merchants(m, 0).length > 0);
     const place = (merchants(m, 0)[0].ship!.task as { place: string }).place;
     const h = harbourOf(w, place)!;
@@ -394,6 +460,7 @@ describe('aircraft over the sea', () => {
   it('see, are shot at by, and strike ships', () => {
     const m = match();
     alone(m);
+    plain(m);
     const w = m.world;
     for (const f of w.factions) f.air = { auto: false, recon: null, strike: null, raid: null };
     w.tick = (AIR.rows.attack.unlockS + 1) * w.tickHz;

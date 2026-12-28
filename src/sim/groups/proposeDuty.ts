@@ -4,7 +4,7 @@ import { moveTo, stop } from '../movement';
 import { musterDuty } from '../muster';
 import { logisticsRules, rearmDuty } from '../settlements';
 import { asked, type Answer } from './ask';
-import type { Ctx, Proposer, Want } from './unitContext';
+import { aims, type Ctx, type Proposer, type Want } from './unitContext';
 
 /** The player's direct order and refit: each does its work step by step, so it is asked at every think. */
 
@@ -15,7 +15,7 @@ const orders: Proposer = {
   propose: ({ world, u }) => {
     if (!u.manual) return null;
     const a = asked(u, () => runManual(world, u));
-    return a && { to: a.to, status: a.status, worth: 1, endsOn: [], targetId: a.targetId };
+    return a && { to: a.to, status: a.status, worth: 1, endsOn: [], ...aims(a.targetId) };
   },
 };
 

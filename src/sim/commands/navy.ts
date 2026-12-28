@@ -71,7 +71,7 @@ function goTo(match: Match, u: Unit, pos: V2, k: number, queue = false): boolean
 function bombard(match: Match, u: Unit, at: V2, queue = false): boolean {
   if (!u.primary) return false;
   const w = match.world;
-  const from = !queue && dist(u.pos, at) <= u.primary.range * 0.9 ? { ...u.pos } : firingWater(w, u, at);
+  const from = !queue && dist(u.pos, at) <= u.primary.range * 0.9 ? { ...u.pos } : firingWater(w, u, at, true);
   if (!from) return false;
   setTask(w, u, { kind: 'bombard', at: { ...at }, from, shots: 0 }, queue);
   return true;
@@ -119,8 +119,8 @@ export function applyNavy(match: Match, f: Faction, c: Extract<Command, { type: 
     }
     case 'seaLane': {
       if (!harbourOf(w, c.placeId) || (c.wish !== null && c.wish !== 'on' && c.wish !== 'off')) return fail('BAD_VALUE');
-      const { [c.placeId]: _was, ...rest } = n.laneWish;
-      n.laneWish = c.wish === null ? rest : { ...rest, [c.placeId]: c.wish };
+      n.laneWish = { ...n.laneWish };
+      if (c.wish === null) delete n.laneWish[c.placeId]; else n.laneWish[c.placeId] = c.wish;
       return OK;
     }
     case 'setAutoFleet': {

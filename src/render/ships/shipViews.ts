@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { BATTERY, harbourOf, specOf } from '../../sim/naval/ships';
+import { BATTERY, harbourOf, homeWorks, specOf } from '../../sim/naval/ships';
 import { SEA_TRADE } from '../../sim/naval/seaTrade';
 import { placeOwner } from '../../sim/settlements';
-import type { Unit } from '../../sim/types';
+import type { Unit, V3 } from '../../sim/types';
 import { dist } from '../../sim/vec';
 import type { World } from '../../sim/world';
 import type { ScreenOverlay } from '../screenOverlay';
-import { coastalGun, shipModel, type ShipModel } from './shipModels';
+import { hardwareSurface } from '../hardwareSurface';
+import { coastalGun, homeGun, shipModel, type ShipModel } from './shipModels';
 import { drawAnchor, drawShipGlyph } from './shipGlyph';
 
 /** Radians a second a turret trains. */
@@ -15,6 +16,8 @@ const TRAIN = 0.9;
 const SINK_S = 16;
 /** Pixels per metre from which the guns and the wake are drawn, and from which the hull alone does (above: no sign over it). */
 const DETAIL_PPM = 0.35;
+/** Above it the hull is drawn with its small parts (a port is a pixel at 2.4). */
+const FINE_PPM = 1.2;
 const SIGN_UNTIL_PPM = 2.4;
 const PORT_UNTIL_PPM = 1.6;
 
@@ -22,6 +25,7 @@ interface ShipView {
   readonly id: number;
   readonly model: ShipModel;
   readonly group: THREE.Group;
+  readonly hull: THREE.Mesh;
   readonly turrets: THREE.Mesh[];
   readonly yaw: number[];
   readonly wake: THREE.Mesh;
@@ -38,7 +42,10 @@ interface ShipView {
   sinking: number;
   smoke: number;
 }
-interface GunView { readonly group: THREE.Group; readonly gun: THREE.Mesh; yaw: number; readonly rest: number }
+interface GunView { readonly group: THREE.Group; readonly gun: THREE.Mesh; yaw: number; readonly rest: number; readonly row: HeavyRow | null }
+/** The heavy guns of a home port: their bases stand, the guns train together. */
+interface HeavyRow { readonly group: THREE.Group; readonly guns: THREE.InstancedMesh }
+const ONE = new THREE.Vector3(1, 1, 1);
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const turn = (from: number, to: number, step: number): number => from + Math.max(-step, Math.min(step, wrap(to - from)));
@@ -78,6 +85,8 @@ function wakeTexture(): THREE.Texture {
 /** What it asks of the effects (effects.ts). */
 export interface ShipFx { smoke(x: number, y: number, z: number): void; burst(recipe: string, x: number, y: number, z: number, scale: number): void }
 
+const paint = (): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide });
+
 /**
  * The ships and the guns of the ports (world.ships, Place.battery). A dozen or two of single objects: hull, band of the side's
  * colour, turrets that train on `Unit.turret`, wake, a ring when selected; a lost ship lists, goes down by the stern and burns.
@@ -86,7 +95,9 @@ export class ShipViews {
   readonly group = new THREE.Group();
   private readonly views = new Map<number, ShipView>();
   private readonly guns = new Map<string, GunView>();
-  private readonly mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide });
+  private readonly mat = hardwareSurface(paint(), 'ship');
+  /** Turrets, coast guns and piers: the same paint without the marks of a hull in the water. */
+  private readonly fitMat = hardwareSurface(paint(), 'fitting');
   private readonly bandMats = new Map<number, THREE.MeshStandardMaterial>();
   private readonly ringMat = new THREE.MeshBasicMaterial({ color: '#f4ecd9', transparent: true, opacity: 0.85, depthWrite: false });
   private readonly wakeTex = wakeTexture();
@@ -95,13 +106,16 @@ export class ShipViews {
   private readonly level: number;
   private readonly v3 = new THREE.Vector3();
   private readonly P = { x: 0, y: 0 };
+  private readonly m4 = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly euler = new THREE.Euler();
 
   constructor(private readonly world: World, private readonly units: { readonly selected: Set<number>; readonly hovered: number | null }, private readonly fx: ShipFx) {
     this.level = world.map.sea?.level ?? 0;
     const { width, depth } = world.terrain;
     this.sides = [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), width), new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(0, 0, -1), depth)];
-    this.mat.clippingPlanes = this.ringMat.clippingPlanes = this.sides;
-    this.mat.clipShadows = true;
+    this.mat.clippingPlanes = this.fitMat.clippingPlanes = this.ringMat.clippingPlanes = this.sides;
+    this.mat.clipShadows = this.fitMat.clipShadows = true;
   }
 
   private band(owner: number): THREE.MeshStandardMaterial {
@@ -120,10 +134,10 @@ export class ShipViews {
       group.add(m);
       return m;
     };
-    add(model.hull, this.mat, true);
+    const hull = add(model.hull, this.mat, true);
     add(model.band, this.band(u.owner), false);
     const turrets = model.turret ? model.mounts.map((mt) => {
-      const m = add(model.turret!, this.mat, true);
+      const m = add(model.turret!, this.fitMat, true);
       m.position.set(mt.x, mt.y, 0);
       m.rotation.y = mt.aft ? Math.PI : 0;
       return m;
@@ -140,7 +154,7 @@ export class ShipViews {
     ring.renderOrder = 3;
     ring.visible = false;
     this.group.add(group);
-    const v: ShipView = { id: u.id, model, group, turrets, yaw: model.mounts.map((m) => (m.aft ? Math.PI : 0)), wake, wakeMat, ring, x: u.pos.x, z: u.pos.z, heading: u.heading, speed: u.speedNow, visible: false, leaves: false, sinking: -1, smoke: 0 };
+    const v: ShipView = { id: u.id, model, group, hull, turrets, yaw: model.mounts.map((m) => (m.aft ? Math.PI : 0)), wake, wakeMat, ring, x: u.pos.x, z: u.pos.z, heading: u.heading, speed: u.speedNow, visible: false, leaves: false, sinking: -1, smoke: 0 };
     this.views.set(u.id, v);
     return v;
   }
@@ -163,6 +177,7 @@ export class ShipViews {
       v.heading = wrap(turn(v.heading, u.heading, Math.max(0.02, dt * 1.2)));
       v.speed += (u.speedNow - v.speed) * Math.min(1, dt * 2);
       if (!v.visible) continue;
+      v.hull.geometry = ppm > FINE_PPM ? v.model.hull : v.model.far;
       const t = w.time + alpha * w.dt + u.id;
       const lean = dt > 0 ? Math.max(-0.06, Math.min(0.06, (wrap(v.heading - h0) / dt) * 0.35)) : 0;
       const size = 40 / v.model.lengthM;
@@ -232,7 +247,7 @@ export class ShipViews {
     this.views.delete(v.id);
   }
 
-  /** The battery at every quay: its gun follows the shot it fires, and droops when it is out. */
+  /** The battery at every quay: its gun follows the shot it fires, and droops when it is out. At a home port the heavy guns stand along the shore, spiked while a stranger holds the town. */
   private coast(dt: number, near: boolean): void {
     const w = this.world;
     for (const p of w.places) {
@@ -245,22 +260,46 @@ export class ShipViews {
         const art = coastalGun();
         const group = new THREE.Group();
         const rest = Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x);
-        const base = new THREE.Mesh(art.base, this.mat);
+        const base = new THREE.Mesh(art.base, this.fitMat);
         base.rotation.y = -rest;
-        const gun = new THREE.Mesh(art.gun, this.mat);
+        const gun = new THREE.Mesh(art.gun, this.fitMat);
         gun.position.y = 1.7;
         for (const m of [base, gun]) { m.castShadow = m.receiveShadow = true; group.add(m); }
         group.position.set(h.quay.x, w.terrain.heightAt(h.quay.x, h.quay.z), h.quay.z);
         this.group.add(group);
-        g = { group, gun, yaw: rest, rest };
+        g = { group, gun, yaw: rest, rest, row: b.guns.length > 0 ? this.row(b.guns, rest) : null };
         this.guns.set(p.id, g);
       }
-      const want = b.hp > 0 ? b.dir : g.rest;
+      const works = homeWorks(p, placeOwner(w, p));
+      const want = b.hp > 0 || works ? b.dir : g.rest;
       g.yaw = turn(g.yaw, want, TRAIN * dt);
       g.gun.rotation.set(0, -g.yaw, b.hp > 0 ? 0 : -0.16, 'YXZ');
       g.group.visible = near;
+      if (g.row) {
+        g.row.group.visible = near;
+        const gun = g.row.guns;
+        const e = this.euler.set(0, -g.yaw, works ? 0.05 : -0.2, 'YXZ');
+        for (let i = 0; i < b.guns.length; i++) gun.setMatrixAt(i, this.m4.compose(this.v3.set(b.guns[i].x, b.guns[i].y + 2.1, b.guns[i].z), this.q.setFromEuler(e), ONE));
+        gun.instanceMatrix.needsUpdate = true;
+      }
       if (b.hp < BATTERY.hp * 0.3 && dt > 0 && near && Math.random() < dt * 0.8) this.fx.burst('wreck.smoke', g.group.position.x, g.group.position.y + 3, g.group.position.z, 1);
     }
+  }
+
+  private row(at: readonly V3[], rest: number): HeavyRow {
+    const art = homeGun();
+    const g = new THREE.Group();
+    const q = this.q.setFromEuler(this.euler.set(0, -rest, 0, 'YXZ'));
+    const base = new THREE.InstancedMesh(art.base, this.fitMat, at.length);
+    const gun = new THREE.InstancedMesh(art.gun, this.fitMat, at.length);
+    for (const m of [base, gun]) {
+      at.forEach((p, i) => m.setMatrixAt(i, this.m4.compose(this.v3.set(p.x, p.y, p.z), q, ONE)));
+      m.computeBoundingSphere();
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+    }
+    this.group.add(g);
+    return { group: g, guns: gun };
   }
 
   /** The nearest seen ship whose hull lies under the pointer (NDC), within `maxPx` of it. */

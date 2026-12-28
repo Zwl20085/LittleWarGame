@@ -8,7 +8,7 @@ import { InstanceLayer } from './instanceLayer';
 import type { Slot } from './slotRegion';
 import { LONG_LIVES, type DeadLives } from './life';
 import { pickLod, ppmAt, type LodView } from './lod';
-import { SOLDIER_BOOST, type BoostRamp } from './lodTable';
+import { CORPSE_LOD_PPM, SOLDIER_BOOST, type BoostRamp } from './lodTable';
 import type { ClipDef } from './manifest';
 import { A_CLOCK, A_PLACE, newVatClock, SOLDIER_ATTRS, vatMaterials, type VatClock } from './vatMaterial';
 
@@ -16,7 +16,7 @@ import { A_CLOCK, A_PLACE, newVatClock, SOLDIER_ATTRS, vatMaterials, type VatClo
  * Vertex-animated soldiers (5.0 Phase 4): one instanced layer per level of detail for the living,
  * refilled every frame (clip clocks run in the shader, so a soldier costs a copy of his clocks,
  * not clip maths), and a persistent field of corpses that play their death clip once and lie.
- * Corpses keep their distance level (one coarser than the living); past the cap the oldest sink away.
+ * Corpses keep their distance level (coarser than the living, lodTable.ts CORPSE_LOD_PPM); past the cap the oldest sink away.
  * Nothing per corpse runs on the CPU while the camera is still.
  */
 
@@ -30,6 +30,8 @@ const CORPSE_RADIUS = 4;
  * sink, one every 15 s, so a fought-over square stays heavily fought but is never a carpet.
  */
 const CORPSE_AREA_CAP = { cell: 8, max: 10, gapS: 15 } as const;
+/** From this level on a living man is posed on whole frames (20 a second), not between two: a step is under a pixel there. */
+const STEP20_LOD = 2;
 /** Shadow proxies shrink this far (model m) along the normal so they never shadow level 0. */
 const PROXY_SHRINK = 0.025;
 
@@ -96,16 +98,18 @@ export class SoldierArt {
     this.stopSeconds = clipSeconds(clips[CLIP_INDEX.stop], a.fps);
     this.clock = newVatClock(CORPSE_SINK_S, CORPSE_SINK_M);
     const src = (i: number) => ({ pos: loaded.lods[i].pos, nrm: loaded.lods[i].nrm, min: a.bounds.min, max: a.bounds.max, fps: a.fps });
-    const mats = loaded.lods.map((_, i) => vatMaterials(`${a.id}-${i}`, src(i), loaded.atlas, loaded.dirt, this.clock));
+    const mats = loaded.lods.map((_, i) => vatMaterials(`${a.id}-${i}`, src(i), loaded.atlas, loaded.dirt, this.clock, 0, i >= STEP20_LOD));
+    // (a man falling is watched closer than that: the fallen step in whole frames only as the far figure)
+    const deadMats = loaded.lods.map((_, i) => (i === STEP20_LOD ? vatMaterials(`${a.id}-dead-${i}`, src(i), loaded.atlas, loaded.dirt, this.clock) : mats[i]));
     // Matrix-less layers: the VAT shader composes the transform from the slim record (stage 11).
-    const layer = (i: number, cap: number, name: string) => new InstanceLayer(parent, loaded.lods[i].geometry.clone(), mats[i].color, mats[i].depth, SOLDIER_ATTRS, cap, true, { matrix: false, name });
+    const layer = (i: number, cap: number, name: string, m = mats) => new InstanceLayer(parent, loaded.lods[i].geometry.clone(), m[i].color, m[i].depth, SOLDIER_ATTRS, cap, true, { matrix: false, name });
     this.layers = loaded.lods.map((_, i) => layer(i, 256, `${a.id}-L${i}`));
-    this.corpseLayers = loaded.lods.map((_, i) => layer(i, 256, `${a.id}-corpse-L${i}`).persistent());
+    this.corpseLayers = loaded.lods.map((_, i) => layer(i, 256, `${a.id}-corpse-L${i}`, deadMats).persistent());
     // Corpses lie flat: their shadows are not worth a shadow-pass draw of thousands of bodies.
     for (const l of this.corpseLayers) l.shadow = false;
     const last = loaded.lods.length - 1;
-    this.corpses = new DeadField(this.corpseLayers, a.lodPpm, {
-      life: lives.corpseS, cap: MAX_CORPSES, fadeS: CORPSE_SINK_S, radius: CORPSE_RADIUS, lodBias: 1, ...(CORPSE_VARIETY ? { areaCap: CORPSE_AREA_CAP } : {}),
+    this.corpses = new DeadField(this.corpseLayers, CORPSE_LOD_PPM.slice(0, last), {
+      life: lives.corpseS, cap: MAX_CORPSES, fadeS: CORPSE_SINK_S, radius: CORPSE_RADIUS, ...(CORPSE_VARIETY ? { areaCap: CORPSE_AREA_CAP } : {}),
       ...(lives.retireS !== undefined ? { retireAfter: lives.retireS, retireLod: last } : {}),
     }, (e) => { this.corpsePool.push(e as CorpseRecord); });
     if (loaded.lods[1]) {

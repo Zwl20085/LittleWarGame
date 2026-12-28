@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Kit } from '../modelKit';
+import { trs } from '../instancing';
+import { cylGeo, Kit, sphereGeo } from '../modelKit';
 
 /**
  * The ships, built in code (docs/V6_DESIGN.md 11): a lofted hull, superstructures out of plates and tubes, turrets that train by themselves.
@@ -7,6 +8,8 @@ import { Kit } from '../modelKit';
  */
 export interface ShipModel {
   readonly hull: THREE.BufferGeometry;
+  /** The hull without its small parts (ports, rails, vents, rafts): for the zooms where none of them is a pixel. */
+  readonly far: THREE.BufferGeometry;
   /** One gun house and where each stands (`aft`: trained astern when at rest). */
   readonly turret: THREE.BufferGeometry | null;
   readonly mounts: readonly { x: number; y: number; aft: boolean }[];
@@ -20,7 +23,7 @@ export interface ShipModel {
 const C = {
   hull: new THREE.Color('#6c767b'), low: new THREE.Color('#3f4a50'), boot: new THREE.Color('#2a2523'), deck: new THREE.Color('#8b7a5e'), steel: new THREE.Color('#5a6266'),
   house: new THREE.Color('#87908f'), light: new THREE.Color('#a2a9a5'), dark: new THREE.Color('#2f3437'), glass: new THREE.Color('#1d2a30'), wood: new THREE.Color('#9c8358'),
-  rust: new THREE.Color('#6d4c3a'), cargo: new THREE.Color('#7b7a4f'), canvas: new THREE.Color('#8d8a68'), white: new THREE.Color('#c9c7b8'),
+  roof: new THREE.Color('#5d6463'), rust: new THREE.Color('#6d4c3a'), cargo: new THREE.Color('#7b7a4f'), canvas: new THREE.Color('#8d8a68'), white: new THREE.Color('#c9c7b8'),
 };
 
 interface Form { L: number; B: number; bow: number; mid: number; stern: number; fine: number; full: number; transom: number }
@@ -35,49 +38,113 @@ const sheer = (f: Form, t: number): number => (t > 0.55 ? f.mid + (f.bow - f.mid
 
 /** Sides (flared at the bow), boot topping and deck of a hull. */
 function hull(k: Kit, f: Form): void {
-  const N = 26;
+  const N = fine ? 26 : 13;
   const ring = (t: number): { x: number; deck: number; h: number; water: number } => {
     const b = (f.B / 2) * halfBeam(f, t);
     return { x: (t - 0.5) * f.L, deck: b, h: sheer(f, t), water: b * (t > 0.7 ? 1 - 0.45 * ((t - 0.7) / 0.3) : 0.96) };
   };
-  const tri = (pos: number[], ...p: number[][]): void => { for (const q of p) pos.push(q[0], q[1], q[2]); };
-  const quad = (pos: number[], a: number[], b: number[], c: number[], d: number[]): void => { tri(pos, a, b, c); tri(pos, a, c, d); };
-  const side: number[] = [];
-  const low: number[] = [];
-  const boot: number[] = [];
-  const deck: number[] = [];
-  for (let i = 0; i < N; i++) {
-    const a = ring(i / N);
-    const b = ring((i + 1) / N);
-    for (const s of [1, -1]) {
-      const P = (r: typeof a, y: number, z: number): number[] => [r.x + (y / f.bow) * (r.x > f.L * 0.42 ? f.L * 0.018 : 0), y, z * s];
-      const lay = (out: number[], y0: number, z0a: number, z0b: number, y1a: number, y1b: number, z1a: number, z1b: number): void => {
-        const q = [P(a, y0, z0a), P(b, y0, z0b), P(b, y1b, z1b), P(a, y1a, z1a)];
-        if (s > 0) quad(out, q[3], q[2], q[1], q[0]); else quad(out, q[0], q[1], q[2], q[3]);
-      };
-      lay(boot, -3, a.water * 0.9, b.water * 0.9, 0.45, 0.45, a.water, b.water);
-      const ma = a.h * 0.42;
-      const mb = b.h * 0.42;
-      const za = a.water + (a.deck - a.water) * 0.35;
-      const zb = b.water + (b.deck - b.water) * 0.35;
-      lay(low, 0.45, a.water, b.water, ma, mb, za, zb);
-      const q = [P(a, ma, za), P(b, mb, zb), P(b, b.h, b.deck), P(a, a.h, a.deck)];
-      if (s > 0) quad(side, q[3], q[2], q[1], q[0]); else quad(side, q[0], q[1], q[2], q[3]);
-    }
-    const D = (r: typeof a, z: number): number[] => [r.x + (r.x > f.L * 0.42 ? f.L * 0.018 : 0), r.h - 0.25, z];
-    quad(deck, D(a, -a.deck), D(a, a.deck), D(b, b.deck), D(b, -b.deck));
+  const st: ReturnType<typeof ring>[] = [];
+  for (let i = 0; i <= N; i++) st.push(ring(i / N));
+  // The plan of one side at height y: the stem leans forward with it.
+  const P = (r: (typeof st)[number], y: number, z: number): number[] => [r.x + (y / f.bow) * (r.x > f.L * 0.42 ? f.L * 0.018 : 0), y, z];
+  for (const s of [1, -1]) {
+    const at = (r: (typeof st)[number], u: number): number[] => P(r, 0.45 + (r.h - 0.45) * u, s * (r.water + (r.deck - r.water) * (0.55 * u * u + 0.45 * u)));
+    sheet(k, st.map((r) => [P(r, -3, s * r.water * 0.9), P(r, 0.45, s * r.water)]), C.boot, s < 0);
+    sheet(k, st.map((r) => (fine ? [0, 0.3, 0.6, 0.85, 1] : [0, 0.6, 1]).map((u) => at(r, u))), C.hull, s < 0);
+    // the rubbing strake and the rim of the bulwark
+    sheet(k, st.map((r) => { const [x, y, z] = at(r, 1); return [[x, y - 0.32, z + s * 0.1], [x, y + 0.05, z + s * 0.1], [x, y + 0.05, z - s * 0.12]]; }), C.steel, s < 0);
+    // ports along the side, below the deck
+    if (fine) for (let t = 0.2; t < 0.74; t += 2.6 / f.L) { const r = ring(t); const [x, y, z] = at(r, 0.66); k.geo(PANE, trs(x, y, z + s * 0.06, 0, s > 0 ? 0 : Math.PI, 0, 0.36, 0.36, 1), C.glass); }
   }
-  const st = ring(0);
-  quad(side, [st.x, -3, -st.water], [st.x, -3, st.water], [st.x, st.h, st.deck], [st.x, st.h, -st.deck]);
-  const I = new THREE.Matrix4();
-  for (const [pos, c] of [[side, C.hull], [low, C.hull], [boot, C.boot], [deck, C.deck]] as const) {
+  sheet(k, st.map((r) => { const x = P(r, r.h, 0)[0]; return [[x, r.h - 0.25, -r.deck], [x, r.h - 0.25, r.deck]]; }), C.deck, true);
+  const a = st[0];
+  sheet(k, [[[a.x, -3, -a.water], [a.x, -3, a.water]], [[a.x, a.h, -a.deck], [a.x, a.h, a.deck]]], C.hull, false);
+}
+
+/** Smooth-shaded copy of a grid of points (rows along the hull). */
+function sheet(k: Kit, rows: readonly (readonly number[])[][], c: THREE.Color, flip: boolean): void {
+  const n = rows[0].length;
+  const idx: number[] = [];
+  for (let a = 0; a + 1 < rows.length; a++) for (let i = 0; i + 1 < n; i++) {
+    const [p, q, u, v] = [a * n + i, a * n + i + 1, (a + 1) * n + i, (a + 1) * n + i + 1];
+    if (flip) idx.push(p, q, u, q, v, u); else idx.push(p, u, q, q, u, v);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(rows.flat().flat(), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  k.geo(g.toNonIndexed(), new THREE.Matrix4(), c);
+  g.dispose();
+}
+
+/** Building the near model: with the small parts (shipModel builds each ship twice). */
+let fine = true;
+
+const PANE = new THREE.PlaneGeometry(1, 1).toNonIndexed();
+/** Rows of small panes (ports, windows) this far apart, and how high above the floor of their deck. */
+const PORT = { gap: 1.55, size: 0.42, deckH: 2.6, up: 0.35 } as const;
+
+/**
+ * One storey (or more) of the superstructure: walls with rounded corners, a lip of deck over them, a row of ports to every deck.
+ * Same size and place as the box it stands for (w along the ship, h up, d across; centre x, y).
+ */
+function house(k: Kit, w: number, h: number, d: number, x: number, y: number, c: THREE.Color): void {
+  const r = Math.min(w, d) * 0.2;
+  const plan: [number, number][] = [];
+  for (const [cx, cz, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]] as const) for (let i = 0; i <= 3; i++) {
+    const a = (a0 + i / 3) * (Math.PI / 2);
+    plan.push([cx * (w / 2 - r) + Math.cos(a) * r, cz * (d / 2 - r) + Math.sin(a) * r]);
+  }
+  plan.push(plan[0]);
+  const wall = (y0: number, y1: number, out: number, col: THREE.Color): void => sheet(k, [y0, y1].map((q) => plan.map(([px, pz]) => [x + px * (1 + (2 * out) / w), q, pz * (1 + (2 * out) / d)])), col, false);
+  const lid = (q: number, out: number, col: THREE.Color): void => {
+    const pos: number[] = [];
+    for (let i = 0; i + 1 < plan.length; i++) for (const [px, pz] of [[0, 0], plan[i + 1], plan[i]]) pos.push(x + px * (1 + (2 * out) / w), q, pz * (1 + (2 * out) / d));
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.computeVertexNormals();
-    k.geo(g, I, c);
+    k.geo(g, new THREE.Matrix4(), col);
     g.dispose();
+  };
+  const top = y + h / 2;
+  wall(y - h / 2, top - 0.16, 0, c);
+  wall(top - 0.16, top, 0.22, C.steel);
+  lid(top, 0.22, C.roof);
+  if (!fine) return;
+  const decks = Math.max(1, Math.round(h / PORT.deckH));
+  for (let i = 0; i < decks; i++) {
+    const py = y - h / 2 + ((i + 0.5) * h) / decks + PORT.up * 0.5;
+    const along = Math.floor((w - 2 * r) / PORT.gap);
+    for (let n = 0; n <= along; n++) for (const s of [1, -1]) k.geo(PANE, trs(x + (n - along / 2) * PORT.gap, py, s * (d / 2 + 0.02), 0, s > 0 ? 0 : Math.PI, 0, PORT.size, PORT.size, 1), C.glass);
+    const across = Math.floor((d - 2 * r) / PORT.gap);
+    for (let n = 0; n <= across; n++) for (const s of [1, -1]) k.geo(PANE, trs(x + s * (w / 2 + 0.02), py, (n - across / 2) * PORT.gap, 0, (s * Math.PI) / 2, 0, PORT.size, PORT.size, 1), C.glass);
   }
 }
+
+/** Odds and ends of a deck: a cowl ventilator, a raft in its cradle, a winch, a coil of cable. */
+const vent = (k: Kit, x: number, y: number, z: number, h = 1.5): void => {
+  if (!fine) return;
+  k.cyl(0.22, 0.26, h, 8, x, y + h / 2, z, C.house);
+  k.geo(sphereGeo(0.42, 8, 6), trs(x + 0.12, y + h, z), C.house);
+  k.geo(cylGeo(0.34, 0.34, 8), trs(x + 0.44, y + h, z, 0, 0, -Math.PI / 2, 1, 0.06, 1), C.dark);
+};
+const raft = (k: Kit, x: number, y: number, z: number): void => {
+  if (!fine) return;
+  k.box(2.4, 0.4, 1.3, x, y, z, C.canvas, 0, 0.35 * Math.sign(z)); k.box(1.8, 0.42, 0.7, x, y + 0.02, z, C.dark, 0, 0.35 * Math.sign(z));
+};
+const winch = (k: Kit, x: number, y: number, z: number): void => {
+  if (!fine) return;
+  k.wheel(0.42, 1.5, 10, x, y + 0.5, z, C.steel); k.box(0.7, 0.6, 0.3, x, y + 0.3, z + 0.9, C.dark); k.box(0.7, 0.6, 0.3, x, y + 0.3, z - 0.9, C.dark);
+};
+/** Anchor gear of a foredeck round x: capstans, the two chains out to the hawse. */
+const anchors = (k: Kit, f: Form, x: number): void => {
+  if (!fine) return;
+  const y = sheer(f, x / f.L + 0.5) - 0.25;
+  for (const s of [1, -1]) {
+    k.cyl(0.4, 0.5, 0.7, 10, x, y + 0.35, s * 0.9, C.steel);
+    k.box(f.L * 0.07, 0.12, 0.2, x + f.L * 0.035, y + 0.14, s * 0.95, C.dark);
+  }
+};
 
 const mast = (k: Kit, x: number, y: number, h: number): void => {
   k.cyl(0.18, 0.3, h, 6, x, y + h / 2, 0, C.dark);
@@ -90,6 +157,7 @@ const funnel = (k: Kit, x: number, y: number, h: number, r: number, rake = 0.12)
 };
 const boat = (k: Kit, x: number, y: number, z: number, l = 6): void => { k.box(l, 0.9, 1.7, x, y, z, C.white); k.box(l * 0.9, 0.25, 1.4, x, y + 0.5, z, C.canvas); };
 const rails = (k: Kit, f: Form, from: number, to: number): void => {
+  if (!fine) return;
   for (let i = 0; i < 16; i++) {
     const t0 = from + ((to - from) * i) / 16;
     const t = t0 + (to - from) / 32;
@@ -98,6 +166,7 @@ const rails = (k: Kit, f: Form, from: number, to: number): void => {
   }
 };
 const aaGun = (k: Kit, x: number, y: number, z: number): void => {
+  if (!fine) return;
   k.cyl(1.1, 1.2, 0.6, 8, x, y + 0.3, z, C.steel);
   k.rod(0.09, 2.6, 5, x + 0.8, y + 1.3, z - 0.25, C.dark, 0);
   k.rod(0.09, 2.6, 5, x + 0.8, y + 1.3, z + 0.25, C.dark, 0);
@@ -119,20 +188,20 @@ function gunHouse(len: number, w: number, h: number, barrels: number, calibre: n
   return k.build();
 }
 
-function supplyShip(): ShipModel {
+function supplyShip(): Omit<ShipModel, 'far'> {
   const f: Form = { L: 58, B: 10, bow: 7.2, mid: 4.2, stern: 5.2, fine: 0.24, full: 0.2, transom: 0.6 };
   const k = new Kit();
   hull(k, f);
   const d = sheer(f, 0.5);
   k.box(10, 1.6, 9, 23, sheer(f, 0.9) - 0.7, 0, C.hull); // forecastle
   // Bridge and engine house aft of the middle, the funnel behind it.
-  k.box(12, 3, 8, -8, d + 1.3, 0, C.house);
-  k.box(9, 2.6, 7.2, -7.5, d + 4, 0, C.white);
-  k.box(5, 2.4, 7.6, -5, d + 6.4, 0, C.house);
+  house(k, 12, 3, 8, -8, d + 1.3, C.house);
+  house(k, 9, 2.6, 7.2, -7.5, d + 4, C.white);
+  house(k, 5, 2.4, 7.6, -5, d + 6.4, C.house);
   k.box(0.2, 0.9, 6.6, -2.45, d + 6.8, 0, C.glass);
   funnel(k, -11.5, d + 5, 5, 1.3);
   for (const s of [1, -1]) boat(k, -10, d + 3.6, s * 4.6);
-  k.box(6, 2, 8, -23, sheer(f, 0.1) + 0.6, 0, C.house);
+  house(k, 6, 2, 8, -23, sheer(f, 0.1) + 0.6, C.house);
   mast(k, 6, d, 12);
   mast(k, -18, d, 10);
   for (const [x, r] of [[6, 1], [6, -1], [-18, -1]] as const) k.rod(0.16, 9, 5, x + r * 4, d + 5, 0, C.dark);
@@ -140,6 +209,8 @@ function supplyShip(): ShipModel {
   for (const x of [12, 1.5]) { k.box(7, 0.9, 6, x, d + 0.2, 0, C.steel); k.box(6.4, 0.5, 5.4, x, d + 0.85, 0, C.canvas); }
   k.box(3, 1.4, 2.2, 13, d + 1.8, 1.3, C.cargo); k.box(2.4, 1.2, 2, 10.4, d + 1.7, -1.4, C.wood); k.box(2.2, 1.6, 2.4, 1, d + 1.9, 0.8, C.cargo);
   for (const z of [2.4, -2.4]) { k.box(4.4, 1.5, 1.9, -17 + 0.2, d + 1, z, C.cargo); k.box(1.4, 1.5, 1.9, -13.8, d + 0.95, z, C.steel); }
+  for (const s of [1, -1]) { vent(k, -15.5, d, s * 2.6); vent(k, 5, d, s * 3.4, 1.2); raft(k, -4.6, d + 3.2, s * 4.3); }
+  winch(k, 8.6, d - 0.1, 0); winch(k, -20.2, d, 0); anchors(k, f, 25.5);
   aaGun(k, 21, sheer(f, 0.88) + 0.2, 0);
   aaGun(k, -23, sheer(f, 0.1) + 1.6, 0);
   rails(k, f, 0.06, 0.8);
@@ -150,16 +221,16 @@ function supplyShip(): ShipModel {
 }
 
 /** A freighter: bridge amidships, long holds under derricks fore and aft, crates and drums on deck. */
-function merchantShip(): ShipModel {
+function merchantShip(): Omit<ShipModel, 'far'> {
   const f: Form = { L: 66, B: 11, bow: 7, mid: 4, stern: 5.4, fine: 0.22, full: 0.2, transom: 0.55 };
   const k = new Kit();
   hull(k, f);
   const d = sheer(f, 0.5);
   k.box(9, 1.5, 9.6, 27, sheer(f, 0.91) - 0.6, 0, C.rust);
   k.box(8, 1.6, 9, -28, sheer(f, 0.08) - 0.2, 0, C.rust);
-  k.box(11, 3, 9, 0, d + 1.3, 0, C.white);
-  k.box(8, 2.6, 8, 0.4, d + 4, 0, C.white);
-  k.box(4.4, 2.3, 8.6, 2, d + 6.4, 0, C.wood);
+  house(k, 11, 3, 9, 0, d + 1.3, C.white);
+  house(k, 8, 2.6, 8, 0.4, d + 4, C.white);
+  house(k, 4.4, 2.3, 8.6, 2, d + 6.4, C.wood);
   k.box(0.2, 0.9, 7.4, 4.25, d + 6.8, 0, C.glass);
   funnel(k, -4, d + 5, 5.4, 1.5);
   for (const s of [1, -1]) boat(k, -2.5, d + 3.6, s * 5);
@@ -169,6 +240,8 @@ function merchantShip(): ShipModel {
   }
   for (const x of [20, 9.5, -9.8, -20]) { k.box(7, 0.9, 6.6, x, d + 0.2, 0, C.steel); k.box(6.4, 0.5, 6, x, d + 0.85, 0, C.canvas); }
   k.box(2.6, 1.8, 2.4, 20.6, d + 2, 1.2, C.wood); k.box(2.2, 1.4, 2, 18.2, d + 1.8, -1.4, C.cargo); k.box(3, 1.6, 2.4, -20.4, d + 1.9, -0.8, C.cargo); k.box(2, 2, 2, -18, d + 2.1, 1.6, C.wood);
+  for (const s of [1, -1]) { vent(k, -6.6, d, s * 3); vent(k, 6.4, d, s * 3.4, 1.2); raft(k, 4.6, d + 3.2, s * 4.6); }
+  winch(k, 12.4, d - 0.1, 0); winch(k, -12.6, d - 0.1, 0); anchors(k, f, 29.5);
   for (let i = 0; i < 6; i++) k.cyl(0.5, 0.5, 1.2, 8, 7.4 + (i % 3) * 1.2, d + 1.7, 1 + Math.floor(i / 3) * 1.2, C.rust);
   rails(k, f, 0.06, 0.8);
   const b = new Kit();
@@ -177,23 +250,25 @@ function merchantShip(): ShipModel {
   return { hull: k.build(), turret: null, mounts: [], band: b.build(), funnels: [{ x: -4.7, y: d + 10.8 }], lengthM: f.L, beamM: f.B };
 }
 
-function destroyer(): ShipModel {
+function destroyer(): Omit<ShipModel, 'far'> {
   const f: Form = { L: 76, B: 8.6, bow: 6.6, mid: 3.4, stern: 2.9, fine: 0.4, full: 0.3, transom: 0.55 };
   const k = new Kit();
   hull(k, f);
   const d = sheer(f, 0.5);
-  k.box(17, 2.2, 6.2, 17, d + 1, 0, C.hull);
-  k.box(9, 2.6, 5.6, 12, d + 3.3, 0, C.house);
-  k.box(5.4, 2.3, 5, 12.6, d + 5.7, 0, C.light);
+  house(k, 17, 2.2, 6.2, 17, d + 1, C.hull);
+  house(k, 9, 2.6, 5.6, 12, d + 3.3, C.house);
+  house(k, 5.4, 2.3, 5, 12.6, d + 5.7, C.light);
   k.box(0.2, 0.8, 4.4, 15.35, d + 6.1, 0, C.glass);
   k.cyl(1.1, 1.2, 1.4, 10, 11.5, d + 7.5, 0, C.steel);
   mast(k, 8.5, d + 2, 13);
   funnel(k, 3.5, d, 6.2, 1.5, 0.16);
   funnel(k, -6, d, 5.8, 1.5, 0.16);
   k.box(8, 1.4, 4.6, -1, d + 0.5, 0, C.house);
+  for (const s of [1, -1]) { vent(k, 0.9, d + 1.1, s * 1.7, 1.1); vent(k, -8.6, d - 0.2, s * 1.9, 1.1); raft(k, 1.2, d + 1.5, s * 2.8); raft(k, -14.8, d + 0.6, s * 3); }
+  anchors(k, f, 31.5);
   // Torpedo tubes in fours on the centre line, depth charges aft.
   for (const x of [-1.6, -11.5]) for (let i = 0; i < 4; i++) k.rod(0.32, 6.4, 7, x, d + 1.5 + (x < -5 ? -0.4 : 0.2), (i - 1.5) * 0.75, C.dark);
-  k.box(7, 2.1, 4.8, -19, d + 0.8, 0, C.house);
+  house(k, 7, 2.1, 4.8, -19, d + 0.8, C.house);
   aaGun(k, -16.5, d + 1.9, 1.4); aaGun(k, -16.5, d + 1.9, -1.4); aaGun(k, 6.2, d + 2.1, 2.6); aaGun(k, 6.2, d + 2.1, -2.6);
   for (let i = 0; i < 5; i++) for (const s of [1, -1]) k.cyl(0.35, 0.35, 0.9, 7, -35 + i * 1.1, sheer(f, 0.05) + 0.25, s * 1.8, C.dark, 0, Math.PI / 2);
   for (const s of [1, -1]) boat(k, 4.5, d + 1.8, s * 3.5, 5);
@@ -209,29 +284,31 @@ function destroyer(): ShipModel {
   };
 }
 
-function battleship(): ShipModel {
+function battleship(): Omit<ShipModel, 'far'> {
   const f: Form = { L: 112, B: 17, bow: 8.6, mid: 5.2, stern: 4.6, fine: 0.38, full: 0.32, transom: 0.4 };
   const k = new Kit();
   hull(k, f);
   const d = sheer(f, 0.5);
   // Belt armour, main deckhouse.
   for (const s of [1, -1]) k.box(58, 1.6, 0.5, -2, 1.9, s * 8.45, C.steel);
-  k.box(44, 2.8, 11, -3, d + 1.1, 0, C.house);
-  k.box(30, 2.4, 9, -2, d + 3.6, 0, C.hull);
+  house(k, 44, 2.8, 11, -3, d + 1.1, C.house);
+  house(k, 30, 2.4, 9, -2, d + 3.6, C.hull);
   // The tower: bridges one over the other, the director on top.
-  k.box(9, 3, 8, 11, d + 6.2, 0, C.house);
-  k.box(7, 3, 6.6, 10.6, d + 9.1, 0, C.light);
+  house(k, 9, 3, 8, 11, d + 6.2, C.house);
+  house(k, 7, 3, 6.6, 10.6, d + 9.1, C.light);
   k.box(0.2, 0.9, 6, 14.15, d + 9.6, 0, C.glass);
-  k.box(5.4, 3, 5.4, 10.2, d + 12, 0, C.house);
+  house(k, 5.4, 3, 5.4, 10.2, d + 12, C.house);
   k.box(6.6, 0.5, 6.6, 10.2, d + 13.6, 0, C.steel);
   k.cyl(1.7, 1.9, 2.2, 12, 10.2, d + 14.9, 0, C.steel);
   k.box(1.2, 1, 7.6, 10.2, d + 15.4, 0, C.dark);
   mast(k, 6.6, d + 4, 17);
   funnel(k, 0, d + 4, 9.5, 2.5, 0.08);
-  k.box(7, 3, 6, -11, d + 6, 0, C.house);
+  house(k, 7, 3, 6, -11, d + 6, C.house);
   k.cyl(1.4, 1.6, 2, 12, -11, d + 8.5, 0, C.steel);
   k.box(1, 0.9, 6, -11, d + 8.8, 0, C.dark);
   mast(k, -14.6, d + 4, 13);
+  for (const s of [1, -1]) { for (const x of [5, -5.4, -8.6]) vent(k, x, d + 4.7, s * 3.1, 1.3); for (const x of [-18, -20.6, 19]) raft(k, x, d + 2.9, s * 4.2); }
+  anchors(k, f, 46);
   // Secondary guns in small houses along each side, light guns above them.
   for (const s of [1, -1]) {
     for (const x of [16, 8.5, -7, -15]) {
@@ -275,9 +352,29 @@ export function coastalGun(): { base: THREE.BufferGeometry; gun: THREE.BufferGeo
   return { base: b.build(), gun: gunHouse(6.4, 5, 2.6, 2, 0.26, 8.6) };
 }
 
+/** One of the heavy guns of a home port: a long barrel in an armoured house behind a concrete parapet. */
+export function homeGun(): { base: THREE.BufferGeometry; gun: THREE.BufferGeometry } {
+  const concrete = new THREE.Color('#a19c8c');
+  const b = new Kit();
+  b.cyl(9.6, 10.4, 2.4, 24, 0, 0.4, 0, concrete);
+  b.cyl(6.6, 6.6, 0.5, 20, 0, 1.8, 0, C.dark);
+  for (let i = 0; i < 11; i++) { const a = -Math.PI * 0.42 + (i / 10) * Math.PI * 0.84; b.box(2.7, 2, 1.8, Math.cos(a) * 8.9, 2.4, Math.sin(a) * 8.9, concrete, 0, 0, -a + Math.PI / 2, 0); }
+  b.box(5.4, 3, 7, -11.6, 1.2, 0, concrete); b.box(0.2, 1.9, 1.6, -8.85, 1.1, 0, C.dark);
+  return { base: b.build(), gun: gunHouse(9.4, 7.4, 3.8, 1, 0.46, 14) };
+}
+
+const BUILD: Readonly<Record<string, () => Omit<ShipModel, 'far'>>> = { battleship, destroyer, merchant_ship: merchantShip, supply_ship: supplyShip };
 const cache = new Map<string, ShipModel>();
 export function shipModel(id: string): ShipModel {
   let m = cache.get(id);
-  if (!m) cache.set(id, (m = id === 'battleship' ? battleship() : id === 'destroyer' ? destroyer() : id === 'merchant_ship' ? merchantShip() : supplyShip()));
+  if (!m) {
+    const build = BUILD[id] ?? supplyShip;
+    fine = false;
+    const { hull: far, turret, band } = build();
+    turret?.dispose();
+    band.dispose();
+    fine = true;
+    cache.set(id, (m = { ...build(), far }));
+  }
   return m;
 }

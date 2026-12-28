@@ -16,11 +16,11 @@ describe('mid zoom definition', () => {
 });
 
 describe('level thresholds', () => {
-  it('every override descends and has one fewer entry than the 3 shipped levels', () => {
+  it('every override descends and has one fewer entry than the shipped levels (soldiers 4, hardware 3)', () => {
     for (const [id, t] of Object.entries(UNIT_LOD_PPM)) {
-      expect(t.length, id).toBe(2);
-      expect(t[0], id).toBeGreaterThan(t[1]);
-      expect(t[1], id).toBeGreaterThan(0);
+      expect(t.length, id).toBe(id === 'rifleman' ? 3 : 2);
+      for (let i = 1; i < t.length; i++) expect(t[i - 1], id).toBeGreaterThan(t[i]);
+      expect(t[t.length - 1], id).toBeGreaterThan(0);
     }
   });
 
@@ -38,8 +38,8 @@ describe('level thresholds', () => {
 
   it('falls back to the shipped thresholds for an unknown asset or a malformed override', () => {
     expect(lodPpmFor('nope', [9, 3])).toEqual([9, 3]);
-    expect(lodPpmFor('rifleman', [9, 3, 1])).toEqual([9, 3, 1]);
-    expect(lodPpmFor('rifleman', [9, 3])).toEqual(UNIT_LOD_PPM.rifleman);
+    expect(lodPpmFor('rifleman', [9, 3])).toEqual([9, 3]);
+    expect(lodPpmFor('rifleman', [9, 3, 1.5])).toEqual(UNIT_LOD_PPM.rifleman);
   });
 
   it('withLodPpm returns a copy and leaves the loaded asset alone', () => {

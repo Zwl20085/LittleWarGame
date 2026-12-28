@@ -176,6 +176,13 @@ export interface TownTrees {
 
 let treeTiles: Tiles | null = null;
 let treePoints: TownTreePoint[] = [];
+/** The map's rail lines as segments (x0, z0, x1, z1): no tree or hedge stands on a track bed. */
+let railSegs: number[] = [];
+
+function onRails(x: number, z: number): boolean {
+  for (let k = 0; k < railSegs.length; k += 4) if (segDist(railSegs, k, x, z) < 4.5) return true;
+  return false;
+}
 let lastTrees: TownTrees = { points: [], tiles: new Map() };
 
 export function townTrees(): TownTrees {
@@ -191,6 +198,7 @@ const TREE_R = 2.2;
  */
 function greenery(f: Frame, x: number, z: number, scale: number, kind: TownTreeKind, draw: (g: Frame, gx: number, gz: number) => void): void {
   const w = f.point(x, 0, z);
+  if (onRails(w.x, w.z)) return;
   treePoints.push({ x: w.x, z: w.z, scale, kind });
   if (treeTiles) draw(frameAt(treeTiles.at(w.x, w.z), w.x, w.z, f.yaw), 0, 0);
   else draw(f, x, z);
@@ -199,6 +207,7 @@ function greenery(f: Frame, x: number, z: number, scale: number, kind: TownTreeK
 /** A tree at local (x, z) of frame f, trunk height `trunk`, crown radius r. */
 function tree(f: Frame, x: number, y: number, z: number, r: number, trunk: number, leaf: THREE.Color, kind: TownTreeKind): void {
   const w = f.point(x, 0, z);
+  if (onRails(w.x, w.z)) return;
   treePoints.push({ x: w.x, z: w.z, scale: Math.max(0.35, Math.min(1.7, r / TREE_R)), kind });
   const t = treeTiles ? frameAt(treeTiles.at(w.x, w.z), w.x, w.z, 0) : f;
   const [tx, tz] = treeTiles ? [0, 0] : [x, z];
@@ -313,6 +322,16 @@ function fenceRun(f: Frame, x0: number, z0: number, x1: number, z1: number, y: (
   fenceRun4x(propTiles ? frameAt(propTiles.at(f.x, f.z), f.x, f.z, f.yaw) : f, x0, z0, x1, z1, y, stone, len);
 }
 
+/** A clipped hedge from (x0, z0) to (x1, z1) of frame f, one clump about every 0.8 m (vegetation only: no 4.x shape). */
+function hedgeRun(f: Frame, x0: number, z0: number, x1: number, z1: number): void {
+  const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.8));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const w = f.point(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t);
+    if (!onRails(w.x, w.z)) treePoints.push({ x: w.x, z: w.z, scale: 0.95 + 0.25 * hash(w.x, w.z, 71), kind: 'hedge' });
+  }
+}
+
 /** Fence and wall segment length of the authored kit (prop_modules.py SEG). */
 const FENCE_SEG = 2.2;
 
@@ -354,6 +373,17 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
   if (g.cell < CAPITAL_CELL) for (let u = -g.half - g.cell / 2; u <= g.half + g.cell / 2; u += g.cell) if (Math.abs(u) < g.reach - 8) lines.push(u);
   const nearLine = (v: number): number => lines.reduce((m, l) => Math.min(m, Math.abs(v - l)), Infinity);
   const blocked = (u: number, v: number, pad: number): boolean => inBuilding(g.buildings, wx(u, v), wz(u, v), pad) || t.groundAt(wx(u, v), wz(u, v)) === Ground.Water;
+  // Map roads cut across the street grid at any angle: nothing is planted on them or their pavements.
+  const roads: number[] = [];
+  for (const r of t.def.roads) for (let k = 1; k < r.length; k++) {
+    const s = [r[k - 1].x, r[k - 1].z, r[k].x, r[k].z];
+    if (segDist(s, 0, g.x, g.z) < g.reach + 20) roads.push(...s);
+  }
+  const unplantable = (u: number, v: number, pad: number): boolean => {
+    if (blocked(u, v, pad)) return true;
+    for (let k = 0; k < roads.length; k += 4) if (segDist(roads, k, wx(u, v), wz(u, v)) < 5.8 * W) return true;
+    return false;
+  };
   const onSquare = (u: number, v: number, extra: number): boolean => g.square !== null && Math.hypot(wx(u, v) - g.square.x, wz(u, v) - g.square.z) < g.square.r + extra;
   // Lamp posts along both kerbs of every street, staggered, clear of crossings and houses.
   for (const line of lines) {
@@ -438,9 +468,56 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
     if (bld.kind === 'church') churchYard(b, t, g, bld, ground, lines, ca, sa);
     else if (bld.kind === 'factory') factoryYard(b, g, bld, ground);
     else if (bld.kind === 'house' && g.avenues) yard(b, t, g, bld, ground);
-    else if (bld.kind === 'house') garden(f, g, bld, gy, lines, blocked);
+    else if (bld.kind === 'house') garden(f, g, bld, gy, lines, unplantable);
   }
   if (g.avenues) avenueProps(b, g, ground);
+  else streetGreen(f, g, lines, gy, unplantable, onSquare);
+  courtyardTrees(f, g, lines, gy, unplantable);
+}
+
+/** Trees and clipped hedges in the front gardens along the streets of a grid town (the pavement ends 12 m from the middle of a street, the houses begin at 18). */
+function streetGreen(f: Frame, g: TownGrid, lines: readonly number[], gy: (u: number, v: number) => number, blocked: (u: number, v: number, pad: number) => boolean, onSquare: (u: number, v: number, extra: number) => boolean): void {
+  const nearLine = (v: number): number => lines.reduce((m, l) => Math.min(m, Math.abs(v - l)), Infinity);
+  for (const line of lines) {
+    for (const side of [-1, 1]) {
+      const off = line + side * 14.2;
+      const lim = Math.sqrt(Math.max(0, (g.reach - 8) ** 2 - off * off));
+      for (const alongU of [false, true]) {
+        const at = (s: number, o: number): [number, number] => (alongU ? [s, o] : [o, s]);
+        for (let s = -lim + 5; s < lim; s += 13) {
+          const [u, v] = at(s, off);
+          const h = hash(u + g.x, v + g.z, 72);
+          if (nearLine(s) < 16 || onSquare(u, v, 5)) continue;
+          if (h < 0.62 && !blocked(u, v, 1.4)) tree(f, u, gy(u, v), v, 1.8 + h, 2.4, C.leafA, 'street');
+          const [hu0, hv0] = at(s + 1.5, line + side * 12.7);
+          const [hu1, hv1] = at(s + 10, line + side * 12.7);
+          if (hash(u + g.x, v + g.z, 73) < 0.4 && nearLine(s + 10) > 13 && !blocked(hu0, hv0, 0.6) && !blocked(hu1, hv1, 0.6)) hedgeRun(f, hu0, hv0, hu1, hv1);
+        }
+      }
+    }
+  }
+}
+
+/** Trees in the courts and gardens inside the blocks, wherever 3 m round them are free (capitals: between the avenues). */
+function courtyardTrees(f: Frame, g: TownGrid, lines: readonly number[], gy: (u: number, v: number) => number, blocked: (u: number, v: number, pad: number) => boolean): void {
+  const step = g.avenues ? 14 : 10;
+  const roadFree = (u: number, v: number): boolean => {
+    if (!g.avenues) return lines.every((l) => Math.abs(u - l) > 19 && Math.abs(v - l) > 19);
+    const p = f.point(u, 0, v);
+    for (let k = 0; k < g.avenues.length; k += 4) if (segDist(g.avenues, k, p.x, p.z) < 14) return false;
+    return true;
+  };
+  for (let u0 = -g.reach; u0 < g.reach; u0 += step) {
+    for (let v0 = -g.reach; v0 < g.reach; v0 += step) {
+      const h = hash(u0 + g.x, v0 + g.z, 74);
+      if (h > 0.5) continue;
+      const u = u0 + hash(u0 + g.x, v0 + g.z, 75) * step * 0.7;
+      const v = v0 + hash(u0 + g.x, v0 + g.z, 76) * step * 0.7;
+      if (Math.hypot(u, v) > g.reach - 6 || !roadFree(u, v) || blocked(u, v, 2.6)) continue;
+      if (g.square && Math.hypot(f.point(u, 0, v).x - g.square.x, f.point(u, 0, v).z - g.square.z) < g.square.r + 4) continue;
+      tree(f, u, gy(u, v), v, 1.7 + h * 2.2, 2.2, h < 0.25 ? C.leafA : C.leafB, h < 0.12 ? 'fruit' : 'yard');
+    }
+  }
 }
 
 /** Fenced back garden of a terraced house, toward its block's courtyard (grid frame). */
@@ -465,7 +542,8 @@ function gardenAt(f: Frame, bld: Building, u: number, v: number, alongU: boolean
   const halfW = Math.min(bld.w, 9) / 2;
   const back0 = 4.8;
   const depth = 6 + hash(bld.x, bld.z, 22) * 3;
-  const stone = hash(bld.x, bld.z, 23) < 0.35;
+  const fence = hash(bld.x, bld.z, 23);
+  const stone = fence < 0.35;
   // Corners in (along-street, toward-back) → grid (u, v).
   const P = (a: number, k: number): [number, number] => (alongU ? [u + dir * k, v + a] : [u + a, v + dir * k]);
   const runs: [number, number, number, number][] = [[-halfW, back0, -halfW, back0 + depth], [-halfW, back0 + depth, halfW, back0 + depth]];
@@ -477,7 +555,8 @@ function gardenAt(f: Frame, bld: Building, u: number, v: number, alongU: boolean
     if (blocked(mu, mv, 0.4) || blocked(u1, v1, 0.2)) continue;
     const near = Math.min(...lines.map((l) => Math.abs(mu - l)), ...lines.map((l) => Math.abs(mv - l)));
     if (near < 6.5 * W) continue;
-    fenceRun(f, u0, v0, u1, v1, gy, stone);
+    if (fence > 0.65) hedgeRun(f, u0, v0, u1, v1);
+    else fenceRun(f, u0, v0, u1, v1, gy, stone);
   }
   // 2.2: something growing in the garden — a fruit tree, a bush, or a vegetable plot.
   const pick = hash(bld.x, bld.z, 24);
@@ -692,10 +771,15 @@ function village(tiles: Tiles, t: Terrain, town: { x: number; z: number; r: numb
     const hw = bld.w / 2 + 0.6;
     const z0 = sgn * (bld.d / 2 + 0.3);
     const z1 = sgn * (bld.d / 2 + 6 + hash(bld.x, bld.z, 32) * 3);
-    const stone = hash(bld.x, bld.z, 33) < 0.3;
+    const fence = hash(bld.x, bld.z, 33);
     for (const [ax, az, bx, bz] of [[-hw, z0, -hw, z1], [-hw, z1, hw, z1], [hw, z1, hw, z0]] as const) {
       if (!free((ax + bx) / 2, (az + bz) / 2) || !free(bx, bz)) continue;
-      fenceRun(f, ax, az, bx, bz, yAt, stone);
+      if (fence > 0.6) hedgeRun(f, ax, az, bx, bz);
+      else fenceRun(f, ax, az, bx, bz, yAt, fence < 0.3);
+    }
+    // A fruit tree or two in the garden, and one by the gable of some houses.
+    for (const [k, lx, lzT] of [[67, hw * 0.55, z1 - sgn * 2], [68, -hw * 0.6, z1 - sgn * 2.6], [69, hw + 3.2, 0]] as const) {
+      if (hash(bld.x, bld.z, k) < 0.5 && free(lx, lzT) && free(lx, lzT + 2) && free(lx, lzT - 2)) tree(f, lx, yAt(lx, lzT), lzT, 1.7 + hash(bld.x, bld.z, k + 20) * 1.1, 2.0, C.leafB, 'fruit');
     }
     // A washing line in some gardens (authored kit only).
     const lz = (z0 + z1) / 2;
@@ -857,6 +941,7 @@ export function buildTownProps(t: Terrain, grids: readonly TownGrid[], ground: G
   const tiles = new Tiles(tile);
   treeTiles = new Tiles(tile);
   treePoints = [];
+  railSegs = (t.def.rails ?? []).flatMap((l) => l.pts.slice(1).flatMap((p, k) => [l.pts[k].x, l.pts[k].z, p.x, p.z]));
   propTiles = new Tiles(tile);
   propRecords = [];
   for (const g of grids) gridTown(tiles, t, g, ground);
