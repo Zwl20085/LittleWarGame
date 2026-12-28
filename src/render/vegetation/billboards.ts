@@ -5,8 +5,8 @@ import { REVEAL_GLSL } from './reveal';
 import { VEG_FADE_GLSL, type VegUniforms } from './vegMaterial';
 
 /**
- * The overview level of every tree (5.0 vegetation, stage 1): one camera-facing quad per tree in a
- * single draw call (and one in the shadow pass, where it faces the sun). A quad shows the impostor
+ * The overview level of every tree (5.0 vegetation, stage 1): one camera-facing quad per tree, one
+ * draw call per map tile in view (and per tile in the sun's box in the shadow pass, where it faces the sun). A quad shows the impostor
  * frame for the camera's azimuth relative to the tree; it is hidden where the tree's map cell draws
  * meshes (the cell level texture, written by vegField.ts) and for blown-down trees; burnt trees use
  * the burnt row. The quad is centred on the crown and pushed toward the eye by the crown radius so
@@ -218,7 +218,6 @@ export function billboardGeometry(iPos: Float32Array, iBb: Float32Array): THREE.
   g.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 4));
   g.setAttribute('iBb', new THREE.InstancedBufferAttribute(iBb, 4));
   g.instanceCount = iPos.length / 4;
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   return g;
 }
 

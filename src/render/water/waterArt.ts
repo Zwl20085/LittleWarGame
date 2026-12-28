@@ -252,7 +252,7 @@ export class WaterArt {
   }
 
   /** The river sheet drawn now (perf-attrib.mjs). */
-  get mesh(): THREE.Mesh | null {
+  get mesh(): THREE.Object3D | null {
     return this.enabled && this.surface ? this.surface.mesh : this.old.mesh;
   }
 

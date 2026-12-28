@@ -71,18 +71,18 @@ function installProbe() {
       lapping = true;
       const sink = (p, ms) => { if (ms !== ms) { disjoint++; return; } acc.set(p.label, (acc.get(p.label) ?? 0) + ms); lapsN++; };
       const origRBD = three.renderBufferDirect; const origRender = three.render; const of = r.frame;
-      const water = tv.water?.mesh; const origWB = water?.onBeforeRender;
+      const water = tv.water?.mesh?.children ?? []; const origWB = water[0]?.onBeforeRender;
       three.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
         const pm = postMat.get(material);
         lap(pm ?? (object === fxp?.quad ? 'fx upsample' : `${camera === shadowCam() ? 'shadow' : 'main'}: ${labelOf(object)}`));
         return origRBD.call(this, camera, scene, geometry, material, object, group);
       };
       three.render = function (scene, camera) { const nm = sceneName(scene); lap(`clear/setup: ${nm}`); const res = origRender.call(this, scene, camera); lap(`resolve/other: ${nm}`); return res; };
-      if (water) water.onBeforeRender = function (...a) { lap('main: water (screen copy)'); return origWB.apply(this, a); };
+      for (const w of water) w.onBeforeRender = function (...a) { lap('main: water (screen copy)'); return origWB.apply(this, a); };
       r.frame = function (...a) { frameNo++; lap('cpu-side frame start'); const res = of.apply(this, a); lap('between frames'); return res; };
       for (let k = 0; k < n; k++) { await raf(); while (pending.length && gl.getQueryParameter(pending[0].q, gl.QUERY_RESULT_AVAILABLE)) { const p = pending.shift(); sink(p, gl.getParameter(tq.GPU_DISJOINT_EXT) ? NaN : gl.getQueryParameter(p.q, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(p.q); } }
       fEnd = frameNo; lapping = false;
-      r.frame = of; three.renderBufferDirect = origRBD; three.render = origRender; if (water) water.onBeforeRender = origWB;
+      r.frame = of; three.renderBufferDirect = origRBD; three.render = origRender; for (const w of water) w.onBeforeRender = origWB;
       if (cur) { gl.endQuery(tq.TIME_ELAPSED_EXT); pending.push(cur); cur = null; }
       await drain(pending, sink);
       // Per RENDERED frame (renderer.frame calls), not per rAF: the two differ while the game runs live.
