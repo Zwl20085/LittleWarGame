@@ -69,7 +69,8 @@ function roads(world: World, u: Unit, id: string): V2 | null {
   let k = 0;
   for (const o of world.ships) if (o.id < u.id && o.owner === u.owner && o.hp > 0 && o.ship && (portOfTask(o.ship.task) ?? gathersAt(world, o.ship.task)) === id) k++;
   const a = headingTo(h.quay, h.exit);
-  const out = 90 + 75 * (k % 3);
+  // (far enough out to come into line with the channel)
+  const out = 160 + 75 * (k % 3);
   const side = (k % 2 ? 1 : -1) * (NAVAL_EXEC.fairwayM + 25 + 80 * Math.floor(k / 2));
   return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24, (q) => dist(q, h.berth) > NAVAL_EXEC.berthM + 40 && Math.abs((q.z - h.exit.z) * Math.cos(a) - (q.x - h.exit.x) * Math.sin(a)) >= NAVAL_EXEC.fairwayM);
 }
