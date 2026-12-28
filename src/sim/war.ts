@@ -88,6 +88,7 @@ export function warForecast(war: War, actor: number, shape: FireShape, arm: Salv
   return arm ? salvoForecast(w, w.factions[actor], shape, arm) : barrageForecast(w, w.factions[actor], shape);
 }
 
+export function warAsked(war: War): boolean { return war.asks.length > 0; }
 export function takeAsks(war: War): StaffAsk[] { const a = war.asks; war.asks = []; return a; }
 export function answerStaff(war: War, a: StaffAnswer): void {
   const w = war.waiting.get(a.side);

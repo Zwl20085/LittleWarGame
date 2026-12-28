@@ -135,6 +135,17 @@ pub fn truthy(x: f64) -> bool {
 pub fn imul(a: f64, b: f64) -> f64 {
     i(a).wrapping_mul(i(b)) as f64
 }
+/// x.toString(16), of a whole number that is not below 0.
+pub fn to_hex(x: f64) -> String {
+    assert!(is_int(x) && x >= 0.0, "toString(16) of {x}");
+    format!("{:x}", x as u64)
+}
+/// recorder.ts mixed: the two halves of the number into an FNV-1a hash.
+pub fn mixed(h: f64, v: f64) -> f64 {
+    let b = v.to_bits();
+    let h = (h as u32 ^ b as u32).wrapping_mul(16777619);
+    (h ^ (b >> 32) as u32).wrapping_mul(16777619) as f64
+}
 pub fn is_int(x: f64) -> bool {
     x.is_finite() && x.trunc() == x
 }
