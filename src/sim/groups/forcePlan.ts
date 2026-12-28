@@ -405,6 +405,8 @@ interface Need {
   level: Level;
   opId?: number;
   echelon?: number;
+  /** Foot alone (an effort stands in its place with nobody left who can take it). */
+  foot?: boolean;
   go?: boolean;
   supports?: number;
   fallback?: Area;
@@ -579,7 +581,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
 
   // the operation under way: only a reason in itself ends it
   let idle = '';
-  const needsFoot = (enemy: number): boolean => enemy > slack && fit.some((g) => g.kind === 'infantry');
+  // (A PLACE IS TAKEN BY FOOT: tanks alone go against nobody, and not for a place either, however empty it is: they stand in it and take nothing)
+  const needsFoot = (o: OpOption, k: number): boolean => (enemyOf(o, k) > slack || !o.forward) && fit.some((g) => g.kind === 'infantry');
   const refused: string[] = (inp.noWay ?? []).map((id) => `take ${id}: no way`);
   const end = (reason: string, lesson = true): void => {
     const cur = m.op!;
@@ -1155,7 +1158,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         const foot = [false, false];
         const left = line.map(({ g }) => ({ g, t: ins.map((p) => arrive(g, p) + (g.state === 'engaged' ? inTime(FORCE.engagedCostM) : 0)) }));
         const short2 = (k: number): boolean => at2[k] < Math.max(armLeast(o, k), taught(o) / 2);
-        const lacks = (k: number): boolean => short2(k) || (!foot[k] && needsFoot(enemyOf(o, k)));
+        const lacks = (k: number): boolean => short2(k) || (!foot[k] && needsFoot(o, k));
         /** The soonest at one of these arms (an arm that has its weight and no foot takes foot alone). */
         const soonest = (ks: number[], alsoTanks: boolean): { i: number; k: number } | null => {
           let best: { i: number; k: number } | null = null;
@@ -1180,7 +1183,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       for (let i = 0; i < line.length && !res; i++) {
         got += w(line[i].g);
         // (tanks do not go in alone against somebody: they wait for the first group of foot that can come)
-        if (got < least(o) || (needsFoot(enemyOf(o, 0)) && line.some((x) => x.g.kind === 'infantry') && !line.slice(0, i + 1).some((x) => x.g.kind === 'infantry'))) continue;
+        if (got < least(o) || (needsFoot(o, 0) && line.some((x) => x.g.kind === 'infantry') && !line.slice(0, i + 1).some((x) => x.g.kind === 'infantry'))) continue;
         // (AND WHO IS LEFT HOLDS THE LINE: counted in whole groups. Each stretch's floor alone may be less than the slack, and an army of two
         // groups went with both and left a single squad before a kilometre)
         if (total - got < short(floors)) break;
@@ -1331,13 +1334,17 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     // with the first echelon's `go`, never before)
     const exKey = `exploit:${o.id}${op.through ? ':on' : ''}`;
     const exAt = op.through ? o.axis[o.axis.length - 1] : o.axis[0];
-    if (op.fed) firstNeeds.forEach((n, k) => {
+    firstNeeds.forEach((n, k) => {
       // (WHO WAS FED IN IS OF THE FIRST ECHELON and stays, stopped or not, until the effort ends. Put back when he was stopped, he stood in the second echelon as
       // one who had not been stopped, and was fed in again the next second: one group 30 times in half a minute)
       const key = `feed:${o.id}:${k}${op.through ? ':on' : ''}`;
+      // (THE FOOT THAT TAKES THE PLACE: through its entry with no squad left in it, an effort is sent one group of foot. One of tanks stood `taken` in an empty town
+      // for 13 minutes, the town never fell, and a side twice as strong as the other attacked nowhere else)
+      const foot = !!op.through && o.kind === 'single' && !groups.some((g) => g.kind === 'infantry' && (m.given[g.id] === n.key || m.given[g.id] === key) && !out(g));
+      if (!op.fed && !foot && !fit.some((g) => m.given[g.id] === key)) return;
       const live = groups.reduce((x, g) => x + ((m.given[g.id] === n.key || m.given[g.id] === key) && !out(g) && sOf(g, m.given[g.id]) !== 'blocked' ? w(g) : 0), 0);
       const fed = fit.reduce((x, g) => x + (m.given[g.id] === key ? w(g) : 0), 0);
-      feeds.push(need({ ...n, key, fixed: false, want: fed + Math.max(0, n.want - live), least: 0, got: 0, groups: [], why: 'plan.main.fed' }));
+      feeds.push(need({ ...n, key, fixed: false, ...(foot ? { foot, armour: false } : {}), want: fed + Math.max(foot ? slack + 1 : 0, op.fed ? n.want - live : 0), least: 0, got: 0, groups: [], why: 'plan.main.fed' }));
     });
     // THE SHOULDERS of the entry: the first echelon goes through on its own width; the enemy's line beside it is
     // cleared and held by one group each of the second echelon (an attack of echelon 1: it gathers behind the first,
@@ -1543,6 +1550,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const cost = (g: BattleGroup, n: Need): number => {
     const was = m.given[g.id] ?? '';
     if (sOf(g, was) === 'blocked' && was === n.key && isOp(n)) return Infinity; // (it could not: not the same again)
+    if (n.foot && g.kind !== 'infantry') return Infinity;
     // (against known armour no infantry group without anti-tank weapons goes first)
     if (n.armour && n.echelon === 0 && g.kind === 'infantry' && !((g.have?.at_gun ?? 0) > 0) && !n.groups.some((x) => x.kind === 'armour')) return Infinity; // (behind tanks of ours it may)
     // (the time to be there; a stretch of the line is reached where it is nearest)
@@ -1565,7 +1573,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     return best;
   };
   /** A first echelon not yet begun that is all armour and goes against somebody, on a side that has foot. */
-  const alone = (n: Need): boolean => !n.fixed && n.groups.length > 0 && n.groups.every((g) => g.kind === 'armour') && !!op && needsFoot(enemyOf(op.option, firstNeeds.indexOf(n)));
+  const alone = (n: Need): boolean => !n.fixed && n.groups.length > 0 && n.groups.every((g) => g.kind === 'armour') && !!op && needsFoot(op.option, firstNeeds.indexOf(n));
   /** Fills `n` up to `target`: from the free groups, and for `hard` needs from the reserve, the second echelon, the quiet stretches above their floor. */
   const fill = (n: Need, target: number, hard: boolean, exact = false, ranks: readonly number[] = [1, 2, 3, 4]): void => {
     for (;;) {

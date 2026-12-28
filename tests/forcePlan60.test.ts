@@ -874,6 +874,29 @@ describe('the force plan: the entry and its shoulders', () => {
     expect(m.op!.through).toBe(true);
     for (const [g, t] of sh) { expect(c.tasks.get(g)!.id).toBe(t.id); expect(c.tasks.get(g)!.go).toBe(true); }
   });
+  it('an effort through its entry with no foot left in it is sent one group of foot to take the place, whoever else is free', () => {
+    const groups = line(6, 1, 6);
+    groups.push(grp(60, -100, 1000, { kind: 'armour' }), grp(61, -120, 1000, { kind: 'armour' }));
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const m = newPlanMemory();
+    const a = step(input(groups, st, [single(1, 2, W)], { now: 0 }), m);
+    const firsts = a.main!.first[0];
+    const of = (id: number): BattleGroup => groups.find((g) => g.id === id)!;
+    const foot = firsts.filter((id) => of(id).kind === 'infantry');
+    expect(foot.length).toBeGreaterThan(0); // (a place is not chosen for tanks alone)
+    for (const id of firsts) of(id).state = 'done';
+    step(input(groups, st, [single(1, 2, W)], { now: 1 }), m);
+    expect(m.op!.through).toBe(true);
+    const fed = (p: { tasks: Map<number, GroupTask> }): number[] => [...p.tasks].filter(([id, t]) => t.kind === 'attack' && !firsts.includes(id) && m.given[id]?.startsWith('feed:')).map(([id]) => id);
+    expect(fed(step(input(groups, st, [single(1, 2, W)], { now: 2 }), m))).toEqual([]);
+    for (const id of foot) of(id).state = 'spent';
+    step(input(groups, st, [single(1, 2, W)], { now: 3 }), m);
+    const sent = fed(step(input(groups, st, [single(1, 2, W)], { now: 4 }), m));
+    expect(m.op).toBeTruthy();
+    expect(sent.length).toBe(1);
+    expect(of(sent[0]).kind).toBe('infantry');
+    expect(fed(step(input(groups, st, [single(1, 2, W)], { now: 5 }), m))).toEqual(sent); // (one, and he keeps it)
+  });
   it('the entry taken: the part with the objective is an infantry group\'s, who keeps it until it is blocked or out; nobody is sent off the map', () => {
     for (const size of [undefined, { x: 2400, z: 2400 }, { x: 2400, z: 1080 }]) {
       const groups = line(6, 1, 6);
