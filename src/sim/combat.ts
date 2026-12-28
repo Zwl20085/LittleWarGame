@@ -33,7 +33,7 @@ import { chargeMul, closeDefence } from './closeAssault';
 import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
 import { shellable } from './observation';
-import { blastAtSea, shipInRange } from './naval/navalFire';
+import { blastAtSea, isTorpedo, runTorpedo, shipInRange } from './naval/navalFire';
 import { hullDist } from './naval/ships';
 import type { FireOrder } from './fireTable';
 import { armOf, isMissile, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
@@ -307,7 +307,7 @@ function aim(world: World, u: Unit, at: V2): boolean {
 
 /** Per-tick weapon handling for one unit. */
 export function updateWeapons(world: World, u: Unit): void {
-  if (u.hp <= 0 || u.behavior === 'evacuate' || u.mounted || u.ridingTankId != null || world.time < u.mountUntil || u.rail?.stage === 'aboard') return;
+  if (u.hp <= 0 || u.behavior === 'evacuate' || u.mounted || u.ridingTankId != null || world.time < u.mountUntil || u.rail?.stage === 'aboard' || u.rail?.stage === 'craft') return;
   u.cooldown1 = Math.max(0, u.cooldown1 - world.dt);
   u.cooldown2 = Math.max(0, u.cooldown2 - world.dt);
   if (u.routing) { if (u.fireOrder?.burst !== undefined) u.fireOrder = undefined; return; }
@@ -609,6 +609,7 @@ export function updateProjectiles(world: World): void {
   const dt = world.dt;
   for (const pr of world.projectiles) {
     if (pr.done) continue;
+    if (isTorpedo(pr)) { runTorpedo(world, pr); continue; }
     // In place: no two object allocations per projectile per tick.
     pr.prev.x = pr.pos.x; pr.prev.y = pr.pos.y; pr.prev.z = pr.pos.z;
     pr.vel.y -= g * dt;

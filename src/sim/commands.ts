@@ -114,6 +114,9 @@ export type Command =
   | { type: 'cancelShip'; orderId: number }
   | { type: 'seaLane'; placeId: string; wish: 'on' | 'off' | null }
   | { type: 'setAutoFleet'; on: boolean }
+  /** A landing (groups/landing.ts): the battle group of `unitIds` (none: the nearest free one of foot) goes ashore near `pos`; `callOff`: a group that has not reached the beach comes back. */
+  | { type: 'landing'; pos: V2; unitIds?: number[] }
+  | { type: 'callOffLanding'; groupId: number }
   /** 6.0 pacts (pacts.ts): ask side `to` for one, answer an offer, end the one in force. */
   | { type: 'pact'; act: 'ask' | 'accept' | 'refuse' | 'end'; to?: number };
 
@@ -121,7 +124,7 @@ export type CommandFail =
   | 'FACTION_DEAD' | 'NOT_OWNER' | 'STALE_TARGET' | 'UNREACHABLE' | 'BAD_VALUE' | 'ROUTING'
   | 'LOCKED' | 'INSUFFICIENT_M' | 'INSUFFICIENT_P' | 'OUT_OF_BOUNDS' | 'NO_ORDER' | 'NO_SLOT' | 'CONTESTED'
   | 'LINE_SHORT' | 'MAX_LEVEL' | 'BUSY'
-  | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'JOB_BUSY' | 'NOT_HELD' | 'HAS_STATION' | 'TRANSPORT_OFF'
+  | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'JOB_BUSY' | 'NOT_HELD' | 'NO_SHIP' | 'NO_PORT' | 'NO_BEACH' | 'NO_WAY' | 'HAS_STATION' | 'TRANSPORT_OFF'
   | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT'
   | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR'
   | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF' | 'FIXED_GROUP'
@@ -219,6 +222,8 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'cancelShip':
     case 'seaLane':
     case 'setAutoFleet':
+    case 'landing':
+    case 'callOffLanding':
       return applyNavy(match, f, c);
     case 'pact': return applyPact(match, f, c);
     case 'groupTask':

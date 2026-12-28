@@ -20,7 +20,7 @@ const TRUCKS = new Set(['supply_truck', 'motor_inf']);
 /** Gains of each part at full level. */
 const LEVEL = { idle: 0.32, drive: 0.42, truck: 0.3, plane: 0.42, ship: 0.34, wash: 0.3, chuff: 0.4, wheels: 0.32, march: 0.4, dig: 0.38 } as const;
 /** Marine diesels: the truck engine turning over slowly, lower for the bigger hull. */
-const SHIP_RATE: Record<string, number> = { supply_ship: 0.55, merchant_ship: 0.52, destroyer: 0.62, battleship: 0.42 };
+const SHIP_RATE: Record<string, number> = { supply_ship: 0.55, troop_ship: 0.5, merchant_ship: 0.52, destroyer: 0.62, submarine: 0.7, battleship: 0.42, carrier: 0.4 };
 /** Train speed (m/s) at which the chuff loop plays at its recorded rate. */
 const TRAIN_REF_MPS = 12;
 const CAT_WHISTLE = 30;
@@ -89,7 +89,7 @@ export class VehicleSounds {
       if (cls !== undefined) this.candidate(tanks, u, ear, cls, 0.05);
       else if (TRUCKS.has(u.def.id)) {
         if (u.moving || u.def.id === 'supply_truck') this.candidate(trucks, u, ear, u.id % truckDrives, 0.06);
-      } else if (u.def.kind === 'infantry' && u.moving && u.rail?.stage !== 'aboard') {
+      } else if (u.def.kind === 'infantry' && u.moving && u.rail?.stage !== 'aboard' && u.rail?.stage !== 'craft') {
         const h = hear(ear, u.pos.x, u.pos.z, this.heard);
         marchW += h.gain;
         marchPan += h.pan * h.gain;

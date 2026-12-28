@@ -22,6 +22,10 @@
 | 岸上什么值得舰炮打 | `naval/shore.ts` `shoreMarks` | |
 | 海路通不通（港口被封锁没有） | `naval/seaLink.ts` `seaLink`；补给网只经 `supplyField.buildField` 读它 | |
 | 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |
+| 哪些船编成一队、去哪片海岸外炮击；登陆前海上安不安全、滩头打过没有 | `naval/squads.ts` `formSquads`、`bestStation`；`seaHeld`、`shelled` | |
+| 潜艇看不看得见 | `naval/ships.ts` `dived`，经 `world.knows` 和 `navy.seaSight` | |
+| 船上的飞机去哪里 | `naval/shipAir.ts`；攻击机的目标仍由 `airPlan.strikeTarget` 选 | |
+| 打不打登陆、哪个群去、打哪里 | `groups/landing.ts`；舰队用 `landingsOf` 读 | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
 | 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
 | 生成的地图上地面多高 | `mapgen.ts`（低地起伏，山和丘陵平均抬多高）；抬高的部分是什么形状：`massif.ts` `erodeMassif` | |
@@ -60,6 +64,7 @@
 | 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修桥、浮桥、炸桥、修铁路、修路各自只报“要几个人、在哪”，由 `dealErrands` 按玩家给的级别、再按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |
 | 海上贸易：商船和货物（`Navy.goods`、`Navy.nextTrade`） | `naval/seaTrade.ts`；收入经 `sim.economySecond` | |
+| 登陆差事 `BattleGroup.sea` | 开始、换目标和结束由 `groups/landing.ts`；进行到哪一步、上下船和登陆艇由 `naval/seaLift.ts`，船在海上走不通时也由它结束 | |
 | 海上补给航线 `Navy.lanes` | `naval/seaSupply.ts` `planLanes` | |
 | 房屋的损伤和倒塌（占格、墙边、寻路） | `shelter.ts` `hitBuilding` → `buildings.ts` `razeBuilding` | |
 | 飞机 `World.planes`（不是单位） | `air.ts`；命令只经 `sendPlane` | |

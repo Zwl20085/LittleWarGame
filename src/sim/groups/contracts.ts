@@ -80,6 +80,30 @@ export interface GroupTask {
 /** `spent` and `blocked`: the executor itself goes over to holding the ground it has, and the force plan gives the next task. */
 export type GroupState = 'gathering' | 'moving' | 'ready' | 'engaged' | 'done' | 'blocked' | 'spent' | 'cut';
 
+/**
+ * A GROUP THAT GOES OVER THE SEA (landing.ts opens and ends it, naval/seaLift.ts carries it out): while it lasts the group belongs to its landing
+ * and to no row of the force plan. The fleet reads it: where to clear the way and what to shell. One ship carries one group.
+ */
+export interface SeaDuty {
+  /** `port`: it lies by the quay, fills up and waits for a goal (none yet, nor a ship); `gather`: it comes to the quay and boards; `sail`; `assault`: the craft are in the water; `ashore`: it fights for `goal`, and holds it until it is joined to the rest by land. */
+  stage: 'port' | 'gather' | 'sail' | 'assault' | 'ashore';
+  since: number;
+  ship: number;
+  /** The port it boards in and its quay. */
+  from: string;
+  quay: V2;
+  /** Where the craft run ashore, and where the ship lies off it. */
+  beach: V2;
+  off: V2;
+  /** Into a port of its own (no craft: the ship goes to the quay). */
+  port: boolean;
+  /** The place it is after (Place.id), where that is, and whether it is the side's now. */
+  goal: string;
+  to: V2;
+  held: boolean;
+  byPlayer: boolean;
+}
+
 export interface BattleGroup {
   id: number;
   owner: number;
@@ -105,6 +129,8 @@ export interface BattleGroup {
   facts?: import('./groupFacts').GroupFacts;
   /** The known tanks that reach its foot, and who deals with each (groups/tankDeal.ts). */
   tanks?: import('./tankDeal').TankDeal[];
+  /** It goes over the sea, or fights where it landed. */
+  sea?: SeaDuty;
   /** It took over these groups since the force plan last looked; the plan empties the list. */
   merged: number[];
   /** The executor's own plan (groupExec.ts), plain data for the save game; nobody else reads it. */

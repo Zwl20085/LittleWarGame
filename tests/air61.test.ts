@@ -123,7 +123,7 @@ describe('6.1 aircraft', () => {
     fly(x, 120, () => p.state === 'refit');
     expect(p.state).toBe('refit');
     expect(p.left).toBeLessThanOrEqual(AIR.rows.recon.refitS);
-    expect(dist(p, airfield(w, { owner: 0 }))).toBeLessThan(1);
+    expect(dist(p, airfield(w, { id: 0, owner: 0, ship: null }))).toBeLessThan(1);
     expect(placeSeen(w, 0, field)).toBe(false);
   });
 

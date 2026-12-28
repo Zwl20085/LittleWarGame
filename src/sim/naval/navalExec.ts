@@ -2,13 +2,15 @@ import { placeContested, placeOwner, stockCap } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
-import { SEA_NAV, arrived, halt, nearestWater, sail, type Danger } from './seaNav';
+import { groupById } from '../groups/battleGroups';
+import { SEA_NAV, arrived, halt, nearestWater, sail, topSpeed, type Danger } from './seaNav';
 import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
-import { indirectRow } from '../indirectTable';
-import { ownNear } from './navalFire';
+import { SQUAD, beat, squadOf, squadWorth } from './squads';
 import { approach } from './seaLink';
+import { equip } from './shipAir';
+import { liftSecond } from './seaLift';
 import { SEA_TRADE, leaveMap, unloadTrade } from './seaTrade';
-import { BATTERY, forbidden, harbourOf, navyOf, type ShipTask } from './ships';
+import { BATTERY, dived, forbidden, harbourOf, loadsOf, navyOf, seaRange, type ShipTask } from './ships';
 
 /**
  * CARRYING OUT WHAT A SHIP WAS TOLD: fleetPlan.ts (or the player: commands/navy.ts) says what, this file where it sails, when it loads and
@@ -20,6 +22,8 @@ export const NAVAL_EXEC = {
   repairShare: 0.01,
   /** A warship fights at this share of its range, and looks again where to after this long (s). */
   fightAt: 0.78, steerS: 3,
+  /** Salvos at a place the player has named, before what he has told her to do next. */
+  salvos: 14,
   /** An escort keeps this near its ward (m). */
   escortM: 110,
   /** A ship that lies in the shot of an enemy it cannot reach stands on for this long (s). */
@@ -63,22 +67,32 @@ function roads(world: World, u: Unit, id: string): V2 | null {
   return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24);
 }
 
-/** May ship `u` go to the berth of port `id` (one ship at a time: who came to it first)? */
+/** The port at whose berth ship `u` wants to lie (null: at none). */
+function waitsAt(world: World, u: Unit): string | null {
+  const t = u.ship!.task;
+  if (t.kind !== 'lift') return t.kind === 'load' || t.kind === 'unload' || t.kind === 'trade' ? t.place : null;
+  const d = groupById(world, t.group)?.sea;
+  return !d ? null : d.stage === 'gather' ? d.from : d.port && d.stage === 'sail' ? d.goal : null;
+}
+
+/** Whose turn it is at a berth: a ship with troops to take or to land goes first, then who came first. */
+const turnAt = (u: Unit): number => (u.ship!.task.kind === 'lift' ? -1 : u.ship!.cameAt ?? Infinity);
+/** May ship `u` go to the berth of port `id` (one ship at a time)? */
 function berthFree(world: World, u: Unit, id: string): boolean {
   const h = harbourOf(world, id)!;
   for (const o of world.ships) {
     if (o === u || o.hp <= 0) continue;
     if (dist(o.pos, h.berth) < NAVAL_EXEC.berthM + 20) return false;
-    if (o.owner !== u.owner || !o.ship || (o.ship.task.kind !== 'load' && o.ship.task.kind !== 'unload' && o.ship.task.kind !== 'trade') || o.ship.task.place !== id) continue;
-    const his = o.ship.cameAt ?? Infinity;
-    const mine = u.ship!.cameAt ?? Infinity;
+    if (o.owner !== u.owner || !o.ship || waitsAt(world, o) !== id) continue;
+    const his = turnAt(o);
+    const mine = turnAt(u);
     if (his < mine || (his === mine && o.id < u.id)) return false;
   }
   return true;
 }
 
 /** Brings `u` to the berth of `id`; true when it lies there. */
-function toBerth(world: World, u: Unit, id: string): boolean {
+export function toBerth(world: World, u: Unit, id: string): boolean {
   const h = harbourOf(world, id)!;
   if (dist(u.pos, h.berth) < NAVAL_EXEC.waitingM) u.ship!.cameAt ??= world.time;
   if (dist(u.pos, h.berth) < NAVAL_EXEC.berthM) { if (arrived(u)) return true; return u.speedNow < 1.5; }
@@ -90,17 +104,24 @@ function toBerth(world: World, u: Unit, id: string): boolean {
 /** A ship of side `f` at `at`, its bow toward `to`. */
 export const launchAt = (world: World, f: Faction, type: string, at: V2, to: V2): Unit => world.spawnUnit(f.id, type, at, { facingDeg: (headingTo(at, to) * 180) / Math.PI });
 
-/** Launch a ship at port `id`. */
-export function launch(world: World, f: Faction, type: string, id: string): Unit | null {
+/** Launch a ship at port `id` (`quiet`: nobody is told, the war has not begun). */
+export function launch(world: World, f: Faction, type: string, id: string, quiet = false): Unit | null {
   const h = harbourOf(world, id);
   if (!h) return null;
   const at = nearestWater(world, h.berth, 200) ?? h.berth;
   const u = launchAt(world, f, type, at, { x: at.x + h.exit.x - h.quay.x, z: at.z + h.exit.z - h.quay.z });
   setTask(world, u, { kind: 'port', place: id });
+  equip(world, u);
   f.producedUnits++;
-  world.note(f.id, 'log.shipLaunched', { unit: type, x: Math.round(at.x), z: Math.round(at.z) }, 'info');
+  if (!quiet) world.note(f.id, 'log.shipLaunched', { unit: type, x: Math.round(at.x), z: Math.round(at.z) }, 'info');
   return u;
 }
+
+/** What a full set of torpedoes takes from the port's stock (SP). */
+const TORPEDO_SP = 12;
+/** An aircraft in place of one she has lost: from the stock, one at a time. */
+const PLANE_SP = 15;
+const REPLACE_S = 20;
 
 /** Repairs and ammunition for a ship in the roads of an own port, out of its stock. */
 function service(world: World, u: Unit): void {
@@ -109,6 +130,8 @@ function service(world: World, u: Unit): void {
     const p = placeOf(world, h.place);
     if (!p || !holds(world, u.owner, h.place)) continue;
     if (world.time - u.lastDamagedAt > 15 && u.hp < u.def.maxHp) u.hp = Math.min(u.def.maxHp, u.hp + u.def.maxHp * NAVAL_EXEC.repairShare);
+    if (world.time - u.lastDamagedAt > 15 && Math.floor(world.time) % REPLACE_S === 0 && p.stock > PLANE_SP && equip(world, u, 1)) p.stock -= PLANE_SP;
+    if (u.ship!.fish < loadsOf(u) && world.time - u.lastDamagedAt > 15 && p.stock > TORPEDO_SP) { u.ship!.fish = loadsOf(u); p.stock -= TORPEDO_SP; }
     if (u.primary && u.ammo < 1 && p.stock > 1) {
       const give = Math.min(0.02 * u.def.supplyDemand, (1 - u.ammo) * u.def.supplyDemand, p.stock);
       u.ammo = Math.min(1, u.ammo + give / u.def.supplyDemand);
@@ -126,12 +149,61 @@ function follow(world: World, u: Unit, to: V2, slackM: number, dangers: readonly
   sail(world, u, to, dangers);
 }
 
+/** The lead ship of a squadron waits for those of her line that have fallen behind, and goes no faster than the slowest of them. */
+function leadPace(world: World, u: Unit): number {
+  const q = u.ship!.player ? null : squadOf(world.factions[u.owner], u.id);
+  if (!q || q.ships[0] !== u.id) return 1;
+  let pace = 1;
+  const top = topSpeed(world, u);
+  for (const id of q.ships) {
+    const o = world.unitAlive(id);
+    if (!o || o === u || o.ship!.task.kind !== 'form') continue;
+    pace = Math.min(pace, (topSpeed(world, o) * 0.92) / top);
+    const d = dist(o.pos, u.pos);
+    // (one that comes from port joins them where they are)
+    if (o.ship!.task.screen < 0 && d > SQUAD.lagM && d < SQUAD.lagM * 2.5) pace = Math.min(pace, SQUAD.lagPace);
+  }
+  return pace;
+}
+
+/** Under way off a coast: to `at`, then to and fro there with the broadside to `face`; false: no way leads there. */
+function toAndFro(world: World, u: Unit, at: V2, face: V2, dangers: readonly Danger[]): boolean {
+  const s = u.ship!;
+  const [a, b] = beat(world, at, face, dangers);
+  if (dist(u.pos, at) < SQUAD.beatM * 1.6) s.pace = Math.min(s.pace, SQUAD.beatPace);
+  else if (s.goal && !arrived(u) && (dist(s.goal, a) < 40 || dist(s.goal, b) < 40)) return true;
+  if (s.goal && !arrived(u) && dist(s.goal, at) < SQUAD.beatM * 1.5) return true;
+  const to = dist(u.pos, at) < SQUAD.beatM * 1.6 ? (dist(u.pos, a) > dist(u.pos, b) ? a : b) : (dist(u.pos, a) > dist(u.pos, b) ? b : a);
+  return sail(world, u, to, dangers);
+}
+
+/** In the squadron: astern of `l`, or at place `k` of the screen round her; faster when behind, slower when near. */
+function keepStation(world: World, u: Unit, l: Unit, k: number): void {
+  const s = u.ship!;
+  const top = topSpeed(world, u);
+  const d = dist(u.pos, l.pos);
+  const never = forbidden(world, u.owner);
+  if (k < 0) {
+    if (d > SQUAD.sternM * 0.8) follow(world, u, l.pos, 50, never);
+    s.pace = Math.max(0, Math.min(1, (l.speedNow + (d - SQUAD.sternM) * 0.05) / top));
+    return;
+  }
+  const a = l.heading + SQUAD.screen[k % SQUAD.screen.length];
+  const ahead = l.speedNow * 6;
+  const slot = { x: l.pos.x + Math.cos(a) * SQUAD.screenM + Math.cos(l.heading) * ahead, z: l.pos.z + Math.sin(a) * SQUAD.screenM + Math.sin(l.heading) * ahead };
+  const to = nearestWater(world, slot, 240, 32, (q) => !never.some((h) => dist(h.pos, q) < h.r)) ?? l.pos;
+  const off = dist(u.pos, to);
+  if (off > 60) follow(world, u, to, 60, never);
+  s.pace = Math.max(0.15, Math.min(1, (l.speedNow + (off - 40) * 0.05) / top));
+}
+
 /** One second of ship `u`: its task. Returns the word for its card. */
 export function shipSecond(world: World, u: Unit): void {
   const s = u.ship!;
   const f = u.owner;
   const t = s.task;
   service(world, u);
+  s.pace = t.kind === 'attack' ? 1 : leadPace(world, u);
   switch (t.kind) {
     case 'hold':
       if (!arrived(u)) halt(u);
@@ -175,6 +247,9 @@ export function shipSecond(world: World, u: Unit): void {
       else if (take <= 0.01 && !dry && s.called.length === 0) endTask(world, u);
       return;
     }
+    case 'lift':
+      liftSecond(world, u, t);
+      return;
     case 'haul': {
       u.status = 'status.shipHauling';
       if (!holds(world, f, t.dest) || (!s.player && approach(world, f, f, t.dest) === 2)) {
@@ -217,8 +292,10 @@ export function shipSecond(world: World, u: Unit): void {
       if (!w) { endTask(world, u); return; }
       u.status = 'status.shipEscort';
       const ahead = { x: w.pos.x + Math.cos(w.heading) * 90 - Math.sin(w.heading) * 45, z: w.pos.z + Math.sin(w.heading) * 90 + Math.cos(w.heading) * 45 };
-      const to = nearestWater(world, ahead, 160, 16) ?? w.pos;
-      if (dist(u.pos, w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90, s.player ? [] : forbidden(world, f));
+      // (while a troop ship takes her men aboard: in the roads, clear of the quay)
+      const quay = w.ship!.task.kind === 'lift' ? groupById(world, w.ship!.task.group)?.sea : null;
+      const to = (quay?.stage === 'gather' ? roads(world, u, quay.from) : nearestWater(world, ahead, 160, 16)) ?? w.pos;
+      if (dist(u.pos, quay?.stage === 'gather' ? to : w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90, s.player ? [] : forbidden(world, f));
       return;
     }
     case 'attack': {
@@ -226,7 +303,8 @@ export function shipSecond(world: World, u: Unit): void {
       const at = e ? (world.knows(f, e) ? e.pos : world.lastSeen[f]?.get(e.id)?.pos ?? null) : null;
       if (!e || !at || !world.isHostile(f, e.owner) || (!world.knows(f, e) && dist(u.pos, at) < 120)) { endTask(world, u); return; }
       u.status = 'status.shipAttack';
-      const r = (u.primary?.range ?? 0) * NAVAL_EXEC.fightAt;
+      // (a submarine is hunted down from right over her)
+      const r = dived(world, e) ? 20 : seaRange(u) * NAVAL_EXEC.fightAt;
       if (world.time < u.repathAt) return;
       u.repathAt = world.time + NAVAL_EXEC.steerS;
       const d = dist(u.pos, at);
@@ -243,7 +321,19 @@ export function shipSecond(world: World, u: Unit): void {
     }
     case 'blockade': {
       u.status = 'status.shipBlockade';
-      if (dist(u.pos, t.at) > 90 && (arrived(u) || !s.goal || dist(s.goal, t.at) > 60)) sail(world, u, t.at, dangersFor(world, f, false));
+      if (!toAndFro(world, u, t.at, harbourOf(world, t.place)!.quay, dangersFor(world, f, false))) endTask(world, u, s.player);
+      return;
+    }
+    case 'support': {
+      u.status = dist(u.pos, t.from) > SQUAD.beatM * 2 ? 'status.shipSailing' : 'status.shipBombard';
+      if (!toAndFro(world, u, t.from, t.at, squadWorth(world, world.factions[f], u) >= SQUAD.bold ? forbidden(world, f) : dangersFor(world, f, false))) endTask(world, u);
+      return;
+    }
+    case 'form': {
+      const l = world.unitAlive(t.after);
+      if (!l) { endTask(world, u); return; }
+      u.status = 'status.shipForm';
+      keepStation(world, u, l, t.screen);
       return;
     }
     case 'bombard': {
@@ -251,9 +341,8 @@ export function shipSecond(world: World, u: Unit): void {
       const near = dist(u.pos, t.at) <= (u.primary?.range ?? 0) * 0.92;
       if (!near && (arrived(u) || !s.goal || dist(s.goal, t.from) > 30)) { if (!sail(world, u, t.from, dangersFor(world, f, false))) endTask(world, u); }
       else if (near && dist(u.pos, t.from) < 60 && !arrived(u)) halt(u);
-      // Own troops have come too near, or a hill is in the way: another place, or something else to do.
-      const w = u.primary!;
-      if (near && ((s.noShot && dist(s.noShot, t.at) < 1) || (!s.player && ownNear(world, f, t.at, w.blastRadius + indirectRow(w.id).safeM)))) { endTask(world, u); return; }
+      // A hill is in the way; or he has more for her to do, and the place has had its salvos. (While own troops are too near she holds her fire: navalFire.pickTarget.)
+      if (near && ((t.shots >= NAVAL_EXEC.salvos && s.queue.length > 0) || (s.noShot && dist(s.noShot, t.at) < 1))) { endTask(world, u); return; }
       // (his order is over when the magazines are nearly empty: the fleet command takes the ship back and sends it home)
       if (near && u.ammo < (u.primary?.ammoCost ?? 0)) endTask(world, u);
       return;

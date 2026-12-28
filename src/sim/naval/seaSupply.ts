@@ -6,7 +6,7 @@ import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { approach, laneFoes } from './seaLink';
 import { seaWay, type Danger } from './seaNav';
-import { gunReach, harbourOf, isSupplyShip, knownShips, navyOf, shipsOf, type Lane } from './ships';
+import { gunReach, harbourOf, isSupplyShip, knownShips, navyOf, shipsOf, type Lane, seaRange } from './ships';
 
 /**
  * SUPPLY BY SEA (docs/NAVAL_DESIGN.md 2.4). A ship takes stock and loaded trucks in a port that is joined to the capital by land and lands both
@@ -49,7 +49,7 @@ export function dangersFor(world: World, f: number, ships = true): Danger[] {
     const r = p && o >= 0 && world.isHostile(f, o) ? gunReach(world, p, o) : 0;
     if (r > 0) out.push({ pos: h.quay, r: r + 40 });
   }
-  if (ships) for (const k of knownShips(world, f)) if (k.u.primary) out.push({ pos: k.pos, r: k.u.primary.range + 60 });
+  if (ships) for (const k of knownShips(world, f)) if (k.u.primary) out.push({ pos: k.pos, r: seaRange(k.u) + 60 });
   return out;
 }
 
@@ -153,13 +153,16 @@ export function board(world: World, ship: Unit, u: Unit): void {
   const s = ship.ship!;
   s.called = s.called.filter((id) => id !== u.id);
   s.aboard.push(u.id);
+  // (a trip by rail it had begun is over)
+  const riders = world.transport?.riders;
+  if (riders?.includes(u.id)) riders.splice(riders.indexOf(u.id), 1);
   u.rail = { stage: 'aboard', from: -1, to: -1, dest: { ...u.pos }, trainId: -ship.id, since: world.time };
   u.path = [];
   u.dest = null;
   u.moving = false;
 }
 
-/** The trucks aboard drive off at the quay of `place`. */
+/** The trucks (or the troops) aboard go off at the quay of `place`. Returns how many trucks they were. */
 export function landTrucks(world: World, ship: Unit, place: string): number {
   const s = ship.ship!;
   const h = harbourOf(world, place)!;
@@ -179,7 +182,7 @@ export function landTrucks(world: World, ship: Unit, place: string): number {
     u.dest = null;
     u.path = [];
     u.thinkAt = 0;
-    n++;
+    if (isSupplyTruck(u.def)) n++;
   });
   s.aboard = [];
   return n;

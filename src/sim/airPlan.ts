@@ -1,5 +1,6 @@
 import { AIR, type PlaneKind } from './airTable';
-import { aaOver, buyPlane, friendsNear, mostPlanes, planesOf, sendPlane, sendRaid, wingOf, type Plane } from './air';
+import { dived } from './naval/ships';
+import { aaOver, buyPlane, friendsNear, mostPlanes, nearestReady, planesFor, planesOf, sendPlane, sendRaid, wingOf, type Plane } from './air';
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
@@ -30,18 +31,22 @@ export function thinkAir(world: World, f: Faction): void {
   const say = f.air;
   payFor(world, f);
   // (his place is for one of them: whichever is ready while none is there)
-  let his = say.recon && !planesOf(world, f.id, 'recon').some((p) => p.ordered && (p.state === 'out' || p.state === 'over')) ? say.recon : null;
+  let his = say.recon !== null && !planesFor(world, f.id, 'recon').some((p) => p.ordered && (p.state === 'out' || p.state === 'over'));
+  if (say.recon && his) {
+    const p = nearestReady(world, planesFor(world, f.id, 'recon'), say.recon);
+    if (p) { sendPlane(p, say.recon, null, true); his = false; }
+  }
   if (say.auto && !his) lookFor(world, f);
+  if (say.strike) {
+    const p = nearestReady(world, planesFor(world, f.id, 'attack'), say.strike);
+    if (p) { sendPlane(p, say.strike, null, true); f.air.strike = null; }
+  }
   const pack: Plane[] = [];
   for (const p of planesOf(world, f.id)) {
     if (p.state !== 'ready' || p.kind === 'bomber') continue;
     if (p.kind === 'recon') {
-      const at = his ?? (say.auto ? hiddenPlace(world, f) : null);
-      if (at) sendPlane(p, at, null, his !== null);
-      his = null;
-    } else if (say.strike) {
-      sendPlane(p, say.strike, null, true);
-      f.air.strike = null;
+      const at = say.auto ? hiddenPlace(world, f) : null;
+      if (at) sendPlane(p, at, null, false);
     } else if (say.auto) pack.push(p);
   }
   strikeTogether(world, f, pack);
@@ -66,8 +71,8 @@ function lookFor(world: World, f: Faction): void {
 }
 
 /** The attackers that stand ready go in together, each at a target of its own near the first one's, the last ones at his. */
-function strikeTogether(world: World, f: Faction, pack: readonly Plane[]): void {
-  if (pack.length === 0 || pack.length < Math.min(AIR.plan.packN, planesOf(world, f.id, 'attack').length)) return;
+export function strikeTogether(world: World, f: Faction, pack: readonly Plane[], has = planesOf(world, f.id, 'attack').length): void {
+  if (pack.length === 0 || pack.length < Math.min(AIR.plan.packN, has)) return;
   const first = strikeTarget(world, f, pack[0]);
   if (!first) return;
   sendAt(pack[0], first);
@@ -236,7 +241,7 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
   const cells = new Map<number, { key: number; v: number; units: Unit[] }>();
   for (const id of world.visibleTo[f.id]) {
     const u = world.unitAlive(id);
-    if (!u || u.fixed || (near && dist(near, u.pos) > P.packM) || !world.isHostile(f.id, u.owner) || spares(world, f.id, u.owner)) continue;
+    if (!u || u.fixed || (u.ship && dived(world, u)) || (near && dist(near, u.pos) > P.packM) || !world.isHostile(f.id, u.owner) || spares(world, f.id, u.owner)) continue;
     const key = Math.floor(u.pos.x / P.strikeCellM) * 4096 + Math.floor(u.pos.z / P.strikeCellM);
     let c = cells.get(key);
     if (!c) cells.set(key, (c = { key, v: 0, units: [] }));

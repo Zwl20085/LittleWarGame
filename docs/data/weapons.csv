@@ -15,7 +15,8 @@ howitzer_shell,榴弹炮弹,ballistic,840,120,7,360,40,0,20,60,false,0.040,100,4
 commander_pistols,指挥部警卫火力,hitscan,70,0,2.5,18,8,0.55,0,3,true,0.006,0,0,0
 rocket_launcher,火箭筒,direct_projectile,80,10,8,420,100,0.55,3,12,false,0,90,-20,30
 destroyer_gun,驱逐舰主炮,ballistic,500,0,5,600,110,0,18,50,true,0.008,115,1,60
-battleship_gun,战列舰主炮,ballistic,880,60,18,2500,300,0,35,130,true,0.02,140,1,60
+torpedo,鱼雷,direct_projectile,480,110,45,6000,600,0,12,0,true,0,58,0,1
+battleship_gun,战列舰主炮,ballistic,1200,60,14,2500,300,0,35,130,true,0.008,140,1,60
 coastal_gun,岸防炮,ballistic,520,0,9,1000,170,0,20,50,false,0,130,1,60
 home_gun,母港重炮,ballistic,680,0,10,1200,260,0,22,50,false,0,140,-15,60
 salvo_rocket,火箭炮弹,ballistic,950,350,0.2,90,20,0,15,45,false,0.0111,115,0,45

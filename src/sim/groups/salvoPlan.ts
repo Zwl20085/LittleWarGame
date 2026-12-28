@@ -188,7 +188,7 @@ export function beforeMain(f: Faction, p: V2, m: number): boolean {
 }
 
 /** A forward dump counts for so many units: a target for a tactical missile by itself, for a ballistic one with troops beside it. */
-const DUMP_UNITS = 2;
+const DUMP_UNITS = 3;
 interface Mark { readonly pos: V2; readonly v: number; /** How many units it counts for (ArmRow.minUnits). */ readonly n: number }
 /** What of his is seen now, and what a salvo would take of it. */
 function marks(world: World, f: number, arm: SalvoArm): Mark[] {
@@ -299,6 +299,9 @@ const laysOnAny = (world: World, arm: SalvoArm, u: Unit, q: V2, bs: readonly Bin
 const firesFrom = (t: Battery, u: Unit): V2 => (t.spot && ready(u) && dist(u.pos, t.spot) <= SALVO.gapM * 3 ? u.pos : t.spot ?? u.pos);
 
 /** The best ground of our own for launcher `u` to fire on `bs` from; null: there is none. */
+/** Where the other batteries stand or go to: each has a post of its own, or one missile gets them all. */
+const othersAt = (b: SalvoBoard, group: number): V2[] => Object.entries(b.by).flatMap(([k, x]) => (Number(k) !== group && x.out && x.spot ? [x.spot] : []));
+
 function layPost(world: World, f: Faction, arm: SalvoArm, u: Unit, from: V2, bs: readonly Bin[], bad: readonly V2[]): V2 | null {
   const r = range(world, arm);
   const row = ARMS[arm];
@@ -431,7 +434,7 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     if (all <= 0 && safe) continue;
     if (safe && laysOnAny(world, arm, ours[0], post, bs)) continue;
     if (safe && ready(ours[0]) && covered(world, arm, bs, t.spot!) > 0) t.bad = [...t.bad.slice(-5), t.spot!]; // (in range, and the way up is barred)
-    const p = all > 0 ? layPost(world, f, arm, ours[0], at, bs, t.bad) : null;
+    const p = all > 0 ? layPost(world, f, arm, ours[0], at, bs, [...t.bad, ...othersAt(b, g.id)]) : null;
     if (p && (!safe || covered(world, arm, bs, p) >= all * SALVO.relayShare)) go(b, t, p, headingTo(p, bs[0].p));
     else if (!safe) goLoad(world, f, g.id, arm, b, t, at); // (nowhere to fire from: it waits in the city)
   }
