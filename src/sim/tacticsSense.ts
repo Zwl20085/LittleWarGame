@@ -20,7 +20,7 @@ export interface Sense {
   underFire: boolean;
   /** Under fire, or a known enemy whose weapon reaches me (or mine reaches it). */
   contact: boolean;
-  /** A known enemy without a weapon (a supply truck) in my own range: nobody halts for it or is in contact by it, but it is shot at. */
+  /** A known enemy who fights nobody (a supply truck, a broken squad) in my own range: nobody is in contact by it, but it is shot at. */
   quarry: boolean;
   /** Value-weighted centre of the known armed enemies in range of the sense (valid when there is a `nearest`). */
   readonly threat: { x: number; z: number };
@@ -84,9 +84,11 @@ export function sense(world: World, u: Unit): Sense {
   let sz = 0;
   let all = 0;
   for (const e of world.spatial.queryOwners(u.pos.x, u.pos.z, TACTICS.senseR, hostileMask(world, u.owner), SC)) {
-    if (e.hp <= 0 || !e.primary || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e) || yields(e)) continue; // (6.0: a broken squad stops nobody, routTactics.ts)
+    if (e.hp <= 0 || !e.primary || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e)) continue;
     const d = dist(u.pos, e.pos);
     if (d > TACTICS.senseR) continue;
+    // (6.0: a broken squad stops nobody, routTactics.ts. It is fired at as it runs: let go unhurt, it was mended and back in the line minutes later)
+    if (yields(e)) { if (d <= myRange) S.quarry = true; continue; }
     // (where the danger is: whoever is armed, at his full price; how strong it is: as he stands)
     const v = fullValue(e.def);
     all += v;

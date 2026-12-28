@@ -71,10 +71,10 @@ describe('6.0 lift trucks', () => {
     };
     const cap = liftCapacity(w);
     expect(run(8, 2000)).toBe(8);
-    expect(run(8, MOVE_LIFT.minTripM - 200)).toBe(0);
+    expect(run(8, MOVE_LIFT.minTripM - 100)).toBe(0);
     expect(run(8, 2000, true)).toBe(0);
-    // (the plan's own marches: on foot until riding pays)
-    expect(run(8, 2000, false, false)).toBe(0);
+    // (the plan's own marches ride too)
+    expect(run(8, 2000, false, false)).toBe(8);
     expect(cap).toBeGreaterThanOrEqual(8);
   });
 

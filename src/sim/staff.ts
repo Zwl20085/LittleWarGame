@@ -1,3 +1,4 @@
+import { copyDumps, type Dump, dumpsOf } from './supplyDumps';
 import type { GameData } from '../data/types';
 import { shareBridgeSites } from './bridgeSites';
 import { bridgeCutVersion, ledger } from './bridgeLedger';
@@ -68,6 +69,7 @@ export interface StaffAsk {
   readonly objectives: { readonly all?: Objective[]; readonly owner: Int8Array; readonly contested: Uint8Array; readonly progress: readonly (readonly [number, Record<number, number>])[] };
   readonly lines: { readonly all?: RailLine[]; readonly cut: Uint8Array; readonly heldBy: Int8Array } | null;
   readonly econ: EconBuilding[];
+  readonly dumps: readonly Dump[];
   readonly planes: Plane[];
   readonly factions: readonly Partial<Faction>[];
   /** The side's own: its register, orders and what it knows. */
@@ -201,7 +203,7 @@ function packForts(world: World): StaffAsk['forts'] {
 /** What everybody may know of a side, and what the judgement of any side reads of it. */
 const factionRow = (f: Faction): Partial<Faction> => ({
   id: f.id, isPlayer: f.isPlayer, cityIdx: f.cityIdx, template: f.template, difficulty: f.difficulty,
-  alive: f.alive, popPresent: f.popPresent, autoCommand: f.autoCommand, besieged: f.besieged, raidGroups: f.raidGroups, trucksUnderFire: f.trucksUnderFire,
+  alive: f.alive, popPresent: f.popPresent, autoCommand: f.autoCommand, besieged: f.besieged, raidGroups: f.raidGroups, upgrades: f.upgrades, trucksUnderFire: f.trucksUnderFire,
 });
 
 function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround: boolean): StaffAsk {
@@ -233,7 +235,7 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
       progress: os.map((o, i): [number, Record<number, number>] => [i, o.progress]).filter(([, p]) => { for (const _ in p) return true; return false; }),
     },
     lines: lines ? { ...(told.lines !== lines.length ? { all: lines } : {}), cut: Uint8Array.from(lines, (l) => (l.cut ? 1 : 0)), heldBy: Int8Array.from(lines, (l) => l.heldBy) } : null,
-    econ: world.econ, planes: world.planes,
+    econ: world.econ, dumps: dumpsOf(world), planes: world.planes,
     factions: world.factions.map(factionRow),
     own: { groups: f.groups, directive: f.directive, stance: f.stance, salvo: f.salvo },
     // (its own line, and those of its allies: forcePlanInput.planLine)
@@ -386,6 +388,7 @@ export class StaffCopy {
       w.transport!.lines.forEach((l, i) => { l.cut = ask.lines!.cut[i] === 1; l.heldBy = ask.lines!.heldBy[i]; });
     }
     replace(w.econ, ask.econ);
+    copyDumps(w, ask.dumps);
     replace(w.planes, ask.planes);
   }
 

@@ -98,7 +98,7 @@ export const SUPPLY_NET = {
 /** Feeding by mission (convoy.ts; step 2). */
 export const SUPPLY_FEED = {
   /** A mission's supply point stands this far behind its rearmost units along its feed route (m), at most backMaxM behind its middle. */
-  standoffM: 110,
+  standoffM: 60,
   backMaxM: 420,
   /** It is not under fire and at least this far from the known enemy (m). */
   safeM: 170,
@@ -115,7 +115,7 @@ export const SUPPLY_FEED = {
   leadM: 260,
   leadKeepM: 150,
   /** Carriers (in-contact feeding): a unit of the mission within carryM of a truck or dump that is not held down takes at carryShare of its rate while it fights (one fire team at a time goes back), when its ammunition is under carryBelow; a unit in contact that nobody has hit for quietHitS draws as one out of contact. */
-  carryM: 240,
+  carryM: 130,
   /** `SUPPLY_AB.byBurn`: a unit is handed ammunition at burnMul x what its weapon uses in continuous fire (ammoCost / interval), when that is more than the flat rate (logistics.rearm_per_second); and the units with the fewest seconds of fire left are served first. */
   burnMul: 1.3,
   /** Mortars and howitzers of a front are a mission of their own (key `<front>g`): the trucks drive to the battery, standing this far behind its middle, and unload a dump there; the crews draw in full (not the carriers' share). */
