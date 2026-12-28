@@ -344,6 +344,8 @@ export interface Faction {
   salvoGroups?: number;
   /** 6.4: the same for the missile trucks. */
   missileGroups?: number;
+  /** ... and for the tactical missile trucks. */
+  tacticalGroups?: number;
   /** 6.1: what the rocket batteries are doing and the player's salvos (groups/salvoPlan.ts), and the loads being made (heavyAmmo.ts). Plain data. */
   salvo?: import('./groups/salvoPlan').SalvoBoard;
   /** The covering fire of its attack (groups/prepPlan.ts). */

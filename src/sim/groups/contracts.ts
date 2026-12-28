@@ -16,8 +16,9 @@ import type { V2 } from '../vec';
 export interface Area { a: V2; b: V2; depthM: number }
 
 /** `raiders`: the side's raiding groups (raiders.ts): in no other count of the force plan. */
-/** `salvo`, `missile`: a rocket battery, a missile truck (salvoPlan.ts), in none of the plan's counts either. */
-export type GroupKind = 'infantry' | 'armour' | 'raiders' | 'artillery' | 'salvo' | 'missile' | 'guard';
+/** `salvo`, `tactical`, `missile`: a rocket battery, a missile truck (salvoPlan.ts), in none of the plan's counts either. */
+export type GroupKind = 'infantry' | 'armour' | 'raiders' | 'artillery' | 'salvo' | 'tactical' | 'missile' | 'guard';
+export const batteryKind = (k: GroupKind): boolean => k === 'salvo' || k === 'tactical' || k === 'missile';
 /**
  * No kind for small jobs: a group that holds or stands in reserve answers for ALL of its area. It mans the works and towns
  * inside it, digs in, and hunts what has slipped through, with detachments of its own members (UnitTask). A siege is an

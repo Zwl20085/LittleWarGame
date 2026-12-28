@@ -3,7 +3,7 @@ Supply truck and troop truck (5.0 Phase 4, stage 4): one generic period 6x4 carg
 (bonnet, closed cab with canvas roof, ladder frame, twin rear axles) with two bodies. Run headless
 from the repo root:
 
-    blender -b -P assets-src/units/make_trucks.py -- <repo root> [supply_truck|troop_truck|missile_launcher|missile_launcher_empty]
+    blender -b -P assets-src/units/make_trucks.py -- <repo root> [supply_truck|troop_truck|missile_launcher|missile_launcher_empty|tactical_launcher]
 
 (or `python` with the bpy package), then pack_maps.py and ../textures/make_ktx2.py.
 
@@ -28,7 +28,7 @@ import vehiclekit as V  # noqa: E402
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 REPO = next((a for a in ARGS if os.path.isdir(a)), None) or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = os.path.join(REPO, 'public', 'assets', 'units')
-ONLY = [a for a in ARGS if a.endswith('_truck') or a.startswith('missile')]
+ONLY = [a for a in ARGS if a.endswith('_truck') or a.startswith('missile') or a.startswith('tactical')]
 P = K.PART
 HALF_PI = math.pi / 2
 WHEEL_R = 0.5
@@ -210,9 +210,10 @@ MISSILE = dict(x0=-5.1, z=2.98, length=8.4, r=0.44)
 MISSILE_AXLES = (2.25, -1.5, -2.75, -4.0)
 
 
-def missile(M, part):
+def missile(M, part, spec=MISSILE, y=0.0):
     """The missile, nose to +x: a drab body with two pale bands, a dark waist, a pointed nose, four fins, a nozzle."""
-    x0, z, ln, r = (MISSILE[k] for k in ('x0', 'z', 'length', 'r'))
+    x0, z, ln, r = (spec[k] for k in ('x0', 'z', 'length', 'r'))
+    q = r / MISSILE['r']
     flat = (0, HALF_PI, 0)
     body = ln * 0.66
     out = [K.cyl('mbody', r, body, (x0 + 0.35 + body / 2, 0, z), M['paint'], part, flat, verts=20, bevel=0.01)]
@@ -222,14 +223,17 @@ def missile(M, part):
     for i, (a, b, ra, rb) in enumerate(((0.0, 0.3, 1.0, 0.9), (0.3, 0.6, 0.9, 0.66), (0.6, 0.85, 0.66, 0.34), (0.85, 1.0, 0.34, 0.03))):
         nl = ln - 0.35 - body
         out.append(K.cyl(f'mnose{i}', r * ra, nl * (b - a), (n0 + nl * (a + b) / 2, 0, z), M['white'] if i < 3 else M['steel'], part, flat, verts=20, r2=r * rb))
-    for i, x in enumerate((x0 + 1.5, n0 - 0.35)):
-        out.append(K.cyl(f'mband{i}', r + 0.012, 0.28, (x, 0, z), M['band'], part, flat, verts=20, tint=1.0))
+    for i, x in enumerate((x0 + 1.5 * q, n0 - 0.35 * q)):
+        out.append(K.cyl(f'mband{i}', r + 0.012, 0.28 * q, (x, 0, z), M['band'], part, flat, verts=20, tint=1.0))
     out.append(K.cyl('mwaist', r + 0.008, 0.1, (x0 + 0.35 + body * 0.5, 0, z), M['dark'], part, flat, verts=20))
     for k in range(4):
         a = math.pi / 4 + k * HALF_PI
-        fin = K.prism(f'mfin{k}', [(x0 + 0.05, r * 0.8), (x0 + 1.35, r * 0.8), (x0 + 0.55, r + 0.5), (x0 - 0.02, r + 0.5)], 0.05, 0, M['paint'], part, bevel=0.01)
+        fin = K.prism(f'mfin{k}', [(x0 + 0.05, r * 0.8), (x0 + 1.35 * q, r * 0.8), (x0 + 0.55 * q, r + spec.get('fin', 0.5)), (x0 - 0.02, r + spec.get('fin', 0.5))], 0.05, 0, M['paint'], part, bevel=0.01)
         fin.data.transform(Matrix.Translation((0, 0, z)) @ Matrix.Rotation(a, 4, 'X'))
         out.append(fin)
+    if y:
+        for o in out:
+            o.data.transform(o.matrix_world.inverted() @ Matrix.Translation((0, y, 0)) @ o.matrix_world)
     return out
 
 
@@ -279,6 +283,57 @@ def launcher_body(loaded):
     return build
 
 
+# ---------------------------------------------------------------- two tactical missiles on the ordinary supply truck
+
+TACTICAL_HINGE = (-2.7, 1.45)
+TACTICAL = dict(x0=-2.95, z=2.86, length=5.3, r=0.27, fin=0.13)
+TACTICAL_Y = 0.44
+
+
+def tactical_body(M, lod, wreck):
+    """Side by side in one cradle that is raised as the big one's is. Each missile is a part of its own (bits 1 and 2 of `_upg`): the game hides the ones that have gone."""
+    hx, hz = TACTICAL_HINGE
+    x0, z, ln, r = (TACTICAL[k] for k in ('x0', 'z', 'length', 'r'))
+    out = []
+    for s in (1, -1):
+        out.append(K.box(f'locker{s}', (2.1, 0.4, 0.55), (-0.95, s * 0.9, 1.4), M['paint'], P['hull'], bevel=0.03))
+        for i in range(3 if lod == 0 else 0):
+            out.append(K.box(f'lid{s}{i}', (0.6, 0.02, 0.42), (-1.65 + i * 0.7, s * 1.105, 1.4), M['paint'], P['hull'], bevel=0.006))
+            out.append(K.box(f'latch{s}{i}', (0.12, 0.03, 0.04), (-1.65 + i * 0.7, s * 1.12, 1.56), M['steel'], P['hull']))
+        out.append(K.box(f'lband{s}', (0.4, 0.02, 0.28), (-0.2, s * 1.12, 1.4), M['band'], P['hull'], tint=1.0))
+        out.append(K.box(f'rguard{s}', (2.4, 0.5, 0.05), (-1.4, s * 1.0, 1.1), M['paint'], P['hull'], bevel=0.01))
+        out.append(K.prism(f'post{s}', [(hx - 0.25, FRAME_Z - 0.1), (hx + 0.5, FRAME_Z - 0.1), (hx + 0.15, hz + 0.15), (hx - 0.15, hz + 0.15)], 0.12, s * 0.78, M['paint'], P['hull'], bevel=0.015))
+        out.append(K.cyl(f'pin{s}', 0.1, 0.2, (hx, s * 0.82, hz), M['steel'], P['hull'], (HALF_PI, 0, 0), verts=12))
+        out.append(K.cyl(f'jack{s}', 0.06, 0.75, (-2.85, s * 1.0, 0.55), M['steel'], P['hull'], verts=10))
+        out.append(K.cyl(f'jackfoot{s}', 0.17, 0.06, (-2.85, s * 1.0, 0.12), M['steel'], P['hull'], verts=12))
+        out.append(K.box(f'restleg{s}', (0.1, 0.09, 1.3), (0.62, s * 0.62, 1.75), M['steel'], P['hull']))
+    out.append(K.box('deck', (3.3, 1.5, 0.08), (-1.1, 0, 1.12), M['paint'], P['hull'], bevel=0.01))
+    out.append(K.box('rest', (0.12, 1.4, 0.14), (0.62, 0, 2.42), M['steel'], P['hull'], bevel=0.02))
+    out.append(K.cyl('ram', 0.11, 1.5, (-1.35, 0, 1.36), M['steel'], P['hull'], (0, HALF_PI - 0.12, 0), verts=12))
+    arm = []
+    zb = z - r - 0.12
+    for s in (1, -1):
+        arm.append(K.box(f'girder{s}', (3.9, 0.11, 0.17), (hx + 1.8, s * 0.72, zb), M['paint'], P['gun'], bevel=0.015))
+        arm.append(K.box(f'heel{s}', (0.3, 0.12, zb - hz + 0.22), (hx, s * 0.66, (zb + hz) / 2), M['paint'], P['gun'], bevel=0.02))
+        arm.append(K.cyl(f'table{s}', 0.36, 0.1, (x0 - 0.24, s * TACTICAL_Y, z), M['steel'], P['gun'], (0, HALF_PI, 0), verts=14))
+    arm.append(K.box('spine', (3.9, 0.12, 0.17), (hx + 1.8, 0, zb), M['paint'], P['gun'], bevel=0.015))
+    arm.append(K.box('tablearm', (0.4, 1.3, 0.12), (x0 - 0.02, 0, zb), M['steel'], P['gun'], bevel=0.02))
+    for i in range(6):
+        arm.append(K.box(f'rung{i}', (0.08, 1.5, 0.07), (hx + 0.2 + i * 0.7, 0, zb), M['steel'], P['gun']))
+    for i, x in enumerate((hx + 1.0, hx + 3.2)):
+        for y in (TACTICAL_Y, -TACTICAL_Y):
+            for s in (1, -1):
+                arm.append(K.box(f'claw{i}{y}{s}', (0.09, 0.05, 0.36), (x, y + s * (r + 0.04), z - 0.14), M['paint'], P['gun'], bevel=0.008))
+    if not wreck:
+        for bit, y in ((1, TACTICAL_Y), (2, -TACTICAL_Y)):
+            m = missile(M, P['gun'], TACTICAL, y)
+            V.tag_upg(m, bit)
+            arm += m
+    if wreck:
+        V.displace(arm, V.about((hx, 0, hz), (0.05, -0.22, 0.03)))
+    return out + arm
+
+
 def body_parts(build, lod, wreck, axles=AXLES_X):
     M = dict(V.mats(wreck))
     M['white'] = M['steel'] if wreck else TP.vehicle_paint('white', (0.62, 0.6, 0.53), rough=0.6, mud=0.1, dust=0.3, wear=0.1, streaks=0.2)
@@ -306,7 +361,7 @@ def details(M):
     return out
 
 
-SPECS = {'supply_truck': supply_body, 'troop_truck': troop_body, 'missile_launcher': launcher_body(True), 'missile_launcher_empty': launcher_body(False)}
+SPECS = {'supply_truck': supply_body, 'troop_truck': troop_body, 'missile_launcher': launcher_body(True), 'missile_launcher_empty': launcher_body(False), 'tactical_launcher': tactical_body}
 # Decimation per level: the truck, and the men on it (who also lose their small parts, seated_soldier).
 RATIOS = (1.0, 0.33, 0.1)
 RIDER_RATIOS = (1.0, 0.3, 0.3)
@@ -321,7 +376,10 @@ def make(asset_id):
         M, parts = body_parts(SPECS[asset_id], 0, wreck, MISSILE_AXLES if asset_id.startswith('missile') else AXLES_X)
         lods = baker.bake(parts, name, RATIOS, details(M), wreck, ground=12, ao_dist=0.5, rider_ratios=RIDER_RATIOS)
         tris[name] = V.export_levels(baker, name, lods, lambda i: [])
-    rig = {'turretPivot': [0.0, 1.5], 'gunPivot': list(HINGE) if asset_id.startswith('missile') else [0.0, 1.5], 'link': 0.16, 'trackDir': 1, 'bobY': 0.9}
+    hinge = HINGE if asset_id.startswith('missile') else TACTICAL_HINGE if asset_id.startswith('tactical') else (0.0, 1.5)
+    rig = {'turretPivot': [0.0, 1.5], 'gunPivot': list(hinge), 'link': 0.16, 'trackDir': 1, 'bobY': 0.9}
+    if asset_id.startswith('tactical'):
+        rig['upgrades'] = True
     V.describe(OUT, asset_id, [asset_id], rig, LOD_PPM, tris)
 
 

@@ -260,7 +260,7 @@ const seatsOf = (x: GroupExec): [number, Seat][] => Object.keys(x.seats).map((k)
 // ---------------------------------------------------------------- geometry
 
 const KIND: Readonly<Record<string, Kind>> = {
-  infantry: 'squad', recon: 'squad', motor_inf: 'squad', engineer: 'engineer', mg: 'mg', at_gun: 'at', mortar: 'indirect', howitzer: 'indirect', salvo_launcher: 'indirect', missile_launcher: 'indirect',
+  infantry: 'squad', recon: 'squad', motor_inf: 'squad', engineer: 'engineer', mg: 'mg', at_gun: 'at', mortar: 'indirect', howitzer: 'indirect', salvo_launcher: 'indirect', tactical_launcher: 'indirect', missile_launcher: 'indirect',
   light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank',
   aa_gun: 'tail', // (over the guns and the reserve: that is what aircraft go for)
 };
@@ -940,14 +940,16 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     const det = (x.detach ??= {});
     // (who takes places or holds ground sends them at the look the task comes, from where they stand; an attack only once it has its objective)
     const settled = x.phase === 'stand' || x.phase === 'over' || ((task.kind === 'take' || ANSWERS.has(task.kind)) && x.phase !== 'return');
-    const open = settled && view.prizes ? view.prizes(g.owner, x.back && task.fallback ? task.fallback : task.area) : null;
+    // (who is to go aboard keeps together at the quay: landing.ts)
+    const embarks = g.sea !== undefined && (g.sea.stage === 'port' || g.sea.stage === 'gather');
+    const open = settled && !embarks && view.prizes ? view.prizes(g.owner, x.back && task.fallback ? task.fallback : task.area) : null;
     const same = (p: V2, q: V2): boolean => dist(p, q) < 1;
     for (const k of Object.keys(det)) {
       const id = Number(k);
       const m = view.member(id);
       // (back: the place is ours, or more than the squad itself defends it: an equal or less is its small fight; or the squad is gone or broken)
       const still = view.prizes ? view.prizes(g.owner, place(det[id].pos, det[id].r), true).some((p) => same(p.pos, det[id].pos)) && view.enemyOn(g.owner, place(det[id].pos, det[id].r), GROUP_EXEC.areaMaxM) <= (m?.value ?? 1) : false;
-      if (!x.seats[id] || !m || !m.fit || !still) { delete det[id]; fresh0 = true; }
+      if (embarks || !x.seats[id] || !m || !m.fit || !still) { delete det[id]; fresh0 = true; }
     }
     if (open) {
       const squads = allIds.filter((id) => { const sx = x!.seats[id]; const m = view.member(id); return sx.kind === 'squad' && !!m && m.fit && !m.stuck; });

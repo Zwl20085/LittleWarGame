@@ -4,7 +4,8 @@ import { autoCommandActive, autoResumeAt, autoResumeS } from '../sim/directive';
 import { isMerchant, navyOf, shipsOf } from '../sim/naval/ships';
 import { RAID } from '../sim/groups/raidInput';
 import { raidersOf } from '../sim/groups/raiders';
-import { ARM_KINDS, ARMS, salvosOf } from '../sim/groups/salvoPlan';
+import type { SalvoArm } from '../sim/indirectTable';
+import { ARM_KINDS, ARMS, batteriesSaid, salvosOf } from '../sim/groups/salvoPlan';
 import { homeArrival, type HomeArrival } from '../sim/capitalState';
 import type { OrderKind } from '../render/orderLines';
 import type { Directive, DirectiveKind, Faction } from '../sim/types';
@@ -184,12 +185,12 @@ export class HqPanel {
       }, t(on ? 'auto.cmdOn' : 'auto.cmdOff'))),
       status ? h('span', { class: 'small' }, status) : null,
       this.countRow('raid', raidersOf(w, f.id).length, f.raidGroups, RAID.groupsMax, (n) => this.ctx.issue({ type: 'setRaidGroups', n })),
-      ...ARM_KINDS.map((arm) => this.countRow(arm, salvosOf(w, f.id, arm).length, arm === 'salvo' ? f.salvoGroups : f.missileGroups, ARMS[arm].playerMost, (n) => this.ctx.issue({ type: 'setSalvoGroups', n, arm }))),
+      ...ARM_KINDS.map((arm) => this.countRow(arm, salvosOf(w, f.id, arm).length, batteriesSaid(f, arm), ARMS[arm].playerMost, (n) => this.ctx.issue({ type: 'setSalvoGroups', n, arm }))),
       this.fleetRow(w, f), airRow(w, f, this.ctx));
   }
 
   /** A kind of group the commander numbers himself (raiders, rocket batteries, missile trucks): automatic (the number there is), or the player's number by the stepper; the name in the middle hands it back. */
-  private countRow(key: 'raid' | 'salvo' | 'missile', has: number, n: number | undefined, most: number, set: (n: number | null) => void): HTMLElement {
+  private countRow(key: 'raid' | SalvoArm, has: number, n: number | undefined, most: number, set: (n: number | null) => void): HTMLElement {
     const step = (d: number): HTMLElement => {
       const to = (n ?? has) + d;
       return h('button', { class: 'btn', style: 'flex: 0 0 30px', disabled: to < 0 || to > most, 'aria-label': t(`hq.${key}${d < 0 ? 'Less' : 'More'}`), onclick: () => set(to) }, d < 0 ? '−' : '+');
@@ -241,7 +242,7 @@ export class HqPanel {
     const forcedRatio = op && op.force !== undefined && opEnemy > 0 ? Math.round((op.force / opEnemy) * 10) / 10 : null;
     const come = this.arrival(w);
     const eta = come ? Math.round(come.etaS / 5) * 5 : -1;
-    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, f.salvoGroups, f.missileGroups, ...ARM_KINDS.map((a) => salvosOf(w, f.id, a).length), w.map.sea ? [navyOf(f).auto, shipsOf(w, f.id).length] : 0, autoLeft, home?.alert, eta, come?.units, airSig(w, f, this.ctx)]);
+    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, ...ARM_KINDS.flatMap((a) => [batteriesSaid(f, a) ?? -1, salvosOf(w, f.id, a).length]), w.map.sea ? [navyOf(f).auto, shipsOf(w, f.id).length] : 0, autoLeft, home?.alert, eta, come?.units, airSig(w, f, this.ctx)]);
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     this.command.innerHTML = '';

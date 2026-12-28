@@ -91,7 +91,7 @@ export const RIVER = {
 export const FORD_RULES = {
   vehiclesWade: false,
   /** Crews whose gun is towed: they cross on a deck like a vehicle (a machine gun or a mortar is carried: its crew wades). */
-  towed: ['at_gun', 'aa_gun', 'howitzer', 'salvo_launcher', 'missile_launcher'] as readonly string[],
+  towed: ['at_gun', 'aa_gun', 'howitzer', 'salvo_launcher', 'tactical_launcher', 'missile_launcher'] as readonly string[],
 };
 
 /**

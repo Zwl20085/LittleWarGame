@@ -33,6 +33,7 @@ export interface UnitView {
   recoil: number;
   /** Missile truck: how far its missile stands up (0 lying .. 1 upright). */
   raise: number;
+  raising: boolean;
   /** Not hidden by fog this frame. */
   visible: boolean;
   /** Inside the camera frustum this frame. */
