@@ -3,6 +3,7 @@ import { strikeBy, type Entered, type EnteredSight, type Miss } from './enteredG
 import { holdersOf } from './raceInput';
 import { answerRaces } from './stretchRace';
 import { dealGuns, type FireRow } from './gunsDeal';
+import { batteriesFor } from './prepPlan';
 import { chooseGoal, dearest, goalOver, legNow, legPrice, type CampaignGoal, type GoalOffer } from './campaignGoal';
 import { dist, type V2 } from '../vec';
 import type { Area, BattleGroup, GroupTask, GroupTaskKind, Level } from './contracts';
@@ -2138,7 +2139,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       fireRows.push({ key: `hold:${id}`, level: n.level, by: by.id, ground, line: true, now: !!(s?.attacked ?? n.hot), soon: !!s?.threatened, formsIn: 0, area: place(ground) });
     }
   }
-  const dealt = dealGuns(guns, fireRows, { mass: Math.max(1, gunMass(guns.length, inp.style?.reserve)), had: (g) => (m.given[g.id]?.startsWith(`support:${g.id}:`) ? m.given[g.id].slice(`support:${g.id}:`.length) : undefined), called: (g) => m.called?.[g.id], inReach: inp.inReach ?? (() => 0), arrive: (g, a) => arrive(g, mid(a)), clear: inp.gunsWay });
+  const dealt = dealGuns(guns, fireRows, { mass: lead && op ? Math.max(1, Math.min(gunMass(guns.length, inp.style?.reserve), batteriesFor(op.option.axisEnemy ?? op.option.enemy, 4))) : 1, had: (g) => (m.given[g.id]?.startsWith(`support:${g.id}:`) ? m.given[g.id].slice(`support:${g.id}:`.length) : undefined), called: (g) => m.called?.[g.id], inReach: inp.inReach ?? (() => 0), arrive: (g, a) => arrive(g, mid(a)), clear: inp.gunsWay });
   m.called = Object.fromEntries([...dealt].filter(([, r]) => r.called).map(([id, r]) => [id, r.key]));
   m.dealtFor = lead?.key;
   const standing = (g: BattleGroup): Area => ({ a: { ...g.centre }, b: { ...g.centre }, depthM: 200 });

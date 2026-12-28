@@ -357,6 +357,8 @@ export interface Faction {
   missileGroups?: number;
   /** 6.1: what the rocket batteries are doing and the player's salvos (groups/salvoPlan.ts), and the loads being made (heavyAmmo.ts). Plain data. */
   salvo?: import('./groups/salvoPlan').SalvoBoard;
+  /** The covering fire of its attack (groups/prepPlan.ts). */
+  prep?: import('./groups/prepPlan').FirePrep;
   heavyOrders?: import('./heavyAmmo').HeavyOrder[];
   /** 3.0.1: why the engineers' last HQ think started no job (i18n key `eng.why.*`; '' = not thought yet). */
   autoEngReason: string;

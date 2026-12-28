@@ -52,8 +52,8 @@ export const FIRE = {
   shiftM: 60,
   shiftStepM: 20,
   liftS: 10,
-  /** What the group's own missions (not the player's) may spend: SP a minute; and the longest line and widest shape that may be ordered (m). */
-  spPerMin: 16,
+  /** What the HQ's own missions (not the player's) may spend: SP a minute for each battery; and the longest line and widest shape that may be ordered (m). */
+  spPerMin: 14,
   maxLineM: 400,
   maxHalfM: 100,
   maxRounds: 12,
@@ -80,7 +80,6 @@ export const FIRE = {
   pointWorth: 1,
   pointM: 45,
   flightS: 10,
-  prepNearM: 150,
   prepSpots: 3,
   /**
    * THE COUNTER-BATTERY (fireCounter.ts). Fixes within mergeM are one battery, their mean over the last meanN, forgotten after
@@ -96,11 +95,6 @@ export const FIRE = {
     shiftM: 200, shiftRounds: 6, moveS: 40, fallBackM: 250, calmS: 45,
     fixWorth: 5, hiddenWorth: 4, tripWorth: 0.02, tripM: 700,
   },
-  /** What a preparation is laid on: enemy positions that stand within prepPlaceM of the place to be taken (worth x prepPlaceMul) or prepNearM of the way to it, and works there. */
-  prepPlaceM: 180,
-  prepPlaceMul: 2,
-  prepWorkWorth: 0.5,
-  prepWorth: 1,
   /** Places of a defensive mission: the binM squares of worth round the head of the mass; laid again every respotS while it fires. */
   binM: 60,
   /** Range the scatter is reckoned for while planning (m). */
@@ -161,6 +155,8 @@ export interface FireMission {
   readonly ref?: number;
   /** Command structure 6.0: the battle group it is fired for; only a battery that supports that group takes it. */
   readonly forGroup?: number;
+  /** The covering fire of an attack: the battery it was laid for, and no other takes it. */
+  readonly battery?: number;
 }
 
 /** An enemy battery located by sound (fireCounter.ts): mean place, shots it is made of (at most FIRE.counter.meanN), last heard, last shelled. */
@@ -202,9 +198,7 @@ export interface FireBoard {
   /** Enemy batteries located by sound, and the last shot taken in. */
   fixes: Fix[];
   fixAt: number;
-  /** Command structure 6.0: task of a supported group -> the preparation fired for it (0: looked at, nothing to fire at). */
-  prepared?: Record<number, number>;
-  /** ... an attack that guns support is under way: the enemy's batteries are the first target (fireMission.mayTake). */
+  /** An attack that guns support is under way: the enemy's batteries are the first target (fireMission.mayTake). */
   counterFirst?: boolean;
 }
 

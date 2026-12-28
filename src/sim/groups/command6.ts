@@ -18,6 +18,7 @@ import { thinkGroupFires } from './groupFires';
 import { thinkGroupWorks } from './groupWorks';
 import { stepRaids } from './raidInput';
 import { manRaiders } from './raiders';
+import { thinkPrep } from './prepPlan';
 import { thinkSalvo } from './salvoPlan';
 import { stormsCapital } from './storms';
 
@@ -66,6 +67,7 @@ export function orderCommand(world: World, f: Faction): void {
   }
   orderForce(world, f);
   opNews(world, f); // the events of the plan's operation, told to the side's own log (opNews.ts)
+  thinkPrep(world, f); // the covering fire of the attack: where, how much, since when (prepPlan.ts)
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));
   dealTanks(world, f.id, groupsOf(world, f.id)); // (who deals with the tanks that reach a group's foot: tankDeal.ts)

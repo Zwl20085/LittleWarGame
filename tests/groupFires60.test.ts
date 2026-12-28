@@ -6,6 +6,7 @@ import { cancelMission, fireBoard, openMission } from '../src/sim/fireMission';
 import { createFireBoard, FIRE, FIRE_AB, FIRE_COUNT, missionLive, resetFireCount, type FireMission } from '../src/sim/fireTable';
 import { type Area, type BattleGroup, type GroupKind, type GroupTask, type GroupTaskKind } from '../src/sim/groups/contracts';
 import { inArea } from '../src/sim/groups/groupExec';
+import { thinkPrep } from '../src/sim/groups/prepPlan';
 import { firingArea, firingGround, gunsWay, preparationOf, proposeGun, thinkGroupFires } from '../src/sim/groups/groupFires';
 import { enemyDistance } from '../src/sim/frontai';
 import { OPS } from '../src/sim/operations';
@@ -53,7 +54,7 @@ function run(s: number, each: () => void = () => undefined): void {
   w.spatial.rebuild(w.aliveUnits);
   for (let i = 0; i < s * w.tickHz; i++) {
     w.tick++;
-    if (w.tick % w.tickHz === 0) { updateVisibility(w); each(); thinkGroupFires(w, me); }
+    if (w.tick % w.tickHz === 0) { updateVisibility(w); each(); thinkPrep(w, me); thinkGroupFires(w, me); }
     for (const u of w.aliveUnits) if (u.def.id === 'howitzer') { u.moving = false; u.setup = 'set'; updateWeapons(w, u); }
     updateProjectiles(w);
   }
@@ -361,7 +362,7 @@ describe('a battery that is answered', () => {
 
 describe('fires for the supported group', () => {
   const attack = (over: Partial<GroupTask> = {}): BattleGroup => group('infantry', [put('infantry', 11.5)], task('attack', strip(110, 20), { axis: [at(f, 0), at(f, 110)], go: false, ...over }), 'gathering');
-  it('preparation: from ready on, on its objective, on over the go, one for the task', () => {
+  it('covering fire: from ready on, on who stands in the way, on over the go for as long as somebody stands there', () => {
     enemies();
     const s = attack();
     guns(s);
@@ -372,18 +373,36 @@ describe('fires for the supported group', () => {
     run(12);
     const m = live('preparation')!;
     expect(m.fired).toBeGreaterThan(0);
-    expect(m.forGroup).toBe(s.id);
+    expect(m.battery).toBe(fireBoard(me).batteries[0].id);
     expect(m.spots!.every((p) => dist(p, at(f, 110)) < 40)).toBe(true);
     expect(preparationOf(w, s.id)).toBe('over'); // it has opened
     s.task = { ...s.task!, go: true, revision: 1 };
     run(2);
     expect(live('preparation')).toBeDefined(); // (it covers the approach)
     run(FIRE.kinds.preparation.maxS);
-    expect(live('preparation')).toBeUndefined();
-    expect(preparationOf(w, s.id)).toBe('over');
-    s.task = { ...s.task!, go: false, revision: 2 };
+    expect(w.aliveUnits.filter((u) => u.owner === 1 && u.hp > 0)).toEqual([]); // (what it took: 24 rounds)
+    enemies();
+    for (const u of w.unitsOf(0)) u.ammo = 1;
     run(3);
-    expect(FIRE_COUNT.opened.preparation).toBe(1);
+    expect(FIRE_COUNT.opened.preparation).toBeGreaterThan(1); // (somebody stands there still)
+    expect(preparationOf(w, s.id)).toBe('over');
+    s.state = 'done';
+    run(2);
+    expect(live('preparation')).toBeUndefined();
+  });
+  it('covering fire: two batteries take two circles, not the same one', () => {
+    enemies();
+    for (const z of [-90, -80, -70]) put('infantry', 110, z, 1);
+    put('infantry', 11.5, -80);
+    const s = attack({ area: strip(110, 100) });
+    guns(s);
+    guns(s);
+    s.state = 'ready';
+    run(4);
+    const ms = fireBoard(me).missions.filter((m) => m.kind === 'preparation' && missionLive(m));
+    expect(me.prep!.circles.length).toBe(2);
+    expect(new Set(ms.map((m) => m.battery)).size).toBe(2);
+    expect(dist(ms[0].spots![0], ms[1].spots![0])).toBeGreaterThan(60);
   });
   it('the HQ never waits for guns that cannot fire: none with the kind off, over without shells', () => {
     enemies();
@@ -445,6 +464,7 @@ describe('fires for the supported group', () => {
     run(3);
     expect(preparationOf(w, s.id)).toBe('over');
     enemies();
+    s.state = 'done';
     const far = attack();
     far.state = 'ready';
     guns(far, -700);

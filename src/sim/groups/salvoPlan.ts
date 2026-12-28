@@ -19,6 +19,7 @@ import type { World } from '../world';
 import { coreFull, groupOf, groupsOf, isBattery } from './battleGroups';
 import type { BattleGroup, GroupTask } from './contracts';
 import { inArea } from './groupExec';
+import { openCircles } from './prepPlan';
 
 /**
  * THE ROCKET BATTERIES AND THE MISSILE TRUCKS (docs/SALVO_DESIGN.md): the one answer to where they stand and what they fire at. A salvo
@@ -97,6 +98,8 @@ export const SALVO = {
   /** What stands within mainM of where our main attack enters, or of the ground it is to open, is worth mainMul to it: the way is shot open there first. */
   mainM: 260,
   mainMul: 1.6,
+  /** In the circles of our attack's covering fire a salvo is fired for this share of the gain it must bring elsewhere. */
+  coverGain: 0.5,
   binM: 80,
   /** It is laid anew when nothing he has is in reach from it: only for a place with this share of what is known. */
   relayShare: 0.25,
@@ -293,6 +296,9 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
   const bs = bins(ms);
   for (const a of b.asks.filter((x) => x.arm === arm)) answer(world, f, b, gs, a);
   const auto = fireBoard(f).auto;
+  // (the missile waits for nobody and is kept for nobody: it takes the densest crowd by itself)
+  const cover = arm === 'missile' ? [] : openCircles(f);
+  const inCover = cover.length > 0 ? ms.filter((m) => cover.some((c) => dist(m.pos, c.at) <= c.r + row.fullM)) : [];
   for (const g of gs) {
     const us = menOf(world, g);
     if (us.length === 0) continue;
@@ -312,7 +318,8 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
     // (kept for the player's salvo, if it can reach it)
     const asks = b.asks.filter((a) => a.arm === arm);
     const asked = asks.some((a) => inRange(world, arm, at, a.at) || (t.spot && inRange(world, arm, t.spot, a.at)));
-    if (t.out && auto && !asked && fireBest(world, f, arm, b, g, us, ms)) continue;
+    // (THE COVERING FIRE OF OUR ATTACK, prepPlan.ts, before any other crowd; there half of what a salvo costs is enough, for the attack takes the rest)
+    if (t.out && auto && !asked && ((inCover.length > 0 && fireBest(world, f, arm, b, g, us, inCover, SALVO.coverGain)) || fireBest(world, f, arm, b, g, us, ms))) continue;
     // (nobody can get there: another place)
     if (t.spot && us.every((u) => goalLost(u, seatAt(world, t, us, u), 5))) { t.bad = [...t.bad.slice(-5), t.spot]; t.spot = null; }
     if (!t.out) { goLoad(world, f, arm, b, t, at); continue; }
@@ -367,12 +374,12 @@ const GOING: ReadonlySet<GroupTask['kind']> = new Set(['attack', 'exploit', 'bre
 const taking = (world: World, f: number, p: V2): boolean => world.places.some((x) => dist(x.pos, p) <= SALVO.townM) && groupsOf(world, f).some((g) => g.task && GOING.has(g.task.kind) && g.task.go !== false && inArea(p, g.task.area));
 
 /** The HQ's: the crowd that is worth most of those in range, if it is worth a salvo. */
-function fireBest(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, g: BattleGroup, all: readonly Unit[], ms: readonly Mark[]): boolean {
+function fireBest(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, g: BattleGroup, all: readonly Unit[], ms: readonly Mark[], share = 1): boolean {
   const row = ARMS[arm];
   const us = all.filter((u) => !u.manual);
   const able = us.filter(ready);
   if (able.length === 0 || able.length < us.length * SALVO.readyShare) return false;
-  const price = able.reduce((n, u) => n + u.ammo, 0) * loadPrice(arm) * row.minGain;
+  const price = able.reduce((n, u) => n + u.ammo, 0) * loadPrice(arm) * row.minGain * share;
   const from = middle(able);
   const near = ms.filter((m) => inRange(world, arm, from, m.pos));
   const tries: { p: V2; v: number }[] = [];

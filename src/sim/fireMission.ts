@@ -132,7 +132,7 @@ const middle = (us: readonly Unit[]): V2 => ({ x: us.reduce((a, u) => a + u.pos.
 
 // ---------------------------------------------------------------- missions
 
-export interface MissionSpec { readonly kind: FireKind; readonly shape: FireShape; readonly spots?: V2[]; readonly rounds?: number; readonly ref?: number; readonly maxS?: number; readonly forGroup?: number }
+export interface MissionSpec { readonly kind: FireKind; readonly shape: FireShape; readonly spots?: V2[]; readonly rounds?: number; readonly ref?: number; readonly maxS?: number; readonly forGroup?: number; readonly battery?: number }
 
 const finite = (p: V2 | undefined): boolean => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
@@ -162,7 +162,7 @@ export function openMission(world: World, f: Faction, spec: MissionSpec): { ok: 
   const b = fireBoard(f);
   const player = spec.kind === 'player';
   const c = spec.spots?.[0] ?? centreOf(spec.shape);
-  let guns = b.batteries.filter((t) => spec.forGroup === undefined || t.supports === spec.forGroup).flatMap((t) => alive(world, t.guns));
+  let guns = b.batteries.filter((t) => (spec.forGroup === undefined || t.supports === spec.forGroup) && (spec.battery === undefined || t.id === spec.battery)).flatMap((t) => alive(world, t.guns));
   if (guns.length === 0 && player) guns = world.unitsOf(f.id).filter((u) => eligible(u));
   if (guns.length === 0) return no('NO_GUNS');
   if (!guns.some((u) => shellsOf(u) > 0)) return no('NO_AMMO');
@@ -179,7 +179,7 @@ export function openMission(world: World, f: Faction, spec: MissionSpec): { ok: 
   if (!inReach && (!player || !postFor(world, f, c, middle(guns), guns[0].primary!.range))) return no('OUT_OF_RANGE');
   const m: FireMission = {
     id: b.seq++, kind: spec.kind, shape: { a: { ...shape.a }, b: { ...shape.b }, halfW }, spots: spec.spots, perGun: per, rounds: 0, fired: 0, openedAt: world.time, notBefore: world.time,
-    until: world.time + (spec.maxS ?? row.maxS), state: 'waiting', reason: '', guns: [], observed: seen, lastShotAt: -1e9, endedAt: 0, unsafeSince: 0, ref: spec.ref, forGroup: spec.forGroup,
+    until: world.time + (spec.maxS ?? row.maxS), state: 'waiting', reason: '', guns: [], observed: seen, lastShotAt: -1e9, endedAt: 0, unsafeSince: 0, ref: spec.ref, forGroup: spec.forGroup, battery: spec.battery,
   };
   b.missions.push(m);
   countFire(FIRE_COUNT.opened, m.kind);
@@ -238,7 +238,7 @@ function deal(world: World, f: Faction, b: FireBoard): void {
     let best: { t: Battery; us: Unit[] } | null = null;
     let bs = -Infinity;
     for (const t of b.batteries) {
-      if (m.forGroup !== undefined && t.supports !== m.forGroup) continue;
+      if ((m.forGroup !== undefined && t.supports !== m.forGroup) || (m.battery !== undefined && t.id !== m.battery)) continue;
       const cur = missionOf(b, t.mission);
       if (cur && missionLive(cur)) {
         if (!mayTake(f, m.kind, cur)) continue;
@@ -381,7 +381,8 @@ function stepMissions(world: World, f: Faction, b: FireBoard): void {
 export function stepFire(world: World, f: Faction, form: (world: World, f: Faction, b: FireBoard) => void): FireBoard {
   const b = fireBoard(f);
   if (hqSide(b)) stepFixes(world, f, b);
-  b.sp = Math.min(FIRE.spPerMin, b.sp + (FIRE.spPerMin / 60) * FIRE.stepS);
+  const spend = FIRE.spPerMin * Math.max(1, b.batteries.length);
+  b.sp = Math.min(spend, b.sp + (spend / 60) * FIRE.stepS);
   if (world.time >= b.groupAt) {
     b.groupAt = world.time + FIRE.groupS;
     form(world, f, b);

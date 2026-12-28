@@ -7,7 +7,9 @@ import { isSalvo } from './indirectTable';
 import { spares } from './pactRules';
 import { backToStock, freeM, freeP, setAside } from './purse';
 import { unitValue } from './strength';
+import { openCircles } from './groups/prepPlan';
 import { beforeMain } from './groups/salvoPlan';
+import { placeSeen } from './fireMission';
 import { dumpTargets } from './dumpTargets';
 import { placeOwner } from './settlements';
 import type { Dump } from './supplyDumps';
@@ -18,7 +20,7 @@ import type { World } from './world';
 /**
  * 6.1 WHERE THE STAFF SENDS ITS AIRCRAFT. Both questions are asked when an aircraft is ready, and answered by worth:
  *
- *   recon    over the place where the most is known to stand that nobody sees now, places its own guns can reach first
+ *   recon    over the ground our attack is to go into (prepPlan.ts), else over the place where the most is known to stand that nobody sees now, places its own guns can reach first
  *            (that is what it is for: guns fire only at what is seen)
  *   attack   at the enemy that is SEEN now, where its bombs take more than the sortie costs; nobody of ours beside him
  *
@@ -35,7 +37,7 @@ export function thinkAir(world: World, f: Faction): void {
   for (const p of planesOf(world, f.id)) {
     if (p.state !== 'ready' || p.kind === 'bomber') continue;
     if (p.kind === 'recon') {
-      const at = his ?? (say.auto ? hiddenPlace(world, f) : null);
+      const at = his ?? (say.auto ? coverPlace(world, f) ?? hiddenPlace(world, f) : null);
       if (at) sendPlane(p, at, null, his !== null);
       his = null;
     } else if (say.strike) {
@@ -50,7 +52,10 @@ export function thinkAir(world: World, f: Faction): void {
 /** The attackers that stand ready go in together, each at a target of its own near the first one's, the last ones at his. */
 function strikeTogether(world: World, f: Faction, pack: readonly Plane[]): void {
   if (pack.length === 0 || pack.length < Math.min(AIR.plan.packN, planesOf(world, f.id, 'attack').length)) return;
-  const first = strikeTarget(world, f, pack[0]);
+  // (the covering fire of our attack first: where it is laid the ground falls to us)
+  let first: Unit | Dump | null = null;
+  for (const c of openCircles(f)) if (!first) first = strikeTarget(world, f, pack[0], c.at);
+  first ??= strikeTarget(world, f, pack[0]);
   if (!first) return;
   sendAt(pack[0], first);
   for (const p of pack.slice(1)) {
@@ -165,6 +170,16 @@ function payFor(world: World, f: Faction): void {
     fund.p += p; fund.m += m;
   }
   if (next && !back) buyPlane(world, f, next, fund);
+}
+
+/**
+ * Where our attack is to go in: the dearest circle of its covering fire (groups/prepPlan.ts) that nobody of ours looks at now, before anything else (null: all
+ * are seen, one is on its way there, or his guns would have it down).
+ */
+export function coverPlace(world: World, f: Faction): V2 | null {
+  const gone = planesOf(world, f.id, 'recon').filter((p) => p.aim && (p.state === 'out' || p.state === 'over'));
+  const c = (f.prep?.circles ?? []).find((x) => !placeSeen(world, f.id, x.at) && !gone.some((p) => dist(p.aim!, x.at) < AIR.sightM) && aaOver(world, f.id, x.at) < AIR.plan.coverAa);
+  return c?.at ?? null;
 }
 
 /** The place where the most is known to stand unseen (null: nothing worth the flight). */
