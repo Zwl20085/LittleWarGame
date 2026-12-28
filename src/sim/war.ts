@@ -5,6 +5,7 @@ import { barrageForecast, type BarrageForecast } from './fireMission';
 import type { FireShape } from './fireTable';
 import { commandWaits } from './groups/command6';
 import { salvoForecast } from './groups/salvoPlan';
+import type { SalvoArm } from './indirectTable';
 import { createMatch, openMatch, step, type Match } from './sim';
 import { makeSnapshot, newCursor, type Snapshot, type SnapshotCursor } from './snapshot';
 import { deskHere, openCopy, setStaff, type StaffAnswer, type StaffAsk, type StaffCopy, type StaffDesk } from './staff';
@@ -70,9 +71,9 @@ export function warSnapshot(war: War, whole: boolean): Snapshot {
   return makeSnapshot(war.match, war.cursor, war.observer, whole);
 }
 export function takeResults(war: War): CommandResult[] { const r = war.results; war.results = []; return r; }
-export function warForecast(war: War, actor: number, shape: FireShape, salvo: boolean): BarrageForecast {
+export function warForecast(war: War, actor: number, shape: FireShape, arm: SalvoArm | null): BarrageForecast {
   const w = war.match.world;
-  return salvo ? salvoForecast(w, w.factions[actor], shape) : barrageForecast(w, w.factions[actor], shape);
+  return arm ? salvoForecast(w, w.factions[actor], shape, arm) : barrageForecast(w, w.factions[actor], shape);
 }
 
 export function takeAsks(war: War): StaffAsk[] { const a = war.asks; war.asks = []; return a; }

@@ -315,7 +315,7 @@ export class MinimapPanel {
       if (u.hp <= 0 || (fog && !w.shown(this.ctx.playerId, u))) continue;
       drawShipGlyph(g, u.def.id, u.pos.x * this.scale, u.pos.z * this.scale + 2, u.def.id === 'battleship' ? 13 : 10, w.factions[u.owner].color, '#12181c');
     }
-    drawPlanes(g, w, this.scale);
+    drawPlanes(g, w, this.scale, this.ctx.spectator ? null : this.ctx.playerId);
     this.drawInfiltrators(g);
     if (this.ctx.renderer.layers.fronts) this.drawOrders(g);
     if (this.ctx.renderer.layers.supply) this.drawSupply(g);

@@ -71,6 +71,28 @@ export const MUZZLE_SALVO: Recipe = {
   stages: [flash(5, 0.14, 0.9), { ...tongue(5), name: 'tail', ahead: [-3.5, -2.5], speed: [-34, -22] }, { ...blast(9, -20, 9, 7), name: 'back', ahead: [-4, -2.5] }, sidePuffs(3, 6, 6, 6)],
 };
 
+/** A ballistic missile lifts off its truck: a burst of fire on the ground, and a bank of white smoke that rolls out from it on all sides and hangs. */
+export const MUZZLE_MISSILE: Recipe = {
+  id: 'muzzle.missile',
+  stages: [
+    { ...flash(17, 0.5, 1.1), life: [0.6, 0.8], lift: [1.5, 2.5] },
+    {
+      name: 'fire', pool: 'fire', count: [14, 18], scale: { count: 0 }, delay: [0, 1.6], shape: 'disc', radius: [0, 2], lift: [0.5, 2], axis: 'radial', cone: [0, 20], speed: [10, 22],
+      drag: [4, 6], life: [0.3, 0.6], size0: [3, 4.5], size1: [6, 9], grow: 1.6, spin: [0.5, 2], color0: [HOT.fireball], color1: [HOT.fireballCool], colT: 0.3, alpha: [0.9, 1], fadeOut: 1, variant: 0, add: 0.6,
+    },
+    {
+      name: 'roll', pool: 'smoke', count: [46, 60], scale: { count: 0 }, delay: [0, 2.4], shape: 'ring', radius: [1, 3], lift: [1, 2.6], axis: 'radial', cone: [0, 9], speed: [16, 34],
+      drag: [1.1, 1.7], wind: 0.35, turb: [0.6, 1.6], life: [7, 13], size0: [4, 6], size1: [15, 22], grow: 2.1, spin: [0.1, 0.4], color0: [PAL.gunWhite, PAL.gunGrey, PAL.dustPale], jitter: 0.06,
+      alpha: [0.8, 0.95], fadeIn: 0.05, fadeOut: 1.3, variant: 1, heat: 0.5,
+    },
+    {
+      name: 'stem', pool: 'smoke', count: [12, 16], scale: { count: 0 }, delay: [0.2, 2], shape: 'disc', radius: [0, 2], lift: [2, 7], axis: 'up', cone: [0, 20], speed: [3, 9],
+      drag: [1, 1.6], grav: -0.3, wind: 0.4, turb: [0.6, 1.4], life: [7, 12], size0: [5, 7], size1: [13, 18], grow: 1.9, spin: [0.1, 0.4], color0: [PAL.gunWhite, PAL.gunGrey], jitter: 0.06,
+      alpha: [0.8, 0.95], fadeIn: 0.05, fadeOut: 1.3, variant: 1, heat: 0.6,
+    },
+  ],
+};
+
 /** Dust kicked off the ground by a big gun's blast (placed at ground level under the muzzle). */
 export const MUZZLE_DUST: Recipe = {
   id: 'muzzle.dust',

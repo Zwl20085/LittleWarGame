@@ -3,6 +3,7 @@ import { loadGameData } from '../data';
 import type { Command, CommandEnvelope, CommandOutcome } from '../sim/commands';
 import type { BarrageForecast } from '../sim/fireMission';
 import type { FireShape } from '../sim/fireTable';
+import type { SalvoArm } from '../sim/indirectTable';
 import type { MatchConfig } from '../sim/types';
 import { Core, STEP } from './core';
 import type { FromStaff, ToStaff } from './staff.worker';
@@ -19,7 +20,7 @@ export type ToWorker =
   /** `now`: the game is paused; the command is applied at this tick (as it would be before the next one) and shown at once. */
   | { t: 'cmd'; actor: number; cmd: Command; now?: boolean }
   /** The barrage preview: what an order of this shape would do (answers 'forecast'; changes nothing). */
-  | { t: 'forecast'; actor: number; shape: FireShape; salvo?: boolean }
+  | { t: 'forecast'; actor: number; shape: FireShape; arm: SalvoArm | null }
   | { t: 'advance'; ticks: number; speed?: number }
   | { t: 'ff'; seconds: number; budgetMs: number }
   /** Debug: run to an absolute tick (no-op if already past); replies like 'ff'. */
@@ -143,7 +144,7 @@ async function handle(msg: ToWorker): Promise<void> {
       }
       break;
     case 'forecast':
-      post({ t: 'forecast', forecast: c.call<BarrageForecast>('forecast', msg.actor, msg.shape, !!msg.salvo) });
+      post({ t: 'forecast', forecast: c.call<BarrageForecast>('forecast', msg.actor, msg.shape, msg.arm) });
       break;
     case 'advance': {
       const t0 = performance.now();

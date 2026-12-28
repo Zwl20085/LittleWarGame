@@ -193,11 +193,11 @@ def howitzer_tip():
 
 # ---------------------------------------------------------------- rocket launcher
 
-SALVO = dict(pivot=(-0.35, 1.25), el=0.5, tube=2.5, bore=0.115, step=0.29, cols=4, rows=3, wheel=(0.55, 1.15))
+SALVO = dict(pivot=(-0.35, 1.25), el=0.5, tube=2.5, bore=0.068, step=0.17, cols=9, rows=4, wheel=(0.55, 1.15))
 
 
 def salvo_launcher(M, wreck):
-    """A towed rocket launcher: twelve open tubes in three rows of four, bound by three frames, on a
+    """A towed rocket launcher: thirty-six open tubes in four rows of nine, bound by three frames, on a
     light two-wheeled carriage with split trails; a blast plate behind the wheels, loose rockets beside it."""
     gx, gz = SALVO['pivot']
     ln, r, st = SALVO['tube'], SALVO['bore'], SALVO['step']
@@ -224,10 +224,10 @@ def salvo_launcher(M, wreck):
         for j in range(cols):
             y = (j - (cols - 1) / 2) * st
             z = z0 + i * st
-            gun.append(K.cyl(f'tube{i}{j}', r + 0.018, ln, (x0 + ln / 2, y, z), M['steel'], P['gun'], (0, HALF_PI, 0), verts=12))
-            gun.append(K.cyl(f'mouth{i}{j}', r, 0.02, (x0 + ln + 0.004, y, z), M['dark'], P['gun'], (0, HALF_PI, 0), verts=10))
-            gun.append(K.cyl(f'nose{i}{j}', r * 0.82, 0.16, (x0 + ln + 0.03, y, z), M['brass'], P['gun'], (0, HALF_PI, 0), verts=8, r2=r * 0.3))
-            gun.append(K.cyl(f'tail{i}{j}', r, 0.02, (x0 - 0.004, y, z), M['dark'], P['gun'], (0, HALF_PI, 0), verts=10))
+            gun.append(K.cyl(f'tube{i}{j}', r + 0.012, ln, (x0 + ln / 2, y, z), M['steel'], P['gun'], (0, HALF_PI, 0), verts=8))
+            gun.append(K.cyl(f'mouth{i}{j}', r, 0.02, (x0 + ln + 0.004, y, z), M['dark'], P['gun'], (0, HALF_PI, 0), verts=8))
+            gun.append(K.cyl(f'nose{i}{j}', r * 0.82, 0.16, (x0 + ln + 0.03, y, z), M['brass'], P['gun'], (0, HALF_PI, 0), verts=6, r2=r * 0.3))
+            gun.append(K.cyl(f'tail{i}{j}', r, 0.02, (x0 - 0.004, y, z), M['dark'], P['gun'], (0, HALF_PI, 0), verts=6))
     w = st * cols + 0.1
     h = st * rows + 0.1
     zc = z0 + st * (rows - 1) / 2
@@ -262,7 +262,8 @@ def salvo_launcher(M, wreck):
 def salvo_tip():
     """The mouth of the middle tubes, as howitzer_tip."""
     gx, gz = SALVO['pivot']
-    return [gx - math.sin(SALVO['el']) * 0.51, gz + math.cos(SALVO['el']) * 0.51, SALVO['el'], SALVO['tube'] * 0.58]
+    up = 0.22 + SALVO['step'] * (SALVO['rows'] - 1) / 2
+    return [gx - math.sin(SALVO['el']) * up, gz + math.cos(SALVO['el']) * up, SALVO['el'], SALVO['tube'] * 0.58]
 
 
 # ---------------------------------------------------------------- light anti-aircraft gun

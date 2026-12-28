@@ -108,9 +108,9 @@ export class Game {
           if (still) self.bus.flush(self.match);
         }
       },
-      barrageForecast(shape, salvo, done) {
-        if (self.host) self.host.forecast(config.playerSlot, shape, salvo, done);
-        else done((salvo ? salvoForecast : barrageForecast)(self.match.world, self.match.world.factions[config.playerSlot], shape));
+      barrageForecast(shape, arm, done) {
+        if (self.host) self.host.forecast(config.playerSlot, shape, arm, done);
+        else done(arm ? salvoForecast(self.match.world, self.match.world.factions[config.playerSlot], shape, arm) : barrageForecast(self.match.world, self.match.world.factions[config.playerSlot], shape));
       },
       toast(text, sev) { self.hud?.toast(text, sev); },
     };

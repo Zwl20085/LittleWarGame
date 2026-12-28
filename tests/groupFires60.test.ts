@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { loadGameData } from '../src/data';
+import type { WeaponDef } from '../src/data/types';
 import { updateProjectiles, updateWeapons } from '../src/sim/combat';
 import { cancelMission, fireBoard, openMission } from '../src/sim/fireMission';
 import { createFireBoard, FIRE, FIRE_AB, FIRE_COUNT, missionLive, resetFireCount, type FireMission } from '../src/sim/fireTable';
@@ -16,7 +17,10 @@ import { dist, type V2 } from '../src/sim/vec';
 import { at, clear, openField, squad } from './fixtures/firefight';
 
 /** 6.0 command structure: an artillery group with a `support` task (groups/groupFires.ts), on hand-made groups. East (+x) is toward the enemy. */
-const f = openField(loadGameData());
+// (the distances below are laid out for a gun that reaches 560 m)
+const data = loadGameData();
+(data.weapons as Map<string, WeaponDef>).set('howitzer_shell', { ...data.weapons.get('howitzer_shell')!, range: 560 });
+const f = openField(data);
 const w = f.world;
 const me = w.factions[0];
 const AB = { ...FIRE_AB };
@@ -24,7 +28,7 @@ let seq = 1;
 beforeEach(() => {
   clear(f);
   me.command.fire = createFireBoard();
-  me.groups = { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 0, salvo: 0, guard: 0 }, rev: seq * 1000, list: [] };
+  me.groups = { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 0, salvo: 0, missile: 0, guard: 0 }, rev: seq * 1000, list: [] };
   w.batteryReveals.length = 0;
   resetFireCount();
 });

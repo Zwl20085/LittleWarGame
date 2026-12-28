@@ -197,6 +197,19 @@ function truckGeo(): THREE.BufferGeometry {
   return k.build();
 }
 
+/** The missile truck: its missile lying on it (until the authored model is loaded, which raises it). */
+function missileTruckGeo(): THREE.BufferGeometry {
+  const k = new Kit();
+  const [pc, pt] = paint();
+  truckChassis(k);
+  k.box(2.4, 0.3, 1.5, -3.9, 0.88, 0, STEEL);
+  for (const side of [-1, 1]) k.wheel(0.5, 0.35, 8, -4.0, 0.5, side * 1.02, RUBBER);
+  k.box(6.0, 0.25, 0.8, -2.0, 2.4, 0, pc, pt);
+  k.geo(cylGeo(0.44, 0.44, 10), trs(-1.9, 2.98, 0, 0, 0, Math.PI / 2, 1, 6.2, 1), pc, pt);
+  k.geo(cylGeo(0.03, 0.44, 10), trs(2.2, 2.98, 0, 0, 0, -Math.PI / 2, 1, 2.1, 1), CANVAS);
+  return k.build();
+}
+
 /**
  * Troop-carrying truck (motorized infantry): same chassis, tarp rolled up behind the cab,
  * bare hoops over the open bed and a section seated on the benches.
@@ -334,6 +347,7 @@ export function vehicleGeometry(kind: string, id: string): THREE.BufferGeometry 
     case 'turret': return tankTurret(id);
     case 'truck': return truckGeo();
     case 'troopTruck': return troopTruckGeo();
+    case 'missileTruck': return missileTruckGeo();
     case 'gun': return crewGunGeo(id);
     default: return null;
   }

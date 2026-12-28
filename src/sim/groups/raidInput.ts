@@ -1,4 +1,4 @@
-import { isArtillery, isSalvo } from '../indirectTable';
+import { armOf, isArtillery, isSalvo } from '../indirectTable';
 import { spares } from '../pactRules';
 import type { RaidKind } from '../../data/templateRules';
 import { damageEcon, econRules } from '../econ';
@@ -198,7 +198,7 @@ function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Recor
     // (what it is and where it stands before whether it is known: most units are no gun)
     if (u.hp <= 0 || !hostile(u.owner) || u.fixed || !isArtillery(u) || u.moving) continue;
     if (!inReach(u.pos) || !world.knows(f.id, u)) continue;
-    out.push({ what: 'gun', target: u.id, pos: u.pos, worth: isSalvo(u) ? 2.5 : u.def.id === 'howitzer' ? 1.5 : 0.5 });
+    out.push({ what: 'gun', target: u.id, pos: u.pos, worth: isSalvo(u) ? (armOf(u) === 'missile' ? 3.5 : 2.5) : u.def.id === 'howitzer' ? 1.5 : 0.5 });
   }
   if (weight.rail > 0) for (const l of world.transport?.lines ?? []) {
     if (l.cut || !hostile(l.heldBy)) continue;
