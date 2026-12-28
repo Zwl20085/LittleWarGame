@@ -300,7 +300,8 @@ export class FxRouter {
     const lift = y - ground;
     const surface = this.surface(x, y, z, kind);
     const plan = planExplosion(radius, kind, surface, lift);
-    let oy = plan.at === 'ground' ? ground : y;
+    const up = this.skyY(x, y, z); // (an aircraft shot down bursts where it is drawn)
+    let oy = plan.at === 'ground' ? ground : up;
     if (plan.recipe === 'impact.water' && this.terrain) {
       const t = this.terrain;
       const i = Math.min(t.nx - 1, Math.max(0, Math.round(x / t.cell)));
@@ -311,7 +312,7 @@ export class FxRouter {
     this.fire(plan.recipe, x, oy, z, plan.scale * size, seed);
     if (plan.recipe === 'impact.missile') this.missileBursts(x, z, radius * size, seed);
     if (plan.scar) (this.scars ?? this.sys.decals).stamp(x, z, plan.scar.radius, plan.scar.soot, plan.scar.earth, seed);
-    if (plan.light > 0) this.fireLights?.explosion(x, y, z, plan.light * size * FLASH_LIGHT.radiusK, FLASH_LIGHT.life);
+    if (plan.light > 0) this.fireLights?.explosion(x, up, z, plan.light * size * FLASH_LIGHT.radiusK, FLASH_LIGHT.life);
     if (plan.recipe === 'impact.ground' && plan.scale >= PLUME_SHADOW.minScale) {
       const s = plan.scale * size;
       this.castShadow(x, z, PLUME_SHADOW.height * s, PLUME_SHADOW.radius * s, PLUME_SHADOW.dark, PLUME_SHADOW.life, seed);

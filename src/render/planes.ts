@@ -70,10 +70,13 @@ export class PlaneView {
       if (bombs >= MAX_BOMBS) break;
       const f = Math.min(1, Math.max(0, 1 - (b.at - time) / AIR.bombFallS));
       // it starts under the machine and noses over as it falls
-      const back = (1 - f) * AIR.rows.attack.speed * AIR.bombFallS;
       const g = this.groundY(b.x, b.z);
+      // (as high as the machine was drawn where it let go)
+      const way = AIR.rows.attack.speed * AIR.bombFallS;
+      const top = this.height.drawn(b.x - Math.cos(b.heading) * way, b.y, b.z - Math.sin(b.heading) * way);
+      const back = (1 - f) * way;
       this.e.set(0, -b.heading, -f * 1.2, 'YXZ');
-      this.p.set(b.x - Math.cos(b.heading) * back, g + (this.height.drawn(b.y, g) - g) * (1 - f * f), b.z - Math.sin(b.heading) * back);
+      this.p.set(b.x - Math.cos(b.heading) * back, g + (top - g) * (1 - f * f), b.z - Math.sin(b.heading) * back);
       this.bombs.setMatrixAt(bombs++, this.m.compose(this.p, this.q.setFromEuler(this.e), this.s.setScalar(SCALE)));
     }
     for (const p of planes) {
@@ -82,7 +85,7 @@ export class PlaneView {
       if (!o) this.poses.set(p.id, (o = { bank: 0, pitch: 0, heading: p.heading, smoke: 0 }));
       const x = p.px + (p.x - p.px) * alpha;
       const z = p.pz + (p.z - p.pz) * alpha;
-      const y = this.height.drawn(p.py + (p.y - p.py) * alpha, this.groundY(x, z));
+      const y = this.height.drawn(x, p.py + (p.y - p.py) * alpha, z);
       if (dt > 0) {
         const turn = Math.atan2(Math.sin(p.heading - o.heading), Math.cos(p.heading - o.heading));
         const ease = Math.min(1, dt * 2.2);
@@ -124,7 +127,7 @@ export class PlaneView {
       if (!inTheAir(p)) continue;
       const x = p.px + (p.x - p.px) * alpha;
       const z = p.pz + (p.z - p.pz) * alpha;
-      const y = this.height.drawn(p.py + (p.y - p.py) * alpha, this.groundY(x, z));
+      const y = this.height.drawn(x, p.py + (p.y - p.py) * alpha, z);
       if (!o.project(x, y, z, this.at) || !o.onScreen(this.at)) continue;
       if (!o.project(x + Math.cos(p.heading) * 10, y, z + Math.sin(p.heading) * 10, this.nose)) continue;
       // (nearer, where the machine itself can be made out, above it and not on it)
