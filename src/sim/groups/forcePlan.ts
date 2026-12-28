@@ -1030,8 +1030,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const goes = ours.filter((g) => sOf(g, key) !== 'blocked');
     const foe = inp.stands?.(s.from, s.to) ?? 0;
     const own = goes.reduce((n, g) => n + w(g), 0);
-    // (A PLACE IS TAKEN BY FOOT, and beside a main effort: with none under way whoever is not in a fight yet is free for the next one)
-    if (s.place !== undefined && (!goes.some((g) => g.kind === 'infantry') || (!m.op && !goes.some((g) => g.state === 'engaged')))) { if (ours.length > goes.length) repelled[k] = { own: ours.reduce((n, g) => n + w(g), 0), foe: 0, place: s.place }; delete sallies[k]; continue; }
+    // (A PLACE IS TAKEN BY FOOT. When a main effort ends, whoever is not in a fight yet is free for the next one; if none can be paid, they go on: the line stood still for as long as that lasted, half of the late war)
+    if (s.place !== undefined && (!goes.some((g) => g.kind === 'infantry') || (!m.op && !m.still && !goes.some((g) => g.state === 'engaged')))) { if (ours.length > goes.length) repelled[k] = { own: ours.reduce((n, g) => n + w(g), 0), foe: 0, place: s.place }; delete sallies[k]; continue; }
     if (byStretch.has(k) && goes.length > 0 && (s.place !== undefined ? !!inp.hisPlace?.(s.place) : foe > 0) && !inp.noAttack && own >= foe * (inp.style?.stay ?? FORCE.loseRatio)) { s.by = ours.map((g) => g.id); send(key, s.by); continue; }
     if (foe > 0 && ours.length > 0 && !inp.noAttack) repelled[k] = { own: ours.reduce((n, g) => n + w(g), 0), foe };
     delete sallies[k];
@@ -1043,7 +1043,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (m.op && entriesOf(m.op.option).some((e) => e && (e === st || beside(e.area, st.area)))) continue; // (there the main effort goes in)
     const foe = inp.stands!(b.from, b.pos);
     // (one body for one place, and none for the one the main effort goes for)
-    if (b.place !== undefined && (!m.op || [m.op.option.axis, m.op.option.axis2].some((ax) => ax && dist(ax[ax.length - 1], b.pos) <= FORCE.pinM) || Object.values(sallies).some((s) => dist(s.to, b.pos) <= FORCE.pinM))) continue;
+    if (b.place !== undefined && ((m.op && [m.op.option.axis, m.op.option.axis2].some((ax) => ax && dist(ax[ax.length - 1], b.pos) <= FORCE.pinM)) || Object.values(sallies).some((s) => dist(s.to, b.pos) <= FORCE.pinM))) continue;
     // (where it was thrown back, or stopped, it takes clearly better odds than it had then)
     const was = repelled[b.stretch];
     const least = Math.max(b.place !== undefined ? meanGroup - slack : 0, was && was.place !== undefined && was.place === b.place ? was.own / FORCE.againShare : 0, foe * Math.max(Math.min(minRatio, FORCE.sallyRatio * (inp.style?.ratio ?? 1)), was && was.foe > 0 ? was.own / was.foe / FORCE.againShare : 0));
