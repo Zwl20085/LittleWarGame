@@ -11,6 +11,7 @@ import { DEMOLITION, ENGINEER_JOBS, PONTOON_ORDER } from '../src/sim/engineerTab
 import { CROSSING } from '../src/sim/crossingTable';
 import { collectJobs, engineerDuty, engineerSecond, sendEngineers } from '../src/sim/engineerJobs';
 import { dutyOf } from '../src/sim/engineerDuty';
+import { speedOf } from '../src/sim/movement';
 import { completeBridge, PONTOON } from '../src/sim/engineering';
 import { axisRiverEntry, checkPontoon, openPontoon, planAxisPontoons, pontoonDuty, pontoonSecond, RIVER_API, spannable } from '../src/sim/pontoon';
 import { pontoonDecks, pontoonSpeedMul } from '../src/sim/pontoonDeck';
@@ -306,7 +307,13 @@ describe('pontoon bridges', () => {
     expect(crossable(a, b, tank, chk.site.mid)).toBe(true);
     // On the deck a vehicle moves at the pontoon row.
     place(tank, chk.site.mid);
+    const onDeck = speedOf(w, tank, 0);
     expect(pontoonSpeedMul(w, tank)).toBeCloseTo(CROSSING.pontoon.vehicleSpeedMul, 6);
+    // (what it moves at: the ground under it held the same, only the deck's row between them)
+    const mul = CROSSING.pontoon.vehicleSpeedMul;
+    (CROSSING.pontoon as { vehicleSpeedMul: number }).vehicleSpeedMul = 1;
+    expect(onDeck / speedOf(w, tank, 0)).toBeCloseTo(mul, 6);
+    (CROSSING.pontoon as { vehicleSpeedMul: number }).vehicleSpeedMul = mul;
     place(tank, a);
     expect(pontoonSpeedMul(w, tank)).toBe(1);
     // Fragile: damage sinks it; what stood on it is thrown to a bank.

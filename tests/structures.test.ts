@@ -1,3 +1,4 @@
+import { capitalDefenceSecond, initCapitalDefence } from '../src/sim/capitalDefence';
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { perimeterPosts } from '../src/sim/capitalDefence';
@@ -47,6 +48,17 @@ function finishedPillbox(w: World): Fort {
 }
 
 describe('defensive buildings (structures.ts)', () => {
+  it('a damaged pillbox mends itself, and one that is down stays down', () => {
+    const w = smallWorld();
+    initCapitalDefence(w);
+    const [hurt, down] = w.forts.filter((x) => x.kind === 'pillbox' && x.owner === 0);
+    hurt.hp = hurt.maxHp / 2;
+    down.hp = 0;
+    capitalDefenceSecond(w);
+    expect(hurt.hp).toBeGreaterThan(hurt.maxHp / 2);
+    expect(down.hp).toBe(0);
+  });
+
   it('refuses sites on water, and on buildings', () => {
     const w = smallWorld();
     const t = w.terrain;

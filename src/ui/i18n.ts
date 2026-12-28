@@ -44,7 +44,6 @@ const zh: Dict = {
   'log.commanderLost': '{point}附近的战斗群指挥官阵亡！', 'log.commanderAppointed': '统帅部向{point}附近的战斗群派出新的指挥官',
   'hq.supreme': '最高统帅部', 'brief.stamp': '绝密', 'brief.title': '统帅部简报',
   'sel.commanderOf6': '战斗群指挥官 · {front}', 'sel.group': '所属战斗群',
-  'status.maneuver': '迂回机动',
   'hq.home': '首都受威胁', 'hq.goto': '点击定位',
   // production
   'prod.title': '出兵配置', 'prod.weight': '编成权重', 'prod.auto': '自动', 'prod.own': '自定', 'prod.reset': '恢复自动', 'prod.resetAll': '全部恢复自动', 'prod.weightTip': '目标 {n}。权重 {d} 为标准编成；加倍则每个战斗群中该兵种加倍', 'prod.weightTruck': '目标 {n}。车队所需的卡车不受权重影响，上限和暂停有效', 'prod.cap': '数量上限', 'prod.pause': '暂停', 'prod.resume': '恢复',
@@ -203,7 +202,6 @@ const en: Dict = {
   'log.commanderLost': 'The commander of a battle group near {point} was killed!', 'log.commanderAppointed': 'Supreme HQ sends a new commander to a battle group near {point}',
   'hq.supreme': 'Supreme HQ', 'brief.stamp': 'Secret', 'brief.title': 'Supreme HQ briefing',
   'sel.commanderOf6': 'Group commander · {front}', 'sel.group': 'Battle group',
-  'status.maneuver': 'Flanking manoeuvre',
   'hq.home': 'Capital threatened', 'hq.goto': 'Click to locate',
   'prod.title': 'Force Plan', 'prod.weight': 'Share in the army', 'prod.auto': 'Auto', 'prod.own': 'Own', 'prod.reset': 'Back to automatic', 'prod.resetAll': 'All back to automatic', 'prod.weightTip': 'Target {n}. {d} is the standard; twice that puts twice as many into each battle group', 'prod.weightTruck': 'Target {n}. The convoys always get the trucks they need; your cap and pause hold', 'prod.cap': 'Max count', 'prod.pause': 'Pause', 'prod.resume': 'Resume',
   'prod.addOne': 'Add one',

@@ -12,7 +12,7 @@ const esc = (s: string): string => s.replaceAll('&', '&amp;').replaceAll('<', '&
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 const SIDE = (s: string): string => (s === '-1' ? '无' : `${ROMAN[Number(s)] ?? s} 方`);
 const NAMES: Readonly<Record<string, string>> = {
-  [WORKS]: '固定工事', [OTHER]: '地雷/坍塌', friendly: '友军误伤', surrendered: '投降', evacuated: '撤离', collapse: '坍塌', mine: '地雷', grenade: '手榴弹', ap_grenade: '反坦克手榴弹', total: '合计',
+  [WORKS]: '固定工事', [OTHER]: '坍塌', friendly: '友军误伤', surrendered: '投降', evacuated: '撤离', collapse: '坍塌', grenade: '手榴弹', ap_grenade: '反坦克手榴弹', total: '合计',
   foot: '步兵类', tank: '坦克', rest: '其他',
   pillbox: '碉堡内', house: '房屋内', near: '墙边/林地', riding: '乘车', open: '开阔地', moving: '移动', fleeing: '溃逃', back: '后撤', standing: '静止', down: '卧倒', front: '正面', side: '侧面', rear: '背面',
 };
@@ -110,7 +110,7 @@ const block = (title: string, body: string, note = ''): string => `<section><h2>
 const more = (title: string, body: string): string => `<details><summary>${esc(title)}</summary>${body}</details>`;
 
 const NOTES: Readonly<Record<string, string>> = {
-  casualty: '每格为单位数，颜色越深越多。“地雷/坍塌”没有击毁兵种；投降、撤离不是火力造成的损失。火力占比不含误伤、投降、撤离。固定工事的守军单列。',
+  casualty: '每格为单位数，颜色越深越多。“坍塌”没有击毁兵种；投降、撤离不是火力造成的损失。火力占比不含误伤、投降、撤离。固定工事的守军单列。',
   damage: '只计实际扣除的生命值，溢出不计；友军误伤单列一行。',
   class: '投入 = 开局以后上场的单位（生产、任命、工事守军）；命中 % = 打到敌人的发数 / 发数（炮弹：伤到至少一个敌人）；溢出 % = 超出目标剩余生命的部分；伤害/造价 = 伤害 ÷ 开局与投入单位的总造价。',
   dps: '在场 DPS = 伤害 ÷ 单位在场秒数；开火 DPS = 伤害 ÷ 开火（含装填间隔）秒数；面板 DPS = 伤害 × 节奏系数 ÷ 间隔，主副武器相加，每发必中、目标无掩护；“生效 %”= 命中的弹药实际造成的伤害 ÷ 面板伤害。火炮一发可伤多个目标，所以可以超过 100 %。',

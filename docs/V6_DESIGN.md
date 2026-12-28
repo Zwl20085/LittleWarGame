@@ -532,12 +532,7 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
 - **Pontoons** (`pontoon.ts`, `pontoonDeck.ts`): at any stretch no wider than `PONTOON_ORDER.maxWidthM` (the narrow,
   fordable class of 5.1); row `pontoon` of the one crossing table (`crossingTable.ts`): slower and half the flow of
   a bridge; 320 HP, sunk by fire.
-- **Wire belt** (`wire.ts`, fort kind `wire`): slows foot and wheels by a speed factor (no cover, absent from the
-  protection table; not a path cost, so nothing routes around it), tracked vehicles crush a section, engineers cut
-  it, blast damage clears it. Drawn-line templates `wire` and `wireTrench`.
-- **Breach** (`breach.ts`): engineers in an axis force go to hostile wire and minefields ahead on the axis.
-- **Jobs** (`engineerJobs.ts`): one ranked list per faction (repair > pontoon > breach > demolition > drawn works >
-  front works > wire > upgrades > rear); idle engineers take the best job in reach; the engineering panel shows it.
+- **Jobs** (`engineerJobs.ts`): one ranked list per faction (repair > pontoon > demolition > rail > road); idle engineers take the best job in reach; the engineering panel shows it.
 
 ### 4.6 Buildings and cities
 - Infantry can garrison buildings (with firing arcs).
@@ -824,7 +819,7 @@ or fire order against an ally is refused with that reason; standing ones are lai
 | `combat.ts`, tasks, missions, shells | a target chosen before the pact; shells in the air | strike targets and missions at the change; shells in the air land |
 | `sectors.ts` `lookSectors` | the line is cut every `recutEveryS` only | cut at once at a change; the plan sees stretches merge or vanish by its usual events |
 | `forcePlanInput.ts` operations | an operation against a new ally | ends as "objective gone" by itself (its test asks `isHostile`); same for raids |
-| `minefields.ts`, `wire.ts`, `demolition.ts` | ask at the moment of the event: right in a pact, deadly at its end | safe conduct, above |
+| `demolition.ts` | ask at the moment of the event: right in a pact, deadly at its end | safe conduct, above |
 | `rail.ts`, `pontoon.ts`, `supplyField.ts` | ask live; an ally's ground and bridges are open, his depots are not ours | nothing (as in 2v2) |
 | `knownFoes.ts`, `capitalCutOff.ts`, `warFocus.ts`, `hostileMask` | ask live, keep nothing | nothing |
 

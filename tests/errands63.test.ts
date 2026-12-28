@@ -33,6 +33,15 @@ describe('who goes on which errand', () => {
     expect(dutyOf(e)).toBeNull();
   });
 
+  it('a job of a higher level is served first, whatever its kind', () => {
+    const { w, put, at } = scene();
+    const e = put(0);
+    const repair: Need = { kind: 'repair', owner: 0, targets: [{ id: 9, pos: at(10) }], want: 1, reachM: 2000 };
+    const road: Need = { kind: 'road', owner: 0, targets: [{ id: 5, pos: at(300) }], want: 1, reachM: 2000, level: 3 };
+    dealErrands(w, [repair, road]);
+    expect(dutyOf(e)).toEqual({ kind: 'road', target: 5 });
+  });
+
   it('of several targets each takes the one nearest to him; who is on another errand is left on it', () => {
     const { w, put, at } = scene();
     const [a, b, c] = [put(0), put(40), put(-40)];

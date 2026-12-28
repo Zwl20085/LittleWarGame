@@ -193,6 +193,9 @@ export function cancelArrow6(world: World, f: Faction, taskId: number): boolean 
 
 // ---------------------------------------------------------------- the line
 
+/** A line is looked at every so many metres (m). */
+const LINE_STEP_M = 40;
+
 /** The stretch one infantry group holds: its squads at a seat each (the tables of the register and the executor). */
 const groupLineM = (): number => (GROUPS.establishment.infantry.infantry ?? 1) * GROUP_EXEC.lineSeatM;
 
@@ -235,7 +238,8 @@ export function openLine6(world: World, f: Faction, points: readonly V2[], flip 
   if (bad) return { ok: false, reason: bad };
   const d = drawnOf(f);
   const pts = points.map((p) => ({ x: p.x, z: p.z }));
-  const line: DrawnLine = { id: d.seq++, points: pts, side: lineSide(world, f.id, pts, flip), createdAt: world.time };
+  if (!standable(world, pts)) return { ok: false, reason: 'UNREACHABLE' };
+  const line: DrawnLine = { id: d.seq++, points: pts, side: lineSide(world, f.id, pts, flip), createdAt: world.time, groups: 0, left: false };
   d.lines = [...d.lines, line];
   const n = manLine6(world, f, line);
   world.note(f.id, n > 0 ? 'log.lineHeld' : 'log.lineNobody', { n: line.id, groups: n }, n > 0 ? 'info' : 'warn');
@@ -257,7 +261,35 @@ export function manLine6(world: World, f: Faction, line: DrawnLine): number {
   // (near it: within the reach of an arrow's tail; when nobody is, the nearest one comes)
   const gs = free.filter((x, i) => i < n && (x.d <= AXIS.tailFrontM || i === 0)).map((x) => x.g);
   if (gs.length > 0) giveLine(world, f, line, gs);
+  line.groups = gs.length;
   return gs.length;
+}
+
+/** Can men stand along at least half of a line (not in a lake, not on ground nobody gets to)? */
+function standable(world: World, pts: readonly V2[]): boolean {
+  const nav = world.nav(false, 35);
+  let n = 0;
+  let ok = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const k = Math.max(1, Math.ceil(d2(pts[i], pts[i + 1]) / LINE_STEP_M));
+    for (let j = 0; j <= k; j++) {
+      n++;
+      if (nav.nearestPassable({ x: pts[i].x + ((pts[i + 1].x - pts[i].x) * j) / k, z: pts[i].z + ((pts[i + 1].z - pts[i].z) * j) / k }, LINE_STEP_M)) ok++;
+    }
+  }
+  return ok * 2 >= n;
+}
+
+/** The lines after the look at the bindings: how many hold each; one that has lost its groups, or never had any, gets those that are free now. */
+function thinkLines(world: World, f: Faction, taken: ReadonlySet<number>): void {
+  for (const line of f.drawn?.lines ?? []) {
+    line.groups = groupsBound(world, f, 'line', line.id).length;
+    if (line.groups > 0) continue;
+    if (taken.has(line.id)) line.left = true;
+    if (line.left) continue;
+    const n = manLine6(world, f, line);
+    if (n > 0) world.note(f.id, 'log.lineHeld', { n: line.id, groups: n }, 'info');
+  }
 }
 
 /** The line is cancelled: it goes, and its groups' tasks are taken away. */
@@ -279,7 +311,9 @@ export function relevel6(world: World, f: Faction, kind: Bound['kind'], id: numb
     if (t) giveArrow(world, f, t, groupsBound(world, f, 'arrow', id));
   } else {
     const line = f.drawn?.lines.find((l) => l.id === id);
-    if (line) giveLine(world, f, line, groupsBound(world, f, 'line', id));
+    if (!line) return;
+    line.left = false;
+    giveLine(world, f, line, groupsBound(world, f, 'line', id));
   }
 }
 
@@ -304,14 +338,15 @@ const halted = (world: World, on: readonly BattleGroup[]): 'cut' | 'ammo' | null
  * gone, or whose task is no longer the player's (he gave another in the panel, or took it away), end; an arrow whose
  * groups are all `done` is done, one with no group left has failed (`gone`); a group that took over one bound to a
  * command (register: `merged`) changes nothing: the larger keeps its own task. An arrow whose groups are all cut off or
- * without a round ends with that reason (`halted`).
+ * without a round ends with that reason (`halted`). A line nobody holds gets the groups that are free (`thinkLines`).
  */
 export function thinkPlayerOrders(world: World, f: Faction): void {
   if (!f.alive) return;
   const m = f.groups?.bound;
   const live = arrows(f);
-  if ((!m || Object.keys(m).length === 0) && live.length === 0) return;
+  if ((!m || Object.keys(m).length === 0) && live.length === 0 && (f.drawn?.lines.length ?? 0) === 0) return;
   const gs = groupsOf(world, f.id);
+  const taken = new Set<number>(); // lines the player took a group off
   if (m) {
     const byId = new Map(gs.map((g) => [g.id, g]));
     for (const key of Object.keys(m)) {
@@ -320,8 +355,10 @@ export function thinkPlayerOrders(world: World, f: Faction): void {
       const b = m[id];
       const mine = g?.task?.byPlayer && (b.kind === 'arrow' ? g.task.opId === b.id && g.task.kind === 'attack' : g.task.kind === 'hold' && g.task.opId === undefined);
       if (!mine) delete m[id];
+      if (!mine && g && b.kind === 'line') taken.add(b.id);
     }
   }
+  thinkLines(world, f, taken);
   for (const t of live) {
     const on = countArrow(world, f, t);
     letThrough(on);

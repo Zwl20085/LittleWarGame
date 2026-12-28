@@ -31,6 +31,10 @@ export interface DrawnLine {
   /** +1: the enemy is to the left of the drawing direction, -1: to the right (chosen away from the capital; `flip` reverses it). */
   readonly side: 1 | -1;
   readonly createdAt: number;
+  /** Battle groups holding it now (groups/playerOrders.ts). */
+  groups: number;
+  /** The player took its last group off it: it asks for nobody else until he gives it a level or draws it anew. */
+  left: boolean;
   /** orderPriority.ts: the command's level (absent: normal). */
   level?: Level;
 }

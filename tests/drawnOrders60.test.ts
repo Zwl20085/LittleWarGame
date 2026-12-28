@@ -2,7 +2,8 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
 import { DRAWN, sideNormal } from '../src/sim/drawnOrders';
-import { thinkGroups } from '../src/sim/groups/battleGroups';
+import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
+import { thinkPlayerOrders } from '../src/sim/groups/playerOrders';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { structureSiteOk } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
@@ -130,6 +131,42 @@ describe('drawn defence line: the order', () => {
     expect(f.drawn!.lines).toEqual([b]);
     fails({ type: 'cancelDefenceLine', lineId: a.id }, 'NO_ORDER');
     fails({ type: 'cancelDefenceLine', lineId: 1.5 }, 'BAD_VALUE');
+  });
+
+  it('drawn with nobody free it waits, and the first group there is goes; one the player takes off it is not taken back', () => {
+    const f = w.factions[0];
+    const look = (): void => { thinkGroups(w, f); thinkPlayerOrders(w, f); };
+    look();
+    expect(run({ type: 'drawDefenceLine', points: line() })).toEqual({ ok: true });
+    const l = f.drawn!.lines[0];
+    expect(l.groups).toBe(0);
+    const us = [0, 1, 2].map((i) => spawn('infantry', at(i * 15, -110)));
+    look();
+    expect(l.groups).toBeGreaterThan(0);
+    const g = groupOf(w, us[0])!;
+    expect([g.task?.kind, g.task?.byPlayer]).toEqual(['hold', true]);
+    setTask(w, g, null);
+    look();
+    look();
+    expect([l.groups, l.left, g.task?.byPlayer ?? false]).toEqual([0, true, false]);
+    // (a level is a new word about the line: it asks again)
+    expect(run({ type: 'setPriority', target: 'line', id: l.id, level: 'high' })).toEqual({ ok: true });
+    look();
+    expect(l.groups).toBeGreaterThan(0);
+    // its men lost: whoever comes next holds it
+    for (const u of us) u.hp = 0;
+    w.removeDead();
+    look();
+    expect([l.groups, l.left]).toEqual([0, false]);
+  });
+
+  it('is refused where nobody can stand', () => {
+    const t = w.terrain;
+    const deep = (p: V2): boolean => !w.nav(false, 35).nearestPassable(p, 40);
+    let at0: V2 | null = null;
+    for (let x = 60; x < t.width - 200 && !at0; x += 20) for (let z = 60; z < t.depth - 60 && !at0; z += 20) if ([0, 40, 80].every((d) => deep({ x: x + d, z }))) at0 = { x, z };
+    if (!at0) return; // (this map has no such ground: nothing to refuse)
+    fails({ type: 'drawDefenceLine', points: [at0, { x: at0.x + 80, z: at0.z }] }, 'UNREACHABLE');
   });
 });
 

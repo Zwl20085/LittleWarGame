@@ -15,7 +15,7 @@ export function checkAxis(world: World, points: readonly V2[]): AxisOrderFail | 
   return null;
 }
 
-export type LineOrderFail = 'BAD_VALUE' | 'OUT_OF_BOUNDS' | 'LINE_SHORT' | 'LINE_LONG';
+export type LineOrderFail = 'BAD_VALUE' | 'OUT_OF_BOUNDS' | 'LINE_SHORT' | 'LINE_LONG' | 'UNREACHABLE';
 
 /** Shape, map and length of a defence line. */
 export function checkLine(world: World, points: readonly V2[]): LineOrderFail | null {

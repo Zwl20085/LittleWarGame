@@ -429,7 +429,7 @@ export class InputController {
         // 6.0 live battle report (spectators too).
         this.hud.report.toggle();
         break;
-      case 'z': case 'x': case 'c': case 'v': case 'b':
+      case 'z': case 'x': case 'c': case 'b':
         if (!this.ctx.spectator) {
           this.clearPreview();
           this.hud.hq.pickDirective(DIRECTIVE_KEYS[k]);

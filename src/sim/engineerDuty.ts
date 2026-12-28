@@ -42,9 +42,11 @@ export interface Need {
   readonly hands?: readonly number[];
   /** While one of `hands` can go (or is on it already), nobody else does; all of them on other errands or on their trucks: anybody. */
   readonly handsOnly?: boolean;
+  /** The level the player gave the job (orderPriority.levelNum; absent: normal). */
+  readonly level?: number;
 }
 
-/** In this order the errands are served. */
+/** In this order the errands of one level are served. */
 const ORDER: readonly ErrandKind[] = ['repair', 'pontoon', 'demolition', 'rail', 'road'];
 
 const able = (u: Unit): boolean => u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.routing && !u.rail && !u.fixed;
@@ -67,7 +69,7 @@ export function dealErrands(world: World, needs: readonly Need[]): void {
       if (n && able(u) && reach(n, u) < Infinity) have.set(n, (have.get(n) ?? 0) + 1);
       else book.delete(u);
     }
-    for (const n of mine.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))) {
+    for (const n of mine.sort((a, b) => (b.level ?? 1) - (a.level ?? 1) || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))) {
       const on = (u: Unit): boolean => { const d = book.get(u); return d?.kind === n.kind && n.targets.some((t) => t.id === d.target); };
       const only = n.handsOnly && crew.some((u) => able(u) && n.hands!.includes(u.id) && (on(u) || (!u.mounted && !onErrand(u))));
       for (let k = have.get(n) ?? 0; k < n.want; k++) {

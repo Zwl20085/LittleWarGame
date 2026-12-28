@@ -85,6 +85,9 @@ export function barrageShape(a: V2, b: V2, box: boolean): FireShape {
 /** " · 1.2 : 1" for an arrow of battle groups with an enemy known at its tip, with "!" when it is weak. */
 const ratioText = (a: AttackAxisView): string => (a.ratio === undefined ? '' : ` · ${a.ratio < 0.1 ? '< 0.1' : a.ratio.toFixed(1)} : 1${a.ratio < ARROW6.weakBelow ? ` ⚠ ${t('draw.weak')}` : ''}`);
 
+/** What a defence line is called; one nobody holds says so. */
+const lineName = (l: DrawnLine): string => t('draw.rowLine', { n: l.id, m: Math.round(polyLength(l.points)) }) + (l.groups > 0 ? '' : ` · ${t('draw.lineEmpty')}`);
+
 export class DrawTools {
   /** The toolbar strip. */
   readonly el: HTMLElement;
@@ -114,7 +117,7 @@ export class DrawTools {
     this.guard = new PressGuard(this.panel);
     if (ctx.spectator) this.el.style.display = 'none';
     const d = ctx.renderer.drawn;
-    d.lineLabel = (l) => t('draw.rowLine', { n: l.id, m: Math.round(polyLength(l.points)) });
+    d.lineLabel = (l) => lineName(l);
     d.fireLabel = (m) => t('draw.mapFire', { kind: t(`draw.fire.${m.kind}`), left: Math.max(0, m.rounds - m.fired), state: t(m.state === 'waiting' ? 'draw.fireWaiting' : 'draw.fireFiring') });
     // (6.0 battle groups: the ratio the arrow has at its tip, with a warning when it is weak: the player can name more groups)
     d.axisLabel = (a) => t('draw.mapArrow', { units: a.force.length, state: this.axisState(a) }) + ratioText(a);
@@ -601,7 +604,7 @@ export class DrawTools {
     for (const l of lines) {
       const on = d.selected?.kind === 'line' && d.selected.id === l.id;
       out.push(h('div', { class: `draw-row ${on ? 'on' : ''} s-line`, onclick: () => { d.selected = { kind: 'line', id: l.id }; this.sig = ''; look(l.points[l.points.length >> 1]); } },
-        h('span', { class: 'dr-name' }, t('draw.rowLine', { n: l.id, m: Math.round(polyLength(l.points)) })),
+        h('span', { class: 'dr-name' }, lineName(l)),
         this.levelBtn('line', l.id, l.level),
         h('button', { class: 'btn dr-btn', title: t('draw.cancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelDefenceLine', lineId: l.id }); this.sig = ''; } }, t('draw.cancel'))));
     }

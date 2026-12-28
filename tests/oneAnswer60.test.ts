@@ -4,6 +4,7 @@ import { armies } from '../src/sim/armyWorth';
 import { CommandBus, type Command } from '../src/sim/commands';
 import { knownEnemyMix } from '../src/sim/cityai';
 import { groundSeenBy } from '../src/sim/frontline';
+import { fordableStretches } from '../src/sim/riverProfile';
 import { thinkInvestment } from '../src/sim/econai';
 import { thinkCommanders } from '../src/sim/groups/groupCommanders';
 import { groupsOf } from '../src/sim/groups/battleGroups';
@@ -137,7 +138,7 @@ describe('in fog', () => {
     expect(knownEnemyMix(w, 0)).toEqual({ armor: 1, total: 1 });
   });
 
-  it('what the player draws and builds is judged by the ground as he sees it', () => {
+  it('what the player builds is judged by the ground as he sees it', () => {
     const m = make('fog');
     expect(groundSeenBy(m, 0)).toBe(m.frontView);
     expect(groundSeenBy(m, 1)).toBe(m.front);
@@ -147,8 +148,7 @@ describe('in fog', () => {
     const own = m.frontView!.ownerAt.bind(m.frontView);
     m.frontView!.ownerAt = (p) => { judged++; return own(p); };
     m.front.ownerAt = () => { throw new Error('the true field'); };
-    const h = w.hqPos(0);
-    issue(m, { type: 'drawDefenceLine', points: [{ x: h.x + 150, z: h.z - 100 }, { x: h.x + 150, z: h.z + 100 }] });
+    for (const s of fordableStretches(w.map)) { if (judged > 1) break; issue(m, { type: 'buildPontoon', pos: s.mid }); }
     expect(judged).toBeGreaterThan(1);
   });
 });

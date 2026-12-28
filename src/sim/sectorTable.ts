@@ -12,8 +12,6 @@ export const FRONTAGE = {
   frontageM: 100,
   teams: 3,
   coverGapM: 75,
-  /** Each team digs a bay this long at its place (m). */
-  teamBayM: 24,
   /** A squad is deployed while within this of its post (m). */
   deployWithinM: 30,
 } as const;

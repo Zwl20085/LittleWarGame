@@ -1,7 +1,7 @@
 import type { CapitalDefenceRules } from '../data/types';
 import { perimeterBearings } from './capitalTown';
 import { bindOccupant, enemyNear, placeStructure, STRUCT } from './structures';
-import type { Faction, Fort } from './types';
+import type { Faction } from './types';
 import { type V2 } from './vec';
 import type { World } from './world';
 import { capitalVisionRadius } from './visionSettlements';
@@ -40,11 +40,6 @@ interface Post {
 
 const posts = new WeakMap<World, Post[]>();
 export const perimeterPosts = (world: World): readonly Post[] => posts.get(world) ?? [];
-
-/** Strongpoints of a faction's perimeter (standing or broken). */
-export function perimeterOf(world: World, owner: number): Fort[] {
-  return world.forts.filter((w) => w.permanent && w.owner === owner && w.kind === 'strongpoint');
-}
 
 function spawnCrew(world: World, f: Faction, p: Post): void {
   const u = world.spawnUnit(f.id, p.unitId, p.pos, { fixed: true, facingDeg: p.facingDeg });
@@ -119,10 +114,10 @@ export function ringSupported(world: World, owner: number): boolean {
   return mine >= share * mean;
 }
 
-/** The ring mends itself while the side can keep it up and no enemy is on it. */
+/** The ring and the capital's pillboxes mend themselves while the side can keep it up and no enemy is on it. */
 function mend(world: World, r: CapitalDefenceRules): void {
   for (const w of world.forts) {
-    if (!w.permanent || w.hp >= w.maxHp || !world.factions[w.owner]?.alive || !ringSupported(world, w.owner) || enemyNear(world, w.owner, w.pos, STRUCT.noBuildEnemyM)) continue;
+    if (!(w.permanent || (w.kind === 'pillbox' && w.hp > 0)) || w.hp >= w.maxHp || !world.factions[w.owner]?.alive || !ringSupported(world, w.owner) || enemyNear(world, w.owner, w.pos, STRUCT.noBuildEnemyM)) continue;
     w.hp = Math.min(w.maxHp, w.hp + r.repair_hp_per_second);
   }
 }

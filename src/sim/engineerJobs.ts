@@ -48,10 +48,18 @@ export function engineerDuty(world: World, u: Unit): boolean {
   }
 }
 
+/** The level the player gave the job behind a need (the highest, of several). */
+function jobLevel(world: World, n: Need): number {
+  const lv = world.factions[n.owner].command.levels;
+  if (!lv || n.targets.length === 0) return levelNum(undefined);
+  // (the list and his command name a repair by its bridge, the errand by its work site)
+  return Math.max(...n.targets.map((t) => levelNum(lv[`job:${n.kind}:${n.kind === 'repair' ? world.fortById(t.id)?.repairOf ?? t.id : t.id}`])));
+}
+
 /** Who goes on which errand (engineerDuty.dealErrands), from what every kind needs. */
 export function sendEngineers(world: World): void {
   const needs: Need[] = [...repairNeeds(world), ...pontoonNeeds(world), ...demolitionNeeds(world), ...transportNeeds(world)];
-  dealErrands(world, needs);
+  dealErrands(world, needs.map((n) => ({ ...n, level: jobLevel(world, n) })));
   noteJobWorkers(world);
   for (const f of world.factions) f.engineersAsked = needs.reduce((n, x) => n + (x.owner === f.id && x.targets.length > 0 ? x.want : 0), 0);
 }
@@ -95,5 +103,5 @@ export function collectJobs(world: World, f: Faction): EngineerJobView[] {
   const R = ENGINEER_JOBS.rank;
   const lv = f.command.levels;
   if (lv) for (let i = 0; i < list.length; i++) { const x = lv[`job:${list[i].kind}:${list[i].id}`]; if (x) list[i] = { ...list[i], level: x }; }
-  return list.sort((a, b) => R[a.kind] - R[b.kind] || levelNum(b.level) - levelNum(a.level) || a.id - b.id); // (kind, then level, then the older)
+  return list.sort((a, b) => levelNum(b.level) - levelNum(a.level) || R[a.kind] - R[b.kind] || a.id - b.id); // (level, then kind, then the older: as they are served)
 }
