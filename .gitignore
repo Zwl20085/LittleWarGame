@@ -9,7 +9,7 @@ trailer/out/
 .prof/
 
 # Desktop builds (npm run dist:win)
-release/
+/release/
 src-tauri/target/
 src-tauri/gen/
 
