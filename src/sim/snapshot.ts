@@ -347,7 +347,12 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   for (const [id, s] of snap.ships) { const u = w.units.get(id); if (u) u.ship = s; }
   w.removeDead();
   w.tick = snap.tick;
-  if (snap.factions) snap.factions.forEach((f, i) => Object.assign(w.factions[i], f));
+  if (snap.factions) snap.factions.forEach((f, i) => {
+    // (the record is the whole side: what it does not have, the side has no more)
+    const mine = w.factions[i] as unknown as Record<string, unknown>;
+    for (const k in mine) if (!(k in f)) mine[k] = undefined;
+    Object.assign(mine, f);
+  });
   if (snap.pacts) {
     w.pacts = snap.pacts.state;
     snap.pacts.hostile.forEach((row, a) => row.forEach((h, b) => { w.hostile[a][b] = h; }));

@@ -342,7 +342,7 @@ impl Val for f64 {
     #[inline(always)]
     fn mark(self) {}
     fn to_json(self, out: &mut String) {
-        if self.is_finite() { out.push_str(&super::num::to_text(self)) } else if self.is_nan() { out.push_str("\"\\u0001NaN\"") } else { out.push_str(if self > 0.0 { "\"\\u0001Inf\"" } else { "\"\\u0001-Inf\"" }) }
+        if self == 0.0 && self.is_sign_negative() { out.push_str("\"\\u0001-0\"") } else if self.is_finite() { out.push_str(&super::num::to_text(self)) } else if self.is_nan() { out.push_str("\"\\u0001NaN\"") } else { out.push_str(if self > 0.0 { "\"\\u0001Inf\"" } else { "\"\\u0001-Inf\"" }) }
     }
     fn from_json(j: &J) -> Self {
         match j { J::Num(n) => *n, J::Str(s) if s == "\u{1}Inf" => f64::INFINITY, J::Str(s) if s == "\u{1}-Inf" => f64::NEG_INFINITY, J::Str(s) if s == "\u{1}-0" => -0.0, J::Str(s) if s == "\u{1}NaN" => f64::NAN, J::Miss => f64::from_bits(MISSING), _ => panic!("a number was expected, not {j:?}") }

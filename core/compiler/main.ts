@@ -3,9 +3,8 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import ts from 'typescript';
 import { Compiler, fnDecl } from './emit';
 import { Ints } from './ints';
-import { Types } from './types';
+import { root, SRC, Types } from './types';
 
-const root = process.cwd();
 /** What the host calls (core/rust/src/lib.rs): the border of the core, and the map alone. */
 const ENTRIES = [...['openWar', 'warOpened', 'warCommand', 'warFlush', 'warWaits', 'warTick', 'warOver', 'warStep', 'warSkip', 'warRunTo', 'warSnapshot', 'takeResults', 'warForecast', 'takeAsks', 'answerStaff', 'staffHere', 'openStaff', 'judge'].map((n) => `sim/war:${n}`), 'sim/mapgen:generateMap'].join(',');
 const cfg = ts.parseJsonConfigFileContent(ts.readConfigFile(`${root}/tsconfig.json`, ts.sys.readFile).config, ts.sys, root);
@@ -29,7 +28,7 @@ const visit = (sf: ts.SourceFile): void => {
   for (const s of sf.statements) {
     if ((ts.isImportDeclaration(s) && !s.importClause?.isTypeOnly || ts.isExportDeclaration(s)) && s.moduleSpecifier) {
       const m = checker.getSymbolAtLocation(s.moduleSpecifier)?.valueDeclaration;
-      if (m && ts.isSourceFile(m) && m.fileName.includes('/src/')) visit(m);
+      if (m && ts.isSourceFile(m) && m.fileName.startsWith(SRC)) visit(m);
     }
   }
   order.set(sf.fileName, [...order.values()].filter((v) => v >= 0).length);

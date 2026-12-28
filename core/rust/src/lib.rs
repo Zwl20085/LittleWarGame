@@ -4,17 +4,13 @@ pub mod rt;
 use gen::entry;
 use rt::*;
 
-#[cfg(target_arch = "wasm32")]
-#[link(wasm_import_module = "m")]
-extern "C" {
-    fn fail(p: *const u8, n: usize);
-}
-
 /// What lives from call to call: the war, or (in the thread of the staff) its copy, and a map that was asked for alone.
 static mut WAR: Option<P<gen::shapes::War>> = None;
 static mut COPY: Option<P<gen::shapes::StaffCopy>> = None;
 static mut MAP: Option<P<gen::shapes::MapDef>> = None;
 static mut OUT: Vec<u8> = Vec::new();
+/// What the last error said.
+static mut FAULT: String = String::new();
 
 fn war() -> P<gen::shapes::War> {
     unsafe { WAR }.expect("no war is open")
@@ -41,8 +37,8 @@ unsafe fn collect() {
 pub extern "C" fn init() {
     #[cfg(target_arch = "wasm32")]
     std::panic::set_hook(Box::new(|i| {
-        let t = i.to_string();
-        unsafe { fail(t.as_ptr(), t.len()) }
+        // (then the program stops with a trap, which the host catches: it asks for `fault` and may go on calling)
+        unsafe { FAULT = i.to_string() }
     }));
     gen::init();
 }
@@ -80,6 +76,16 @@ pub extern "C" fn call(p: *mut u8, n: usize) -> usize {
 #[allow(static_mut_refs)]
 pub extern "C" fn out_at() -> *const u8 {
     unsafe { OUT.as_ptr() }
+}
+
+/// The text of the error that has stopped a call, in the place of an answer.
+#[no_mangle]
+#[allow(static_mut_refs)]
+pub extern "C" fn fault() -> usize {
+    unsafe {
+        OUT = std::mem::take(&mut FAULT).into_bytes();
+        OUT.len()
+    }
 }
 
 fn run(j: &J, out: &mut String) {

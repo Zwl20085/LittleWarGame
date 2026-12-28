@@ -3,12 +3,13 @@ import { CommandBus, type Command, type CommandEnvelope, type CommandOutcome } f
 import { runToTick } from './fastForward';
 import { barrageForecast, type BarrageForecast } from './fireMission';
 import type { FireShape } from './fireTable';
+import { askNobody } from './groups/ask';
 import { commandWaits } from './groups/command6';
 import { salvoForecast } from './groups/salvoPlan';
 import type { SalvoArm } from './indirectTable';
 import { createMatch, openMatch, step, type Match } from './sim';
 import { makeSnapshot, newCursor, type Snapshot, type SnapshotCursor } from './snapshot';
-import { deskHere, openCopy, setStaff, type StaffAnswer, type StaffAsk, type StaffCopy, type StaffDesk } from './staff';
+import { deskHere, dropAsks, openCopy, setStaff, type StaffAnswer, type StaffAsk, type StaffCopy, type StaffDesk } from './staff';
 import type { MapDef } from './mapdef';
 import type { MatchConfig } from './types';
 
@@ -57,10 +58,12 @@ export function warTick(war: War): number { return war.match.world.tick; }
 export function warOver(war: War): boolean { return !!war.match.world.result; }
 /** One tick, with the commands that have come. */
 export function warStep(war: War): void { war.bus.flush(war.match); step(war.match); }
-/** An error has stopped a tick that began at `at`: it is left behind, and not run a second time. */
+/** An error has stopped a tick that began at `at` (-1: a call between two ticks): it is left behind, and not run a second time. */
 export function warSkip(war: War, at: number): void {
   const w = war.match.world;
   w.deferred.length = 0;
+  askNobody();
+  dropAsks(w, (side) => war.waiting.has(side));
   if (w.tick === at) w.tick++;
 }
 export function warRunTo(war: War, tick: number, budgetMs: number): number { return runToTick(war.match, war.bus, tick, budgetMs); }
@@ -85,8 +88,10 @@ export function answerStaff(war: War, a: StaffAnswer): void {
 /** The staff's thread has failed: judged here from now on (the copy starts anew: what it is asked is the same, but what it keeps by age is not). */
 export function staffHere(war: War): void {
   const here = (war.here ??= deskHere(war.match.world));
-  for (const { ask, done } of war.waiting.values()) here.send(ask, done);
+  const left = [...war.waiting.values()];
   war.waiting.clear();
+  war.asks = [];
+  for (const { ask, done } of left) here.send(ask, done);
 }
 
 /** The staff's side. */

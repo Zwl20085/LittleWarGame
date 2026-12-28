@@ -72,7 +72,7 @@ export interface StaffAsk {
   readonly econ: EconBuilding[];
   readonly dumps: readonly Dump[];
   readonly planes: Plane[];
-  readonly factions: readonly Partial<Faction>[];
+  readonly factions: readonly FactionRow[];
   /** The side's own: its register, orders and what it knows. */
   readonly own: Pick<Faction, 'groups' | 'directive' | 'stance' | 'salvo'>;
   readonly sectors: readonly (readonly [number, SectorBoard | undefined])[];
@@ -170,6 +170,12 @@ export function staffMissing(world: World, needs: (side: number) => boolean): bo
   return false;
 }
 
+/** What has been asked and is neither answered nor waited for (`waits`): the judgement has failed. The side goes without. */
+export function dropAsks(world: World, waits: (side: number) => boolean): void {
+  const o = offices.get(world);
+  if (o) for (const [side, job] of o.open) if (!job.answer && !waits(side)) o.open.delete(side);
+}
+
 function packUnits(world: World, own: number): { units: Float64Array; ways: [number, V2[]][] } {
   const list = world.aliveUnits;
   const units = new Float64Array(list.length * U_STRIDE);
@@ -208,7 +214,8 @@ function packForts(world: World): StaffAsk['forts'] {
 }
 
 /** What everybody may know of a side, and what the judgement of any side reads of it. */
-const factionRow = (f: Faction): Partial<Faction> => ({
+type FactionRow = Pick<Faction, 'id' | 'isPlayer' | 'cityIdx' | 'template' | 'difficulty' | 'alive' | 'popPresent' | 'autoCommand' | 'besieged' | 'raidGroups' | 'upgrades' | 'trucksUnderFire'>;
+const factionRow = (f: Faction): FactionRow => ({
   id: f.id, isPlayer: f.isPlayer, cityIdx: f.cityIdx, template: f.template, difficulty: f.difficulty,
   alive: f.alive, popPresent: f.popPresent, autoCommand: f.autoCommand, besieged: f.besieged, raidGroups: f.raidGroups, upgrades: f.upgrades, trucksUnderFire: f.trucksUnderFire,
 });
@@ -335,7 +342,7 @@ export class StaffCopy {
     const w = this.world;
     w.tick = ask.tick;
     for (const row of ask.factions) {
-      const f = w.factions[row.id!];
+      const f = w.factions[row.id];
       if (f) Object.assign(f, row, { groups: undefined, forcePlan: undefined });
       else w.factions.push({ ...row, command: {}, upgrades: { owned: 0 } } as unknown as Faction);
     }

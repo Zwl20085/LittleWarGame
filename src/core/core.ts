@@ -2,7 +2,7 @@ import { pack, unpack } from './wire';
 
 interface Exports {
   readonly memory: WebAssembly.Memory;
-  init(): void; alloc(n: number): number; call(p: number, n: number): number; out_at(): number;
+  init(): void; alloc(n: number): number; call(p: number, n: number): number; out_at(): number; fault(): number;
   readonly __stack_pointer: WebAssembly.Global;
   step(): number; tick(): number; skip(at: number): void; blind(): void; digest(): number;
 }
@@ -22,7 +22,6 @@ export class Core {
     const made = await WebAssembly.instantiate(code, {
       m: {
         sin, cos, tan, asin, acos, atan, atan2, exp, log, pow, now: () => performance.now(),
-        fail: (p: number, n: number): void => { throw new Error(text(p, n)); },
         say: (p: number, n: number): void => console.log(text(p, n)),
       },
     });
@@ -34,7 +33,12 @@ export class Core {
   /** An error leaves the core in the middle of a call: its stack is taken back, so that the next one can come. */
   private held<T>(run: () => T): T {
     const sp = this.x.__stack_pointer.value as number;
-    try { return run(); } catch (err: unknown) { this.x.__stack_pointer.value = sp; throw err; }
+    try { return run(); } catch (err: unknown) {
+      this.x.__stack_pointer.value = sp;
+      const n = this.x.fault() >>> 0;
+      if (n > 0 && err instanceof Error) err.message = new TextDecoder().decode(new Uint8Array(this.x.memory.buffer, this.x.out_at() >>> 0, n));
+      throw err;
+    }
   }
 
   /** The answer as it crosses the border (wire.ts), in a buffer of its own. */

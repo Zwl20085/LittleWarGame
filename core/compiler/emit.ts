@@ -2,7 +2,7 @@
 // object than it declares gets a copy of its own for that shape; the checker's types serve for annotations, literals and narrowing.
 import ts from 'typescript';
 import type { Ints } from './ints';
-import { ANY, arr, bare, BOOL, NEVER, NUL, NUM, opt, short, STR, Types, VOID, type Shape, type T } from './types';
+import { ANY, arr, bare, BOOL, NEVER, NUL, NUM, opt, short, SRC, STR, Types, VOID, type Shape, type T } from './types';
 import { libCall, libGlobal, libNew, libProp } from './lib';
 
 /** A piece of Rust and the type of its value. */
@@ -1343,7 +1343,7 @@ export class Fn {
     const n = e.name.text;
     if (ts.isIdentifier(e.expression)) {
       const g = libGlobal(e.expression.text, n);
-      if (g && !this.sym(e.expression)?.valueDeclaration?.getSourceFile().fileName.includes('/src/')) return g;
+      if (g && !this.sym(e.expression)?.valueDeclaration?.getSourceFile().fileName.startsWith(SRC)) return g;
       const s = this.sym(e.expression);
       const d = s?.valueDeclaration;
       if (d && ts.isClassDeclaration(d)) return this.statics(d, n, e);
@@ -1428,7 +1428,7 @@ export class Fn {
         const s = this.sym(f.expression);
         const d = s?.valueDeclaration ?? s?.declarations?.[0];
         if (d && ts.isClassDeclaration(d)) { const m = d.members.find((q): q is ts.MethodDeclaration => ts.isMethodDeclaration(q) && q.name.getText() === n); if (m) return this.callFn(m, `${d.name!.text}_${n}`, d.getSourceFile().fileName, e, undefined, want); }
-        if (!d || !d.getSourceFile().fileName.includes('/src/')) { const r = libCall(this, f.expression.text, n, e, want); if (r) return r; }
+        if (!d || !d.getSourceFile().fileName.startsWith(SRC)) { const r = libCall(this, f.expression.text, n, e, want); if (r) return r; }
         if (s && s.flags & ts.SymbolFlags.ValueModule) return this.callName(f.name, e, want);
       }
       return this.method(this.ex(f.expression, undefined), n, e, f, want);
@@ -1448,7 +1448,7 @@ export class Fn {
     if (d) return this.callFn(d, s.name, d.getSourceFile().fileName, e, undefined, want);
     const al = s.valueDeclaration && ts.isVariableDeclaration(s.valueDeclaration) && s.valueDeclaration.initializer;
     if (al && ts.isPropertyAccessExpression(al) && ts.isIdentifier(al.expression) && al.expression.text === 'Math') return libCall(this, 'Math', al.name.text, e, want)!;
-    if (!this.locals.has(s) && !s.valueDeclaration?.getSourceFile().fileName.includes('/src/')) { const r = libCall(this, '', x.text, e, want); if (r) return r; }
+    if (!this.locals.has(s) && !s.valueDeclaration?.getSourceFile().fileName.startsWith(SRC)) { const r = libCall(this, '', x.text, e, want); if (r) return r; }
     return this.callValue(this.ident(x), e);
   }
   /** mapgen.shifted: every point at any depth moved. TypeScript walks the object as a table; here the types say where the points are. */

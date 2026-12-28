@@ -6,6 +6,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { type Core, STEP } from '../src/core/core';
 import { pack, unpack } from '../src/core/wire';
 import { buildGameData } from '../src/data/loader';
+import { createMatch } from '../src/sim/sim';
+import { applySnapshot, type Snapshot } from '../src/sim/snapshot';
 import { openWar, takeResults, warCommand, warOpened, warOver, warSnapshot, warStep } from '../src/sim/war';
 import { makeMap, type World } from '../src/sim/world';
 import { differ, loadCore } from './differ';
@@ -49,6 +51,8 @@ while (core && !core.call<boolean>('opened')) serve();
 console.log(`opened: TypeScript ${(t1 - t).toFixed(0)} ms, Rust ${(performance.now() - t1).toFixed(0)} ms`);
 if (war && core) { const d = compare(war.match.world, core); if (d.length) stop('they part at the start', d); }
 
+// What the page makes of the snapshots of each: a field that is gone must be gone there too.
+const pages = every('SNAP') ? [0, 1].map(() => createMatch(data, config, structuredClone(sent))) : [];
 const order = player(Number(seed));
 let a = 0, b = 0, c = 0, orders = 0, refused = 0;
 const n = Number(secs) * 20;
@@ -69,7 +73,10 @@ for (let i = 1; i <= n; i++) {
       const r = differ(got, core.call('results'), true, 'results');
       const x = structuredClone(warSnapshot(war, false));
       t = performance.now(); const raw = core.raw('snapshot', false); c += performance.now() - t;
-      const d = [...r, ...differ(x, unpack(raw), true)];
+      const y = unpack(raw) as Snapshot;
+      const d = [...r, ...differ(x, y, true)];
+      applySnapshot(pages[0], x, 0); applySnapshot(pages[1], y, 0);
+      if (!d.length) d.push(...differ(pages[0].world.factions, pages[1].world.factions, false, 'page.factions'));
       if (d.length) stop(`tick ${i}: the page would get something else`, d);
     } else { w.fx.length = 0; core.blind(); }
     if (warOver(war)) { console.log(`over at ${i / 20} s:`, JSON.stringify(w.result)); break; }

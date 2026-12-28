@@ -1,6 +1,7 @@
 // Which numbers are whole: variables, parameters, fields and results that nothing but a whole number ever reaches. They are counted in i64,
 // so that an index needs no way back from f64. All start as whole, and what contradicts it falls out until nothing changes.
 import ts from 'typescript';
+import { SRC } from './types';
 
 const K = ts.SyntaxKind;
 type Key = ts.Symbol | ts.Node | string;
@@ -166,7 +167,7 @@ export class Ints {
       const t = this.c.getTypeAtLocation(e.expression);
       if (n === 'length' || n === 'size') { if (t.flags & ts.TypeFlags.StringLike || ARRAYS.test(t.symbol?.name ?? '') || this.c.isTupleType(t)) return true; }
       const p = this.c.getSymbolAtLocation(e.name)?.valueDeclaration;
-      if (!p || !p.getSourceFile().fileName.includes('/src/sim/') || !(ts.isPropertySignature(p) || ts.isPropertyDeclaration(p) || ts.isParameter(p) || ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p))) return false;
+      if (!p || !p.getSourceFile().fileName.startsWith(`${SRC}sim/`) || !(ts.isPropertySignature(p) || ts.isPropertyDeclaration(p) || ts.isParameter(p) || ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p))) return false;
       if (ts.isPropertyDeclaration(p) || ts.isParameter(p)) return this.defs.has(p) && !this.not.has(p) && !this.not.has(`=${n}`);
       return this.defs.has(`.${n}`) && !this.not.has(`.${n}`);
     }

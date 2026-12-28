@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 const ROOT = resolve(import.meta.dirname, '..');
 const RUST = join(ROOT, 'core/rust');
 const TARGET = 'wasm32-unknown-unknown';
-const FROM = ['src/sim', 'src/data', 'core/compiler', 'core/build.mjs', 'core/rust/Cargo.toml', 'core/rust/Cargo.lock', 'core/rust/src/lib.rs', 'core/rust/src/rt'];
+const FROM = ['src/sim', 'src/data', 'docs/data/rules.json', 'docs/data/units.csv', 'docs/data/weapons.csv', 'tsconfig.json', 'node_modules/typescript/package.json', 'core/compiler', 'core/compile.mjs', 'core/build.mjs', 'core/rust/Cargo.toml', 'core/rust/Cargo.lock', 'core/rust/src/lib.rs', 'core/rust/src/rt'];
 const files = (p) => (statSync(p).isDirectory() ? readdirSync(p).sort().flatMap((n) => files(join(p, n))) : [p]);
 const run = (cmd, args, cwd, env = {}) => execFileSync(cmd, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
 

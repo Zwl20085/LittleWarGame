@@ -81,7 +81,7 @@ function giveUp(why: string): void {
   staff.terminate();
   staff = null;
   tell(`staff: its thread failed, judged here from now on: ${why}`);
-  try { core?.call('staffHere'); } catch (err: unknown) { tell(err); }
+  try { core?.call('staffHere'); } catch (err: unknown) { tell(err); core!.skip(-1); }
   wake?.();
 }
 /** So long is a packed empty list. */
@@ -101,6 +101,7 @@ async function through(c: Core, run: () => boolean): Promise<void> {
     passOn(c);
     if (done) return;
     if (!c.call<boolean>('waits')) continue;
+    if (!staff) { c.skip(-1); continue; } // (it has failed here as well: that side goes without)
     await new Promise<void>((done) => {
       const late = setTimeout(() => giveUp('no answer'), STAFF_PATIENCE_MS);
       wake = () => { clearTimeout(late); wake = null; done(); };
@@ -131,8 +132,11 @@ async function open(config: MatchConfig, url: string, packed: Uint8Array): Promi
   send(c, 0, false, 0, true);
 }
 
+let opening: Promise<void> | null = null;
+let opened = false;
 async function handle(msg: ToWorker): Promise<void> {
-  if (msg.t === 'init') return open(msg.config, msg.core, msg.map);
+  if (msg.t === 'init') return (opening = open(msg.config, msg.core, msg.map).finally(() => { opened = true; }));
+  if (!opened) await opening?.catch(() => undefined); // (what is ordered while it opens is not lost)
   const c = core;
   if (!c) return;
   switch (msg.t) {

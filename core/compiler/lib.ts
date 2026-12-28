@@ -132,10 +132,14 @@ function assign(x: Fn, e: ts.CallExpression): R {
     if (to.t.k !== 'obj' || r.t.k !== 'obj') return x.g.err(e, 'Object.assign');
     const w = x.g.tmp('w');
     s += `let ${w} = ${r.c}; `;
+    // (the source is a whole object: what it does not have is taken away from the target as well)
+    const from = x.c.getTypeAtLocation(a);
+    if (from.aliasSymbol?.name === 'Partial') return x.g.err(e, 'Object.assign of a Partial: whether a field is missing or undefined cannot be told');
     for (const [n] of x.ty.props(r.t.s)) {
+      if (!x.c.getPropertyOfType(from, n)) continue;
       const f = x.field({ c: v, t: to.t }, n, e), g = x.field({ c: w, t: r.t }, n, e);
       const l = `${v}.m().${f.c.slice(v.length + 1)}`;
-      s += g.t.k === 'opt' ? `if let Some(q) = ${g.c} { ${l} = ${x.fit({ c: 'q', t: g.t.t }, f.t)}; } ` : `${l} = ${x.fit(g, f.t)}; `;
+      s += g.t.k === 'opt' && f.t.k !== 'opt' ? `${l} = match ${g.c} { Some(q) => ${x.fit({ c: 'q', t: g.t.t }, f.t)}, None => unset() }; ` : `${l} = ${x.fit(g, f.t)}; `;
     }
   }
   return { c: `{ ${s}${v} }`, t: to.t };

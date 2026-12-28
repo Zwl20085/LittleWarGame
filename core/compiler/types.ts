@@ -335,7 +335,10 @@ export class Types {
   }
 }
 const RESERVED = new Set(['P', 'J', 'Arr', 'Map', 'Set', 'Dict', 'Str', 'Any', 'Val', 'Obj', 'Var', 'Key', 'Table', 'Num', 'Nums', 'Name', 'Past', 'There', 'List', 'Text', 'Walk', 'Weak', 'Fields', 'Tarr', 'Option', 'Some', 'None', 'Box', 'Vec', 'String', 'Tuple', 'Self']);
-export const short = (f: string): string => f.replace(/^.*\/src\//, '').replace(/\.ts$/, '');
+/** The repository, and its sources (TypeScript names files with `/` on every system). */
+export const root = process.cwd().replaceAll('\\', '/');
+export const SRC = `${root}/src/`;
+export const short = (f: string): string => f.replace(SRC, '').replace(/\.ts$/, '');
 const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
 
 /** The value type of a Record whose keys are a type parameter (no property is known then). */
