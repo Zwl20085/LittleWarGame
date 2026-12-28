@@ -57,6 +57,8 @@ export interface Unit {
   holdRockets: boolean;
   /** 6.0 stage E: the place a gun of the HQ's artillery group fires at next (fireMission.ts; combat.updateWeapons takes it before targetId). Sim side only. */
   fireOrder?: FireOrder;
+  /** A railway gun: where it is on the net and what it is doing (railGuns.ts). Sim side only. */
+  railGun?: import('./railGunTable').RailGunState;
   supplyRatio: number;
   /** 6.0 stage D, for the eye only (convoy.convoySecond writes, the counters read): bits 0-1 the supply state (1 STRETCHED, 2 CUT), bit 2 DRY: the magazine is low and no truck, dump or stock has reached the unit lately (or it is cut off). */
   supplyMark?: number;
@@ -297,6 +299,8 @@ export interface Faction {
   groups?: import('./groups/battleGroups').GroupRegister;
   /** 6.0 the memory of the force plan (groups/forcePlan.ts). Plain data: it travels in the snapshot. */
   forcePlan?: import('./groups/forcePlan').PlanMemory;
+  /** Places the railway guns are kept for (railGuns.bookRail). */
+  railBooks?: import('./railGunTable').RailBook[];
   /** Ships being built, sea lanes, the fleet's money (naval/ships.ts). Plain data: it travels in the snapshot. */
   navy?: import('./naval/ships').Navy;
   /** 6.1 what the side has said about its aircraft (air.ts). */

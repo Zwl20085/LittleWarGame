@@ -14,6 +14,8 @@ import { setAside } from './purse';
 import { fillRounds } from './rounds';
 import { PRODUCTION6, standing, surplus, targetArmy, trucksNeeded, weightMul } from './groups/groupProduction';
 import { trucksAsked } from './convoy';
+import { railYard } from './railGuns';
+import { RAIL_GUNS, railGunRow } from './railGunTable';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -119,6 +121,9 @@ function unlocked(world: World, def: UnitDef): boolean {
 /** Why `unitId` cannot start right now (null = can start). `kept`: population kept free for others; `now`: what the caller has counted already. */
 export function canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve = { p: 0, m: 0 }, kept = 0, now?: { readonly pop: number; readonly cap: number; readonly count: number }): OrderBlock | null {
   if (!unlocked(world, def)) return 'LOCKED';
+  // (railway guns: so many at most, the player's too, and none without a railway at the capital)
+  const rail = railGunRow(def);
+  if (rail && ((now?.count ?? unitCount(world, f, def.id)) >= rail.most || !railYard(world, f))) return 'CAP';
   if (!manual && (now?.count ?? unitCount(world, f, def.id)) >= (f.caps[def.id] ?? Infinity)) return 'CAP';
   if ((now?.pop ?? populationSum(world, f)) + kept + def.population > (now?.cap ?? populationCap(world, f))) return 'POP_FULL';
   if (f.p - reserve.p + 1e-9 < def.costP) return reserve.p > 0 && f.p >= def.costP ? 'SAVED' : 'INSUFFICIENT_P';
@@ -499,6 +504,15 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
     done.push(o);
   }
   for (const o of byNeed(world, f, done)) {
+    // (a railway gun leaves the works on the track of the capital's station)
+    if (o.unitId in RAIL_GUNS) {
+      const yard = railYard(world, f);
+      o.blocked = !yard;
+      if (!yard) continue;
+      spawnOrder(world, f, o, yard).ammo = 1;
+      f.orders.splice(f.orders.indexOf(o), 1);
+      continue;
+    }
     if (muster) {
       // 5.1: every unit comes out of the capital (the besieged rule reads the capital exit).
       if (siegeBlocked(world, f, o, world.cityOf(f.id).exit)) continue;

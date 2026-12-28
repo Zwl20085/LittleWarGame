@@ -45,6 +45,7 @@ export function readyToReturn(world: World, u: Unit): boolean {
  * by its supply mission.
  */
 export function thinkUnit(world: World, u: Unit): void {
+  if (u.railGun) return; // (railGuns.ts)
   if (!isSupplyTruck(u.def)) return thinkUnit6(world, u);
   thinkTruck(world, u);
 }

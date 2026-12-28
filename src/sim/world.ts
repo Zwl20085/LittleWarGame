@@ -27,6 +27,7 @@ import { refitOnSpawn } from './upgradestats';
 import { fillRounds } from './rounds';
 import { MARCH } from './formationTable';
 import { isSupplyTruck } from './formulas';
+import { newRailGun } from './railGunTable';
 import { isShip, newShipState } from './naval/ships';
 
 /** Shallow equality of two flat note-parameter records (no JSON round trip). */
@@ -385,7 +386,7 @@ export class World {
       movePosture: undefined, columnMul: undefined, faceHeading: undefined, combat: undefined, combatAt: undefined,
       coverKind: undefined, face: undefined, frontageM: undefined, frontDir: undefined, liftRide: undefined,
       groundUntil: undefined, fireHalt: undefined, fireMove: undefined, goal: undefined, order6: undefined, act6: undefined,
-      ship: isShip(def) ? newShipState(this.time) : undefined,
+      ship: isShip(def) ? newShipState(this.time) : undefined, railGun: def.role === 'rail' ? newRailGun() : undefined,
     } satisfies Unit & Record<keyof Unit, unknown>;
     fillRounds(u); // 6.0 stage E: a full load of grenades (production.spawnOrder empties it with the magazine)
     // 3.0: a new unit rolls out with its faction's upgrades (upgradestats.ts).

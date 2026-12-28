@@ -148,9 +148,9 @@ export const dangerM = (sigma: number, spread: number = ARMS.salvo.spreadM, arm:
 
 const SC_OWN: Unit[] = [];
 /** Are we and our allies clear of a salvo at `p`, now and when its last rocket falls? */
-export function clearFor(world: World, f: number, p: V2, r: number, arm: SalvoArm = 'salvo'): boolean {
-  const ahead = ARMS[arm].aheadS;
-  if (friendWithin(world, f, p, r)) return false;
+export const clearFor = (world: World, f: number, p: V2, r: number, arm: SalvoArm = 'salvo'): boolean => !friendWithin(world, f, p, r) && clearAhead(world, f, p, r, ARMS[arm].aheadS);
+/** Will they be, `ahead` seconds from now and half that? */
+export function clearAhead(world: World, f: number, p: V2, r: number, ahead: number): boolean {
   for (const o of world.spatial.query(p.x, p.z, r + ahead * 15, SC_OWN)) {
     if (o.hp <= 0 || !o.moving || (o.owner !== f && world.isHostile(f, o.owner))) continue;
     // (its way, not only its end: a column that will have passed by then is in it meanwhile)
@@ -167,10 +167,11 @@ export function beforeMain(f: Faction, p: V2, m: number): boolean {
   return !!op && (dist(op.entry, p) <= m || (!!op.ground && dist(op.ground, p) <= m));
 }
 
-interface Mark { readonly pos: V2; readonly v: number }
+/** (the same for the railway guns: railGuns.ts) */
+export interface Mark { readonly pos: V2; readonly v: number }
+type Hits = Pick<ArmRow, 'lossShare' | 'armourShare' | 'fullM' | 'noneM'>;
 /** What of his is seen now, and what a salvo would take of it. */
-function marks(world: World, f: number, arm: SalvoArm): Mark[] {
-  const row = ARMS[arm];
+export function marksOf(world: World, f: number, row: Hits): Mark[] {
   const out: Mark[] = [];
   for (const e of world.factions) {
     if (!e.alive || !world.isHostile(f, e.id) || spares(world, f, e.id)) continue;
@@ -183,7 +184,7 @@ function marks(world: World, f: number, arm: SalvoArm): Mark[] {
   for (const { d, v } of dumpTargets(world, f)) out.push({ pos: d.pos, v: v * (beforeMain(world.factions[f], d.pos, SALVO.mainM) ? SALVO.mainMul : 1) });
   return out;
 }
-const gainAt = (ms: readonly Mark[], p: V2, row: ArmRow): number => ms.reduce((n, m) => n + m.v * Math.max(0, Math.min(1, (row.noneM - dist(m.pos, p)) / (row.noneM - row.fullM))), 0);
+export const gainAt = (ms: readonly Mark[], p: V2, row: Hits): number => ms.reduce((n, m) => n + m.v * Math.max(0, Math.min(1, (row.noneM - dist(m.pos, p)) / (row.noneM - row.fullM))), 0);
 
 interface Bin { readonly p: V2; readonly v: number }
 /** The same by squares, for the choice of a post. */
@@ -289,7 +290,7 @@ export function thinkSalvo(world: World, f: Faction): void {
 
 function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGroup[], arm: SalvoArm): void {
   const row = ARMS[arm];
-  const ms = marks(world, f.id, arm);
+  const ms = marksOf(world, f.id, row);
   const bs = bins(ms);
   for (const a of b.asks.filter((x) => x.arm === arm)) answer(world, f, b, gs, a);
   const auto = fireBoard(f).auto;

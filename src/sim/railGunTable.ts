@@ -1,0 +1,101 @@
+import type { UnitDef } from '../data/types';
+import type { V2 } from './vec';
+
+/** The three railway guns, one row each (what they are and cost: units.csv, weapons.csv). `docs/RAIL_GUNS.md`. */
+export interface RailGunRow {
+  /** A side has no more of them than this; the HQ builds up to `auto`. */
+  readonly most: number;
+  readonly auto: number;
+  /** One shell, in M: paid while it is loaded. `magazine` of them are aboard; the weapon's ammo_cost is one of them. */
+  readonly shellM: number;
+  readonly magazine: number;
+  /** It stands no nearer than this to ground the enemy holds (m). */
+  readonly enemyM: number;
+  /** After so many shells from one place it moves on along the line (its place is known by then). */
+  readonly volley: number;
+  /** What a shell is worth: this share of the price of whatever stands within fullM of the aim, falling to none at noneM; it is fired for minWorth. */
+  readonly lossShare: number;
+  readonly armourShare: number;
+  readonly fullM: number;
+  readonly noneM: number;
+  readonly minWorth: number;
+  /** Our own are kept clear of where they will be this long from now (s): the flight of the shell. */
+  readonly aheadS: number;
+  /** The carriage: its length, and how far before its middle and over the ground the muzzle is (m). */
+  readonly lengthM: number;
+  readonly muzzleM: number;
+  readonly muzzleUpM: number;
+}
+export const RAIL_GUNS: Readonly<Record<string, RailGunRow>> = {
+  rail_gun_light: { most: 4, auto: 2, shellM: 12, magazine: 16, enemyM: 320, volley: 14, lossShare: 0.7, armourShare: 0.2, fullM: 18, noneM: 30, minWorth: 60, aheadS: 14, lengthM: 17, muzzleM: 9, muzzleUpM: 5 },
+  rail_gun_heavy: { most: 3, auto: 1, shellM: 45, magazine: 10, enemyM: 520, volley: 8, lossShare: 0.8, armourShare: 0.35, fullM: 28, noneM: 45, minWorth: 200, aheadS: 20, lengthM: 27, muzzleM: 15, muzzleUpM: 7 },
+  rail_gun_super: { most: 1, auto: 1, shellM: 260, magazine: 4, enemyM: 900, volley: 4, lossShare: 0.9, armourShare: 0.6, fullM: 80, noneM: 120, minWorth: 900, aheadS: 26, lengthM: 42, muzzleM: 25, muzzleUpM: 11 },
+};
+export const RAIL_GUN_IDS = Object.keys(RAIL_GUNS);
+export const railGunRow = (d: UnitDef): RailGunRow | undefined => RAIL_GUNS[d.id];
+export const isRailGun = (u: { readonly def: UnitDef }): boolean => u.def.role === 'rail';
+
+export const RAIL_GUN = {
+  /** Places along the lines that are looked at (m apart), and how far from a station they keep. */
+  stepM: 110,
+  stationM: 70,
+  /** Two guns stand at least so far apart; a gun that moves on goes at least `awayM` (m). */
+  apartM: 140,
+  awayM: 380,
+  /** The spur: its middle is so far off the main track (m), and no steeper than this (deg). */
+  spurM: 6,
+  spurDeg: 9,
+  /** A click of the player's names the track within this (m). */
+  clickM: 450,
+  /** It looks for a better place this often (s), and leaves a place with nothing in reach after idleS. */
+  lookS: 6,
+  idleS: 25,
+  reach: 0.96,
+  /** What a place that is far away along the line costs in the choice: one whole target share for so many metres. */
+  travelM: 5000,
+  /** It comes back to a place it has fired from only when nothing else serves (that share is taken off). */
+  usedCost: 0.35,
+  /** Mended in a station of ours, share of its hit points a second. */
+  mendShare: 0.004,
+  /** So many aims are looked at closely in a second. */
+  tries: 8,
+} as const;
+
+/** Where on the net: a line and how far along it. */
+export interface TrackPos { readonly line: number; readonly s: number }
+
+/** What a gun is doing (`Unit.railGun`; written by railGuns.ts alone). */
+export interface RailGunState {
+  /** Where it stands on the net; line −1: on none. */
+  line: number;
+  s: number;
+  /** The way still to go, leg by leg: along that line to that metre of it. */
+  legs: TrackPos[];
+  /** Where it is to stand, and the way it faces there; null: it stays. */
+  goal: { line: number; s: number; heading: number } | null;
+  /** On its spur: the track it stands beside (`s`), and since when; null: on the main track. */
+  since: number;
+  /** Shells fired from here. */
+  fired: number;
+  /** Places it has fired from, the last ones. */
+  used: V2[];
+  lookAt: number;
+  /** The booking it is kept for (RailBook.id); 0: none. */
+  book: number;
+}
+/** A new one: it looks for the track under it in its first second. */
+export const newRailGun = (): RailGunState => ({ line: -1, s: 0, legs: [], goal: null, since: 0, fired: 0, used: [], lookAt: 0, book: 0 });
+
+/** A place that is to be shelled at a time (bookRail): by the artillery preparation, or the player. */
+export interface RailBook {
+  readonly id: number;
+  at: V2;
+  spread: number;
+  /** Match seconds; no `from`: they stand ready and wait. */
+  from?: number;
+  until: number;
+  readonly byPlayer?: boolean;
+}
+
+/** What a gun can do at a place: how soon, how often, with what (railCan). */
+export interface RailCan { readonly unit: number; readonly inS: number; readonly everyS: number; readonly rounds: number; readonly damage: number; readonly blastM: number }
