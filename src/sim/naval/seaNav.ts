@@ -19,7 +19,7 @@ export const SEA_NAV = {
   lookM: 34, lookS: 3.2,
   /** They keep to the starboard side of their way by this much (m). */
   starboardM: 14,
-  arriveM: 20,
+  arriveM: 20, turnM: 5,
   stuckS: 25, checkS: 6,
 } as const;
 
@@ -293,7 +293,9 @@ export function sailTick(world: World, u: Unit): void {
     const wp = s.path[s.pathIdx];
     const last = s.pathIdx === s.path.length - 1;
     const d = dist(u.pos, wp);
-    if ((last && d < SEA_NAV.arriveM) || (!last && d < SEA_NAV.arriveM)) s.pathIdx++;
+    // (a turn between shoals is taken where the way turns: the next leg must be clear from here, else she creeps on to the very point)
+    const tight = !last && d < SEA_NAV.arriveM && d > SEA_NAV.turnM && !clearWater(g, u.pos, s.path[s.pathIdx + 1], 1);
+    if (d < SEA_NAV.arriveM && !tight) s.pathIdx++;
     else {
       let bearing = headingTo(u.pos, wp);
       // (to starboard of the way, where there is room: two ships that meet pass)
@@ -316,6 +318,7 @@ export function sailTick(world: World, u: Unit): void {
       const grip = 0.45 + 0.55 * Math.min(1, u.speedNow / Math.max(1, top * 0.5));
       u.heading = turnToward(u.heading, bearing, u.def.hullTurnDegps * DEG * grip * dt);
       want *= clamp(1.15 - Math.abs(turn) / 1.4, 0.18, 1);
+      if (tight) want = Math.min(want, 1.5);
       if (last) want = Math.min(want, Math.max(1.5, Math.sqrt(2 * spec.accel * 0.8 * Math.max(0, d - SEA_NAV.arriveM * 0.6))));
     }
   }

@@ -62,7 +62,7 @@ function gathersAt(world: World, t: ShipTask): string | null {
   return d?.stage === 'gather' ? d.from : null;
 }
 
-/** A place to lie off port `id` (its roads): the ships there side by side. */
+/** A place to lie off port `id` (its roads): the ships there side by side, clear of the berth. */
 function roads(world: World, u: Unit, id: string): V2 | null {
   const h = harbourOf(world, id);
   if (!h) return null;
@@ -71,7 +71,7 @@ function roads(world: World, u: Unit, id: string): V2 | null {
   const a = headingTo(h.quay, h.exit);
   const out = 70 + 75 * (k % 3);
   const side = (k % 2 ? 1 : -1) * 80 * Math.ceil(k / 2);
-  return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24);
+  return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24, (q) => dist(q, h.berth) > NAVAL_EXEC.berthM + 40);
 }
 
 /** The port at whose berth ship `u` wants to lie (null: at none). */
@@ -89,7 +89,8 @@ function berthFree(world: World, u: Unit, id: string): boolean {
   const h = harbourOf(world, id)!;
   for (const o of world.ships) {
     if (o === u || o.hp <= 0) continue;
-    if (dist(o.pos, h.berth) < NAVAL_EXEC.berthM + 20) return false;
+    // (one with nothing to do there makes way for a ship with troops)
+    if (dist(o.pos, h.berth) < NAVAL_EXEC.berthM + 20 && !(turnAt(u) < 0 && o.owner === u.owner && waitsAt(world, o) !== id)) return false;
     if (o.owner !== u.owner || !o.ship || waitsAt(world, o) !== id) continue;
     const his = turnAt(o);
     const mine = turnAt(u);

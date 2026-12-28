@@ -113,6 +113,8 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
   if (place && s.player) return place;
   // (what is left in the magazines is for ships; only the player's own word spends it on the land)
   if (u.ammo <= NAVAL_FIRE.keepAmmo) return null;
+  // (before a battery too, and before what the staff sent her for: it is seen for a moment only)
+  for (const k of shoreMarks(world, u.owner)) if (k.truck && dist(u.pos, k.at) >= w.minRange && free(k.at)) return { at: k.at, ship: null, told: false };
   for (const h of world.map.sea?.harbours ?? []) {
     if (dist(h.quay, u.pos) > w.range) continue;
     const p = world.places.find((q) => q.id === h.place);
