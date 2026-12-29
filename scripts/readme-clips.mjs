@@ -155,6 +155,7 @@ async function film(page, war, shot, done, every) {
       const shown = s.ink || (s.rings && o === r.rings.mesh);
       Object.defineProperty(o, 'visible', { configurable: true, enumerable: true, ...(shown ? { value: true, writable: true } : { get: () => false, set: () => undefined }) });
     }
+    g.renderer.depthBlur = !s.sharp;
     g.renderer.day.hold = s.day ?? 0.8;
     rig.minElevation = 12;
     rig.follow = null; // (of the shot before)
@@ -191,8 +192,22 @@ async function film(page, war, shot, done, every) {
     const off = (s.right ?? 0) * (160 / s.zoom) * rig.aspect;
     const aside = (p) => ({ x: p.x - Math.sin(rig.yaw) * off, z: p.z + Math.cos(rig.yaw) * off });
     if (off) { const p = aside(rig.target); rig.lookAt(p.x, p.z); }
-    rig.follow = s.follow ? () => { const u = w.units.get(s.follow); return u ? aside(u.pos) : null; } : null;
-    if (s.plane) rig.follow = () => { const p = w.planes.find((o) => o.id === s.plane); return p ? aside(p) : null; };
+    // (an aircraft: the ground behind it as the camera sees it, between two ticks as it is drawn itself)
+    const flying = () => {
+      const p = w.planes.find((o) => o.id === s.plane);
+      if (!p) return null;
+      const k = Math.min(1, (performance.now() - g.host.lastSnapAt) / Math.max(16, (g.host.lastBatch * w.dt * 1000) / g.ctx.speed));
+      const [x, y, z] = [p.px + (p.x - p.px) * k, p.py + (p.y - p.py) * k, p.pz + (p.z - p.pz) * k];
+      const high = r.planes.height.drawn(x, y, z);
+      let at = { x, z };
+      for (let i = 0; i < 3; i++) { // (the ground there may lie higher or lower than under it)
+        const behind = (high - w.terrain.heightAt(at.x, at.z)) / Math.tan((rig.elevationDeg * Math.PI) / 180);
+        at = aside({ x: x - Math.cos(rig.yaw) * behind, z: z - Math.sin(rig.yaw) * behind });
+      }
+      return at;
+    };
+    rig.followRate = s.plane ? 1000 : null;
+    rig.follow = s.plane ? flying : s.follow ? () => { const u = w.units.get(s.follow); return u ? aside(u.pos) : null; } : null;
     // (standing still: shadows, art and ground of the new place arrive)
     for (let i = 0; i < 6; i++) window.__clock.step(50);
     g.host.unranTicks = 0;

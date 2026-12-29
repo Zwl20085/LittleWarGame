@@ -100,21 +100,20 @@
       const about = w.planes.filter((o) => o.id !== p.id && Math.hypot(o.x - p.x, o.z - p.z) < 260 && Math.abs(o.y - p.y) < 120);
       events.push({ k: 'shotdown', t, owner: p.owner, kind: p.kind, plane: p.id, x: p.x, z: p.z, heading: p.heading, y: p.y, n: about.length, fighters: about.filter((o) => o.kind === 'fighter' && o.owner !== p.owner).length });
     }
-    // Air combat: the fighters that are after somebody, by how many of two sides are together.
+    // Aircraft taking off one behind the other, and fighters among the aircraft of an enemy: the most of them at one time.
     for (const p of w.planes) {
-      if (p.kind !== 'fighter' || p.foe == null || events.findLast((e) => e.k === 'airfight' && t - e.t < 4 && Math.hypot(e.x - p.x, e.z - p.z) < 400)) continue;
-      const about = w.planes.filter((o) => ['out', 'over', 'home', 'falling'].includes(o.state) && Math.hypot(o.x - p.x, o.z - p.z) < 220);
-      const mine = about.filter((o) => o.owner === p.owner).length;
-      if (mine < about.length) events.push({ k: 'airfight', t, x: p.x, z: p.z, plane: p.id, foe: p.foe, heading: p.heading, mine, theirs: about.length - mine, fighters: about.filter((o) => o.kind === 'fighter').length, open: inOpen(w, p.x, p.z) });
+      const up = p.state === 'takeoff' && p.ship === null;
+      if (!up && !(p.kind === 'fighter' && (p.state === 'out' || p.state === 'over'))) continue;
+      const near = w.planes.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < (up ? 200 : 140) && (up ? o.owner === p.owner && o.state === 'takeoff' : o.state !== 'takeoff' && o.state !== 'ready' && o.state !== 'refit' && o.state !== 'landing' && o.state !== 'taxi'));
+      const n = near.length;
+      if (up ? n < 2 : !near.some((o) => w.isHostile(o.owner, p.owner))) continue;
+      const k = up ? 'takeoff' : 'dogfight';
+      const last = events.findLast((e) => e.k === k && t - e.last < 6 && Math.hypot(e.x - p.x, e.z - p.z) < 400);
+      if (last) { last.last = t; if (n > last.n) { last.n = n; last.peak = t; last.plane = p.id; } continue; }
+      const field = up && w.econ.find((b) => b.id === p.base);
+      events.push({ k, t, last: t, owner: p.owner, x: field ? field.pos.x : p.x, z: field ? field.pos.z : p.z, heading: field ? field.facing : p.heading, n, peak: t, plane: p.id });
     }
     if (t < nextFight) return;
-    // A squadron leaves its airfield: one event a runway and half minute.
-    for (const p of w.planes) {
-      if (p.state !== 'takeoff' || p.ship != null) continue;
-      const last = events.findLast((e) => e.k === 'takeoff' && e.base === p.base && t - e.t < 30);
-      if (!last) events.push({ k: 'takeoff', t, owner: p.owner, base: p.base, plane: p.id, x: p.x, z: p.z, heading: p.heading, kinds: [p.kind], ids: [p.id], n: 1 });
-      else if (!last.ids.includes(p.id)) { last.ids.push(p.id); last.n++; last.kinds.push(p.kind); }
-    }
     // Where the reconnaissance aircraft are.
     for (const p of w.planes) if (p.kind === 'recon' && (p.state === 'out' || p.state === 'over')) events.push({ k: 'recon', t, owner: p.owner, x: p.x, z: p.z });
     nextFight = t + 5;

@@ -2,9 +2,9 @@
 // the war (readme-notes.js) that picks the best event of its kind. CLIPS: which clip is cut from which shots.
 //
 // A shot: `at` (second of the war), `secs`, `x` and `z` or `spot` (page code that returns them), `zoom`, `elev` and `yaw` of the camera,
-// `follow` (the id of a unit), `plane` (of an aircraft), `move` (a second: yaw, x, z; zoom as a factor), `ink` (arrows, lines and labels), `rings` (the red danger rings), `hud`,
+// `follow` (the id of a unit), `plane` (of an aircraft to follow), `move` (a second: yaw, x, z; zoom as a factor), `ink` (arrows, lines and labels), `rings` (the red danger rings), `hud`,
 // `clear` (turn the camera to a side from which no house or wood hides the place),
-// `speed`, `day` (0 dawn to 1 dusk), `acts` (what the pointer clicks, or `hover`: `on` is page code that returns an element or a place on the screen).
+// `sharp` (no depth of field), `speed`, `day` (0 dawn to 1 dusk), `acts` (what the pointer clicks, or `hover`: `on` is page code that returns an element or a place on the screen).
 
 const best = (notes, k, worth) => notes.events.filter((e) => e.k === k && worth(e) > 0).sort((a, b) => worth(b) - worth(a))[0];
 /** Camera behind a thing that points along `heading`, `turn` to its side. */
@@ -46,7 +46,7 @@ const track = (n) => {
 const gunFires = (pick, zoom) => (n) => { const e = pick(n); return e && { at: e.t - 1, x: e.x, z: e.z, zoom, elev: 20, yaw: behind(toward(e), 1), clear: true, secs: 3.5 }; };
 
 /** A shot of the film behind the start screen: large, in a low sun, at half speed (cut at 30 pictures a second: three quarters of real speed). */
-const menu = (s) => s && { view: { width: 1920, height: 1080 }, speed: 0.5, day: 0.9, right: 0.3, secs: 11, ...s };
+const menu = (s) => s && { view: { width: 1920, height: 1080 }, speed: 0.5, day: 0.9, right: 0.3, secs: 9, ...s };
 
 export const WARS = [
   {
@@ -73,21 +73,26 @@ export const WARS = [
         const next = n.events.find((p) => p.k === 'fleet' && p.unit === o.unit && p.t > o.t && p.t < o.t + 6); // (under way, not lying in the roads)
         return (o.id === 'battleship' || o.id === 'carrier') && o.t > 400 && o.n <= 7 && Math.min(o.x, o.z, n.map.w - o.x, n.map.d - o.z) > 300 && next && Math.hypot(next.x - o.x, next.z - o.z) > 14 ? o.n : 0;
       }); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 1.5, elev: 26, yaw: behind(e.heading, 0.7), secs: 6 }; },
-      'menu-armour': (n) => { const e = best(n, 'tanks', (f) => f.n); return e && menu({ at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 3.2, elev: 26, yaw: behind(e.heading, 0.8), move: { yaw: 0.012 } }); },
-      'menu-bombers': (n) => { const e = raid(n); return e && menu({ at: e.t + 3, x: e.x, z: e.z, zoom: 1.1, elev: 28, yaw: behind(e.heading, 0.6) }); },
-      'menu-rockets': (n) => { const e = salvo(n); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
-      'menu-ships': (n) => { const e = ship(n); return e && menu({ at: e.t - 1.5, x: e.x, z: e.z, zoom: 3, elev: 26, yaw: behind(toward(e), 0.8), move: { yaw: 0.012 } }); },
-      airfield: (n) => { const e = best(n, 'takeoff', (o) => o.n); return e && { at: e.t + 1, x: e.x, z: e.z, zoom: 2.4, elev: 28, yaw: behind(e.heading, 0.9), secs: 10 }; },
-      dogfight: (n) => {
-        const fell = n.events.filter((o) => o.k === 'shotdown');
-        const e = best(n, 'airfight', (o) => { // (best with one shot down a few seconds later)
-          const falls = fell.filter((f) => f.t > o.t && f.t < o.t + 8 && Math.hypot(f.x - o.x, f.z - o.z) < 500).length;
-          return (Math.min(o.mine, o.theirs) * 3 + o.fighters + o.mine + o.theirs) * (1 + falls);
-        });
-        const fall = e && fell.find((f) => f.t > e.t && f.t < e.t + 8 && Math.hypot(f.x - e.x, f.z - e.z) < 500);
-        return e && { at: fall ? fall.t - 6 : e.t - 2, x: e.x, z: e.z, plane: fall ? fall.plane : e.plane, zoom: 2.2, elev: 34, yaw: behind(e.heading, 0.6), secs: 11 };
+      airfield: (n) => { const e = best(n, 'takeoff', (o) => o.n); return e && { at: e.t - 1, x: e.x, z: e.z, zoom: 2.4, elev: 28, yaw: behind(e.heading, 0.9), secs: 10 }; },
+      dogfight: (n) => { // (best with an aircraft shot down in it: follow that one)
+        const fell = (o) => n.events.filter((f) => f.k === 'shotdown' && f.t > o.t && f.t < o.last + 8 && Math.hypot(f.x - o.x, f.z - o.z) < 600).sort((a, b) => b.n - a.n)[0];
+        const e = best(n, 'dogfight', (o) => o.n * (1 + (fell(o)?.n ?? 0)));
+        const fall = e && fell(e);
+        return e && { at: fall ? fall.t - 6 : e.peak - 2, x: e.x, z: e.z, plane: fall ? fall.plane : e.plane, sharp: true, zoom: 2.2, elev: 34, yaw: behind(e.heading, 0.6), secs: 11 };
       },
       overview: (n) => ({ at: 900, x: n.map.w / 2, z: n.map.d / 2, zoom: 0.11, elev: 56, yaw: Math.PI / 2, ink: true, secs: 7, move: { zoom: 1.09 } }),
+    },
+  },
+  {
+    // (the start screen's: a war of its own, chosen for its bombers)
+    name: 'menu', query: 'quick&map=gen&seed=11&factions=2&spectate', until: 1900,
+    shots: {
+      'menu-armour': (n) => { const e = best(n, 'tanks', (f) => (f.t > 600 ? f.tanks * 2 + Math.min(f.foot, 2) : 0)); return e && menu({ at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 3.2, elev: 26, yaw: behind(e.heading, 0.8), move: { yaw: 0.012 } }); },
+      'menu-bombers': (n) => { const e = raid(n); return e && menu({ at: e.t + 3, x: e.x, z: e.z, zoom: 1.1, elev: 28, yaw: behind(e.heading, 0.6) }); },
+      'menu-airfield': (n) => { const e = best(n, 'takeoff', (f) => f.n); return e && menu({ at: e.t + 8, x: e.x, z: e.z, zoom: 2.8, right: 0.1, elev: 24, speed: 0.8, yaw: behind(e.heading, 0.7), move: { yaw: 0.012 } }); },
+      'menu-dogfight': (n) => { const e = best(n, 'dogfight', (f) => f.n); return e && menu({ at: e.peak - 2, x: e.x, z: e.z, plane: e.plane, sharp: true, zoom: 2.5, elev: 30, yaw: behind(e.heading, 0.7) }); },
+      'menu-rockets': (n) => { const e = salvo(n); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
+      'menu-ships': (n) => { const e = ship(n); return e && menu({ at: e.t - 1.5, x: e.x, z: e.z, zoom: 2.6, right: 0.12, elev: 26, yaw: behind(toward(e), 0.8), move: { yaw: 0.012 } }); },
     },
   },
   { // (the largest railway gun and a landing that comes off: not every war has them)
@@ -133,7 +138,7 @@ function RIVER_TOWN() { return `const m = w.map; const near = (p, l) => { let b 
   return { x: (t.o.x + t.w.x) / 2, z: (t.o.z + t.w.z) / 2, yaw: Math.atan2(t.w.z - t.o.z, t.w.x - t.o.x) };`; }
 
 export const CLIPS = [
-  { name: 'title', film: 'public/assets/menu', every: 1, crf: 43, parts: [['menu-river'], ['menu-armour'], ['menu-ships'], ['menu-peaks'], ['menu-rockets'], ['menu-bombers']] },
+  { name: 'title', film: 'public/assets/menu', every: 1, crf: 43, parts: [['menu-river'], ['menu-armour'], ['menu-airfield'], ['menu-ships'], ['menu-dogfight'], ['menu-peaks'], ['menu-rockets'], ['menu-bombers']] },
   { name: 'hero', every: 1, quality: 40, parts: [['overview', 0, 1.4], ['armour', 1.8, 1.4], ['rockets-fire', 0.6, 1.4], ['rockets-land', 1.2, 1.6], ['ship-fire', 0.8, 1.3], ['bombers', 7.2, 1.8], ['ring', 0, 1.4], ['missile-fire', 6.4, 1.8], ['missile-land', 1.7, 1.8], ['title', 0, 2.6]] },
   { name: 'war-room', width: 1120, quality: 40, every: 4, parts: [['war-room']] },
   { name: 'rockets', parts: [['rockets-fire'], ['rockets-land']] },

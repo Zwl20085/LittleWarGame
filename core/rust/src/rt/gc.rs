@@ -1,6 +1,6 @@
 //! Memory of the translated simulation: objects are plain structs behind a `P`, freed by a mark and sweep that runs only between ticks,
 //! when nothing but the module state (`gen::trace_globals`) can hold one. During a tick an allocation is a pop from a free list.
-use std::alloc::{alloc, dealloc, Layout};
+use std::alloc::{alloc, dealloc, handle_alloc_error, Layout};
 use super::json::J;
 #[cfg(feature = "count")]
 use std::ops::AddAssign;
@@ -69,8 +69,9 @@ struct Heap {
     stack: Vec<*mut Head>,
     fresh: usize,
     live: usize,
+    marking: bool,
 }
-static mut HEAP: Heap = Heap { free: [null_mut(); CLASSES], pages: [const { Vec::new() }; CLASSES], large: Vec::new(), stack: Vec::new(), fresh: 0, live: 0 };
+static mut HEAP: Heap = Heap { free: [null_mut(); CLASSES], pages: [const { Vec::new() }; CLASSES], large: Vec::new(), stack: Vec::new(), fresh: 0, live: 0, marking: false };
 
 #[allow(static_mut_refs)]
 #[inline(always)]
@@ -105,7 +106,9 @@ pub fn new<T: Obj>(v: T) -> P<T> {
         e.1 += v.bytes();
         NAMES.insert(trace_of::<T> as usize, std::any::type_name::<T>());
     }
-    let size = (std::mem::size_of::<T>() + HEAD + STEP - 1) / STEP * STEP;
+    // (room for the link of the free list even where the object is empty, as what a closure holds may be: else the link of a free cell
+    // is written over the head of the cell behind it)
+    let size = (std::mem::size_of::<T>().max(std::mem::size_of::<*mut Head>()) + HEAD + STEP - 1) / STEP * STEP;
     let class = size / STEP;
     let h = heap();
     h.fresh += size;
@@ -127,10 +130,20 @@ pub fn new<T: Obj>(v: T) -> P<T> {
     }
 }
 
+/// Stops when there is no more: address 0 is writable in wasm.
+unsafe fn memory(size: usize) -> *mut u8 {
+    let of = Layout::from_size_align_unchecked(size, 16);
+    let p = alloc(of);
+    if p.is_null() {
+        handle_alloc_error(of)
+    }
+    p
+}
+
 #[cold]
 #[inline(never)]
 unsafe fn large(size: usize) -> *mut Head {
-    let p = alloc(Layout::from_size_align_unchecked(size, 16)) as *mut Head;
+    let p = memory(size) as *mut Head;
     heap().large.push(p);
     p
 }
@@ -139,7 +152,7 @@ unsafe fn large(size: usize) -> *mut Head {
 #[inline(never)]
 unsafe fn refill(class: usize) -> *mut Head {
     let size = class * STEP;
-    let page = alloc(Layout::from_size_align_unchecked(PAGE, 16));
+    let page = memory(PAGE);
     heap().pages[class].push(page);
     let n = PAGE / size;
     let mut next: *mut Head = null_mut();
@@ -176,8 +189,29 @@ unsafe fn follow() -> usize {
     }
     n
 }
+unsafe fn unmark() {
+    let h = heap();
+    h.stack.clear();
+    for class in 1..CLASSES {
+        let size = class * STEP;
+        for &page in &h.pages[class] {
+            for i in 0..PAGE / size {
+                let c = page.add(i * size) as *mut Head;
+                if (*c).mark == 1 {
+                    (*c).mark = 0
+                }
+            }
+        }
+    }
+    h.large.iter().for_each(|&c| (*c).mark = 0);
+}
 /// Only between ticks: `roots` marks the module state, `weak` are the weak tables in it.
 pub fn collect(roots: impl FnOnce(), weak: &[&dyn Weak]) {
+    // (no memory for the stack stopped the last one: what it had marked would not be followed, and lose what it holds)
+    if heap().marking {
+        unsafe { unmark() }
+    }
+    heap().marking = true;
     roots();
     unsafe {
         follow();
@@ -189,6 +223,7 @@ pub fn collect(roots: impl FnOnce(), weak: &[&dyn Weak]) {
         }
         weak.iter().for_each(|w| w.forget());
         let h = heap();
+        h.marking = false;
         h.live = 0;
         for class in 1..CLASSES {
             let size = class * STEP;
