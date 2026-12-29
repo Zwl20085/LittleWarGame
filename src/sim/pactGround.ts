@@ -21,6 +21,9 @@ export function farFrom(w: World, f: number, p: V2): boolean {
   return true;
 }
 
+/** Does an attack start from a partner's side while the pact is under notice? Whoever made it ready there would not go home. */
+export const startsAbroad = (w: World, f: number, o: { readonly entry: V2; readonly axis: readonly V2[] }): boolean => !!w.pacts?.pact?.notice && [o.entry, o.axis[0]].some((p) => partnersSide(w, f, p) && farFrom(w, f, p));
+
 /** The pact of `f` is under notice and this is a partner's side: none of its men has anything to do there now, nor in the free towns on it. */
 export const partnersSide = (w: World, f: number, p: V2): boolean => !!w.pacts?.pact?.notice && w.inPact(f, groundOf(w, p));
 

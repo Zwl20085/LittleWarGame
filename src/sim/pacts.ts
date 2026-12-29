@@ -146,8 +146,9 @@ function sendHome(w: World, away: readonly Unit[]): void {
     const all = homes.get(u.owner)!;
     const nav = w.navFor(u);
     const here = nav.regionFrom(u.pos);
-    const dry = all.filter((p) => nav.regionFrom(p) === here); // (not over the water, where there is another)
-    const to = (dry.length ? dry : all).reduce((a, b) => (dist(b, u.pos) < dist(a, u.pos) ? b : a));
+    const dry = all.filter((p) => nav.regionFrom(p) === here);
+    if (!dry.length) continue; // (over the water: his group sees to it)
+    const to = dry.reduce((a, b) => (dist(b, u.pos) < dist(a, u.pos) ? b : a));
     clearDuty(u);
     u.manual = { type: 'move', dest: { ...to }, arrivedAt: null, hold: false, home: true };
     u.thinkAt = 0;
@@ -165,7 +166,7 @@ function homeAgain(w: World, all = false): void {
     const task = groupOf(w, u)?.task;
     if (!all && !task?.byPlayer) {
       const area = task && (u.order6?.area ?? task.area);
-      if (!area || groundOf(w, u.pos) !== u.owner || groundOf(w, { x: (area.a.x + area.b.x) / 2, z: (area.a.z + area.b.z) / 2 }) !== u.owner) continue;
+      if (!area || groundOf(w, u.pos) !== u.owner || farFrom(w, u.owner, { x: (area.a.x + area.b.x) / 2, z: (area.a.z + area.b.z) / 2 })) continue;
     }
     u.manual = u.queue.shift() ?? null;
     u.thinkAt = 0;
@@ -193,12 +194,12 @@ function noticeSecond(w: World, st: PactState, r: DiplomacyRules): void {
   toWar(st, w.time);
   applyTable(w);
   st.passUntil = w.time + r.pass_s;
-  for (const s of guests) if (leaves(s.u)) s.u.passOf = s.host;
+  for (const s of guests) if (leaves(w, s.u)) s.u.passOf = s.host;
   tellAll(w, 'log.pactWar', () => ({ sides: names(w, members) }), 'alert');
 }
 
-/** Safe conduct is for who leaves, not for who stands there by the player's order. */
-const leaves = (u: Unit): boolean => goesHome(u) || u.routing;
+/** Safe conduct is for who leaves, also when the player leads him out himself; not for who stands there by his order. */
+const leaves = (w: World, u: Unit): boolean => u.routing || u.manual?.type === 'retreat' || (u.manual?.type === 'move' && groundOf(w, u.manual.dest) === u.owner);
 
 /** Safe conduct of who was still there: until he is off his former partner's ground, and never longer than pass_s. */
 function passSecond(w: World, st: PactState): void {
@@ -208,7 +209,7 @@ function passSecond(w: World, st: PactState): void {
   const away = over ? [] : under.filter((u) => groundOf(w, u.pos) === u.passOf);
   sendHome(w, away);
   homeAgain(w);
-  const still = new Set(away.filter(leaves).map((u) => u.id));
+  const still = new Set(away.filter((u) => leaves(w, u)).map((u) => u.id));
   for (const u of under) if (!still.has(u.id)) u.passOf = undefined;
   if (!still.size) { homeAgain(w, true); st.passUntil = undefined; }
 }

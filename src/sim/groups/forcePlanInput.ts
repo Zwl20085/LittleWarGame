@@ -1,7 +1,7 @@
 import { BODY_UNITS } from '../commandTable';
 import { fullValue, isCommander } from '../formulas';
 import { homeGrowM } from '../capitalSize';
-import { allyGround, partnersSide, sparedGround } from '../pactGround';
+import { allyGround, partnersSide, sparedGround, startsAbroad } from '../pactGround';
 import { commonEnemy, spares } from '../pactRules';
 import { LANE_M } from './ownSectors';
 import { fireShare, isDry } from './groupAmmo';
@@ -922,6 +922,11 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // (HIS ORDER MEANS ONE EFFORT: it was read anew every second as the option nearest to his point, and a forced attack was dropped as outweighed
   // eight seconds after it began, because another option had come nearer)
   const means = (p: PlanInput['prefer']): PlanInput['prefer'] => (p?.option !== undefined && lead.manual && m.op && m.meant?.at === lead.issuedAt && m.meant.option === m.op.option.id ? { ...p, option: m.op.option.id } : p);
+  // (over a partner's ground no attack goes on once the pact is under notice, except by the player's hand)
+  if (!byHand && world.pacts?.pact?.notice) {
+    if (cur && !gone.includes(cur.id) && startsAbroad(world, f.id, cur)) gone.push(cur.id);
+    offered = offered.filter((o) => !startsAbroad(world, f.id, o));
+  }
   return {
     owner: f.id,
     now: world.time,

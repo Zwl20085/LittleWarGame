@@ -15,7 +15,7 @@ import { forceInput } from '../src/sim/groups/forcePlanInput';
 import { frontRuns } from '../src/sim/sectorLine';
 import { soleEnemy } from '../src/sim/warFocus';
 import { lookSectors, sectorsOf } from '../src/sim/sectors';
-import { groundOf } from '../src/sim/pactGround';
+import { groundOf, startsAbroad } from '../src/sim/pactGround';
 import { applyTable, pactSecond, worthsOf } from '../src/sim/pacts';
 import { tallyDead, tallySecond } from '../src/sim/armyWorth';
 import { createMatch, step, updateVisibility, type Match } from '../src/sim/sim';
@@ -363,6 +363,12 @@ describe('its end without a shot in the back', () => {
     expect(w.isHostile(0, 1)).toBe(true);
     expect(idle.passOf).toBe(1);
     expect(sent.passOf).toBeUndefined();
+    idle.manual = { type: 'move', dest: { ...HQ[0] }, arrivedAt: null, hold: true }; // (he leads him out himself)
+    seconds(1);
+    expect(idle.passOf).toBe(1);
+    idle.manual = { type: 'hold', pos: { ...idle.pos } };
+    seconds(1);
+    expect(idle.passOf).toBeUndefined();
   });
   it('a free town on the partner\'s side is no goal of the plan until the war', () => {
     pact3();
@@ -373,6 +379,16 @@ describe('its end without a shot in the back', () => {
     expect(goes()).toBe(true);
     w.pacts!.pact!.notice = { at: w.time, reason: 'left', by: 1 };
     expect(goes()).toBe(false);
+  });
+  it('an attack that starts from the partner\'s side is called off', () => {
+    pact3();
+    const from = { entry: { x: 260, z: 2500 }, axis: [{ x: 260, z: 2700 }, { x: 2000, z: 2500 }] };
+    const own = { entry: { x: 260, z: 500 }, axis: [{ x: 260, z: 300 }, { x: 2000, z: 500 }] };
+    expect(startsAbroad(w, 0, from)).toBe(false); // (allies lend their ground)
+    w.pacts!.pact!.notice = { at: w.time, reason: 'left', by: 1 };
+    expect(startsAbroad(w, 0, from)).toBe(true);
+    expect(startsAbroad(w, 1, from)).toBe(false);
+    expect(startsAbroad(w, 0, own)).toBe(false);
   });
   it('when a member is out of the war in the notice, who was on his way home is his group\'s again', () => {
     pact3();
