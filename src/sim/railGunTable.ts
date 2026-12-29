@@ -42,7 +42,7 @@ export const RAIL_GUN = {
   /** Places along the lines that are looked at (m apart), and how far from a station they keep. */
   stepM: 110,
   stationM: 70,
-  /** Two guns stand at least so far apart; a gun that moves on goes at least `awayM` (m). */
+  /** Two guns stand at least so far apart; a gun that moves on goes `awayM` if the railway is long enough, else `apartM` (m). */
   apartM: 140,
   awayM: 380,
   /** The siding: so far off the track (m), half its whole length and the length of the curve at either end; its ground is no higher or lower than sidingStepM, and it is free so far beyond its middle. */

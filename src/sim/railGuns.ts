@@ -212,8 +212,8 @@ function squares(ms: readonly Goal[]): Goal[] {
   return [...by.values()].map((b) => ({ pos: { x: b.x / b.v, z: b.z / b.v }, v: b.v })).sort((a, b) => b.v - a.v || a.pos.x - b.pos.x || a.pos.z - b.pos.z);
 }
 
-/** The best place to shell `ms` from that the gun can get to; `away`: not where it is. Null: none. */
-function bestPost(world: World, u: Unit, r: Reach, ms: readonly Goal[], away: boolean): { line: number; s: number; heading: number } | null {
+/** The best place to shell `ms` from that the gun can get to; `away`: so far from where it is, at least (m). Null: none. */
+function bestPost(world: World, u: Unit, r: Reach, ms: readonly Goal[], away = 0): { line: number; s: number; heading: number } | null {
   const row = rowOf(u);
   const g = u.railGun!;
   const all = ms.reduce((n, m) => n + m.v, 0);
@@ -222,7 +222,7 @@ function bestPost(world: World, u: Unit, r: Reach, ms: readonly Goal[], away: bo
   const tries: { q: Post; v: number }[] = [];
   for (const q of postsOf(world)) {
     const m = wayM(world, u, r, q);
-    if (m === Infinity || (away && dist(q.p, u.pos) < RAIL_GUN.awayM) || enemyDistance(world, u.owner, q.p) < row.enemyM || others.some((o) => dist(o, q.p) < RAIL_GUN.apartM)) continue;
+    if (m === Infinity || dist(q.p, u.pos) < away || enemyDistance(world, u.owner, q.p) < row.enemyM || others.some((o) => dist(o, q.p) < RAIL_GUN.apartM)) continue;
     // (the place is on the line, and the siding lies sidingOffM off it: the range must do from there)
     const v = covers(u, q.p, ms, RAIL_GUN.sidingOffM) / all;
     if (v > 0) tries.push({ q, v: v - m / RAIL_GUN.travelM - (g.used.some((x) => dist(x, q.p) < RAIL_GUN.awayM / 2) ? RAIL_GUN.usedCost : 0) });
@@ -426,7 +426,7 @@ function thinkGun(world: World, f: Faction, u: Unit, marks: (u: Unit) => readonl
   if (book || target) {
     const at = book ? book.at : target!.pos;
     if (bears(u, at)) return;
-    const to = bestPost(world, u, r, [{ pos: at, v: 1 }], false);
+    const to = bestPost(world, u, r, [{ pos: at, v: 1 }]);
     if (to) go(world, u, r, to);
     return;
   }
@@ -437,9 +437,10 @@ function thinkGun(world: World, f: Faction, u: Unit, marks: (u: Unit) => readonl
   const known = u.setup === 'set' && g.fired >= row.volley;
   const idle = u.setup !== 'set' || (world.time - Math.max(g.since, u.lastFiredAt) > RAIL_GUN.idleS && covers(u, u.pos, ms) < 0.3 * ms.reduce((n, m) => n + m.v, 0));
   if (!hit && !near && !known && !idle) return;
-  const to = bestPost(world, u, r, ms, hit || known);
+  // (well away from where it has shown itself; where the railway is short, the next siding)
+  const to = hit || known ? bestPost(world, u, r, ms, RAIL_GUN.awayM) ?? bestPost(world, u, r, ms, RAIL_GUN.apartM) : bestPost(world, u, r, ms);
   // (the place it stands at is still the best)
-  if (to && u.setup === 'set' && to.line === g.line && Math.abs(to.s - g.s) < RAIL_GUN.apartM) return;
+  if (to && !hit && !known && u.setup === 'set' && to.line === g.line && Math.abs(to.s - g.s) < RAIL_GUN.apartM) return;
   if (to) { go(world, u, r, to); return; }
   if (known) g.fired = 1; // (there is no other place: it stays, and counts anew)
   // (nothing to fire at, or nowhere to fire from: out of the enemy's way, back in the yard)
@@ -609,7 +610,7 @@ function secondsTo(world: World, u: Unit, at: V2): number {
   if (bears(u, at)) return Math.max(shells, Math.abs(angleDiff(u.turret, headingTo(u.pos, at))) / (rowOf(u).swingDeg * DEG));
   if (u.manual) return Infinity; // (the player has placed it)
   const r = reachOf(world, u);
-  const to = bestPost(world, u, r, [{ pos: at, v: 1 }], false);
+  const to = bestPost(world, u, r, [{ pos: at, v: 1 }]);
   if (!to) return Infinity;
   const speed = u.def.speed * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1);
   return (u.setup === 'packed' ? 0 : u.def.packSeconds) + wayM(world, u, r, to) / Math.max(0.1, speed) + u.def.setupSeconds;
