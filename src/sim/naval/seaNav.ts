@@ -34,7 +34,7 @@ export const SEA_NAV = {
   holdOn: 0.5,
   /** What she then thinks of: her way at these shares of her speed, courses (rad off it; + to starboard), or going astern. A radian off costs so many seconds, a step slower, astern (less when she does already), running on with her goal inside her turning circle where there is no room to. */
   paces: [1, 0.5, 0.2] as readonly number[], courses: [0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5] as readonly number[], offS: 5, slowS: 3, asternS: 11, stillS: 5, runsS: 14, astern: 0.3,
-  arriveM: 20, turnM: 5,
+  arriveM: 20, turnM: 5, backM: 350,
   /** Where another ship lies at her goal she has arrived this far from touching it (m). */
   besideM: 40,
   /** Water with less room than this (m) is a channel; there she makes no more than this share of her speed. */
@@ -359,6 +359,8 @@ const stopping = (u: Unit, d: number): number => Math.max(1.5, Math.sqrt(2 * spe
 
 /** Where a ship on her way steers for: the point of it she makes for now, the bearing (her own heading while the point lies inside her turning circle: she runs on until she can fetch it), and the most she makes there. `inside`: it lies inside that circle. */
 interface Helm { idx: number; bearing: number; most: number; inside: boolean }
+/** The point `m` metres on from `a` to `b`, `b` at the most. */
+const on = (a: V2, b: V2, m: number): V2 => { const d = dist(a, b); return d <= m ? b : { x: a.x + ((b.x - a.x) * m) / d, z: a.z + ((b.z - a.z) * m) / d }; };
 function helm(g: SeaGrid, full: number, u: Unit, p: V2, heading: number, v: number, pace: number, from: number): Helm {
   const path = u.ship!.path;
   let idx = from;
@@ -380,9 +382,10 @@ function helm(g: SeaGrid, full: number, u: Unit, p: V2, heading: number, v: numb
   const d = dist(p, wp);
   let most = Infinity;
   if (idx === path.length - 1) most = stopping(u, d);
-  else if (!clearWater(g, wp, path[idx + 1], SEA_NAV.narrowM)) most = Math.hypot(slow, Math.sqrt(2 * specOf(u).accel * SEA_NAV.brake * 0.8 * Math.max(0, d - r)));
+  else if (!clearWater(g, wp, on(wp, path[idx + 1], r), SEA_NAV.narrowM)) most = Math.hypot(slow, Math.sqrt(2 * specOf(u).accel * SEA_NAV.brake * 0.8 * Math.max(0, d - r)));
   let to = wp;
-  if (idx > 0 && !clearWater(g, path[idx - 1], wp, SEA_NAV.narrowM)) most = Math.min(most, slow);
+  // (a channel that begins farther on she comes to at speed)
+  if (!clearWater(g, p, on(p, wp, stopLength(u, v) + 30), SEA_NAV.narrowM)) most = Math.min(most, slow);
   if (idx > 0) {
     // (along the line of the leg, not only to its end: she comes into it and lies straight in the channel)
     const a = path[idx - 1];
@@ -498,7 +501,10 @@ function clearCourse(world: World, g: SeaGrid, full: number, u: Unit, bearing: n
     }
   }
   const rest = u.speedNow < 0 ? SEA_NAV.stillS : SEA_NAV.asternS;
-  tried({ off: 0, pace: -SEA_NAV.astern, round: false }, freeFor(g, full, u, by, never, null, -full * SEA_NAV.astern, true), rest + (room < SEA_NAV.narrowM ? -1 : SEA_NAV.slowS));
+  // (stern first is for channels and for a short way that lies astern of her: so she backs up to a berth)
+  const s = u.ship!;
+  const back = s.goal !== null && dist(u.pos, s.goal) < SEA_NAV.backM && Math.abs(angleDiff(u.heading, headingTo(u.pos, s.path[s.pathIdx]))) > 2.2;
+  tried({ off: 0, pace: -SEA_NAV.astern, round: false }, freeFor(g, full, u, by, never, null, -full * SEA_NAV.astern, true), rest + (back ? -SEA_NAV.slowS : room < SEA_NAV.narrowM ? -1 : SEA_NAV.slowS));
   tried({ off: 0, pace: -SEA_NAV.astern, round: true }, freeFor(g, full, u, by, never, bearing, -full * SEA_NAV.astern), rest);
   return best;
 }

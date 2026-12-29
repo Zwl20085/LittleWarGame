@@ -1,6 +1,6 @@
 import { placeContested, placeOwner, stockCap } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
-import { dist, headingTo, type V2 } from '../vec';
+import { dist, headingTo, segDist, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupById } from '../groups/battleGroups';
 import { SEA_NAV, stopLength, arrived, halt, nearestWater, sail, sameSea, topSpeed, type Danger } from './seaNav';
@@ -69,8 +69,8 @@ function roads(world: World, u: Unit, id: string): V2 | null {
   let k = 0;
   for (const o of world.ships) if (o.id < u.id && o.owner === u.owner && o.hp > 0 && o.ship && (portOfTask(o.ship.task) ?? gathersAt(world, o.ship.task)) === id) k++;
   const a = headingTo(h.quay, h.exit);
-  // (far enough out to come into line with the channel)
-  const out = 160 + 75 * (k % 3);
+  // (one that waits for the berth far enough out to come into line with the channel)
+  const out = (u.primary ? 90 : 160) + 75 * (k % 3);
   const side = (k % 2 ? 1 : -1) * (NAVAL_EXEC.fairwayM + 25 + 80 * Math.floor(k / 2));
   return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24, (q) => dist(q, h.berth) > NAVAL_EXEC.berthM + 40 && Math.abs((q.z - h.exit.z) * Math.cos(a) - (q.x - h.exit.x) * Math.sin(a)) >= NAVAL_EXEC.fairwayM);
 }
@@ -155,11 +155,12 @@ function service(world: World, u: Unit): void {
   }
 }
 
-/** Sail to a point that moves: a new way only when it has moved a good deal, or the old one is done. */
+/** Sail to a point that moves: a new way only when it has moved a good deal, or the old one is done. Where the only way leads through one of `dangers` she waits. */
 function follow(world: World, u: Unit, to: V2, slackM: number, dangers: readonly Danger[] = []): void {
   const s = u.ship!;
   if (s.goal && !arrived(u) && dist(s.goal, to) < slackM) return;
-  sail(world, u, to, dangers);
+  if (!sail(world, u, to, dangers)) return;
+  if (dangers.some((h) => dist(h.pos, u.pos) > h.r && s.path.some((p, i) => i > 0 && segDist(h.pos, s.path[i - 1], p) < h.r - SEA_NAV.edgeM * 2))) halt(u);
 }
 
 /** The lead ship of a squadron waits for those of her line that have fallen behind, and goes no faster than the slowest of them. */

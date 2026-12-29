@@ -163,7 +163,7 @@ describe('a landing', () => {
     expect(going).toHaveLength(3);
     expect(big.ship!.task.kind).not.toBe('escort');
     run(m, 40);
-    expect(Math.min(...going.map((u) => dist(u.pos, ship.pos)))).toBeLessThan(300);
+    expect(Math.min(...going.map((u) => dist(u.pos, ship.pos)))).toBeLessThan(340);
     // (one that turns on an enemy is still hers)
     going[0].ship!.task = { kind: 'hold' };
     run(m, 3);

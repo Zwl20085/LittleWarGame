@@ -110,6 +110,8 @@ function liesAtHome(world: World, t: Unit): boolean {
 function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]): Aim | null {
   const s = u.ship!;
   const told = s.task.kind === 'attack' ? s.task.target : -1;
+  // (one of a sheltering fleet keeps that peace herself: she draws no stronger one's fire on her, unless she is fired on)
+  if (s.task.kind === 'port' && !s.player && navyOf(world.factions[u.owner]).shelter && world.time - u.lastDamagedAt > NAVAL_FIRE.peaceS && liesAtHome(world, u)) return null;
   let best: Unit | null = null;
   let bs = -Infinity;
   for (const t of world.ships) {
