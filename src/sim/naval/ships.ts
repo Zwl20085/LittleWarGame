@@ -37,11 +37,11 @@ export type ShipType = 'supply_ship' | 'troop_ship' | 'destroyer' | 'submarine' 
 export const SHIP_TYPES: readonly ShipType[] = ['supply_ship', 'troop_ship', 'destroyer', 'submarine', 'battleship', 'carrier'];
 export const isShip = (d: UnitDef): boolean => d.role === 'ship';
 export const isWarship = (u: Unit): boolean => isShip(u.def) && u.primary !== null;
-export const isSupplyShip = (u: Unit): boolean => u.def.id === 'supply_ship';
-export const isTroopShip = (u: Unit): boolean => u.def.id === 'troop_ship';
+export const isSupplyShip = (u: Unit): boolean => u.def.arm === 'supply_ship';
+export const isTroopShip = (u: Unit): boolean => u.def.arm === 'troop_ship';
 /** A merchant ship: nobody commands it, neither the player nor the fleet (seaTrade.ts). */
-export const isMerchant = (u: Unit): boolean => u.def.id === 'merchant_ship';
-export const isSubmarine = (u: Unit): boolean => u.def.id === 'submarine';
+export const isMerchant = (u: Unit): boolean => u.def.arm === 'merchant_ship';
+export const isSubmarine = (u: Unit): boolean => u.def.arm === 'submarine';
 /** Has torpedo tubes. */
 export const hasTubes = (u: Unit): boolean => loadsOf(u) > 0;
 /** Spreads of torpedoes ship `u` has when she leaves port. */

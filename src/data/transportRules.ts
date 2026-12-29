@@ -1,4 +1,4 @@
-import type { MoveClass, TransportRules, UnitDef } from './types';
+import { type MoveClass, type TransportRules, UNIT_ARMS, type UnitDef } from './types';
 
 /**
  * rules.json `transport` (3.0 roads and railways): movement classes, off-road factors, road jobs,
@@ -32,11 +32,11 @@ export function validateTransportRules(t: TransportRules | undefined, units: Rea
   for (const k of Object.keys(t.off_road)) if (!CLASSES.includes(k as MoveClass)) throw bad(`off_road.${k}`, `is not a movement class (${CLASSES.join(', ')})`);
   positive(t.off_road, 'off_road.', CLASSES);
   for (const [id, cls] of Object.entries(t.class_of ?? {})) {
-    if (!units.has(id)) throw bad(`class_of.${id}`, 'names an unknown unit');
+    if (!(UNIT_ARMS as readonly string[]).includes(id)) throw bad(`class_of.${id}`, 'names an unknown arm');
     if (!CLASSES.includes(cls)) throw bad(`class_of.${id}`, `must be one of ${CLASSES.join(', ')}`);
   }
   for (const u of units.values()) {
-    if (!t.class_of?.[u.id] && !KIND_DEFAULT.has(u.kind)) throw bad(`class_of.${u.id}`, `is missing (kind "${u.kind}" has no default class)`);
+    if (!t.class_of?.[u.arm] && !KIND_DEFAULT.has(u.kind)) throw bad(`class_of.${u.id}`, `is missing (kind "${u.kind}" has no default class)`);
   }
   if (t.ford_nav_cost !== undefined) positive(t, '', ['ford_nav_cost']);
   if (!t.road_job) throw bad('road_job', 'is required');

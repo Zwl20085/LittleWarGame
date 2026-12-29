@@ -90,16 +90,14 @@ export const RIVER = {
 /** A/B switch (scripts and tests; set before the world is built: the nav grids read it once): true = vehicles wade fords as before 6.0. */
 export const FORD_RULES = {
   vehiclesWade: false,
-  /** Crews whose gun is towed: they cross on a deck like a vehicle (a machine gun or a mortar is carried: its crew wades). */
-  towed: ['at_gun', 'aa_gun', 'howitzer', 'salvo_launcher', 'tactical_launcher', 'missile_launcher'] as readonly string[],
 };
 
 /**
  * May this unit wade a fordable stretch? Men on foot only: no vehicle, no squad riding its trucks, no towed gun.
  * The one rule for navigation (World.navFor), the bridge choice (corridor.ts) and whoever asks.
  */
-export const wadesFords = (u: { readonly mounted?: boolean; readonly def: { readonly id: string; readonly kind: string } }): boolean =>
-  FORD_RULES.vehiclesWade || (u.def.kind !== 'vehicle' && !u.mounted && !FORD_RULES.towed.includes(u.def.id));
+export const wadesFords = (u: { readonly mounted?: boolean; readonly def: { readonly towed: boolean; readonly kind: string } }): boolean =>
+  FORD_RULES.vehiclesWade || (u.def.kind !== 'vehicle' && !u.mounted && !u.def.towed);
 
 export type RiverClass = 'ford' | 'deep';
 

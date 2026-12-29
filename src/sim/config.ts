@@ -15,7 +15,7 @@ export const COMBAT = {
   /** 2.0 attack-side round: an AP round's burst on a work / pillbox / bunker counts at most this (AT guns kill tanks, tank guns crack concrete). */
   apStructureCap: 250,
   nearMissSuppressionMul: 0.25,
-  heTargetMul: { infantry: 1, crew: 1, supply_truck: 0.8, light_tank: 0.35, medium_tank: 0.2, heavy_tank: 0.12, fort: 1.2 } as Record<string, number>,
+  heTargetMul: { fort: 1.2 },
   armorSuppressionMul: { tank: 0.35, truck: 0.6, none: 1 },
   /** The 5.x arcs of a vehicle's plates, read only with ARMOUR_FACING_AB off (armourFacing.ts holds the arcs in play). */
   frontArcDeg: 60,
@@ -73,10 +73,6 @@ export const FRONTLINE = {
   radiusGround: 90,
   radiusCity: 180,
   radiusPoint: 60,
-  weights: {
-    infantry: 1, recon: 0.6, mg: 0.8, at_gun: 0.5, aa_gun: 0.5, light_tank: 1.2, medium_tank: 1.6,
-    heavy_tank: 2.0, engineer: 0.7, motor_inf: 1, supply_truck: 0.2, mortar: 0, howitzer: 0,
-  } as Record<string, number>,
   cityWeight: 2.5,
   pointWeight: 0.5,
   neutralBelow: 0.25,

@@ -38,7 +38,7 @@ export const PINCER = {
 } as const;
 
 /** Armour and motorised infantry go to the arms first. */
-const mobile = (u: Unit): number => (u.def.kind === 'vehicle' ? 0 : u.def.id === 'motor_inf' ? 1 : 2);
+const mobile = (u: Unit): number => (u.def.kind === 'vehicle' ? 0 : u.def.arm === 'motor_inf' ? 1 : 2);
 
 
 /** The crossing as the capacity table wants it: a ford is as many decks as its fordable stretch has (one every RIVER.fordLaneM: fordDecks.ts), a pontoon a share of a deck. */
@@ -118,7 +118,7 @@ export function routeContract(world: World, tail: V2, head: V2, force: readonly 
     }
     return m;
   };
-  const tow = (u: Unit): boolean => tows(u) && straight > (TOW.rows[u.def.id]?.limberTripM ?? Infinity) && way('tow', u, true) >= 0;
+  const tow = (u: Unit): boolean => tows(u) && straight > (TOW.rows[u.def.arm]?.limberTripM ?? Infinity) && way('tow', u, true) >= 0;
   const wayOf = (u: Unit): number => (tow(u) ? way('tow', u, true) : way(classOf(u), u, false));
   const speedOf = (u: Unit): number => (tow(u) ? MOTOR.speed * rideSpeedShare(u) : u.def.speed);
   let units = force.filter((u) => wayOf(u) >= 0);

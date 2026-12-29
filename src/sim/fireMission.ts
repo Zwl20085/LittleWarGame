@@ -55,7 +55,7 @@ export function placeSeen(world: World, f: number, p: V2): boolean {
 function placeSpotted(world: World, f: number, p: V2): boolean {
   const y = world.terrain.heightAt(p.x, p.z) + 1;
   for (const o of world.spatial.query(p.x, p.z, DISPERSION.reconRange, SC_SEE)) {
-    if (o.hp > 0 && o.owner === f && (o.def.id === 'commander' || o.def.id === 'recon') && o.moraleState === 'normal' && !o.routing && world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, p.x, y, p.z)) return true;
+    if (o.hp > 0 && o.owner === f && (o.def.arm === 'commander' || o.def.arm === 'recon') && o.moraleState === 'normal' && !o.routing && world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, p.x, y, p.z)) return true;
   }
   return false;
 }
@@ -113,7 +113,7 @@ export function clearOfOwn(world: World, f: number, s: FireShape, r: number): Fi
 // ---------------------------------------------------------------- the group
 
 /** A howitzer the group may have. */
-const eligible = (u: Unit): boolean => u.def.id === 'howitzer' && u.hp > 0 && !u.fixed && !u.routing && !u.manual && u.fortId === null && !u.rail && u.behavior !== 'evacuate';
+const eligible = (u: Unit): boolean => u.def.arm === 'howitzer' && u.hp > 0 && !u.fixed && !u.routing && !u.manual && u.fortId === null && !u.rail && u.behavior !== 'evacuate';
 
 const playersNow = (world: World, b: FireBoard): boolean => world.time < b.playerUntil || b.missions.some((m) => m.kind === 'player' && missionLive(m));
 /** May the HQ open missions of its own now? */

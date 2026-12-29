@@ -95,7 +95,7 @@ const AHEAD_M = 250;
 export const middle = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
 export const isFoot = (o: Unit | null): o is Unit => o !== null && o.def.kind !== 'vehicle';
 export const isTank = (u: Unit): boolean => u.def.kind === 'vehicle';
-export const isCrew = (u: Unit): boolean => u.def.id === 'mg' || u.def.id === 'at_gun';
+export const isCrew = (u: Unit): boolean => u.def.arm === 'mg' || u.def.arm === 'at_gun';
 /** It shoots indirectly at targets of its own choosing (a rocket launcher never chooses: groups/salvoPlan.ts). */
 export const isGun = (u: Unit): boolean => isTube(u.def);
 
@@ -117,7 +117,7 @@ export function look(world: World, u: Unit): Ctx {
   const role = purpose === 'take' ? ROLES.spearhead : ROLES.hold;
   const hit = sn.underFire && (u.suppression >= TACTICS.groundSuppression || u.moraleState !== 'normal');
   const foe = isFoot(target) ? target : target === null && isFoot(sn.nearest) ? sn.nearest : null;
-  const armed = u.primary !== null && (u.def.kind === 'infantry' || u.def.id === 'mg') && !u.routing && !u.mounted;
+  const armed = u.primary !== null && (u.def.kind === 'infantry' || u.def.arm === 'mg') && !u.routing && !u.mounted;
   if (armed && foe && (target || sn.underFire)) reportContact(world, u, foe, u.def.kind === 'infantry' && role.presses && !act?.driven);
   const order = groupOrder(world, u);
   return {

@@ -395,7 +395,7 @@ export class ShipViews {
       const hurt = u.hp < u.def.maxHp * 0.98;
       if (!sign && !hurt) continue;
       if (!o.project(v.x, this.level + (ppm < 1 ? 0 : v.model.lengthM * 0.24), v.z, this.P) || !o.onScreen(this.P)) continue;
-      const wide = (hi ? 38 : u.def.id === 'battleship' || u.def.id === 'carrier' ? 36 : 28) * scale;
+      const wide = (hi ? 38 : u.def.arm === 'battleship' || u.def.arm === 'carrier' ? 36 : 28) * scale;
       if (sign) drawShipGlyph(g, u.def.id, this.P.x, this.P.y - 4, wide, this.world.factions[u.owner].color, hi ? '#f4ecd9' : '#1c1a17');
       if (hurt || hi) {
         const k = Math.max(0, u.hp / u.def.maxHp);

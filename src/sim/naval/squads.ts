@@ -35,7 +35,7 @@ export function formSquads(world: World, f: Faction, ships: readonly Unit[], fit
   const n = navyOf(f);
   const free = new Set<number>();
   for (const u of ships) if (!u.ship!.player && fit(u)) free.add(u.id);
-  const typeOf = (id: number): string => world.unitAlive(id)?.def.id ?? '';
+  const typeOf = (id: number): string => world.unitAlive(id)?.def.arm ?? '';
   const big = (id: number): boolean => typeOf(id) === 'battleship';
   for (const q of n.squads) q.ships = q.ships.filter((id) => free.delete(id));
   // (a carrier does not lead: without a battleship before her she goes home)
@@ -65,7 +65,7 @@ export function formSquads(world: World, f: Faction, ships: readonly Unit[], fit
   // (those that escort a ship stay with her, and are of those that sail alone)
   const escorts = (id: number): boolean => world.unitAlive(id)!.ship!.task.kind === 'escort';
   const loose = [...free].filter((id) => typeOf(id) === 'destroyer' && !escorts(id));
-  let over = loose.length - Math.max(0, Math.ceil(ships.filter((u) => u.def.id === 'destroyer').length * SQUAD.alone) - [...free].filter((id) => typeOf(id) === 'destroyer' && escorts(id)).length);
+  let over = loose.length - Math.max(0, Math.ceil(ships.filter((u) => u.def.arm === 'destroyer').length * SQUAD.alone) - [...free].filter((id) => typeOf(id) === 'destroyer' && escorts(id)).length);
   for (const id of loose) {
     if (over <= 0) break;
     if (put(id, (q) => q.ships.filter((k) => typeOf(k) === 'destroyer').length < SQUAD.small)) over--;

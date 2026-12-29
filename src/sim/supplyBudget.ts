@@ -13,6 +13,7 @@
  * Read-only for everyone else; one writer (`supplyBudgetSecond`, from sim.step once a second, after stockSecond).
  * Off with SUPPLY_AB.economy or SUPPLY_AB.budget: reserve 0, never binding.
  */
+import type { UnitDef } from '../data/types';
 import { drawsAmmo, stockCap, totalStock } from './settlements';
 import { SUPPLY_AB } from './supplyTable';
 import type { Faction } from './types';
@@ -29,7 +30,7 @@ export const SUPPLY_BUDGET = {
   bindStock: 0.25,
   /** ... for this long (s); it stops binding as soon as either is above. */
   bindHoldS: 20,
-  /** Unit types the scheduler does not order while supply binds (the heavy consumers; SUPPLY_DESIGN section 3). */
+  /** Arms the scheduler does not order while supply binds (the heavy consumers; SUPPLY_DESIGN section 3). */
   heavy: ['mg'] as readonly string[],
 } as const;
 
@@ -72,4 +73,4 @@ export const supplySpendPerMin = (f: Faction): number => (budgets.get(f)?.rate ?
 /** Supply is the binding constraint of `f`'s army now. */
 export const supplyBinds = (f: Faction): boolean => on() && (budgets.get(f)?.binds ?? false);
 /** The scheduler does not order this unit type now: a heavy consumer while supply binds. */
-export const supplyDefers = (f: Faction, unitId: string): boolean => supplyBinds(f) && SUPPLY_BUDGET.heavy.includes(unitId);
+export const supplyDefers = (f: Faction, d: UnitDef): boolean => supplyBinds(f) && SUPPLY_BUDGET.heavy.includes(d.arm);

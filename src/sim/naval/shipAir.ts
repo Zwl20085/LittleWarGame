@@ -24,7 +24,7 @@ export const DECK_M = 6.5;
 /** The place of aircraft `id` on the ship: on the catapult aft; on a carrier in two rows on the after deck. */
 export function deckOf(u: Unit, id: number): V2 {
   const L = specOf(u).lengthM;
-  const on = u.def.id === 'carrier';
+  const on = u.def.arm === 'carrier';
   const a = on ? -L * 0.38 + (id % 5) * 11 : -L * 0.42;
   const b = on ? (id % 2 ? 4.5 : -4.5) : 0;
   return { x: u.pos.x + Math.cos(u.heading) * a - Math.sin(u.heading) * b, z: u.pos.z + Math.sin(u.heading) * a + Math.cos(u.heading) * b };
@@ -58,7 +58,7 @@ export function shipAirSecond(world: World, f: Faction): void {
     if (p.owner !== f.id || p.ship === null) continue;
     const u = world.unitAlive(p.ship);
     if (!u || !isFree(world, p)) continue;
-    if (p.kind === 'recon') { if (u.def.id === 'carrier') search(world, f, p); else spot(world, p, u); continue; }
+    if (p.kind === 'recon') { if (u.def.arm === 'carrier') search(world, f, p); else spot(world, p, u); continue; }
     if (p.kind === 'fighter') continue; // (airPlan.ts, with those on land)
     let k = packs.get(u.id);
     if (!k) packs.set(u.id, (k = { ready: [], has: 0 }));

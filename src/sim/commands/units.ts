@@ -132,6 +132,6 @@ export function applyHoldTow(match: Match, c: Extract<Command, { type: 'holdTow'
   if (!validUnitIds(c.unitIds) || typeof c.on !== 'boolean') return fail('BAD_VALUE');
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
-  for (const u of units) if (TOW.rows[u.def.id]) u.noTow = c.on;
+  for (const u of units) if (TOW.rows[u.def.arm]) u.noTow = c.on;
   return OK;
 }

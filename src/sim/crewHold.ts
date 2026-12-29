@@ -88,7 +88,7 @@ export function sightedTarget(world: World, u: Unit, t: Unit | null): Unit | nul
 
 /** Does this crew stay where it has set up (or is setting up), target or not? */
 export function holdsGun(world: World, u: Unit): boolean {
-  if (!holders.has(u.def.id) || (u.setup !== 'set' && u.setup !== 'setting')) return false;
+  if (!holders.has(u.def.arm) || (u.setup !== 'set' && u.setup !== 'setting')) return false;
   const since = world.time - (guns.get(u)?.targetAt ?? -Infinity);
   return since < CREW_HOLD.quietS || (since < CREW_HOLD.nearS && foes(world, u, (u.primary?.range ?? 0) * CREW_HOLD.nearK).length > 0);
 }
@@ -96,13 +96,13 @@ export function holdsGun(world: World, u: Unit): boolean {
 const BURST = { x: 0, z: 0 };
 /** On the gun with an enemy in its sights: does it keep firing under the shells that fall near by? */
 export function keepsFiring(world: World, u: Unit): boolean {
-  return holders.has(u.def.id) && u.setup === 'set' && world.time - (guns.get(u)?.targetAt ?? -Infinity) < 1
+  return holders.has(u.def.arm) && u.setup === 'set' && world.time - (guns.get(u)?.targetAt ?? -Infinity) < 1
     && burstsNear(world, u.pos, TACTICS.beatenR, TACTICS.beatenS, BURST) < CREW_HOLD.shellBursts;
 }
 
 /** Where to move a gun that is set up, or stands at its post, and sees none of the enemies in its range: a place a few metres off that does; null: none, or it is not blind. The move goes on until it is there or sees somebody. */
 export function betterSpot(world: World, u: Unit): V2 | null {
-  if (!holders.has(u.def.id)) return null;
+  if (!holders.has(u.def.arm)) return null;
   const g = gunOf(u);
   if (g.spot) {
     if (world.time < g.spotUntil && dist(u.pos, g.spot) > 3) return g.spot;

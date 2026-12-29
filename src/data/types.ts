@@ -9,6 +9,15 @@ export type FireMode = 'hitscan' | 'direct_projectile' | 'ballistic';
 /** 6.0 stage E: what a unit is for. `combat` fights; `supply` carries supply (the supply truck); `command` is staff (the commander); `transport` carries others (the train); `ship` is at sea (naval/ships.ts). */
 export type UnitRole = 'combat' | 'supply' | 'command' | 'transport' | 'ship' | 'rail';
 
+/**
+ * Column `arm` of units.csv: what a unit counts as for the rules. Whatever treats a kind of unit alike (its place in a group, its duty there, tow, rounds,
+ * upgrades, shelter ...) is keyed by it, so a variant of a type
+ * that is there fights like it with no more than its row in units.csv. `id` is for what is told of the one type: its name and model, its weight in production (rules.json), the
+ * type a rocket or missile battery is built of (salvoPlan.ts ARMS), and the size of a ship or a railway gun (naval/ships.ts, railGunTable.ts: a new one needs its row there).
+ */
+export const UNIT_ARMS = ['infantry', 'recon', 'mg', 'engineer', 'motor_inf', 'at_gun', 'mortar', 'tank', 'howitzer', 'salvo_launcher', 'missile_launcher', 'tactical_launcher', 'aa_gun', 'rail_gun', 'supply_truck', 'commander', 'train', 'supply_ship', 'troop_ship', 'merchant_ship', 'destroyer', 'submarine', 'carrier', 'battleship'] as const;
+export type UnitArm = (typeof UNIT_ARMS)[number];
+
 export interface UnitDef {
   readonly id: string;
   readonly labelZh: string;
@@ -38,6 +47,13 @@ export interface UnitDef {
   readonly producible: boolean;
   /** 6.0 stage E: column `role` of units.csv; code asks formulas.isSupplyTruck / isCombatant, never the id. */
   readonly role: UnitRole;
+  readonly arm: UnitArm;
+  /** What it takes of the blast of a shell (x). */
+  readonly heMul: number;
+  /** What it counts for in the control of the ground (frontline.ts). */
+  readonly lineWeight: number;
+  /** A gun behind a truck (tow.ts has its row): it crosses on a deck like a vehicle, for it does not wade. */
+  readonly towed: boolean;
 }
 
 export interface WeaponDef {
@@ -68,7 +84,7 @@ export interface DefensiveStructureDef {
   /** Squads it holds, and how many of them may be crews (MG / AT gun). */
   readonly capacity: number;
   readonly max_crews: number;
-  /** Unit ids that may garrison it. */
+  /** Arms that may garrison it. */
   readonly accepts: readonly string[];
   /** Cover level the occupants get from every direction while it stands. */
   readonly cover: 0 | 1 | 2 | 3;

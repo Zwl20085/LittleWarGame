@@ -381,7 +381,7 @@ export function freeEngineer(world: World, f: number): boolean {
   const st = world.transport;
   if (!st) return false;
   for (const u of world.aliveUnits) {
-    if (u.owner === f && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && dutyOf(u) === null) return true;
+    if (u.owner === f && u.hp > 0 && u.def.arm === 'engineer' && !u.manual && !u.rail && dutyOf(u) === null) return true;
   }
   return false;
 }

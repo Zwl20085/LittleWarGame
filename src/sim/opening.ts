@@ -59,9 +59,9 @@ type Role = 'line' | 'support' | 'armour' | 'truck' | 'command';
 function roleOf(u: Unit): Role {
   const k = formationKindOf(u);
   if (k === 'truck') return 'truck';
-  if (u.def.id === 'commander') return 'command';
+  if (u.def.arm === 'commander') return 'command';
   if (k === 'tank') return 'armour';
-  if (k === 'gun' || u.def.id === 'engineer') return 'support';
+  if (k === 'gun' || u.def.arm === 'engineer') return 'support';
   return 'line';
 }
 
@@ -227,7 +227,7 @@ function deployFaction(world: World, f: Faction): void {
   // THE ENGINEERS STAND BEHIND THE BODIES THEY WILL BELONG TO, one each while they last (every way's first body, then the second ones).
   // (All of them stood at the middle way out: a group's engineer was up to 640 m from it, and the group's middle nowhere near its squads)
   const behind = [...c.mids].sort((p, q) => p.nth - q.nth);
-  const engineers = behind.length > 0 ? movers.filter((u) => u.def.id === 'engineer') : [];
+  const engineers = behind.length > 0 ? movers.filter((u) => u.def.arm === 'engineer') : [];
   engineers.forEach((u, i) => {
     const b = behind[i % behind.length];
     const back = b.r + formationOf(u).lateralM / 2;

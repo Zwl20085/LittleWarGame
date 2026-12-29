@@ -42,16 +42,16 @@ export const sigmaAt = (weapon: string, range: number): number => { const s = in
 
 /** Who fires indirectly at targets of its own choosing. */
 const TUBES: ReadonlySet<string> = new Set(['mortar', 'howitzer']);
-export const isTube = (d: UnitDef): boolean => TUBES.has(d.id);
+export const isTube = (d: UnitDef): boolean => TUBES.has(d.arm);
 /** What fires heavy ammunition (heavyAmmo.ts): the rocket launcher, the tactical and the ballistic missile truck. It never picks a target, is loaded only with what heavyAmmo.ts keeps, and fires all it has at once (groups/salvoPlan.ts). */
 export type SalvoArm = 'salvo' | 'tactical' | 'missile';
 const ARM_OF: Readonly<Record<string, SalvoArm>> = { salvo_launcher: 'salvo', tactical_launcher: 'tactical', missile_launcher: 'missile' };
-export const isSalvo = (u: { readonly def: UnitDef }): boolean => u.def.id in ARM_OF;
+export const isSalvo = (u: { readonly def: UnitDef }): boolean => u.def.arm in ARM_OF;
 /** A truck that raises its missiles, small or large. */
 export const isMissile = (u: { readonly def: UnitDef }): boolean => isSalvo(u) && armOf(u) !== 'salvo';
 /** The same of what it fires (weapon id). */
 export const missileRound = (weapon: string | undefined): boolean => weapon === 'missile' || weapon === 'tactical_missile';
 /** Of a launcher (isSalvo). */
-export const armOf = (u: { readonly def: UnitDef }): SalvoArm => ARM_OF[u.def.id];
+export const armOf = (u: { readonly def: UnitDef }): SalvoArm => ARM_OF[u.def.arm];
 /** Everything that fires indirectly: worth a counter-battery, a raid; denies no ground. */
 export const isArtillery = (u: Unit): boolean => isTube(u.def) || isSalvo(u) || isRailGun(u);

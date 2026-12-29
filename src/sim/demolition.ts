@@ -132,7 +132,7 @@ export function prepareDemolition(
   if (bad) return { ok: false, reason: bad };
   const cost = DEMOLITION.costM * (world.data.rules.proposed_defaults.army_scale ?? 1);
   if (f.m + 1e-9 < cost || !trySpend(f, 0, cost).ok) return { ok: false, reason: 'INSUFFICIENT_M' };
-  const hands = (opts.engineers ?? []).filter((id) => { const u = world.unitAlive(id); return !!u && u.owner === f.id && u.def.id === 'engineer'; });
+  const hands = (opts.engineers ?? []).filter((id) => { const u = world.unitAlive(id); return !!u && u.owner === f.id && u.def.arm === 'engineer'; });
   const c: Charge = { owner: f.id, manual: opts.manual, progress: 0, blowWhenReady: !!opts.blowWhenReady, takenSince: -1, hands };
   stateOf(world).charges.set(i, c);
   publish(world, i, c);

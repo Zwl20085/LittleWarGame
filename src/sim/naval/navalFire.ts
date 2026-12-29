@@ -39,8 +39,8 @@ export const NAVAL_FIRE = {
 function bears(u: Unit, k: number, want: number): boolean {
   const off = Math.abs(angleDiff(want, u.heading));
   const n = specOf(u).salvo;
-  if (u.def.id === 'carrier') return true;
-  const aft = u.def.id === 'battleship' ? k >= 6 : k >= n / 2;
+  if (u.def.arm === 'carrier') return true;
+  const aft = u.def.arm === 'battleship' ? k >= 6 : k >= n / 2;
   return aft ? off > NAVAL_FIRE.blindRad : off < Math.PI - NAVAL_FIRE.blindRad;
 }
 
@@ -49,7 +49,7 @@ const DEPTH = { overM: 70, pattern: 3, gapS: 6, portGapS: 3, sigmaM: 16, radiusM
 
 const muzzle = (u: Unit, k: number): V3 => {
   const s = specOf(u);
-  const big = u.def.id === 'battleship';
+  const big = u.def.arm === 'battleship';
   // (a battleship: three turrets of three guns; a destroyer: four of which one shell each is reckoned)
   const mount = big ? Math.floor(k / 3) : k;
   const along = (0.3 - (0.6 * mount) / (big ? 2 : Math.max(1, s.salvo - 1))) * s.lengthM;
@@ -156,7 +156,7 @@ export function shipGuns(world: World, u: Unit): void {
   const w = u.primary;
   if (!w || u.hp <= 0) return;
   if (hasTubes(u) && u.ship!.fish > 0) torpedoes(world, u);
-  if (u.def.id === 'destroyer') depthCharges(world, u);
+  if (u.def.arm === 'destroyer') depthCharges(world, u);
   if (isSubmarine(u)) { u.turret = u.heading; return; }
   u.cooldown1 = Math.max(0, u.cooldown1 - world.dt);
   let l = looks.get(u);

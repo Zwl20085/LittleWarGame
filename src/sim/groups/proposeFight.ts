@@ -73,7 +73,7 @@ const stand: Proposer = {
 
 /** An anti-tank gun on its way to another place has a tank in its sights: that is what it is for, and pushed past it by hand it is lost. */
 const meetsTank = (c: Ctx, t: Unit | null): boolean =>
-  c.u.def.id === 'at_gun' && c.task?.purpose === 'move' && !c.crossing && !c.u.mounted && (t ? armoured(t) : c.sn.tank !== null && holdsGun(c.world, c.u));
+  c.u.def.arm === 'at_gun' && c.task?.purpose === 'move' && !c.crossing && !c.u.mounted && (t ? armoured(t) : c.sn.tank !== null && holdsGun(c.world, c.u));
 
 /** Machine gun, anti-tank gun: it sets up for what it sees and stays on the gun. Whether it holds its fire is asked anew each time. */
 const crew: Proposer = {
@@ -98,12 +98,12 @@ const tankGun: Proposer = {
   by: 'fight.tankGun', kind: 'fight', live: true,
   propose: (c) => {
     const { world, u } = c;
-    if ((u.def.id !== 'at_gun' && !isTank(u)) || c.crossing || c.housed || u.fixed || c.task?.purpose === 'withdraw') return null;
+    if ((u.def.arm !== 'at_gun' && !isTank(u)) || c.crossing || c.housed || u.fixed || c.task?.purpose === 'withdraw') return null;
     // (THE ORDER FIRST: a tank on its way does not stop for a duel of its own, and nothing with an order of the player is held back from its ground)
     if ((c.passing && isTank(u)) || (!c.inside && groupOf(world, u)?.task?.byPlayer)) { if (c.act) c.act.gunFor = undefined; return null; }
     const had = c.act?.gunFor === undefined ? null : world.unitAlive(c.act.gunFor);
     // (nobody named it, but a tank has it under his gun on its march: it takes a place against him instead of driving on past him)
-    const t = had && keepsGunPlace(world, u, had) ? had : namedFor(world, u) ?? (u.def.id === 'at_gun' && c.passing ? c.sn.tank : null);
+    const t = had && keepsGunPlace(world, u, had) ? had : namedFor(world, u) ?? (u.def.arm === 'at_gun' && c.passing ? c.sn.tank : null);
     const to = t && gunStep(world, u, t);
     if (c.act) c.act.gunFor = to ? t!.id : undefined;
     if (!t || !to) return null;

@@ -53,7 +53,7 @@ export function bombAtSea(world: World, at: { x: number; y: number; z: number },
 /** The ships that fire at an aircraft of `owner` over (x, z), with what each does to it in a second. */
 export function shipsUnder(world: World, owner: number, at: V2, visit: (u: Unit, dps: number) => void): void {
   for (const u of world.ships) {
-    const row = AIR_SEA.aa[u.def.id];
+    const row = AIR_SEA.aa[u.def.arm];
     const d = dist(u.pos, at);
     if (u.hp > 0 && world.isHostile(owner, u.owner) && d <= row.rangeM) visit(u, row.dps * (1 - 0.5 * (d / row.rangeM)));
   }
@@ -63,7 +63,7 @@ export function shipsUnder(world: World, owner: number, at: V2, visit: (u: Unit,
 export function seaAaOver(world: World, f: number, at: V2): number {
   let n = 0;
   for (const u of world.ships) {
-    const row = AIR_SEA.aa[u.def.id];
+    const row = AIR_SEA.aa[u.def.arm];
     if (u.hp > 0 && world.isHostile(f, u.owner) && world.knows(f, u) && dist(u.pos, at) <= row.rangeM) n += row.dps / AIR.aa.aa_gun!.dps;
   }
   return n;

@@ -5,7 +5,7 @@ import { validateInfiltrationRules } from './infiltrationRules';
 import { artyDamageOf, artySplashOf, withShellDamage, withSplash } from './artySplash';
 import { moveScaleOf } from './moveScale';
 import { validateTransportRules } from './transportRules';
-import type { DefensiveRules, FireMode, GameData, Rules, UnitDef, UnitKind, WeaponDef, Facility, UnitRole } from './types';
+import { type DefensiveRules, type FireMode, type GameData, type Rules, UNIT_ARMS, type UnitDef, type UnitKind, type WeaponDef, type Facility, type UnitRole } from './types';
 
 const KINDS: readonly UnitKind[] = ['infantry', 'crew', 'vehicle'];
 const FACILITIES: readonly Facility[] = ['barracks', 'vehicle', 'support'];
@@ -77,6 +77,10 @@ function parseUnit(row: CsvRow): UnitDef {
     producible: row.producible === undefined || row.producible === '' ? true : bool(row, 'producible'),
     // 6.0 stage E: required column (no default: a new truck must say what it is).
     role: oneOf(row, 'role', ROLES),
+    arm: oneOf(row, 'arm', UNIT_ARMS),
+    heMul: num(row, 'he_mul'),
+    lineWeight: num(row, 'line_weight'),
+    towed: bool(row, 'towed'),
   };
   if (u.costP < 0 || u.costM < 0) throw new Error(`units line ${row.__line}: negative cost`);
   if (u.maxHp <= 0) throw new Error(`units line ${row.__line}: max_hp must be > 0`);
@@ -110,7 +114,7 @@ export function buildGameData(unitsCsv: string, weaponsCsv: string, rulesJson: s
     if (!units.has(id)) throw new Error(`rules.json: production weight for unknown unit "${id}"`);
   }
   if (!rules.command || !units.has(rules.command.commander_unit)) throw new Error('rules.json: command.commander_unit must name a unit in units.csv');
-  validateDefensive(rules.construction?.defensive, units, weapons);
+  validateDefensive(rules.construction?.defensive, weapons);
   validateLogistics(rules);
   validateInfiltrationRules(rules.infiltration);
   validateCapitalDefence(rules, units);
@@ -150,7 +154,7 @@ function validateLogistics(rules: Rules): void {
 }
 
 /** rules.json `construction.defensive`: unique ids, positive HP, known units and weapons. */
-function validateDefensive(d: DefensiveRules | undefined, units: Map<string, UnitDef>, weapons: Map<string, WeaponDef>): void {
+function validateDefensive(d: DefensiveRules | undefined, weapons: Map<string, WeaponDef>): void {
   if (!d || !Array.isArray(d.structures)) throw new Error('rules.json: construction.defensive.structures is required');
   const seen = new Set<string>();
   for (const s of d.structures) {
@@ -162,7 +166,7 @@ function validateDefensive(d: DefensiveRules | undefined, units: Map<string, Uni
     if (s.weapon !== null && !weapons.has(s.weapon)) throw new Error(`rules.json: ${s.id} references unknown weapon "${s.weapon}"`);
     if (s.fire_mul && !(s.fire_mul.damage > 0 && s.fire_mul.range > 0 && (s.fire_mul.accuracy ?? 1) > 0)) throw new Error(`rules.json: ${s.id} fire_mul needs damage, range (and accuracy) > 0`);
     if (s.absorb_share !== undefined && !(s.absorb_share >= 0 && s.absorb_share <= 1)) throw new Error(`rules.json: ${s.id} absorb_share must be in [0, 1]`);
-    for (const id of s.accepts) if (!units.has(id)) throw new Error(`rules.json: ${s.id} accepts unknown unit "${id}"`);
+    for (const id of s.accepts) if (!(UNIT_ARMS as readonly string[]).includes(id)) throw new Error(`rules.json: ${s.id} accepts unknown arm "${id}"`);
   }
   for (const id of STRUCTURE_IDS) if (!seen.has(id)) throw new Error(`rules.json: defensive structure "${id}" is missing`);
   const g = d.garrison;

@@ -202,11 +202,11 @@ export const MARCH = {
 
 /** Formation kind of a unit (table row). */
 export function formationKindOf(u: Unit): FormationKind {
-  const id = u.def.id;
-  if (id === 'supply_truck' || id === 'train') return 'truck';
+  const arm = u.def.arm;
+  if (arm === 'supply_truck' || arm === 'train') return 'truck';
   if (u.def.kind === 'vehicle') return 'tank';
-  if (id === 'recon' || id === 'commander') return 'light';
-  if (u.def.kind === 'crew' && id !== 'mg') return 'gun';
+  if (arm === 'recon' || arm === 'commander') return 'light';
+  if (u.def.kind === 'crew' && arm !== 'mg') return 'gun';
   return 'infantry';
 }
 

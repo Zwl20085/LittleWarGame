@@ -71,4 +71,4 @@ export const heldDown = (u: Unit): Output | null =>
 
 /** Interval multiplier of an MG that only has to keep its target down. */
 export const sustainMul = (u: Unit, t: Unit): number =>
-  BREAK_AB.on && SUSTAIN.units.includes(u.def.id) && t.moraleState === 'pinned' && t.suppression >= SUSTAIN.from ? SUSTAIN.interval : 1;
+  BREAK_AB.on && SUSTAIN.units.includes(u.def.arm) && t.moraleState === 'pinned' && t.suppression >= SUSTAIN.from ? SUSTAIN.interval : 1;

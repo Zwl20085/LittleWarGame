@@ -7,7 +7,6 @@ import { FORMATION } from './formationTable';
 import { waitPlace } from './gateRoom';
 import { goalBlocked } from './goalState';
 import { moveScale } from './moveScale';
-import { FORD_RULES } from './riverProfile';
 import { hostileMask } from './spatial';
 import { gated as storming } from './stormGate';
 import { Ground } from './terrain';
@@ -59,7 +58,7 @@ import { isSupplyTruck } from './formulas';
 export const ARBITER = {
   /** The queue's rows: the lower goes first. */
   priority: { player: 0, retreat: 1, party: 2, supply: 3, other: 4 },
-  /** Inside one party (the same mission): men on foot, towed pieces (FORD_RULES.towed), vehicles. */
+  /** Inside one party (the same mission): men on foot, towed pieces (units.csv `towed`), vehicles. */
   partyOrder: { foot: 0, towed: 1, vehicle: 2 },
   /** A party's vehicle waits while men of its mission are bound for the deck within this of its near end (m), for at most partyPhaseMaxS (s at scale 1). */
   partyPhaseM: 320,
@@ -238,7 +237,7 @@ export function rowOf(u: Unit): Row {
 function reqOf(world: World, u: Unit): Req {
   const row = rowOf(u);
   const veh = isVeh(u);
-  const sub = row !== 'party' ? 0 : veh ? ARBITER.partyOrder.vehicle : FORD_RULES.towed.includes(u.def.id) ? ARBITER.partyOrder.towed : ARBITER.partyOrder.foot;
+  const sub = row !== 'party' ? 0 : veh ? ARBITER.partyOrder.vehicle : u.def.towed ? ARBITER.partyOrder.towed : ARBITER.partyOrder.foot;
   const storm = storming(world, u);
   return { row: ARBITER.priority[row], sub, since: world.time, mission: row === 'party' ? missionOf(u) : -1, veh, storm, press: storm };
 }
