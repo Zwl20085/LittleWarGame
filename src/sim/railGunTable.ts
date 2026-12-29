@@ -1,8 +1,9 @@
 import type { UnitDef } from '../data/types';
+import type { Takes } from './targetWorth';
 import type { V2 } from './vec';
 
 /** The three railway guns, one row each (what they are and cost: units.csv, weapons.csv). `docs/RAIL_GUNS.md`. */
-export interface RailGunRow {
+export interface RailGunRow extends Takes {
   /** A side has no more of them than this; the HQ builds up to `auto`. */
   readonly most: number;
   readonly auto: number;
@@ -12,9 +13,7 @@ export interface RailGunRow {
   readonly enemyM: number;
   /** After so many shells from one place it moves on along the line (its place is known by then). */
   readonly volley: number;
-  /** What a shell is worth: this share of the price of whatever stands within fullM of the aim, falling to none at noneM; it is fired for minWorth. */
-  readonly lossShare: number;
-  readonly armourShare: number;
+  /** What a shell is worth: what it takes (targetWorth.ts) of whatever stands within fullM of the aim, falling to none at noneM; it is fired for minWorth. */
   readonly fullM: number;
   readonly noneM: number;
   readonly minWorth: number;
@@ -41,6 +40,8 @@ export const isRailGun = (u: { readonly def: UnitDef }): boolean => u.def.role =
 export const RAIL_GUN = {
   /** Places along the lines that are looked at (m apart), and how far from a station they keep. */
   stepM: 110,
+  /** What is known of his is summed up by squares of this size, for the choice of one (m). */
+  squareM: 150,
   stationM: 70,
   /** Two guns stand at least so far apart; a gun that moves on goes `awayM` if the railway is long enough, else `apartM` (m). */
   apartM: 140,

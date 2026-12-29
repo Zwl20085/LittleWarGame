@@ -6,6 +6,7 @@ import { trySpend } from './economy';
 import { enemyDistance } from './frontai';
 import { clearAhead, gainAt, marksOf, type Mark } from './groups/salvoPlan';
 import { indirectRow } from './indirectTable';
+import { bySquares, type Spot } from './targetWorth';
 import { freeM } from './purse';
 import { pathS, pointAlong, stationOwner } from './rail';
 import { isRailGun, RAIL_GUN, RAIL_GUN_IDS, RAIL_GUNS, railGunRow, type RailBook, type RailCan, type RailGunRow, type TrackPos } from './railGunTable';
@@ -198,22 +199,10 @@ function postsOf(world: World): readonly Post[] {
 
 /** `spare`: with so much to spare at either end (m). */
 const inRange = (u: Unit, from: V2, p: V2, spare = 0): boolean => { const d = dist(from, p); return d >= u.primary!.minRange * 1.02 + spare && d <= u.primary!.range * RAIL_GUN.reach - spare; };
-type Goal = Pick<Mark, 'pos' | 'v'>;
-const covers = (u: Unit, from: V2, ms: readonly Goal[], spare = 0): number => ms.reduce((n, m) => n + (inRange(u, from, m.pos, spare) ? m.v : 0), 0);
-
-/** What of his is known, by squares: for the choice of a place. */
-function squares(ms: readonly Goal[]): Goal[] {
-  const by = new Map<number, { x: number; z: number; v: number }>();
-  for (const { pos, v } of ms) {
-    const k = Math.floor(pos.x / 150) * 1000 + Math.floor(pos.z / 150);
-    const b = by.get(k) ?? { x: 0, z: 0, v: 0 };
-    by.set(k, { x: b.x + pos.x * v, z: b.z + pos.z * v, v: b.v + v });
-  }
-  return [...by.values()].map((b) => ({ pos: { x: b.x / b.v, z: b.z / b.v }, v: b.v })).sort((a, b) => b.v - a.v || a.pos.x - b.pos.x || a.pos.z - b.pos.z);
-}
+const covers = (u: Unit, from: V2, ms: readonly Spot[], spare = 0): number => ms.reduce((n, m) => n + (inRange(u, from, m.pos, spare) ? m.v : 0), 0);
 
 /** The best place to shell `ms` from that the gun can get to; `away`: so far from where it is, at least (m). Null: none. */
-function bestPost(world: World, u: Unit, r: Reach, ms: readonly Goal[], away = 0): { line: number; s: number; heading: number } | null {
+function bestPost(world: World, u: Unit, r: Reach, ms: readonly Spot[], away = 0): { line: number; s: number; heading: number } | null {
   const row = rowOf(u);
   const g = u.railGun!;
   const all = ms.reduce((n, m) => n + m.v, 0);
@@ -431,7 +420,7 @@ function thinkGun(world: World, f: Faction, u: Unit, marks: (u: Unit) => readonl
     return;
   }
   if (u.manual) return;
-  const ms = squares(marks(u));
+  const ms = bySquares(marks(u), RAIL_GUN.squareM);
   const hit = u.setup === 'set' && world.time - u.lastDamagedAt < 20;
   const near = enemyDistance(world, f.id, u.pos) < row.enemyM * 0.6;
   const known = u.setup === 'set' && g.fired >= row.volley;
