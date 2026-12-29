@@ -35,12 +35,17 @@ export const AIRFIELD = {
   townStands: 8,
   /** So many a side may build beside the capital's. */
   most: 3,
-  /** One aircraft on the runway every so many seconds; from the stand to the runway, or back, it takes so long. */
-  gapS: 3,
-  taxiS: 5,
-  /** It comes in at this share of its speed, behind others down to the second one, on a slope of so much. */
-  landSpeed: 0.85,
-  slowSpeed: 0.52,
+  /** One aircraft on the runway every so many seconds. */
+  gapS: 4.4,
+  /** It rolls at this speed (m/s), and gathers and loses it at this rate; back on its stand it swings its nose round in so many seconds. On a deck it takes so long to its place or from it. */
+  rollMps: 9,
+  rollAcc: 3.5,
+  swingS: 3.5,
+  deckS: 5,
+  /** Shares of its flying speed: when it touches down; on the average of its way in, and behind others down to the last one. It comes in on a slope of so much. */
+  touchSpeed: 0.55,
+  landSpeed: 0.79,
+  slowSpeed: 0.56,
   glide: 0.17,
   /** Under this share of its strength nobody takes off. It mends so much a second; all of a town's costs so many munitions. */
   craterShare: 0.5,

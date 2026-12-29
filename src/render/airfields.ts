@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { EconBuilding } from '../sim/types';
 import type { Terrain } from '../sim/terrain';
-import { fieldHalfW, isField, isHome, runwayWhole, standAt, standsOf } from '../sim/airfields';
+import { fieldHalfW, isField, isHome, runwayB, runwayWhole, standAt, standSide, standsOf } from '../sim/airfields';
 import { atStrip, STRIP } from '../sim/airstrip';
 import { GeoBuilder, trs } from './instancing';
 
@@ -44,7 +44,7 @@ function sheetTexture(home: boolean, look: Look): THREE.CanvasTexture {
   g.scale(PX, PX);
   g.translate(w / 2, h / 2);
   const rnd = dice(home ? 7 : 11);
-  const way = STRIP.runwayIn - halfW;
+  const way = home ? 0 : STRIP.runwayIn - halfW;
   const blob = (x: number, y: number, r: number, style: string): void => {
     const q = g.createRadialGradient(x, y, 0, x, y, r);
     q.addColorStop(0, style);
@@ -80,14 +80,24 @@ function sheetTexture(home: boolean, look: Look): THREE.CanvasTexture {
     for (const s of [-1.1, 1.1]) { g.beginPath(); g.moveTo(Math.max(-STRIP.halfL, x - l / 2), y + s); g.lineTo(Math.min(STRIP.halfL, x + l / 2), y + s + (rnd() - 0.5)); g.stroke(); }
   }
   // the way along the stands, and out to each of them
-  const rows = home ? 2 : 1;
-  for (let r = 0; r < rows; r++) {
-    const y = way + STRIP.rowM + r * STRIP.rowGapM;
+  for (const side of home ? [1, -1] : [1]) {
+    const y = way + side * STRIP.rowM;
+    const [end, r] = [STRIP.halfL - 14, STRIP.taxiM / 2];
+    for (const [width, style] of [[8, 'rgba(126,114,88,0.35)'], [5, 'rgba(120,108,84,0.6)']] as const) {
+      g.strokeStyle = style;
+      g.lineWidth = width;
+      g.beginPath();
+      g.moveTo(-end, way);
+      g.arc(-end, way + side * r, r, -side * Math.PI / 2, side * Math.PI / 2, side > 0);
+      g.lineTo(end, way + side * STRIP.taxiM);
+      g.arc(end, way + side * r, r, side * Math.PI / 2, -side * Math.PI / 2, side > 0);
+      g.stroke();
+    }
     for (let i = 0; i < STRIP.perRow; i++) {
       const x = (i - (STRIP.perRow - 1) / 2) * STRIP.standM;
       g.strokeStyle = 'rgba(126,114,88,0.55)';
       g.lineWidth = 3.4;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - (r ? STRIP.rowGapM : STRIP.rowM - rw)); g.stroke();
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x, way + side * STRIP.taxiM); g.stroke();
       blob(x, y, 8.5, 'rgba(122,110,86,0.95)');
       g.fillStyle = 'rgba(118,107,84,0.7)';
       g.beginPath(); g.arc(x, y, 6.6, 0, Math.PI * 2); g.fill();
@@ -177,11 +187,11 @@ export class AirfieldView {
     return { key, sheet, mat, huts };
   }
 
-  /** What stands along the outer side: the hut of the flight controllers, tents, drums, the wind sock; and low walls of sandbags behind the stands. */
+  /** What stands along the outer side, behind the stands: the hut of the flight controllers, tents, drums, the wind sock; and low walls of sandbags behind the stands. */
   private huts(b: EconBuilding): THREE.BufferGeometry {
     const g = new GeoBuilder();
     const strip = { x: b.pos.x, z: b.pos.z, heading: b.facing };
-    const out = fieldHalfW(b);
+    const out = runwayB(b) + STRIP.rowM + 9.5;
     const put = (geo: THREE.BufferGeometry, a: number, y: number, c: number, sx: number, sy: number, sz: number, col: THREE.Color, turn = 0): void => {
       const q = atStrip(strip, a, c);
       g.add(geo, trs(q.x, this.terrain.heightAt(q.x, q.z) + y, q.z, 0, -b.facing + turn, 0, sx, sy, sz), col);
@@ -205,7 +215,8 @@ export class AirfieldView {
     put(BOX, STRIP.halfL + 3.6, 5.6, -out + 2, 3, 0.75, 0.75, C.red);
     for (let i = 0; i < standsOf(b); i++) {
       const s = standAt(b, i);
-      const back = (d: number): { x: number; z: number } => ({ x: s.x - Math.sin(b.facing) * d, z: s.z + Math.cos(b.facing) * d });
+      const side = standSide(i);
+      const back = (d: number): { x: number; z: number } => ({ x: s.x - Math.sin(b.facing) * d * side, z: s.z + Math.cos(b.facing) * d * side });
       for (const k of [-1, 0, 1]) {
         const q = back(k ? 6.4 : 8.6);
         const x = q.x + Math.cos(b.facing) * k * 7.6;

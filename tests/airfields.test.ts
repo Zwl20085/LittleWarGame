@@ -132,6 +132,40 @@ describe('airfields', () => {
     }
   });
 
+  it('on the ground they roll round one way, gather and lose speed, turn in a curve, and pass clear of each other and of what stands there', () => {
+    const w = fresh().world;
+    const ps = [wing('attack'), wing('bomber'), wing('attack')].flatMap((g) => planesIn(w, g));
+    const b = fieldById(w, ps[0].base)!;
+    const to = { x: b.pos.x + Math.cos(b.facing) * 700, z: b.pos.z + Math.sin(b.facing) * 700 };
+    if (!w.terrain.inBounds(to.x, to.z)) { to.x = 2 * b.pos.x - to.x; to.z = 2 * b.pos.z - to.z; }
+    expect(cmd({ type: 'wingOrder', wingIds: w.wings.map((g) => g.id), order: 'go', pos: to })).toMatchObject({ ok: true });
+    // wings and body, each as a line on the ground
+    type L = readonly [number, number, number, number];
+    const lines = (p: Plane): L[] => { const [c, s] = [Math.cos(p.heading), Math.sin(p.heading)]; return [[p.x - s * 7, p.z + c * 7, p.x + s * 7, p.z - c * 7], [p.x + c * 5.5, p.z + s * 5.5, p.x - c * 5.5, p.z - s * 5.5]]; };
+    const side = (a: L, x: number, z: number): number => (a[2] - a[0]) * (z - a[1]) - (a[3] - a[1]) * (x - a[0]);
+    const cross = (a: L, c: L): boolean => side(a, c[0], c[1]) * side(a, c[2], c[3]) < 0 && side(c, a[0], a[1]) * side(c, a[2], a[3]) < 0;
+    const up = new Set<Plane>();
+    const was = new Map<Plane, { v: number; h: number }>();
+    const bad = new Set<string>();
+    run(400, () => {
+      const low = ps.filter((p) => onGround(p) && p.y < w.terrain.heightAt(p.x, p.z) + 1.5);
+      for (const [i, p] of low.entries()) {
+        const o = was.get(p);
+        const v = dist({ x: p.px, z: p.pz }, p) * w.tickHz;
+        const turn = o ? Math.abs(Math.atan2(Math.sin(p.heading - o.h), Math.cos(p.heading - o.h))) * w.tickHz : 0;
+        if (turn > 1.45) bad.add(`${p.state} turns ${turn.toFixed(1)} rad/s`);
+        if (o && Math.abs(v - o.v) > 1.2) bad.add(`${p.state} from ${o.v.toFixed(1)} to ${v.toFixed(1)} m/s at once`);
+        for (const q of low.slice(i + 1)) if (lines(p).some((x) => lines(q).some((y) => cross(x, y)))) bad.add(`${p.kind} ${p.state} through ${q.kind} ${q.state}`);
+      }
+      was.clear();
+      for (const p of low) was.set(p, { v: dist({ x: p.px, z: p.pz }, p) * w.tickHz, h: p.heading });
+      for (const p of ps) if (p.state === 'out') up.add(p);
+      return ps.every((p) => up.has(p) && (p.state === 'refit' || p.state === 'ready'));
+    });
+    expect(ps.every((p) => up.has(p) && (p.state === 'refit' || p.state === 'ready'))).toBe(true);
+    expect([...bad].join('\n')).toBe('');
+  });
+
   it('cratered, nobody takes off from it until it is mended; what stands there is hit', () => {
     const w = fresh().world;
     const b = forward();
