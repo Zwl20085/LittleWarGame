@@ -165,8 +165,8 @@ export class InkBuffer {
       g.setIndex(new THREE.BufferAttribute(this.idx, 1).setUsage(THREE.DynamicDrawUsage));
       this.bound = true;
     }
-    for (const [name, size] of ATTRS) markRange(g.getAttribute(name) as THREE.BufferAttribute, this.n * size);
-    markRange(g.index!, this.ni);
+    for (const [name, size] of ATTRS) sendFirst(g.getAttribute(name) as THREE.BufferAttribute, this.n * size);
+    sendFirst(g.index!, this.ni);
     g.setDrawRange(0, this.ni);
     if (mesh.geometry !== g) {
       mesh.geometry.dispose();
@@ -180,7 +180,7 @@ export class InkBuffer {
   }
 }
 
-function markRange(a: THREE.BufferAttribute, count: number): void {
+function sendFirst(a: THREE.BufferAttribute, count: number): void {
   a.clearUpdateRanges();
   if (count > 0) a.addUpdateRange(0, count);
   a.needsUpdate = true;

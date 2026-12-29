@@ -4,7 +4,7 @@ import { Clods } from '../src/render/ground/cover/clods';
 import { Hedgerows } from '../src/render/ground/cover/hedgerows';
 import type { CoverPoint } from '../src/render/ground/cover/coverPlace';
 import { craterDebris, type DebrisPoint, type DebrisSurface } from '../src/render/ground/cover/craterDebris';
-import { markRange, MAX_RANGES } from '../src/render/ground/cover/uploadRange';
+import { markRange, MAX_RANGES } from '../src/render/gl/uploadRange';
 
 const flat = (): number => 0;
 
