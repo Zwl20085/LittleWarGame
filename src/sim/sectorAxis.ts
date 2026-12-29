@@ -2,7 +2,6 @@ import { deckShare } from './crossingTable';
 import { countSector } from './sectorTable';
 import { unitValue } from './strength';
 import { capacityOf, feedWay } from './supplyLines';
-import { boldnessOf } from './hqOps';
 import { firstCrossing, type Crossing } from './terrainai';
 import { fordStretchAt, RIVER, wadesFords } from './riverProfile';
 import { MOTOR } from './movement';
@@ -14,7 +13,7 @@ import type { World } from './world';
 
 /**
  * 6.0 THE JUDGEMENT OF AN ATTACK'S GROUND (docs/V6_DESIGN.md section 3.1): what a way costs an attack, the crossing on it and
- * what that passes, the enemy known along an axis, the side's boldness. Pure figures for the force plan
+ * what that passes, the enemy known along an axis. Pure figures for the force plan
  * (groups/forcePlanInput.ts), which alone decides who attacks where. Tables: AXES, PINCER.
  */
 export const AXES = {
@@ -39,18 +38,8 @@ export const PINCER = {
 } as const;
 
 /** Armour and motorised infantry go to the arms first. */
-const mobile = (u: Unit): number => (u.def.kind === 'vehicle' ? 0 : u.def.id === 'motor_inf' ? 1 : 2);
+const mobile = (u: Unit): number => (u.def.kind === 'vehicle' ? 0 : u.def.arm === 'motor_inf' ? 1 : 2);
 
-
-/** The side's boldness now (hqOps.BOLD): its population present against the strongest enemy it is at war with. */
-export function boldTotal(world: World, f: Faction): number {
-  let e = 0;
-  for (const g of world.factions) if (g.alive && g.id !== f.id && world.isHostile(f.id, g.id)) e = Math.max(e, g.popPresent);
-  return e > 0 ? f.popPresent / e : 0; // (no enemy counted: no figure, the old values)
-}
-export function boldness(world: World, f: Faction): number {
-  return boldnessOf(boldTotal(world, f));
-}
 
 /** The crossing as the capacity table wants it: a ford is as many decks as its fordable stretch has (one every RIVER.fordLaneM: fordDecks.ts), a pontoon a share of a deck. */
 function priced(world: World, c: Crossing): { kind: Crossing['kind']; decks: number } {
@@ -129,7 +118,7 @@ export function routeContract(world: World, tail: V2, head: V2, force: readonly 
     }
     return m;
   };
-  const tow = (u: Unit): boolean => tows(u) && straight > (TOW.rows[u.def.id]?.limberTripM ?? Infinity) && way('tow', u, true) >= 0;
+  const tow = (u: Unit): boolean => tows(u) && straight > (TOW.rows[u.def.arm]?.limberTripM ?? Infinity) && way('tow', u, true) >= 0;
   const wayOf = (u: Unit): number => (tow(u) ? way('tow', u, true) : way(classOf(u), u, false));
   const speedOf = (u: Unit): number => (tow(u) ? MOTOR.speed * rideSpeedShare(u) : u.def.speed);
   let units = force.filter((u) => wayOf(u) >= 0);

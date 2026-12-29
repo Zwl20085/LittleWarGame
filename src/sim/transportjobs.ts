@@ -1,27 +1,28 @@
-import { freeForWorks } from './worksHold';
 import { refund, trySpend } from './economy';
 import { moveTo, stop } from './movement';
 import { freeM, freeP } from './purse';
-import { addLine, railRules, stationOwner } from './rail';
+import { addLine, addStation, pointAlong, railRules, railRoute, stationOwner } from './rail';
+import { planTrack, townStation, trackEndOk } from './railPlan';
+import { enemyDistance } from './frontai';
+import { legNow } from './groups/campaignGoal';
 import { armyScale } from './settlements';
-import { jobOf } from './structures';
 import { Ground } from './terrain';
 import { transportRules } from './transport';
-import type { TransportJob, TransportJobKind } from './transportstate';
+import { RAILHEAD, type RailStation, type TransportJob, type TransportJobKind } from './transportstate';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { workMul } from './upgradestats';
-import { onRepairDuty } from './bridgeRepair';
+import { clearDuty, dutyOf, workersOf, type Need } from './engineerDuty';
 
 /**
  * 3.0 engineer transport jobs (V30_SPEC §10): lay a road segment (cheap; ≤ road_job.max_len_m;
  * paints Ground.Road, bridges a short water gap — which is also how a lost crossing is rebuilt —
- * and refreshes navigation), rebuild a cut rail line, or extend the rail from a station to a town
- * (expensive, slow). Jobs are started by the player's / AI's HQ (`startRoadJob`, `startRailRepair`,
- * `startRailExtension`); the nearest free engineer is assigned and builds from a → b. The AI side
- * is deliberately small: `needRoadLinks` lists settlements cut off from the capital's road net,
- * and `transportSecond` repairs the faction's own cut lines and lays those links.
+ * and refreshes navigation), rebuild a cut rail line where it is torn up, or lay new track from a station to a town or
+ * to a place in the open (a railhead, from which the next track goes on; railPlan.ts says where it runs). Jobs are started
+ * by the player's / AI's HQ (`startRoadJob`, `startRailRepair`, `startRailExtension`); the nearest free engineers go and
+ * work along `pts`, more of them faster. The AI side (`thinkTransport`): its own cut lines, settlements cut off from the
+ * capital's road net, then towns without a station and a railhead behind the front it attacks on.
  */
 
 export type JobResult = { ok: true; job: TransportJob } | { ok: false; reason: string };
@@ -38,8 +39,6 @@ const ROAD_OVERLAP_M = 30;
 const THINK_S = 0.4;
 /** A job nobody has worked on for this long is dropped (s). */
 const STALE_S = 900;
-/** A worker unfit this long (manual order, routing, riding, beyond ASSIGN_RADIUS_M) is released and replaced (s). */
-const UNFIT_S = 60;
 /** Bridge deck width of an engineer road across a water gap (m). */
 export const BRIDGE_W = 9;
 
@@ -74,11 +73,13 @@ export function roadSegmentOk(world: World, a: V2, b: V2): { ok: true; gaps: [V2
 
 interface JobCost { readonly p: number; readonly m: number }
 
-function newJob(world: World, owner: number, kind: TransportJobKind, a: V2, b: V2, workSeconds: number, cost: JobCost, lineId = -1, fromStation = -1, toPlace = -1): TransportJob {
+function newJob(world: World, owner: number, kind: TransportJobKind, way: readonly V2[], workSeconds: number, cost: JobCost, lineId = -1, fromStation = -1, toPlace = -1, payM = 0): TransportJob {
   const st = world.transport!;
+  const cum = [0];
+  for (let k = 1; k < way.length; k++) cum.push(cum[k - 1] + dist(way[k - 1], way[k]));
   const job: TransportJob = {
-    id: st.nextId++, owner, kind, a: { ...a }, b: { ...b }, lineId, fromStation, toPlace, workSeconds, progress: 0, workedAt: world.time, worker: -1, startedAt: world.time,
-    costP: cost.p, costM: cost.m,
+    id: st.nextId++, owner, kind, pts: way.map((p) => ({ ...p })), cum, lineId, fromStation, toPlace, workSeconds, progress: 0, workedAt: world.time, worker: -1, startedAt: world.time,
+    costP: cost.p, costM: cost.m, payM,
   };
   st.jobs.push(job);
   return job;
@@ -97,12 +98,12 @@ export function startRoadJob(world: World, f: number, a: V2, b: V2): JobResult {
   if (!chk.ok) return chk;
   // An overlapping road job (an endpoint within ROAD_OVERLAP_M of one of its endpoints) is already in flight.
   const near = (p: V2, q: V2): boolean => dist(p, q) <= ROAD_OVERLAP_M;
-  if (world.transport.jobs.some((j) => j.kind === 'road' && [a, b].some((p) => near(p, j.a) || near(p, j.b)))) return { ok: false, reason: 'BUSY' };
+  if (world.transport.jobs.some((j) => j.kind === 'road' && [a, b].some((p) => near(p, j.pts[0]) || near(p, j.pts[j.pts.length - 1])))) return { ok: false, reason: 'BUSY' };
   const L = dist(a, b);
   const m = (r.cost_m_k_per_100m * armyScale(world) * L) / 100;
   if (!pay(world, f, 0, m)) return { ok: false, reason: 'NO_BUDGET' };
   world.note(f, 'log.roadJob', {}, 'info');
-  return { ok: true, job: newJob(world, f, 'road', a, b, (r.seconds_per_100m * L) / 100, { p: 0, m }) };
+  return { ok: true, job: newJob(world, f, 'road', [a, b], (r.seconds_per_100m * L) / 100, { p: 0, m }) };
 }
 
 /** Engineers rebuild a cut rail line the faction holds at both ends. */
@@ -119,53 +120,82 @@ export function startRailRepair(world: World, f: number, lineId: number): JobRes
   const cost = { p: r.repair.cost_p_k * k, m: r.repair.cost_m_k * k };
   if (!pay(world, f, cost.p, cost.m)) return { ok: false, reason: 'NO_BUDGET' };
   world.note(f, 'log.railJob', {}, 'info');
-  return { ok: true, job: newJob(world, f, 'rail', line.pts[0], line.pts[line.pts.length - 1], r.repair.work_seconds, cost, lineId) };
+  return { ok: true, job: newJob(world, f, 'rail', [pointAlong(line.pts, line.cum, line.cutS)], r.repair.work_seconds, cost, lineId) };
 }
 
-/** Engineers extend the rail from an own station to an own town or city (≤ extend.max_len_m). */
-export function startRailExtension(world: World, f: number, stationId: number, objIdx: number): JobResult {
+/** Engineers lay track from an own station to an own town or city (`to`: its objective index), or to a place in the open: a railhead. */
+export function startRailExtension(world: World, f: number, stationId: number, to: number | V2): JobResult {
   const r = railRules(world);
   const st = world.transport;
   const s = st?.stations[stationId];
-  const o = world.objectives[objIdx];
   if (!r || !st) return { ok: false, reason: 'DISABLED' };
-  if (!s || !o) return { ok: false, reason: 'NO_SUCH' };
-  if (o.kind !== 'town' && o.kind !== 'city') return { ok: false, reason: 'BAD_TARGET' };
-  if (stationOwner(world, s) !== f || o.owner !== f) return { ok: false, reason: 'NOT_HELD' };
-  if (st.stations.some((x) => x.placeIdx === objIdx)) return { ok: false, reason: 'HAS_STATION' };
-  // One extension per objective and per station at a time.
-  if (st.jobs.some((j) => j.kind === 'rail' && j.lineId < 0 && (j.toPlace === objIdx || j.fromStation === stationId))) return { ok: false, reason: 'BUSY' };
-  const d = dist(s.pos, o.pos);
-  const end = { x: o.pos.x + ((s.pos.x - o.pos.x) / (d || 1)) * Math.min(o.radius, d / 2), z: o.pos.z + ((s.pos.z - o.pos.z) / (d || 1)) * Math.min(o.radius, d / 2) };
-  const L = dist(s.pos, end);
-  if (L > r.extend.max_len_m) return { ok: false, reason: 'LENGTH' };
-  const m = (r.extend.cost_m_k_per_100m * armyScale(world) * L) / 100;
-  if (!pay(world, f, 0, m)) return { ok: false, reason: 'NO_BUDGET' };
+  if (!s) return { ok: false, reason: 'NO_SUCH' };
+  if (stationOwner(world, s) !== f) return { ok: false, reason: 'NOT_HELD' };
+  // One new track per goal and per station at a time.
+  if (st.jobs.some((j) => j.kind === 'rail' && j.lineId < 0 && j.fromStation === stationId)) return { ok: false, reason: 'BUSY' };
+  let end: V2 | null = null;
+  let place = RAILHEAD;
+  if (typeof to === 'number') {
+    const o = world.objectives[to];
+    if (!o) return { ok: false, reason: 'NO_SUCH' };
+    if (o.kind !== 'town' && o.kind !== 'city') return { ok: false, reason: 'BAD_TARGET' };
+    if (o.owner !== f) return { ok: false, reason: 'NOT_HELD' };
+    if (st.stations.some((x) => x.placeIdx === to)) return { ok: false, reason: 'HAS_STATION' };
+    if (st.jobs.some((j) => j.kind === 'rail' && j.lineId < 0 && j.toPlace === to)) return { ok: false, reason: 'BUSY' };
+    if (dist(s.pos, o.pos) - o.radius > r.extend.max_len_m) return { ok: false, reason: 'LENGTH' };
+    end = townStation(world, to, s.pos);
+    place = to;
+  } else {
+    if (!world.terrain.inBounds(to.x, to.z)) return { ok: false, reason: 'OUT_OF_BOUNDS' };
+    if (enemyDistance(world, f, to) <= 0) return { ok: false, reason: 'ENEMY_GROUND' };
+    if (st.stations.some((x) => dist(x.pos, to) < STATION_APART_M)) return { ok: false, reason: 'HAS_STATION' };
+    if (trackEndOk(world, to)) end = to;
+  }
+  if (!end) return { ok: false, reason: 'SLOPE' };
+  const price = (len: number): number => (r.extend.cost_m_k_per_100m * armyScale(world) * len) / 100;
+  // (it is no shorter than the straight way: without the stock for that nobody looks for it)
+  if (freeM(world.factions[f]) < price(dist(s.pos, end)) * RAIL_BEGIN) return { ok: false, reason: 'NO_BUDGET' };
+  const way = planTrack(world, s.pos, end, r.extend.max_len_m);
+  if (!way.ok) return { ok: false, reason: way.reason };
+  const m = price(way.len);
+  if (freeM(world.factions[f]) < m * RAIL_BEGIN) return { ok: false, reason: 'NO_BUDGET' };
   world.note(f, 'log.railJob', {}, 'info');
-  return { ok: true, job: newJob(world, f, 'rail', s.pos, end, (r.extend.seconds_per_100m * L) / 100, { p: 0, m }, -1, stationId, objIdx) };
+  return { ok: true, job: newJob(world, f, 'rail', way.pts, (r.extend.seconds_per_100m * way.len) / 100, { p: 0, m: 0 }, -1, stationId, place, m) };
 }
+
+/** New track is begun with this share of its price in stock; it is paid for as it is laid. */
+const RAIL_BEGIN = 0.1;
+/** Two stations stand at least so far apart (m). */
+const STATION_APART_M = 250;
 
 // ------------------------------------------------------------------ engineers
 
-/** Work point of a job: its build front, advancing from a to b. */
-export const jobFront = (j: TransportJob): V2 => ({ x: j.a.x + (j.b.x - j.a.x) * j.progress, z: j.a.z + (j.b.z - j.a.z) * j.progress });
+/** Work point of a job: its build front, advancing along its way. */
+export const jobFront = (j: TransportJob): V2 => pointAlong(j.pts, j.cum, j.progress * j.cum[j.cum.length - 1]);
 
 /**
- * Engineer hook (behavior.thinkEngineer): an engineer assigned to a transport job walks to its
+ * Engineer hook (engineerJobs.engineerDuty): an engineer assigned to a transport job walks to its
  * build front and works (only while not suppressed). True while busy.
  */
 export function transportDuty(world: World, u: Unit): boolean {
-  const st = world.transport;
-  if (!st || u.def.id !== 'engineer' || u.manual || u.routing) return false;
-  const job = st.jobs.find((j) => j.worker === u.id);
-  if (!job) return false;
+  const d = dutyOf(u);
+  if (d?.kind !== 'road' && d?.kind !== 'rail') return false;
+  const job = world.transport?.jobs.find((j) => j.id === d.target);
+  if (!job) {
+    clearDuty(u);
+    return false;
+  }
   const at = jobFront(job);
   if (dist(u.pos, at) > WORK_RADIUS_M) moveTo(world, u, at);
   else {
     stop(u);
     if (u.moraleState === 'normal') {
-      job.progress = Math.min(1, job.progress + (THINK_S * workMul(u)) / Math.max(1, job.workSeconds));
-      job.workedAt = world.time;
+      const step = Math.min(1 - job.progress, (THINK_S * workMul(u)) / Math.max(1, job.workSeconds));
+      // (no stock for the next metres: they wait for it)
+      if (!job.payM || pay(world, job.owner, 0, job.payM * step)) {
+        job.progress = Math.min(1, job.progress + step);
+        job.workedAt = world.time;
+      }
       if (job.progress >= 1) completeJob(world, job);
     }
   }
@@ -179,12 +209,13 @@ export function completeJob(world: World, job: TransportJob): void {
   const i = st.jobs.indexOf(job);
   if (i >= 0) st.jobs.splice(i, 1);
   if (job.kind === 'road') {
-    const chk = roadSegmentOk(world, job.a, job.b);
-    paintRoad(world, job.a, job.b, roadHalfWidth(world));
+    const [a, b] = job.pts;
+    const chk = roadSegmentOk(world, a, b);
+    paintRoad(world, a, b, roadHalfWidth(world));
     if (chk.ok) for (const [p, q] of chk.gaps) world.terrain.addBridge(p, q, BRIDGE_W);
-    world.onTerrainChanged?.(job.a, job.b);
-    st.roads.addSegment(job.a, job.b);
-    st.builtRoads.push({ a: { ...job.a }, b: { ...job.b }, gaps: chk.ok ? chk.gaps : [] });
+    world.onTerrainChanged?.(a, b);
+    st.roads.addSegment(a, b);
+    st.builtRoads.push({ a: { ...a }, b: { ...b }, gaps: chk.ok ? chk.gaps : [] });
     st.version++;
     world.note(job.owner, 'log.roadBuilt', {}, 'info');
     return;
@@ -194,9 +225,8 @@ export function completeJob(world: World, job: TransportJob): void {
     line.cut = false;
     st.version++;
   } else {
-    const id = st.stations.length;
-    st.stations.push({ id, pos: { ...job.b }, placeIdx: job.toPlace, lines: [] });
-    addLine(st, job.fromStation, id, [job.a, job.b], true);
+    const s = addStation(st, job.pts[job.pts.length - 1], job.toPlace, job.owner);
+    addLine(st, job.fromStation, s.id, job.pts, true);
   }
   world.note(job.owner, 'log.railBuilt', {}, 'info');
 }
@@ -234,61 +264,21 @@ export function paintRoad(world: World, a: V2, b: V2, w: number): void {
   if (surface) t.surfaceRev++;
 }
 
-/** True while `u` is the worker of an open transport job (fortplans.freeHand leaves it alone). */
-export function onTransportJob(world: World, u: Unit): boolean {
-  const st = world.transport;
-  if (!st) return false;
-  for (const j of st.jobs) if (j.worker === u.id) return true;
-  return false;
+/** Engineers wanted: one on a road, several on a railway (they work side by side, each adds his pace). */
+const CREW: Readonly<Record<TransportJobKind, number>> = { road: 1, rail: 4 };
+/** (A torn line is mended before a new one is laid: its crew is taken from there. Nobody is sent to lay rails on ground the enemy holds: they wait until it is taken back.) */
+export function transportNeeds(world: World): Need[] {
+  const jobs = (world.transport?.jobs ?? []).filter((j) => j.kind !== 'rail' || enemyDistance(world, j.owner, jobFront(j)) > 0);
+  const torn = (f: number): boolean => jobs.some((j) => j.owner === f && mends(j));
+  return [...jobs.filter(mends), ...jobs.filter((j) => !mends(j))]
+    .map((j) => ({ kind: j.kind, owner: j.owner, targets: [{ id: j.id, pos: jobFront(j) }], want: laysTrack(j) && torn(j.owner) ? 1 : CREW[j.kind], reachM: ASSIGN_RADIUS_M }));
 }
+const mends = (j: TransportJob): boolean => j.kind === 'rail' && j.lineId >= 0;
+const laysTrack = (j: TransportJob): boolean => j.kind === 'rail' && j.lineId < 0;
 
-/** A worker that can carry on: alive, not manual / routing / riding, within ASSIGN_RADIUS_M of the front. */
-function workerFit(world: World, job: TransportJob): boolean {
-  const u = world.units.get(job.worker);
-  return !!u && u.hp > 0 && !u.manual && !u.routing && !u.rail && dist(u.pos, jobFront(job)) <= ASSIGN_RADIUS_M;
-}
-
-/**
- * Release workers that died (at once) or stayed unfit for UNFIT_S (review MEDIUM 7: a worker on a
- * manual order or routing used to hold the job until it went stale), so assignWorkers replaces them.
- */
-function releaseUnfit(world: World): void {
-  for (const job of world.transport!.jobs) {
-    if (job.worker >= 0 && !world.unitAlive(job.worker)) job.worker = -1;
-    if (job.worker < 0 || workerFit(world, job)) {
-      job.unfitSince = undefined;
-      continue;
-    }
-    if (job.unfitSince === undefined) job.unfitSince = world.time;
-    else if (world.time - job.unfitSince > UNFIT_S) {
-      job.worker = -1;
-      job.unfitSince = undefined;
-      world.note(job.owner, 'log.transportWorkerLost', {}, 'info');
-    }
-  }
-}
-
-/** Give each open job without a worker the nearest free engineer of its owner (none with a works / zone job). */
-function assignWorkers(world: World): void {
-  const st = world.transport!;
-  const busy = new Set(st.jobs.map((j) => j.worker));
-  for (const job of st.jobs) {
-    if (job.worker >= 0) continue;
-    const at = jobFront(job);
-    let best: Unit | null = null;
-    let bd = ASSIGN_RADIUS_M;
-    for (const u of world.aliveUnits) {
-      if (u.owner !== job.owner || u.hp <= 0 || u.def.id !== 'engineer' || u.manual || u.routing || busy.has(u.id) || u.rail || onRepairDuty(world, u)) continue;
-      // Review HIGH 1: one owner per engineer — a builder on a works / zone job stays there.
-      if (jobOf(u) !== null || !freeForWorks(u)) continue;
-      const d = dist(u.pos, at);
-      if (d < bd) { bd = d; best = u; }
-    }
-    if (best) {
-      job.worker = best.id;
-      busy.add(best.id);
-    }
-  }
+/** After the deal: who is on each job, for the snapshot and the panel. */
+export function noteJobWorkers(world: World): void {
+  for (const j of world.transport?.jobs ?? []) j.worker = workersOf(world, j.owner, j.kind, j.id)[0]?.id ?? -1;
 }
 
 // ------------------------------------------------------------------ AI helper
@@ -301,11 +291,10 @@ export interface RoadLinkWant {
 }
 
 /**
- * Own towns / cities (and any `extra` sites, e.g. WP-F economic zones) with no road within 150 m
- * that joins the capital's road net, each with the nearest point of that net within
+ * Own towns / cities with no road within 150 m that joins the capital's road net, each with the nearest point of that net within
  * `ai.link_max_m`. The lead wires this into the HQ think; `transportSecond` uses it for the AI.
  */
-export function needRoadLinks(world: World, f: number, extra: readonly V2[] = []): RoadLinkWant[] {
+export function needRoadLinks(world: World, f: number): RoadLinkWant[] {
   const st = world.transport;
   const t = transportRules(world.data.rules);
   if (!st || !t) return [];
@@ -321,7 +310,6 @@ export function needRoadLinks(world: World, f: number, extra: readonly V2[] = []
   };
   const sites: { objIdx: number; pos: V2 }[] = [];
   world.objectives.forEach((o, i) => { if (o.owner === f && (o.kind === 'town' || o.kind === 'city')) sites.push({ objIdx: i, pos: o.pos }); });
-  for (const p of extra) sites.push({ objIdx: -1, pos: p });
   const out: RoadLinkWant[] = [];
   for (const s of sites) {
     if (linked(s.pos)) continue;
@@ -339,24 +327,71 @@ export function needRoadLinks(world: World, f: number, extra: readonly V2[] = []
 
 const nextThink = new WeakMap<World, number[]>();
 
+/** A new track worth laying: from a station the side can use to a town (`objIdx`) or to a place in the open. */
+export interface TrackWant { readonly from: RailStation; readonly objIdx: number; readonly to: V2 }
+
+/** How the side extends its railways by itself. */
+export const RAIL_AI = {
+  /** Towns nearer to the enemy's ground than this get no station; a railhead stands so far behind the front (m). */
+  townEnemyM: 350, headEnemyM: 550,
+  /** A railhead is worth it when it comes so much nearer to where the side attacks than its last station (m); one a side builds at most `heads`. */
+  gainM: 450, heads: 5,
+} as const;
+
+/** What the side would lay next, best first: its own towns without a station, near ones first; then a railhead toward the leg of its goal (else toward the nearest place that is not its own). */
+export function needTracks(world: World, f: Faction): TrackWant[] {
+  const st = world.transport;
+  const r = railRules(world);
+  if (!st || !r) return [];
+  const cap = st.stations.find((s) => s.placeIdx === -1 - f.cityIdx);
+  // (the net the capital stands on: a track beyond a cut serves nobody)
+  const usable = cap ? st.stations.filter((s) => s === cap || (stationOwner(world, s) === f.id && railRoute(world, f.id, cap.id, s.id) !== null)) : [];
+  if (usable.length === 0) return [];
+  const nearest = (p: V2): RailStation => usable.reduce((b, s) => (dist(s.pos, p) < dist(b.pos, p) ? s : b));
+  const towns: TrackWant[] = [];
+  world.objectives.forEach((o, i) => {
+    if (o.owner !== f.id || (o.kind !== 'town' && o.kind !== 'city') || st.stations.some((s) => s.placeIdx === i) || enemyDistance(world, f.id, o.pos) < RAIL_AI.townEnemyM) return;
+    const from = nearest(o.pos);
+    if (dist(from.pos, o.pos) - o.radius <= r.extend.max_len_m) towns.push({ from, objIdx: i, to: o.pos });
+  });
+  towns.sort((a, b) => dist(a.from.pos, a.to) - dist(b.from.pos, b.to));
+  if (st.stations.filter((s) => s.placeIdx === RAILHEAD && stationOwner(world, s) === f.id).length >= RAIL_AI.heads) return towns;
+  let aim = legNow(f.forcePlan?.goal)?.to ?? null;
+  if (!aim) {
+    let bd = Infinity;
+    for (const o of world.objectives) {
+      const d = o.owner !== f.id && o.owner >= 0 && world.isHostile(f.id, o.owner) ? dist(nearest(o.pos).pos, o.pos) : Infinity;
+      if (d < bd) { bd = d; aim = o.pos; }
+    }
+  }
+  if (!aim) return towns;
+  const from = nearest(aim);
+  const d = dist(from.pos, aim);
+  // (as far that way as the ground behind the front allows; it is looked for on both sides of the straight way)
+  const at = Math.atan2(aim.z - from.pos.z, aim.x - from.pos.x);
+  for (let far = Math.min(d, r.extend.max_len_m * 0.8); far >= RAIL_AI.gainM; far -= 100) for (const turn of [0, 0.2, -0.2, 0.4, -0.4]) {
+    const p = { x: from.pos.x + Math.cos(at + turn) * far, z: from.pos.z + Math.sin(at + turn) * far };
+    if (d - dist(p, aim) >= RAIL_AI.gainM && trackEndOk(world, p) && enemyDistance(world, f.id, p) >= RAIL_AI.headEnemyM) return [...towns, { from, objIdx: -1, to: p }];
+  }
+  return towns;
+}
+
 /** An engineer of `f` that could take a job now (alive, not on a manual order, not riding, not already on a job). */
 export function freeEngineer(world: World, f: number): boolean {
   const st = world.transport;
   if (!st) return false;
-  const busy = new Set(st.jobs.map((j) => j.worker));
   for (const u of world.aliveUnits) {
-    if (u.owner === f && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && !busy.has(u.id) && jobOf(u) === null) return true;
+    if (u.owner === f && u.hp > 0 && u.def.arm === 'engineer' && !u.manual && !u.rail && dutyOf(u) === null) return true;
   }
   return false;
 }
 
 /**
- * HQ think (command.thinkHighCommand, every HQ think) for an AI faction: every `ai.think_seconds`,
+ * HQ think: every `ai.think_seconds`,
  * with no open job, an engineer free and a reserve in the stock, repair one of its own cut lines,
- * else lay one missing road link (settlements and `extraSites` cut off from the capital's net).
- * `extraSites` is the seam for WP-F economic zones (pass the zone positions once `econZones` lands).
+ * else lay one missing road link (a settlement cut off from the capital's net), else new track (`needTracks`).
  */
-export function thinkTransport(world: World, f: Faction, extraSites: readonly V2[] = []): void {
+export function thinkTransport(world: World, f: Faction): void {
   const st = world.transport;
   const t = transportRules(world.data.rules);
   const ai = t?.ai;
@@ -366,15 +401,17 @@ export function thinkTransport(world: World, f: Faction, extraSites: readonly V2
   nextThink.set(world, due);
   if (world.time < due[f.id]) return;
   due[f.id] = world.time + ai.think_seconds;
-  f.autoEngReason = engineeringThink(world, f, extraSites);
+  f.autoEngReason = engineeringThink(world, f);
 }
 
 /** One engineering think: starts at most one job; returns the reason key (`eng.why.*`) shown in the Engineering popover. */
-function engineeringThink(world: World, f: Faction, extraSites: readonly V2[]): string {
+function engineeringThink(world: World, f: Faction): string {
   const st = world.transport;
   if (!st) return 'eng.why.none';
-  if (st.jobs.some((j) => j.owner === f.id)) return 'eng.why.busy';
-  if (!freeEngineer(world, f.id)) return 'eng.why.noEngineer';
+  const open = st.jobs.filter((j) => j.owner === f.id);
+  if (open.some(mends)) return 'eng.why.busy';
+  // (those who lay new track can be called to a torn line)
+  if (!open.some(laysTrack) && !freeEngineer(world, f.id)) return 'eng.why.noEngineer';
   const cut = st.lines.find((l) => l.cut && stationOwner(world, st.stations[l.a]) === f.id && stationOwner(world, st.stations[l.b]) === f.id);
   if (cut && railRules(world) && startRailRepair(world, f.id, cut.id).ok) return 'eng.why.rail';
   const road = roadRules(world);
@@ -383,7 +420,8 @@ function engineeringThink(world: World, f: Faction, extraSites: readonly V2[]): 
   // Review MEDIUM 6: try the candidates in order, skipping sites whose road failed recently
   // (slope, water, overlap…), so one unbuildable link no longer blocks every other one.
   const failed = linkFailures(world);
-  for (const want of needRoadLinks(world, f.id, extraSites)) {
+  if (open.length > 0) return 'eng.why.busy';
+  for (const want of needRoadLinks(world, f.id)) {
     const key = `${f.id}:${Math.round(want.to.x)}:${Math.round(want.to.z)}`;
     if (world.time < (failed.get(key) ?? -Infinity)) continue;
     // Keep a reserve: the road is paid from what is left after a few of its own cost.
@@ -391,6 +429,15 @@ function engineeringThink(world: World, f: Faction, extraSites: readonly V2[]): 
     if (freeM(f) < cost * ROAD_RESERVE) { short = true; continue; }
     const res = startRoadJob(world, f.id, want.from, want.to);
     if (res.ok) return 'eng.why.road';
+    failed.set(key, world.time + LINK_RETRY_S);
+  }
+  const rail = railRules(world);
+  if (rail) for (const want of needTracks(world, f)) {
+    const key = `rail:${f.id}:${want.from.id}:${want.objIdx >= 0 ? want.objIdx : `${Math.round(want.to.x / 100)}:${Math.round(want.to.z / 100)}`}`;
+    if (world.time < (failed.get(key) ?? -Infinity)) continue;
+    const res = startRailExtension(world, f.id, want.from.id, want.objIdx >= 0 ? want.objIdx : want.to);
+    if (res.ok) return 'eng.why.track';
+    if (res.reason === 'NO_BUDGET') { short = true; break; }
     failed.set(key, world.time + LINK_RETRY_S);
   }
   return short ? 'eng.why.funds' : 'eng.why.linked';
@@ -405,27 +452,23 @@ function linkFailures(world: World): Map<string, number> {
   return m;
 }
 
-/** Road work is only ordered when the stock holds this many times its cost. */
+/** Work is only ordered when the stock holds this many times its cost. */
 const ROAD_RESERVE = 3;
 
-/** Once per game second (sim.ts): assign engineers and drop stale jobs. The AI side is `thinkTransport`. */
+/** Once per game second (sim.ts): drop stale jobs. The AI side is `thinkTransport`. */
 export function transportSecond(world: World): void {
   const st = world.transport;
   if (!st || !transportRules(world.data.rules)) return;
   for (let i = st.jobs.length - 1; i >= 0; i--) {
     const j = st.jobs[i];
     const owner = world.factions[j.owner];
-    if (owner?.alive && world.time - j.workedAt <= STALE_S) continue;
+    // (new track ends with the station it leaves from, or the town it is for)
+    const lost = laysTrack(j) && (stationOwner(world, st.stations[j.fromStation]) !== j.owner || (j.toPlace >= 0 && world.objectives[j.toPlace].owner !== j.owner));
+    if (owner?.alive && !lost && world.time - j.workedAt <= STALE_S) continue;
     st.jobs.splice(i, 1);
     if (!owner?.alive) continue;
     // Review MEDIUM 7: say so, and give the stock back when not a metre was built.
     if (j.progress <= 0) refund(owner, j.costP ?? 0, j.costM ?? 0, world.data.rules);
     world.note(j.owner, 'log.transportJobDropped', {}, 'warn');
   }
-  if (st.jobs.length === 0) return;
-  releaseUnfit(world);
-  assignWorkers(world);
 }
-
-/** Open transport jobs of a faction (lab / HUD). */
-export const openJobs = (world: World, f: number): number => world.transport?.jobs.filter((j) => j.owner === f).length ?? 0;

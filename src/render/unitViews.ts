@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { isRailGun, RAIL_GUNS } from '../sim/railGunTable';
+import { RAIL_TOP_M } from './trains/trackGeometry';
+import { drawRailGun, railGunParts, type TrackUnder } from './units/railGunView';
 import { aliveMembers } from '../sim/formulas';
 import { Ground } from '../sim/terrain';
 import type { Unit } from '../sim/types';
@@ -19,17 +22,17 @@ import { StampGate } from './units/stampGate';
 import { smoothSpeed } from './units/squadView';
 import { markMutable, type UnitView } from './units/unitView';
 import { interpolateFacing } from './units/facing';
-import { newBayCache } from './units/trenchView';
 import { drawHardware } from './units/gunView';
 import { drawSquad } from './units/squadView';
 import { carrierView, drawDesant } from './units/desantView';
 import { staffVariant } from './units/staffView';
 import { CORPSE_LIFT, type CorpseInit, type ViewHost } from './units/viewHost';
-import { CONVOY_LEAD, dismountLayout, restOnGround, stepConvoy, stepTow, TOW_LEAD } from './units/convoy';
+import { CONVOY_LEAD, dismountLayout, restOnGround, rideBackM, stepConvoy, stepRide, stepTow, TOW_LEAD } from './units/convoy';
 import { TOW } from '../sim/tow';
 import { gunElevation } from './units/kits';
 import type { CorpseGround } from './units/corpseVariety';
 import { SC, SOL_STRIDE, SS, SX, SZ, Trail } from './soldierMotion';
+import type { ShipViews } from './ships/shipViews';
 
 export type { UnitView } from './units/unitView';
 
@@ -175,6 +178,9 @@ export class UnitViews implements ViewHost {
     return b.mesh;
   }
 
+  /** The drawn track (set by the renderer once the railways are up): railway guns run on it. */
+  trackUnder: TrackUnder | null = null;
+
   /** Bound once (upgrade visuals take a batch getter; no closure per unit per frame). */
   readonly batchOf = (key: string): InstanceBatch => this.batch(key);
 
@@ -209,13 +215,13 @@ export class UnitViews implements ViewHost {
       id: u.id, unitType: u.def.id, spec, color: this.factionColor(u.owner),
       members: u.def.kind === 'vehicle' ? 0 : u.def.memberCount,
       x: u.pos.x, y: u.y, z: u.pos.z, heading: u.heading, hFrom: u.heading, turretYaw: u.turret, tFrom: u.turret, tick: -1,
-      turretRel: 0, pitch: 0, roll: 0, tilted: false, recoil: 0, visible: true, onScreen: true, seen: 0,
+      turretRel: 0, pitch: 0, roll: 0, tilted: false, recoil: 0, raise: u.setup === 'set' ? 1 : 0, raising: false, visible: true, onScreen: true, seen: 0,
       offs: new Float32Array(n * 2), laidOut: false,
       goal: new Float32Array(n * 2), sol: new Float32Array(n * SOL_STRIDE), order: new Uint8Array(n),
       trail: spec.body || spec.turret ? null : new Trail(), drawn: false, still: u.moving ? 0 : STILL_AT_FIRST_SIGHT, spd: 0,
-      pattern: '', patternN: -1, patternFace: 0, settled: false,
+      pattern: '', patternN: -1, patternMen: 0, patternFace: 0, settled: false, lay: null, ride: 0,
       cache: new Float32Array(Math.max(1, u.def.memberCount) * 16), cacheGround: new Float32Array(Math.max(1, u.def.memberCount)), cacheKneel: new Uint8Array(Math.max(1, u.def.memberCount)),
-      cacheN: -1, cacheSit: '', cacheX: 0, cacheZ: 0, cacheFace: 0, cacheSpread: 1, bay: newBayCache(), stamp: null, keptOk: false, groundAt: new Float64Array(n * 3).fill(NaN), groundCache: new Float64Array(12).fill(NaN), facingAlpha: NaN, facingH: NaN, facingT: NaN, spreadDt: 0, spreadHeading: 0, stampView: -1, blobSlots: null, mounted: false, convoy: null,
+      cacheN: -1, cacheSit: '', cacheX: 0, cacheZ: 0, cacheFace: 0, cacheSpread: 1, stamp: null, keptOk: false, groundAt: new Float64Array(n * 3).fill(NaN), groundCache: new Float64Array(12).fill(NaN), facingAlpha: NaN, facingH: NaN, facingT: NaN, spreadDt: 0, spreadHeading: 0, stampView: -1, blobSlots: null, mounted: false, convoy: null,
     };
     markMutable(v);
     this.views.set(u.id, v);
@@ -304,7 +310,7 @@ export class UnitViews implements ViewHost {
   /** Mounted motorized infantry: two troop trucks in column (layout in units/convoy.ts). */
   private drawConvoy(v: UnitView, u: Unit, dt: number, draw: boolean): void {
     v.members = Math.min(v.members, aliveMembers(u.def, u.hp, u.def.maxHp));
-    const [lx, lz] = stepConvoy(v, _lead);
+    const [lx, lz] = stepConvoy(v, _lead, rideBackM(v.ride));
     const c = v.convoy!;
     if (!draw) return;
     if (this.art?.tankFor(TROOP_TRUCK)) {
@@ -449,7 +455,15 @@ export class UnitViews implements ViewHost {
     const life = spec.vehicle ? 75 : 40;
     const pos = new THREE.Vector3(v.x, v.y, v.z);
     if (spec.body) this.addCorpse({ key: spec.body, m: body, color: v.color, wreck: true, maxLife: life, smoke: spec.vehicle, pos });
-    if (spec.turret) {
+    if (RAIL_GUNS[v.unitType]) {
+      // (its barrel sinks)
+      const mount = new THREE.Matrix4();
+      const barrel = new THREE.Matrix4();
+      body.elements[13] += RAIL_TOP_M;
+      railGunParts(v, body, 0.25, mount, barrel);
+      this.addCorpse({ key: `railMount:${v.unitType}`, m: mount, color: v.color, wreck: true, maxLife: life, smoke: false, pos });
+      this.addCorpse({ key: `railBarrel:${v.unitType}`, m: barrel, color: v.color, wreck: true, maxLife: life, smoke: false, pos });
+    } else if (spec.turret) {
       const t = this.turretMatrix(v, body, new THREE.Matrix4(), spec.vehicle ? (Math.random() - 0.5) * 1.2 : 0);
       this.addCorpse({ key: spec.turret, m: t, color: v.color, wreck: true, maxLife: life, smoke: false, pos });
     }
@@ -497,8 +511,6 @@ export class UnitViews implements ViewHost {
     t = markEnd('begin', t);
     for (const u of w.aliveUnits) {
       if (u.hp <= 0) continue;
-      // 5.2: the crew of a weapon built into a trench line is inside its model (beltModels.ts).
-      if (u.fixed && u.fortId !== null && w.fortById(u.fortId)?.bayId !== undefined) continue;
       if (MARKS_ON) {
         sampleUnit(u.id);
         t = markStart();
@@ -506,8 +518,8 @@ export class UnitViews implements ViewHost {
       let v = this.views.get(u.id);
       if (!v) v = this.create(u);
       v.seen = frame;
-      // 3.0: units aboard a train are hidden (the train is drawn by railField.ts).
-      v.visible = !(fogOn && !w.shown(playerId, u)) && u.rail?.stage !== 'aboard';
+      // 3.0: units aboard a train are hidden (the train is drawn by railField.ts), those in landing craft too (ships/shipViews.ts).
+      v.visible = !(fogOn && !w.shown(playerId, u)) && u.rail?.stage !== 'aboard' && u.rail?.stage !== 'craft';
       v.x = u.prev.x + (u.pos.x - u.prev.x) * alpha;
       v.z = u.prev.z + (u.pos.z - u.prev.z) * alpha;
       interpolateFacing(v, u, alpha, dt, w.tick);
@@ -562,23 +574,30 @@ export class UnitViews implements ViewHost {
         if (draw && this.showBlobs && v.spec.foot[0] > 0) this.hullBlobOf(v);
       } else v.tilted = false;
       if (v.recoil > 0) v.recoil = Math.max(0, v.recoil - dt * 2.2);
-      if (draw && v.spec.vehicle && u.moving && this.onTrackDust && Math.random() < dt * 3.5) {
+      if (draw && v.spec.vehicle && !isRailGun(u) && u.moving && this.onTrackDust && Math.random() < dt * 3.5) {
         const g = w.terrain.groundAt(v.x, v.z);
         if (g !== Ground.Road && g !== Ground.Water && g !== Ground.Ford) this.onTrackDust(v.x, v.y, v.z, u.heading);
       }
       t = markEnd('ground', t);
       if (v.spec.body || v.spec.turret) {
         // 6.0 stage E: a limbered gun is the truck with the gun behind it (also while it unhitches).
-        const row = TOW.rows[u.def.id];
-        if (row && (u.mounted || (v.mounted && w.time < u.mountUntil))) this.drawTow(v, u, row.hitchS, dt, draw);
+        const row = TOW.rows[u.def.arm];
+        if (isRailGun(u)) { if (draw) drawRailGun(this, v, u, this.trackUnder); }
+        else if (row && !row.selfMoved && (u.mounted || (v.mounted && w.time < u.mountUntil))) this.drawTow(v, u, row.hitchS, dt, draw);
         else {
           if (v.mounted) this.untow(v);
           drawHardware(this, v, u, dt, draw);
         }
         t = markEnd('hardware', t);
       } else if (u.mounted || u.ridingTankId != null) {
-        if (u.mounted) this.drawConvoy(v, u, dt, draw);
-        else {
+        if (u.mounted) {
+          // (seen for the first time, or out of view: aboard already)
+          if (!v.drawn && !v.mounted) v.ride = 1;
+          stepRide(v, true, draw ? dt : Infinity);
+          if (v.ride < 1) drawSquad(this, v, u, dt, draw && this.showSoldiers);
+          this.drawConvoy(v, u, dt, draw);
+          if (v.ride < 1) v.settled = false;
+        } else {
           // Drawn after the loop, on the tank's pose of this frame (units/desantView.ts).
           this.riders.push(v);
           this.riderUnits.push(u);
@@ -586,9 +605,18 @@ export class UnitViews implements ViewHost {
         }
         t = markEnd('convoy', t);
       } else {
+        // (the trucks were still coming up: nobody was aboard yet)
+        if (v.mounted && v.ride > 0 && v.ride < 0.5) v.mounted = false;
         if (v.mounted) this.dismount(v);
         const inner = marking() ? marks.ms.squadPlace + marks.ms.squadArt : 0;
         drawSquad(this, v, u, dt, draw && this.showSoldiers);
+        if (v.ride > 0) {
+          stepRide(v, false, draw ? dt : Infinity);
+          if (v.ride > 0) this.drawConvoy(v, u, dt, draw);
+          else this.art?.forgetConvoy(v.id);
+          v.mounted = false;
+          v.settled = false;
+        }
         if (marking()) {
           const now = performance.now();
           // Place and art were added weighted; this unit's own time is weighted the same way.
@@ -597,7 +625,7 @@ export class UnitViews implements ViewHost {
         }
       }
       if (draw && this.selected.has(u.id)) {
-        const r = v.spec.vehicle ? RING_VEHICLE : RING_SQUAD;
+        const r = v.spec.vehicle ? Math.max(RING_VEHICLE, v.spec.foot[0] * v.spec.scale) : RING_SQUAD;
         _m.makeScale(r, 1, r).setPosition(v.x, v.y + 0.4, v.z);
         this.rings.push(_m, RING_COLOR);
       }
@@ -734,7 +762,7 @@ export class UnitViews implements ViewHost {
     v.stampView = art.viewStamp;
     if (!held) return;
     const tank = v.spec.vehicle ? art.tankFor(u.def.id) : undefined;
-    const fourX = u.ridingTankId != null || (u.upg !== 0 && v.spec.vehicle && !tank?.loaded.asset.rig.upgrades);
+    const fourX = u.ridingTankId != null || isRailGun(u) || (u.upg !== 0 && v.spec.vehicle && !tank?.loaded.asset.rig.upgrades);
     v.keptOk = !fourX && art.allKept(v.id);
     if (v.keptOk && this.blobs.count > blob0) v.blobSlots = this.blobs.keepBlock(blob0, this.blobs.count - blob0);
   }
@@ -764,7 +792,11 @@ export class UnitViews implements ViewHost {
     let bd = 64;
     for (const v of this.views.values()) {
       if (!v.spec.turret || !v.onScreen) continue;
-      const d = (v.x - x) * (v.x - x) + (v.z - z) * (v.z - z);
+      // (a railway gun's muzzle is a long way from its middle)
+      const fore = RAIL_GUNS[v.unitType]?.muzzleM ?? 0;
+      const dx = v.x + Math.cos(v.turretYaw) * fore - x;
+      const dz = v.z + Math.sin(v.turretYaw) * fore - z;
+      const d = dx * dx + dz * dz;
       if (d < bd) {
         bd = d;
         best = v;
@@ -824,13 +856,17 @@ export class UnitViews implements ViewHost {
     return true;
   }
 
+  /** The ships, picked by their hulls (ships/shipViews.ts, set by the renderer). */
+  ships: Pick<ShipViews, 'pick' | 'inRect'> | null = null;
+
   /** Screen-space pick of the nearest unit (ground point or counter point) to an NDC point. */
   pick(ndc: THREE.Vector2, camera: THREE.Camera, maxPx: number, viewport: { w: number; h: number }, filter: (u: Unit) => boolean): Unit | null {
-    return pickUnit(this.views, this.world, ndc, camera, maxPx, viewport, filter);
+    return this.ships?.pick(ndc, camera, maxPx, viewport, filter) ?? pickUnit(this.views, this.world, ndc, camera, maxPx, viewport, filter);
   }
 
   /** Units whose ground position projects inside a screen rectangle (NDC). */
   inRect(a: THREE.Vector2, b: THREE.Vector2, camera: THREE.Camera, filter: (u: Unit) => boolean): Unit[] {
-    return unitsInRect(this.views, this.world, a, b, camera, filter);
+    const land = unitsInRect(this.views, this.world, a, b, camera, filter);
+    return land.length > 0 ? land : this.ships?.inRect(a, b, camera, filter) ?? land; // (a box over both takes the troops: ships and squads never share an order)
   }
 }

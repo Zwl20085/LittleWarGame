@@ -4,7 +4,7 @@ import type { BattleGroup, GroupTaskKind } from '../sim/groups/contracts';
 import { raidersDo } from '../sim/groups/raidInput';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
-import { fmtTime, h, PressGuard } from './dom';
+import { fmtTime, h, PressGuard, toggle } from './dom';
 import { lang, t } from './i18n';
 import { groupLabel as groupName, pincerSign } from './labels';
 
@@ -164,7 +164,7 @@ export class GroupsPanel {
     if (!on) return;
     this.el.append(h('div', { class: 'row grp-btns' },
       ...(playerTasksOf(g.kind).length === 0 ? [h('span', { class: 'small' }, t('group.fixed'))] : []),
-      ...playerTasksOf(g.kind).map((k) => h('button', { class: `btn dr-btn ${picking === `${g.id}:${k}` ? 'on' : ''}`, title: t(g.kind === 'artillery' && (k === 'attack' || k === 'hold') ? 'group.taskTipGuns' : 'group.taskTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.mode = picking === `${g.id}:${k}` ? { kind: 'normal' } : { kind: 'groupTask', groupId: g.id, task: k }; this.sig = ''; } }, t(`group.task.${k}`))),
+      ...playerTasksOf(g.kind).map((k) => toggle(picking === `${g.id}:${k}`, t(`group.task.${k}`), (e) => { e.stopPropagation(); this.ctx.mode = picking === `${g.id}:${k}` ? { kind: 'normal' } : { kind: 'groupTask', groupId: g.id, task: k }; this.sig = ''; }, { class: 'btn dr-btn', title: t(g.kind === 'artillery' && (k === 'attack' || k === 'hold') ? 'group.taskTipGuns' : 'group.taskTip') })),
       h('button', { class: 'btn dr-btn', title: t('group.freeTip'), disabled: !g.task?.byPlayer, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'groupTask', groupId: g.id, task: 'none' }); this.sig = ''; } }, t('group.free'))));
     // (what the old front card showed and the list did not: the way to the task's place, and the commander)
     const w = this.ctx.match.world;

@@ -1,11 +1,12 @@
-import { personalityWeights } from '../sim/cityai';
 import { populationCap, unitCount } from '../sim/production';
-import type { Faction, Personality } from '../sim/types';
+import { templateWeights } from '../sim/template';
+import type { Faction } from '../sim/types';
 import type { GameContext } from './context';
-import { h, setText } from './dom';
+import { h, setText, kv, price } from './dom';
 import { natoSymbol, silhouette } from './icons';
 import { t, unitName, unitShortName, weaponName } from './i18n';
 import { OrderChips, whyText } from './orderChips';
+import { templateText } from './templateText';
 import { typedNumber, typeState } from './productionView';
 
 interface Card {
@@ -74,7 +75,7 @@ export class ProductionBar {
     this.queue = new OrderChips(ctx, 'queue');
     this.pop = h('div', { class: 'card-pop panel' });
     this.pop.style.display = 'none';
-    this.presetSel = h('select', { class: 'sel', onchange: () => this.applyPreset(this.presetSel.value as Personality | 'reset' | '') });
+    this.presetSel = h('select', { class: 'sel', onchange: () => this.applyPreset(this.presetSel.value) });
     this.titleEl = h('span', { class: 'stencil-head' });
     const page = (dir: number): HTMLButtonElement =>
       h('button', { class: 'btn icon pager', 'aria-label': dir < 0 ? '‹' : '›', onclick: () => this.grid.scrollBy({ left: dir * this.grid.clientWidth * 0.8, behavior: 'smooth' }) }, dir < 0 ? '‹' : '›');
@@ -94,19 +95,21 @@ export class ProductionBar {
     this.presetSel.innerHTML = '';
     this.presetSel.append(h('option', { value: '' }, `${t('prod.preset')}…`));
     this.presetSel.append(h('option', { value: 'reset' }, t('prod.resetAll')));
-    for (const p of ['balanced', 'armor', 'infantry', 'mechanized', 'artillery']) this.presetSel.append(h('option', { value: p }, t(`preset.${p}`)));
+    const rules = this.ctx.match.world.data.rules.templates;
+    rules.sets.forEach((_, i) => this.presetSel.append(h('option', { value: String(i + 1), title: templateText(rules, i + 1) }, t('tpl.set', { n: i + 1 }))));
     this.popSig = '';
     if (this.tipUnit) this.showTip(this.tipUnit);
   }
 
-  private applyPreset(p: Personality | 'reset' | ''): void {
+  /** The production mix of a configuration of the tactical template, or back to the automatic. */
+  private applyPreset(p: string): void {
     if (!p) return;
     if (p === 'reset') this.ctx.issue({ type: 'resetProduction' });
-    else for (const [id, v] of Object.entries(personalityWeights(this.ctx.match.world, p))) if (id !== 'supply_truck') this.ctx.issue({ type: 'setWeight', unitId: id, weight: v });
+    else for (const [id, v] of Object.entries(templateWeights(this.ctx.match.world, { ...this.ctx.match.world.data.rules.templates.base, ...this.ctx.match.world.data.rules.templates.sets[Number(p) - 1] }))) if (id !== 'supply_truck') this.ctx.issue({ type: 'setWeight', unitId: id, weight: v });
     this.presetSel.value = '';
   }
 
-  /** The weight the automatic starts from: that of the force mix he chose before the war. */
+  /** The weight the automatic starts from: that of the configuration he chose before the war, else the plain one. */
   private startWeight(id: string): number {
     const w = this.ctx.match.world;
     const f: Faction & { startWeights?: Readonly<Record<string, number>> } = w.factions[this.ctx.playerId];
@@ -136,10 +139,10 @@ export class ProductionBar {
     const f = w.factions[this.ctx.playerId];
     this.tipUnit = id;
     const primary = def.primaryWeapon ? w.data.weapons.get(def.primaryWeapon) : null;
-    const row = (k: string, v: string): HTMLElement => h('div', { class: 'kv' }, h('span', {}, t(k)), h('b', { class: 'num' }, v));
+    const row = (k: string, v: string): HTMLElement => kv(t(k), v, 'num');
     this.tip.innerHTML = '';
     const parts: (HTMLElement | null)[] = [
-      h('div', { class: 'tip-head' }, natoSymbol(id), h('div', {}, h('div', { class: 'tip-name' }, unitName(id)), h('div', { class: 'tip-cost num' }, `${def.costP} P · ${def.costM} M`))),
+      h('div', { class: 'tip-head' }, natoSymbol(id), h('div', {}, h('div', { class: 'tip-name' }, unitName(id)), h('div', { class: 'tip-cost num' }, price(def.costP, def.costM)))),
       h('div', { class: 'tip-sil' }, silhouette(id)),
       row('tip.hp', `${def.maxHp}${def.memberCount > 1 ? ` · ${def.memberCount}×` : ''}`),
       row('tip.speed', `${Math.round(def.speed * 10) / 10} m/s`),
@@ -269,7 +272,7 @@ export class ProductionBar {
     this.pop.append(
       h('div', { class: 'title' }, natoSymbol(id), unitName(id), h('button', { class: 'btn icon close', 'aria-label': '×', onclick: () => this.open(null) }, '×')),
       h('div', { class: 'stats num' },
-        `${t('prod.cost')} ${def.costP}P / ${def.costM}M · HP ${def.maxHp} · ${Math.round(def.speed * 10) / 10} m/s`,
+        `${t('prod.cost')} ${price(def.costP, def.costM)} · HP ${def.maxHp} · ${Math.round(def.speed * 10) / 10} m/s`,
         primary ? ` · ${primary.range} m` : '',
         def.armorFront > 0 ? ` · ${def.armorFront}/${def.armorSide}/${def.armorRear} mm` : ''),
       h('label', { class: 'row' }, h('span', { class: 'lbl' }, t('prod.weight')), weight.el),

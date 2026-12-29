@@ -1,6 +1,5 @@
 import type { MapDef, RiverDef, RiverStretch } from './mapdef';
 import type { Rng } from './rng';
-import { Ground, type Terrain } from './terrain';
 import type { V2 } from './vec';
 
 /**
@@ -28,6 +27,14 @@ export const RIVER = {
   fordBridgeClearM: 140,
   /** No fordable water within this of a capital (m). */
   fordCapitalClearM: 350,
+  /** No fordable water within this of the sea's shore (m). */
+  fordShoreM: 60,
+  /** A river's surface where it meets the sea (terrain.ts draws it 0.5 m above), and how fast it may rise from there (m per m). */
+  mouthM: -0.5,
+  mouthGrade: 0.02,
+  /** Laying a river out: within this of the shore (m) a cell costs up to `shoreCost` more. */
+  shoreKeepM: 600,
+  shoreCost: 16,
   /** Water depth below the surface (m). */
   depthM: { ford: 1.2, deep: 4.5 },
   /** The bank eases down to the water over this (m): gentler at a ford. */
@@ -83,16 +90,14 @@ export const RIVER = {
 /** A/B switch (scripts and tests; set before the world is built: the nav grids read it once): true = vehicles wade fords as before 6.0. */
 export const FORD_RULES = {
   vehiclesWade: false,
-  /** Crews whose gun is towed: they cross on a deck like a vehicle (a machine gun or a mortar is carried: its crew wades). */
-  towed: ['at_gun', 'aa_gun', 'howitzer', 'salvo_launcher'] as readonly string[],
 };
 
 /**
  * May this unit wade a fordable stretch? Men on foot only: no vehicle, no squad riding its trucks, no towed gun.
  * The one rule for navigation (World.navFor), the bridge choice (corridor.ts) and whoever asks.
  */
-export const wadesFords = (u: { readonly mounted?: boolean; readonly def: { readonly id: string; readonly kind: string } }): boolean =>
-  FORD_RULES.vehiclesWade || (u.def.kind !== 'vehicle' && !u.mounted && !FORD_RULES.towed.includes(u.def.id));
+export const wadesFords = (u: { readonly mounted?: boolean; readonly def: { readonly towed: boolean; readonly kind: string } }): boolean =>
+  FORD_RULES.vehiclesWade || (u.def.kind !== 'vehicle' && !u.mounted && !u.def.towed);
 
 export type RiverClass = 'ford' | 'deep';
 
@@ -241,20 +246,6 @@ export function riverAt(def: Pick<MapDef, 'rivers'>, p: V2, maxM = 0): RiverAt |
   return best;
 }
 
-/**
- * What the water under `p` is for movement, from the ground grid (O(1); what the nav grids read): 'ford' = shallow,
- * foot troops wade it; 'deep' = impassable water; null = not water (dry ground, or a bridge / pontoon deck).
- */
-export function riverClassAt(terrain: Terrain, p: V2): RiverClass | null {
-  const g = terrain.groundAt(p.x, p.z);
-  return g === Ground.Ford ? 'ford' : g === Ground.Water ? 'deep' : null;
-}
-
-/** Channel width of the river at `p` (m), or 0 when `p` is farther than `maxM` from every bank. */
-export function riverWidthAt(def: Pick<MapDef, 'rivers'>, p: V2, maxM = 30): number {
-  return riverAt(def, p, maxM)?.width ?? 0;
-}
-
 export interface FordStretch {
   /** Index into `MapDef.rivers`. */
   readonly river: number;
@@ -322,7 +313,7 @@ export function fordStretchAt(def: Pick<MapDef, 'rivers'>, p: V2, maxM = 20): Fo
  * Where a deck (a pontoon) would lie across the river at `p`: the two bank points `bankM` beyond the channel on the
  * line across the river through the nearest centre-line point. `fordable` says whether the water there is a narrow,
  * shallow stretch (the place stage C's pontoons are for). Lay it with `Terrain.addBridge(a, b, width)` + the nav
- * refresh (navWorks / engineering); it then appears in `terrain.bridges` (kind 'pontoon') and every crossing module
+ * refresh (engineering); it then appears in `terrain.bridges` (kind 'pontoon') and every crossing module
  * reads it from there. Null: no river within `maxM`.
  */
 export function deckSiteAt(def: Pick<MapDef, 'rivers'>, p: V2, bankM = 4, maxM = 40): { a: V2; b: V2; lengthM: number; widthM: number; fordable: boolean; river: number; s: number } | null {

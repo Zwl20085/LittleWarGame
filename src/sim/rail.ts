@@ -4,7 +4,7 @@ import { moveTo, motorSpeed, stop } from './movement';
 import { RoadNet } from './roadnet';
 import { armyScale, placeOwner, stockCap } from './settlements';
 import { moveClassOf, transportRules } from './transport';
-import type { RailLine, RailStation, Train, TransportState } from './transportstate';
+import { RAILHEAD, type RailLine, type RailStation, type Train, type TransportState } from './transportstate';
 import type { Place, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -33,9 +33,9 @@ export const railRules = (world: World): TransportRules['rail'] | null => {
 export function initTransport(world: World): void {
   const map = world.map;
   const bridges = world.terrain.bridges.filter((b) => b.kind !== 'pontoon').map((b) => ({ x: b.x, z: b.z }));
-  const stations: RailStation[] = (map.stations ?? []).map((s, id) => ({ id, pos: { ...s.pos }, placeIdx: s.placeIdx, lines: [] }));
+  const stations: RailStation[] = (map.stations ?? []).map((s, id) => ({ id, pos: { ...s.pos }, placeIdx: s.placeIdx, held: -1, lines: [] }));
   const st: TransportState = {
-    roads: RoadNet.build(map.roads, bridges), stations, lines: [], trains: [], riders: [], jobs: [], builtRoads: [], nextId: 1, version: 1,
+    roads: RoadNet.build(map.roads, bridges), stations, lines: [], trains: [], riders: [], jobs: [], builtRoads: [], sidings: [], nextId: 1, version: 1,
   };
   world.transport = st;
   for (const l of map.rails ?? []) addLine(st, l.a, l.b, l.pts, false);
@@ -51,7 +51,7 @@ export function initTransport(world: World): void {
 export function addLine(st: TransportState, a: number, b: number, pts: readonly V2[], built: boolean): RailLine {
   const cum = [0];
   for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + dist(pts[k - 1], pts[k]));
-  const line: RailLine = { id: st.lines.length, a, b, pts: pts.map((p) => ({ ...p })), cum, len: cum[cum.length - 1], cut: false, owner: -1, heldBy: -1, built };
+  const line: RailLine = { id: st.lines.length, a, b, pts: pts.map((p) => ({ ...p })), cum, len: cum[cum.length - 1], cut: false, cutS: 0, owner: -1, heldBy: -1, built };
   st.lines.push(line);
   st.stations[a].lines.push(line.id);
   st.stations[b].lines.push(line.id);
@@ -59,8 +59,24 @@ export function addLine(st: TransportState, a: number, b: number, pts: readonly 
   return line;
 }
 
-/** Faction holding a station's settlement (−1 none). */
+/** A station engineers have built: at a town (`placeIdx`) or in the open (RAILHEAD), held by `owner`. */
+export function addStation(st: TransportState, pos: V2, placeIdx: number, owner: number): RailStation {
+  const s: RailStation = { id: st.stations.length, pos: { ...pos }, placeIdx, held: placeIdx === RAILHEAD ? owner : -1, lines: [] };
+  st.stations.push(s);
+  return s;
+}
+
+/** The track is torn up `s` metres along it (a station lost, raiders). The one writer of `cut`; engineers mend it (transportjobs.ts). */
+export function cutLine(world: World, line: RailLine, s: number, note: string): void {
+  line.cut = true;
+  line.cutS = Math.max(0, Math.min(line.len, s));
+  world.transport!.version++;
+  world.note(line.heldBy, note, {}, 'warn');
+}
+
+/** Faction holding a station: its settlement's, or whose ground a railhead stands on (−1 none). */
 export function stationOwner(world: World, s: RailStation): number {
+  if (s.placeIdx === RAILHEAD) return world.factions[s.held]?.alive ? s.held : -1;
   if (s.placeIdx < 0) {
     const f = world.factions.find((x) => x.cityIdx === -1 - s.placeIdx);
     return f && f.alive ? f.id : -1;
@@ -94,14 +110,16 @@ export function railSecond(world: World, front: FrontlineField | null): void {
   const r = railRules(world);
   if (!st || !r) return;
   if (Math.round(world.time) % Math.max(1, Math.round(r.check_seconds)) === 0) {
+    // (a railhead goes with the ground; a pact partner's ground round it changes nothing)
+    if (front) for (const s of st.stations) {
+      const o = s.placeIdx === RAILHEAD ? front.ownerAt(s.pos) : -1;
+      if (o >= 0 && o !== s.held && (stationOwner(world, s) < 0 || world.isHostile(o, s.held))) s.held = o;
+    }
     for (const line of st.lines) {
       const held = heldBy(world, line);
       // A station that fell to an enemy of the line's holder: the track is torn up.
-      if (!line.cut && line.heldBy >= 0 && held !== line.heldBy && lostToEnemy(world, line)) {
-        line.cut = true;
-        st.version++;
-        world.note(line.heldBy, 'log.railCut', {}, 'warn');
-      }
+      const lost = !line.cut && line.heldBy >= 0 && held !== line.heldBy ? lostToEnemy(world, line) : -1;
+      if (lost >= 0) cutLine(world, line, lost === line.a ? CUT_OFF_M : line.len - CUT_OFF_M, 'log.railCut');
       if (held >= 0) line.heldBy = held;
       line.owner = held >= 0 && !line.cut && !railLineBroken(world, line.id) && clearOfEnemyGround(world, front, line, held, r.frontline_sample_m) ? held : -1;
     }
@@ -117,13 +135,17 @@ export function railSecond(world: World, front: FrontlineField | null): void {
   stockTransfer(world, r);
 }
 
-function lostToEnemy(world: World, line: RailLine): boolean {
+/** A line whose station fell is torn up so far outside it (m). */
+const CUT_OFF_M = 60;
+
+/** The station of the line that an enemy of its holder has taken (−1: none). */
+function lostToEnemy(world: World, line: RailLine): number {
   const st = world.transport!;
   for (const id of [line.a, line.b]) {
     const o = stationOwner(world, st.stations[id]);
-    if (o >= 0 && o !== line.heldBy && world.isHostile(line.heldBy, o)) return true;
+    if (o >= 0 && o !== line.heldBy && world.isHostile(line.heldBy, o)) return id;
   }
-  return false;
+  return -1;
 }
 
 // ------------------------------------------------------------------ routes
@@ -253,7 +275,7 @@ export function railLeg(world: World, u: Unit, dest: V2): RailLeg {
 function abandon(world: World, u: Unit, resume = true): void {
   const st = world.transport!;
   const ride = u.rail;
-  if (!ride || ride.stage === 'aboard') return;
+  if (!ride || ride.stage === 'aboard' || ride.stage === 'craft') return;
   u.rail = null;
   const i = st.riders.indexOf(u.id);
   if (i >= 0) st.riders.splice(i, 1);
@@ -360,7 +382,7 @@ function boardingTrain(world: World, r: TransportRules['rail'], f: number, from:
 }
 
 /** Arc length along `path` of the point nearest `p`. */
-function pathS(path: readonly V2[], cum: readonly number[], p: V2): number {
+export function pathS(path: readonly V2[], cum: readonly number[], p: V2): number {
   let best = Infinity;
   let bs = 0;
   for (let k = 1; k < path.length; k++) {
@@ -456,7 +478,7 @@ const placeCache = new WeakMap<World, (Place | null)[]>();
 export function stationPlace(world: World, s: RailStation): Place | null {
   let list = placeCache.get(world);
   if (!list || list.length !== world.transport!.stations.length) {
-    list = world.transport!.stations.map((x) => world.places.find((p) => (x.placeIdx < 0 ? p.capitalOf >= 0 && world.factions[p.capitalOf]?.cityIdx === -1 - x.placeIdx : p.objIdx === x.placeIdx)) ?? null);
+    list = world.transport!.stations.map((x) => x.placeIdx === RAILHEAD ? null : world.places.find((p) => (x.placeIdx < 0 ? p.capitalOf >= 0 && world.factions[p.capitalOf]?.cityIdx === -1 - x.placeIdx : p.objIdx === x.placeIdx)) ?? null);
     placeCache.set(world, list);
   }
   return list[s.id];
@@ -501,5 +523,5 @@ export function pointAlong(pts: readonly V2[], cum: readonly number[], s: number
   return { x: pts[lo].x + (pts[hi].x - pts[lo].x) * t, z: pts[lo].z + (pts[hi].z - pts[lo].z) * t };
 }
 
-/** Is the unit aboard a train (hidden, carried; no thinking, moving or firing)? */
-export const aboard = (u: Unit): boolean => u.rail !== null && u.rail.stage === 'aboard';
+/** Is the unit carried, by a train or a ship (hidden) or by a landing craft (in the open): no thinking, moving or firing? */
+export const aboard = (u: Unit): boolean => u.rail !== null && (u.rail.stage === 'aboard' || u.rail.stage === 'craft');

@@ -2,7 +2,7 @@ import { researchBlock, researchProgress, upgradeCost, UPGRADE_IDS, type Upgrade
 import { upgradeBit } from '../sim/upgradestats';
 import type { Faction, Unit } from '../sim/types';
 import type { GameContext } from './context';
-import { h, PressGuard } from './dom';
+import { h, PressGuard, setOn, toggle } from './dom';
 import { t } from './i18n';
 
 /** Description key: tiers share one line. */
@@ -24,11 +24,10 @@ export function unitUpgradeNames(u: Unit): string[] {
 /** 3.0.1 Auto-research toggle with the staff's plan and savings (Upgrades panel and economy panel). */
 export function autoResearchRow(f: Faction, set: (on: boolean) => void): HTMLElement {
   const s = f.upgrades;
-  const saving = f.autoResearch && s.fundP + s.fundM >= 1 ? t('auto.researchFund', { p: Math.round(s.fundP), m: Math.round(s.fundM) }) : '';
+  const saving = f.autoResearch && s.fund.p + s.fund.m >= 1 ? t('auto.researchFund', { p: Math.round(s.fund.p), m: Math.round(s.fund.m) }) : '';
   const want = f.autoResearch && s.want && !s.research ? t('auto.researchWant', { name: t(`upg.${s.want}`) }) : '';
   return h('div', { class: 'row' },
-    h('button', { class: `btn ${f.autoResearch ? 'on' : ''}`, title: t('auto.researchTip'), 'aria-pressed': String(f.autoResearch), onclick: () => set(!f.autoResearch) },
-      t(f.autoResearch ? 'auto.researchOn' : 'auto.researchOff')),
+    toggle(f.autoResearch, t(f.autoResearch ? 'auto.researchOn' : 'auto.researchOff'), () => set(!f.autoResearch), { title: t('auto.researchTip') }),
     want || saving ? h('span', { class: 'small' }, [want, saving].filter(Boolean).join(' · ')) : null);
 }
 
@@ -71,14 +70,14 @@ export class UpgradesPanel {
   refresh(): void {
     const w = this.ctx.match.world;
     const f = w.factions[this.ctx.playerId];
-    this.button.classList.toggle('on', this.open);
+    setOn(this.button, this.open);
     if (!this.open || !f?.upgrades) {
       this.el.style.display = 'none';
       return;
     }
     this.el.style.display = '';
     const res = f.upgrades.research;
-    const sig = JSON.stringify([f.upgrades.owned, res?.id, Math.round(researchProgress(w, f) * 50), Math.round(f.p / 10), Math.round(f.m / 10), f.autoResearch, f.upgrades.want, Math.round(f.upgrades.fundP + f.upgrades.fundM)]);
+    const sig = JSON.stringify([f.upgrades.owned, res?.id, Math.round(researchProgress(w, f) * 50), Math.round(f.p / 10), Math.round(f.m / 10), f.autoResearch, f.upgrades.want, Math.round(f.upgrades.fund.p + f.upgrades.fund.m)]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
     this.el.innerHTML = '';

@@ -32,16 +32,16 @@ const SQUAD = UPG.ap_grenades;
 /** Squad kit items fired by upgradekit.ts. */
 export const KIT_BITS = SQUAD;
 
-/** Bits each unit type can carry (staff is faction-wide, read from the faction state). */
+/** Bits each arm can carry (staff is faction-wide, read from the faction state). */
 const CLASS_MASK: Readonly<Record<string, number>> = {
   infantry: SQUAD | UPG.motorization,
   motor_inf: SQUAD,
-  light_tank: TANK, medium_tank: TANK, heavy_tank: TANK,
+  tank: TANK,
   mortar: UPG.arty_range, howitzer: UPG.arty_range,
   supply_truck: UPG.truck_capacity,
   engineer: UPG.eng_speed,
 };
-export const classMask = (unitId: string): number => CLASS_MASK[unitId] ?? 0;
+export const classMask = (d: UnitDef): number => CLASS_MASK[d.arm] ?? 0;
 
 /** Items a unit only takes at a town rearm (a refit: new plates, a new gun, trucks); the rest apply at once. */
 export const REFIT_AT_TOWN = UPG.motorization | TANK;
@@ -126,7 +126,7 @@ function variantWeapon(fx: UpgradeEffectRules, base: WeaponDef | null, bits: num
 export function targetBits(world: World, u: Unit): number {
   const f = world.factions[u.owner];
   if (!f?.upgrades || !upgradeRules(world)) return 0;
-  return f.upgrades.owned & classMask(u.def.id);
+  return f.upgrades.owned & classMask(u.def);
 }
 
 /** Give `u` exactly `bits`: swap in the variant def / weapons, keep its hit-point ratio. */
@@ -160,7 +160,7 @@ export function refitAtTown(world: World, u: Unit): void {
 export function refitNow(world: World, owner: number, bit: number): void {
   if ((bit & REFIT_AT_TOWN) !== 0) return;
   for (const u of world.aliveUnits) {
-    if (u.owner !== owner || u.hp <= 0 || u.fixed || (classMask(u.def.id) & bit) === 0) continue;
+    if (u.owner !== owner || u.hp <= 0 || u.fixed || (classMask(u.def) & bit) === 0) continue;
     refit(world, u, u.upg | bit);
   }
 }
@@ -189,8 +189,7 @@ export function staffThresholdMul(world: World, owner: number): number {
 }
 
 /** Motorized: rides trucks on long safe trips (movement.handleMount); 5.1: also a foot unit holding a lift ticket (liftRide.ts). */
-export const isMotorized = (u: Unit): boolean => u.def.id === 'motor_inf' || (u.upg & UPG.motorization) !== 0 || u.liftRide === true;
+export const isMotorized = (u: Unit): boolean => u.def.arm === 'motor_inf' || (u.upg & UPG.motorization) !== 0 || u.liftRide === true;
 
 /** Stat read through the layer (equivalent to `u.def[stat]`, which already holds the variant). */
 export type UnitStat = 'speed' | 'maxHp' | 'armorFront' | 'armorSide' | 'armorRear';
-export const statOf = (u: Unit, stat: UnitStat): number => u.def[stat];

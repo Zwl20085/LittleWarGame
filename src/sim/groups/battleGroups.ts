@@ -1,8 +1,10 @@
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
+import type { UnitDef } from '../../data/types';
 import type { World } from '../world';
 import { openingBody } from '../openingBodies';
 import type { BattleGroup, GroupKind, GroupTask } from './contracts';
+import { batteryKind } from './contracts';
 
 /**
  * 6.0 THE REGISTER OF BATTLE GROUPS (docs/ARCHITECTURE_6.md 3.1, section 5).
@@ -34,25 +36,25 @@ export interface GroupRegister {
   bound?: Record<number, { kind: 'arrow' | 'line'; id: number; level: 0 | 1 | 2 | 3 }>;
   /** The commanders (groupCommanders.ts): how many were alive at the last look, and when the replacements are due. */
   staff?: { seen: number; due: number[] };
-  /** Sites of works and economic zones the player ordered himself, until they are finished (groupWorks.ts; worksCommands.ts). */
-  ordered?: Record<number, true>;
   list: BattleGroup[];
 }
 
 export const GROUPS = {
-  /** Full establishment by unit type. A type not listed for the kind counts under `other`. */
+  /** Full establishment by arm. A type not listed for the kind counts under `other`. */
   establishment: {
     infantry: { infantry: 9, mg: 2, at_gun: 2, mortar: 2, engineer: 1, aa_gun: 1 },
     armour: { tank: 6 },
     raiders: { tank: 6 },
     artillery: { howitzer: 4 },
     salvo: { salvo_launcher: 3 },
+    tactical: { tactical_launcher: 1 },
+    missile: { missile_launcher: 1 },
     guard: { fixed: 12 },
   } as Record<GroupKind, Record<string, number>>,
-  /** Unit types that count as another in the establishment. */
-  countsAs: { motor_inf: 'infantry', recon: 'infantry', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank' } as Record<string, string>,
+  /** Arms that count as another in the establishment. */
+  countsAs: { motor_inf: 'infantry', recon: 'infantry' } as Record<string, string>,
   /** The types a group of the kind is FORMED of: one of them with no group to go to founds a new group; the others are attached to the nearest group. */
-  core: { infantry: ['infantry'], armour: ['tank'], raiders: ['tank'], artillery: ['howitzer'], salvo: ['salvo_launcher'], guard: ['fixed'] } as Record<GroupKind, string[]>,
+  core: { infantry: ['infantry'], armour: ['tank'], raiders: ['tank'], artillery: ['howitzer'], salvo: ['salvo_launcher'], tactical: ['tactical_launcher'], missile: ['missile_launcher'], guard: ['fixed'] } as Record<GroupKind, string[]>,
   /** Who may be in the raiding group: the fast types only. */
   raiderTypes: ['light_tank'] as readonly string[],
   /** Two remnants farther apart than this do not merge (m). */
@@ -65,8 +67,11 @@ export const GROUPS = {
   mergeRoom: 1.25,
 };
 
-const KINDS: readonly GroupKind[] = ['infantry', 'armour', 'raiders', 'artillery', 'salvo', 'guard'];
+const KINDS: readonly GroupKind[] = ['infantry', 'armour', 'raiders', 'artillery', 'salvo', 'tactical', 'missile', 'guard'];
 const NO_GROUPS: readonly BattleGroup[] = [];
+
+/** A battery of rockets or a missile truck (salvoPlan.ts): in none of the plan's counts. */
+export const isBattery = (g: BattleGroup): boolean => batteryKind(g.kind);
 
 /** Is `u` a field unit (in a group)? */
 export const fieldUnit = (u: Unit): boolean => u.hp > 0 && u.def.role === 'combat';
@@ -74,10 +79,10 @@ export const fieldUnit = (u: Unit): boolean => u.hp > 0 && u.def.role === 'comba
 /** The establishment slot of a unit: `fixed` for a fixed weapon or a fort's garrison, else its type. */
 export function slotOf(u: Unit): string {
   if (u.fixed) return 'fixed';
-  return slotOfType(u.def.id);
+  return slotOfType(u.def);
 }
 /** The slot a unit type fills. */
-export const slotOfType = (id: string): string => GROUPS.countsAs[id] ?? id;
+export const slotOfType = (d: UnitDef): string => GROUPS.countsAs[d.arm] ?? d.arm;
 /** Whose establishment a slot belongs to (the raiders are made of tanks, and are asked for by name). A type nobody has a slot for is an error, not a rifle squad. */
 export function kindOfSlot(slot: string): GroupKind {
   for (const k of KINDS) if (k !== 'raiders' && slot in GROUPS.establishment[k]) return k;
@@ -91,7 +96,7 @@ export const establishmentOf = (kind: GroupKind): number => full(kind);
 const full = (kind: GroupKind): number => Object.values(GROUPS.establishment[kind]).reduce((a, b) => a + b, 0);
 
 export function registerOf(f: Faction): GroupRegister {
-  return (f.groups ??= { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 0, salvo: 0, guard: 0 }, rev: 0, list: [] });
+  return (f.groups ??= { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 0, salvo: 0, tactical: 0, missile: 0, guard: 0 }, rev: 0, list: [] });
 }
 
 // ---------------------------------------------------------------- the index (derived, not saved)
@@ -280,7 +285,7 @@ export function neediest(list: readonly BattleGroup[], kind: GroupKind, slot: st
   let best: BattleGroup | null = null;
   let top = -Infinity;
   for (const g of list) {
-    if (g.kind !== kind || g.state === 'cut') continue; // (who is cut off cannot be reached)
+    if (g.kind !== kind || g.state === 'cut' || (g.sea && g.sea.stage !== 'port' && g.sea.stage !== 'gather')) continue; // (who is cut off, or over the sea, cannot be reached)
     const gap = (est - (g.have[slot] ?? 0)) / Math.max(1, est);
     // (a core unit goes only where its slot is short; an attached weapon goes over an establishment only when every group has its own)
     if (gap <= 0 && GROUPS.core[kind].includes(slot)) continue;
@@ -297,7 +302,7 @@ export function groupFor(list: readonly BattleGroup[], id: string, kind: GroupKi
   return r ?? neediest(list, kind, slot, at);
 }
 
-/** Take `units` of side `f` out of their groups into `to`, or into a new group of `kind` (raiders.ts: nobody else moves units between groups that live). */
+/** Take `units` of side `f` out of their groups into `to`, or into a new group of `kind` (raiders.ts, and seaLift.ts for those a ship leaves behind: nobody else moves units between groups that live). */
 export function regroup(world: World, f: Faction, units: readonly Unit[], kind: GroupKind, to?: BattleGroup): BattleGroup {
   const reg = registerOf(f);
   const ids = new Set(units.map((u) => u.id));
@@ -370,11 +375,11 @@ export function thinkGroups(world: World, f: Faction): void {
     // (… and TWO THAT BOTH REFIT become one: neither is planned with, together they may be)
     const refits = f.forcePlan?.refit ?? {};
     const remnant = coreHave(t) < coreFull(t.kind) * GROUPS.mergeBelow;
-    if (t.kind === 'guard' || t.kind === 'raiders' || t.members.length === 0 || (!remnant && !refits[t.id])) continue;
+    if (t.kind === 'guard' || t.kind === 'raiders' || t.sea || t.members.length === 0 || (!remnant && !refits[t.id])) continue;
     let into: BattleGroup | null = null;
     let near = GROUPS.reachM;
     for (const o of reg.list) {
-      if (o === t || o.members.length === 0 || o.kind !== t.kind || (!remnant && !refits[o.id]) || !mayMerge(reg, o, t) || coreHave(o) + coreHave(t) > coreFull(t.kind) * GROUPS.mergeRoom) continue;
+      if (o === t || o.sea || o.members.length === 0 || o.kind !== t.kind || (!remnant && !refits[o.id]) || !mayMerge(reg, o, t) || coreHave(o) + coreHave(t) > coreFull(t.kind) * GROUPS.mergeRoom) continue;
       const dist = d2(o.centre, t.centre);
       if (dist < near || (dist === near && into !== null && o.id < into.id)) { near = dist; into = o; }
     }
@@ -449,7 +454,7 @@ export function groupsHash(world: World, mix: (v: number) => void): void {
       mix(t ? t.id * 64 + t.revision : -1); mix(g.refill);
       if (t) { str(t.kind); mix(t.level); mix(t.byPlayer ? 1 : 0); mix(t.opId ?? -1); pt(t.area.a); pt(t.area.b); }
       // the layers above and below the register: what the group reports, where its executor is, who leads it, whose command it is under
-      str(g.state); str(g.reason); mix(Math.round(g.stateAt * 100)); pt(g.centre); mix(Math.round(g.strength * 1000)); mix(g.commanderId ?? -1);
+      str(g.sea?.stage); str(g.state); str(g.reason); mix(Math.round(g.stateAt * 100)); pt(g.centre); mix(Math.round(g.strength * 1000)); mix(g.commanderId ?? -1);
       str(g.exec?.phase); mix(g.exec ? g.exec.taskId * 64 + g.exec.revision : -1); mix(g.exec?.leg ?? -1);
       const b = reg.bound?.[g.id];
       mix(b ? b.id * 8 + b.level * 2 + (b.kind === 'arrow' ? 1 : 0) : -1);
@@ -459,7 +464,7 @@ export function groupsHash(world: World, mix: (v: number) => void): void {
     mix(f.forcePlan?.seq ?? -1); mix(op ? op.option.id : -1); str(op?.phase); str(op?.option.kind); pt(op?.option.entry);
   }
   // what each member was given (Unit.order6)
-  for (const u of world.units.values()) {
+  for (const u of world.aliveUnits) {
     const o = u.order6;
     if (!o) continue;
     mix(u.id); mix(o.groupId); mix(o.revision); str(o.purpose); str(o.role); pt(o.area.a); pt(o.area.b);

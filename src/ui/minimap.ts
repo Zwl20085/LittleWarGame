@@ -1,10 +1,12 @@
+import { dived } from '../sim/naval/ships';
+import { drawShipGlyph } from '../render/ships/shipGlyph';
 import { drawPlanes } from './airPanel';
-import { ZONE_COLOR } from '../render/orderLines';
+import { LINE_COLOR } from '../render/drawnInk';
 import { CONTESTED, NEUTRAL, type FrontlineField } from '../sim/frontline';
 import { Ground } from '../sim/terrain';
 import { observationRadius } from '../sim/capitalDefence';
 import type { GameContext } from './context';
-import { h, setText } from './dom';
+import { h, setText, toggle, setOn } from './dom';
 import { t } from './i18n';
 import { minimapOrders } from './minimapOrders';
 
@@ -33,10 +35,10 @@ export class MinimapPanel {
     this.layerState = ctx.renderer.layers as unknown as Record<string, boolean>;
     const keys = ['front', 'supply', 'ranges', 'fronts', 'terrain'].filter((k) => k in this.layerState);
     for (const key of keys) {
-      const el = h('button', { class: 'btn tag', 'aria-pressed': 'false', onclick: () => {
+      const el = toggle(false, t(`layer.${key}`), () => {
         this.layerState[key] = !this.layerState[key];
         ctx.renderer.forceFrontRepaint();
-      } }, t(`layer.${key}`));
+      }, { class: 'btn tag' });
       this.layerBtns.push({ key, el });
       layers.append(el);
     }
@@ -83,36 +85,6 @@ export class MinimapPanel {
     this.ctx.renderer.rig.lookAt(x, z);
   }
 
-  /** 2.1 fortified zone: double rail with ticks (concrete stencil); cancelled = faint dashed. */
-  private drawZone(g: CanvasRenderingContext2D, a: { x: number; z: number }, b: { x: number; z: number }, cancelled: boolean): void {
-    const k = this.scale;
-    const len = Math.hypot(b.x - a.x, b.z - a.z) * k;
-    if (len < 0.5) return;
-    const tx = ((b.x - a.x) * k) / len;
-    const tz = ((b.z - a.z) * k) / len;
-    const off = 2.2;
-    g.save();
-    g.setLineDash(cancelled ? [2, 2] : []);
-    g.globalAlpha = cancelled ? 0.45 : 1;
-    g.strokeStyle = cancelled ? '#9a968a' : ZONE_COLOR;
-    g.lineWidth = 1;
-    g.beginPath();
-    for (const o of [off, -off]) {
-      g.moveTo(a.x * k - tz * o, a.z * k + tx * o);
-      g.lineTo(b.x * k - tz * o, b.z * k + tx * o);
-    }
-    if (!cancelled) {
-      for (let s = 0; s <= len; s += 4) {
-        const x = a.x * k + tx * s;
-        const z = a.z * k + tz * s;
-        g.moveTo(x - tz * off, z + tx * off);
-        g.lineTo(x + tz * off, z - tx * off);
-      }
-    }
-    g.stroke();
-    g.restore();
-  }
-
   /** An order's way: a coloured line on a dark one, so that it reads on every ground; an arrow has a head at its end. */
   private drawPath(g: CanvasRenderingContext2D, pts: readonly { x: number; z: number }[], color: string, arrow: boolean): void {
     const k = this.scale;
@@ -140,9 +112,8 @@ export class MinimapPanel {
     g.lineCap = 'round';
     for (const f of w.factions) {
       if ((!spect && f.id !== this.ctx.playerId) || !f.alive) continue;
-      for (const z of f.zones ?? []) this.drawZone(g, z.a, z.b, z.cancelled);
       const o = minimapOrders(f);
-      for (const l of o.lines) this.drawPath(g, l, ZONE_COLOR, false);
+      for (const l of o.lines) this.drawPath(g, l, LINE_COLOR, false);
       for (const r of o.arrows) this.drawPath(g, r.points, r.mine ? '#ffd76a' : f.color, true);
     }
     g.restore();
@@ -166,6 +137,15 @@ export class MinimapPanel {
       g.strokeStyle = l.cut ? '#d4493a' : l.owner >= 0 ? w.factions[l.owner].color : '#cfc8b4';
       g.lineWidth = 1.4;
       g.setLineDash(l.cut ? [2.5, 2.5] : []);
+      g.stroke();
+    }
+    // (new track under construction: the player's own; everybody's for one who looks on)
+    g.strokeStyle = '#f4ecd9';
+    g.setLineDash([1.5, 2.5]);
+    for (const { way } of st.jobView ?? []) {
+      if (!way) continue;
+      g.beginPath();
+      for (let i = 0; i < way.length; i += 2) g.lineTo(way[i] * k, way[i + 1] * k);
       g.stroke();
     }
     g.setLineDash([]);
@@ -228,6 +208,31 @@ export class MinimapPanel {
     }
   }
 
+  /** The capitals of the player's allies: ringed, with the word above (below at the upper edge). Drawn last, so that nothing hides it. */
+  private drawAllies(g: CanvasRenderingContext2D): void {
+    const w = this.ctx.match.world;
+    if (this.ctx.spectator) return;
+    for (const f of w.factions) {
+      if (!w.inPact(this.ctx.playerId, f.id)) continue;
+      const c = w.cityOf(f.id).hq;
+      const x = c.x * this.scale;
+      const y = c.z * this.scale;
+      g.save();
+      g.lineWidth = 2;
+      g.strokeStyle = '#8fd47a';
+      g.beginPath(); g.arc(x, y, 9.5, 0, Math.PI * 2); g.stroke();
+      g.font = 'bold 10px sans-serif';
+      g.textAlign = 'center';
+      g.lineWidth = 3;
+      g.strokeStyle = '#1f231e';
+      g.fillStyle = '#c9f0b8';
+      const ty = y > 24 ? y - 13 : y + 20;
+      const tx = Math.max(14, Math.min(this.canvas.width - 14, x));
+      g.strokeText(t('pact.tag'), tx, ty); g.fillText(t('pact.tag'), tx, ty);
+      g.restore();
+    }
+  }
+
   refresh(): void {
     const w = this.ctx.match.world;
     const g = this.canvas.getContext('2d')!;
@@ -257,7 +262,7 @@ export class MinimapPanel {
       g.fillRect(c.x * this.scale - 5, c.z * this.scale - 5, 10, 10);
       g.strokeRect(c.x * this.scale - 5, c.z * this.scale - 5, 10, 10);
     }
-    // 3.0: the capital observation ring (fog mode) and the economic zones.
+    // 3.0: the capital observation ring (fog mode).
     const ring = observationRadius(w);
     const me = w.factions[this.ctx.playerId];
     if (ring > 0 && me?.alive && !this.ctx.spectator) {
@@ -272,20 +277,6 @@ export class MinimapPanel {
       g.stroke();
       g.restore();
     }
-    for (const z of w.econZones) {
-      const x = z.pos.x * this.scale;
-      const y = z.pos.z * this.scale;
-      g.fillStyle = z.ruined ? '#555' : w.factions[z.owner]?.color ?? '#888';
-      g.strokeStyle = '#1f231e';
-      g.beginPath();
-      g.moveTo(x, y - 4);
-      g.lineTo(x + 4, y);
-      g.lineTo(x, y + 4);
-      g.lineTo(x - 4, y);
-      g.closePath();
-      g.fill();
-      g.stroke();
-    }
     const fog = w.config.infoMode === 'fog' && !this.ctx.spectator;
     for (const f of w.factions) {
       g.fillStyle = f.color;
@@ -298,10 +289,16 @@ export class MinimapPanel {
         g.fillRect(u.pos.x * this.scale - s / 2, u.pos.z * this.scale - s / 2, s, s);
       }
     }
-    drawPlanes(g, w, this.scale);
+    // Ships: their sign, a little larger than a unit's dot.
+    for (const u of w.ships) {
+      if (u.hp <= 0 || ((fog || (dived(w, u) && !this.ctx.spectator)) && !w.shown(this.ctx.playerId, u))) continue;
+      drawShipGlyph(g, u.def.id, u.pos.x * this.scale, u.pos.z * this.scale + 2, u.def.arm === 'battleship' || u.def.arm === 'carrier' ? 13 : 10, w.factions[u.owner].color, '#12181c');
+    }
+    drawPlanes(g, w, this.scale, this.ctx.spectator ? null : this.ctx.playerId);
     this.drawInfiltrators(g);
     if (this.ctx.renderer.layers.fronts) this.drawOrders(g);
     if (this.ctx.renderer.layers.supply) this.drawSupply(g);
+    this.drawAllies(g);
     const corners = this.ctx.renderer.rig.viewCorners();
     if (corners.length === 4) {
       g.strokeStyle = '#f4ecd9';
@@ -312,9 +309,7 @@ export class MinimapPanel {
       g.stroke();
     }
     for (const l of this.layerBtns) {
-      const on = !!this.layerState[l.key];
-      l.el.classList.toggle('on', on);
-      l.el.setAttribute('aria-pressed', String(on));
+      setOn(l.el, !!this.layerState[l.key]);
     }
   }
 
@@ -323,6 +318,9 @@ export class MinimapPanel {
     const sv = this.ctx.match.supplyViews?.[this.ctx.playerId];
     if (!sv) return;
     const k = this.scale;
+    for (const l of this.ctx.match.world.factions[this.ctx.playerId]?.navy?.lanes ?? []) {
+      if (l.path.length > 1) this.drawPath(g, l.path, SUPPLY_MINI[l.link], false);
+    }
     for (const r of sv.routes) {
       if (r.pts.length < 2) continue;
       g.strokeStyle = SUPPLY_MINI[r.state];

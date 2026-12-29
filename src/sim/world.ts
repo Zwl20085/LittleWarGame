@@ -7,27 +7,28 @@ import { NavGrid } from './nav';
 import { navCostFns, wheeledNav } from './transport';
 import type { TransportState } from './transportstate';
 import { Rng } from './rng';
-import type { Bomb, Plane } from './air';
+import type { Bomb, Plane, Wing } from './air';
 import { SpatialHash } from './spatial';
 import { Terrain } from './terrain';
 import type { MapDef } from './mapdef';
 import { MAPS } from './maps';
 import { generateMap } from './mapgen';
 import type { FrontInfo } from './frontai';
-import type { EconZone } from './econZones';
 import type { BatteryReveal } from './operations';
 import { createStats, type MatchStats } from './stats';
 import type { WarTap } from './warTap';
 import { createBattleLog, type BattleLog } from './events';
 import type {
-  EconBuilding, Faction, Fort, FxEvent, LogEntry, MatchConfig, MatchResult, Objective, Place, Projectile, Unit, Personality,
+  EconBuilding, Faction, Fort, FxEvent, LogEntry, MatchConfig, MatchResult, Objective, Place, Projectile, Unit,
 } from './types';
 import type { V2 } from './vec';
 import { DEG } from './vec';
 import { refitOnSpawn } from './upgradestats';
 import { fillRounds } from './rounds';
-import { MARCH, TRENCH_NAV } from './formationTable';
+import { MARCH } from './formationTable';
 import { isSupplyTruck } from './formulas';
+import { newRailGun } from './railGunTable';
+import { dived, isShip, newShipState } from './naval/ships';
 
 /** Shallow equality of two flat note-parameter records (no JSON round trip). */
 function sameParams(a: Record<string, string | number>, b: Record<string, string | number>): boolean {
@@ -46,7 +47,13 @@ export const TERRAIN_CHANGE_PAD_M = 24;
 
 export const FACTION_COLORS =['#3D78A8', '#BA7D34', '#856DA8', '#3F8B83', '#A8457A', '#5FA8B8'];
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
-const PERSONALITIES: Personality[] = ['balanced', 'armor', 'infantry', 'mechanized', 'artillery'];
+
+/** The map the config asks for: the same one every time. */
+export function makeMap(config: MatchConfig): MapDef {
+  return config.mapId === 'generated'
+    ? generateMap({ seed: config.seed, factions: config.factions, size: config.mapSize ?? 'medium', land: config.land })
+    : MAPS[config.mapId]();
+}
 
 /**
  * Authoritative match state. Systems (economy, combat, ai …) mutate it only inside
@@ -68,11 +75,14 @@ export class World {
   readonly aliveUnits: Unit[] = [];
   /** Per-owner flat unit arrays (maintained alongside `aliveUnits` to avoid full-world scans). */
   readonly byOwner: Unit[][] = [];
+  /** The ships (naval/ships.ts), a roster of their own: `aliveUnits`, `byOwner` and `spatial` hold what is on land. */
+  readonly ships: Unit[] = [];
   readonly factions: Faction[] = [];
   readonly objectives: Objective[] = [];
   readonly projectiles: Projectile[] = [];
   /** 6.1 aircraft (air.ts), on the ground and in the air. No units. */
   readonly planes: Plane[] = [];
+  readonly wings: Wing[] = [];
   readonly bombs: Bomb[] = [];
   planeSeq = 1;
   readonly forts: Fort[] = [];
@@ -80,8 +90,6 @@ export class World {
   readonly places: Place[] = [];
   /** 2.2 economic buildings (econ.ts), ruins included. */
   readonly econ: EconBuilding[] = [];
-  /** 3.0 engineer-built economic zones (econZones.ts), ruins included. */
-  readonly econZones: EconZone[] = [];
   readonly fx: FxEvent[] = [];
   readonly log: LogEntry[] = [];
   readonly spatial = new SpatialHash(40);
@@ -127,14 +135,12 @@ export class World {
   private nextId = 1;
   private readonly navCache = new Map<number, NavGrid>();
 
-  /** `of`: a second world over the same ground (staff.ts); without it the map is made from the config. */
-  constructor(readonly data: GameData, readonly config: MatchConfig, of?: { readonly map: MapDef; readonly terrain: Terrain }) {
+  /** `of`: a map that has been made (makeMap), or, for a second world over the same ground (staff.ts), its terrain as well. */
+  constructor(readonly data: GameData, readonly config: MatchConfig, of?: { readonly map: MapDef; readonly terrain?: Terrain }) {
     this.tickHz = data.rules.simulation.tick_hz;
     this.dt = 1 / this.tickHz;
-    this.map = of ? of.map : config.mapId === 'generated'
-      ? generateMap({ seed: config.seed, factions: config.factions, size: config.mapSize ?? 'medium' })
-      : MAPS[config.mapId]();
-    this.terrain = of ? of.terrain : new Terrain(this.map);
+    this.map = of?.map ?? makeMap(config);
+    this.terrain = of?.terrain ?? new Terrain(this.map);
     this.spatial.setBounds(this.terrain.width, this.terrain.depth);
     this.rngCombat = new Rng(config.seed);
     this.rngScatter = new Rng(config.seed ^ 0x9e3779b9);
@@ -152,13 +158,9 @@ export class World {
       const radius = o.radius ?? data.rules.victory.point_radius_m;
       this.objectives.push({ id: o.id, type: o.type, pos: o.pos, name: o.name, kind, strategic: o.strategic ?? true, radius, owner: -1, progress: {}, contested: false, activeAt: 0 });
     }
-    this.personalitiesFor(n);
     this.stats = createStats(n);
   }
 
-  private personalitiesFor(n: number): Personality[] {
-    return Array.from({ length: n }, (_, i) => this.config.personalities?.[i] ?? PERSONALITIES[i % PERSONALITIES.length]);
-  }
 
   get time(): number {
     return this.tick * this.dt;
@@ -200,7 +202,7 @@ export class World {
     let g = this.navCache.get(key);
     if (!g) {
       // 5.1 `march` (march.ts): same walkability, off-road cells cost at least MARCH.offRoadCost (routes keep to roads).
-      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...(noFord && !vehicle ? { noFord: true } : {}), ...navCostFns(this.data.rules, vehicle, wheeled), ...(march ? { marchCost: wheeled ? MARCH.wheeledOffRoadCost : MARCH.offRoadCost } : {}), ...(vehicle ? { trenchCost: wheeled ? TRENCH_NAV.wheeledCost : TRENCH_NAV.trackedCost } : {}) });
+      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...(noFord && !vehicle ? { noFord: true } : {}), ...navCostFns(this.data.rules, vehicle, wheeled), ...(march ? { marchCost: wheeled ? MARCH.wheeledOffRoadCost : MARCH.offRoadCost } : {}) });
       this.navCache.set(key, g);
     }
     return g;
@@ -275,9 +277,9 @@ export class World {
     return this.map.cities[this.factions[f].cityIdx];
   }
 
-  /** Does faction `f` currently know about enemy unit `u` (open mode: always). */
+  /** Does faction `f` currently know about enemy unit `u` (open mode: always, but for a submarine under water). */
   knows(f: number, u: Unit): boolean {
-    if (u.owner === f || this.config.infoMode === 'open') return true;
+    if (u.owner === f || (this.config.infoMode === 'open' && !(u.ship && dived(this, u)))) return true;
     return this.visibleTo[f].has(u.id);
   }
 
@@ -355,7 +357,6 @@ export class World {
       slideSide: 1,
       mounted: false,
       mountUntil: 0,
-      worksFacing: null,
       detourAt: 0,
       detours: 0,
       salvos: 0,
@@ -386,11 +387,16 @@ export class World {
       movePosture: undefined, columnMul: undefined, faceHeading: undefined, combat: undefined, combatAt: undefined,
       coverKind: undefined, face: undefined, frontageM: undefined, frontDir: undefined, liftRide: undefined,
       groundUntil: undefined, fireHalt: undefined, fireMove: undefined, goal: undefined, order6: undefined, act6: undefined,
+      ship: isShip(def) ? newShipState(this.time, def.id) : undefined, railGun: def.role === 'rail' ? newRailGun() : undefined,
     } satisfies Unit & Record<keyof Unit, unknown>;
     fillRounds(u); // 6.0 stage E: a full load of grenades (production.spawnOrder empties it with the magazine)
     // 3.0: a new unit rolls out with its faction's upgrades (upgradestats.ts).
-    if (!opts.fixed) refitOnSpawn(this, u);
     this.units.set(u.id, u);
+    if (u.ship) {
+      this.ships.push(u);
+      return u;
+    }
+    if (!opts.fixed) refitOnSpawn(this, u);
     this.aliveUnits.push(u);
     (this.byOwner[owner] ?? (this.byOwner[owner] = [])).push(u);
     return u;
@@ -410,7 +416,15 @@ export class World {
       else this.units.delete(u.id);
     }
     list.length = n;
-    if (this.units.size !== n) {
+    if (this.ships.some((u) => u.hp <= 0)) {
+      let m = 0;
+      for (const u of this.ships) {
+        if (u.hp > 0) this.ships[m++] = u;
+        else this.units.delete(u.id);
+      }
+      this.ships.length = m;
+    }
+    if (this.units.size !== n + this.ships.length) {
       for (const [id, u] of this.units) if (u.hp <= 0) this.units.delete(id);
     }
     for (let f = 0; f < this.byOwner.length; f++) {

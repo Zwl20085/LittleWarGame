@@ -10,13 +10,14 @@ import { createMatch } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
+import { straightBridge } from './fixtures/decks';
 
 /** 5.2 traffic both ways over a deck (deckTraffic.ts): own right-hand lane, and waiting for an oncoming unit still in it. */
 let w: World;
 let b: World['terrain']['bridges'][number];
 beforeAll(() => {
   w = createMatch(loadGameData(), { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 1 }).world;
-  b = w.terrain.bridges.reduce((p, q) => (dist(q, { x: 624, z: 3200 }) < dist(p, { x: 624, z: 3200 }) ? q : p));
+  b = straightBridge(w, { apartM: 100, capM: 500, standM: 380 });
 });
 const clear = (): void => {
   for (const u of w.units.values()) u.hp = 0;

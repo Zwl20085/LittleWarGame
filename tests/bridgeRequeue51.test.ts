@@ -14,15 +14,17 @@ import { dist, type V2 } from '../src/sim/vec';
  * the queue waited minutes. Every squad had chosen its deck while the queue was short, the deck load
  * counted the same crowd for both decks, and nobody in the queue weighed the decks again.
  */
-describe('5.1 bridge queue re-choice (seed 3 map)', () => {
+describe('5.1 bridge queue re-choice (seed 5 map)', () => {
   const data = loadGameData();
   const run = (on: boolean): { across: number; deckB: number; longestHold: number } => {
     BRIDGE_REQUEUE_AB.on = on;
-    const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, spectate: true });
+    const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 5, difficulty: 'normal', playerSlot: 0, spectate: true });
     const world = match.world;
     const near = (p: V2): typeof world.terrain.bridges[number] => world.terrain.bridges.reduce((a, b) => (dist(b, p) < dist(a, p) ? b : a));
-    const deckA = near({ x: 3272, z: 1232 });
-    const deckB = near({ x: 3196, z: 1307 });
+    const deckA = near({ x: 2547, z: 3344 });
+    const deckB = near({ x: 2559, z: 3265 });
+    expect(dist(deckA, deckB)).toBeGreaterThan(60);
+    expect(dist(deckA, deckB)).toBeLessThan(110);
     const ahead = { x: Math.cos(deckA.angle), z: Math.sin(deckA.angle) };
     /** `f` m on from deck A over it, `l` m to its right. */
     const at = (f: number, l: number): V2 => ({ x: deckA.x + ahead.x * f - ahead.z * l, z: deckA.z + ahead.z * f + ahead.x * l });
@@ -31,8 +33,7 @@ describe('5.1 bridge queue re-choice (seed 3 map)', () => {
     world.removeDead();
     const nav = world.navFor(world.spawnUnit(2, 'infantry', at(-120, 0)));
     world.removeDead();
-    // 6.0 map (four ring roads round each capital): the rivers and roads of this map lie elsewhere, and the two decks of the
-    // soak are gone. The same scene at the two decks of the new map that stand side by side over one river, 106 m apart:
+    // The two decks of the soak are gone from the maps since. The same scene at two decks of another map that stand side by side over one river, 80 m apart:
     // the queue starts 90 m and more short of deck A in fours, the goal lies 320 m beyond it.
     const goal = nav.nearestPassable(at(320, 0), 60)!;
     const units: Unit[] = [];

@@ -35,23 +35,21 @@ import type { World } from './world';
  *          so on twice a second; the places chosen by supportPosts.atPost were never reached.
  *   open   an anti-tank gun waits for a flank (tacticsThreat.atHoldsFire) only hidden and not shot at: it was shot to pieces
  *          at 150-180 m with its sights on the tank.
- *   home   the home guard takes no gun that has an enemy within homeNearM (homeguard.guardPool): a crew pushes it by hand at walking pace.
+ *   home   the home guard takes no gun that has an enemy within homeNearM: a crew pushes it by hand at walking pace.
  */
 export const CREW_HOLD = {
   
   quietS: 10, nearS: 30, nearK: 1.1,
-  blindS: 6, spotEveryS: 10, spotMaxS: 45, spotRingsM: [15, 30, 45], spotBearings: 10, spotFoes: 8, spotMinK: 0.45, spotInK: 0.95,
+  blindS: 6, spotEveryS: 10, spotMaxS: 45, spotRingsM: [15, 30, 45], spotBearings: 10, spotFoes: 8, spotMinK: 0.45, spotInK: 0.95, spotFoeM: 30,
   shellBursts: 3,
 } as const;
-/** A/B switches: all off = 5.1. `post` is off: it cut the changes of goal under way from 2.4 to 0.9 a minute of marching (MG, 8 lab seeds), but the guns fired no more for it. */
-export const CREW_HOLD_AB = { on: true, sight: true, spot: true, post: false, shells: true, stand: true, open: true, home: true };
 
 const holders: ReadonlySet<string> = new Set(['mg', 'at_gun']);
-interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number; }
+interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number; /** Where the nearest enemy was when it last looked for a place: no other is looked for on his account while he is there and the gun stands where it stood then, or at the place it found. */ foeAt: V2 | null; from: V2[]; }
 const guns = new WeakMap<Unit, Gun>();
 const gunOf = (u: Unit): Gun => {
   let g = guns.get(u);
-  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0 }));
+  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0, foeAt: null, from: [] }));
   return g;
 };
 
@@ -61,6 +59,7 @@ export function noteTarget(world: World, u: Unit): void {
   g.targetAt = world.time;
   g.blindSince = -1;
   g.spot = null;
+  g.foeAt = null;
 }
 
 const SC: Unit[] = [];
@@ -78,7 +77,7 @@ const sees = (world: World, u: Unit, t: Unit): boolean => !forestConcealed(world
 
 /** The target of a crew that is not set up: the one it picked when it sees it from here, else the nearest enemy it does see; null: nobody to set up for. */
 export function sightedTarget(world: World, u: Unit, t: Unit | null): Unit | null {
-  if (!CREW_HOLD_AB.sight || !t || u.setup === 'set' || sees(world, u, t)) return t;
+  if (!t || u.setup === 'set' || sees(world, u, t)) return t;
   let n = 0;
   for (const e of foes(world, u, (u.primary?.range ?? 0) * CREW_HOLD.spotInK)) {
     if (sees(world, u, e)) return e;
@@ -89,7 +88,7 @@ export function sightedTarget(world: World, u: Unit, t: Unit | null): Unit | nul
 
 /** Does this crew stay where it has set up (or is setting up), target or not? */
 export function holdsGun(world: World, u: Unit): boolean {
-  if (!CREW_HOLD_AB.on || !holders.has(u.def.id) || (u.setup !== 'set' && u.setup !== 'setting')) return false;
+  if (!holders.has(u.def.arm) || (u.setup !== 'set' && u.setup !== 'setting')) return false;
   const since = world.time - (guns.get(u)?.targetAt ?? -Infinity);
   return since < CREW_HOLD.quietS || (since < CREW_HOLD.nearS && foes(world, u, (u.primary?.range ?? 0) * CREW_HOLD.nearK).length > 0);
 }
@@ -97,13 +96,13 @@ export function holdsGun(world: World, u: Unit): boolean {
 const BURST = { x: 0, z: 0 };
 /** On the gun with an enemy in its sights: does it keep firing under the shells that fall near by? */
 export function keepsFiring(world: World, u: Unit): boolean {
-  return CREW_HOLD_AB.shells && holders.has(u.def.id) && u.setup === 'set' && world.time - (guns.get(u)?.targetAt ?? -Infinity) < 1
+  return holders.has(u.def.arm) && u.setup === 'set' && world.time - (guns.get(u)?.targetAt ?? -Infinity) < 1
     && burstsNear(world, u.pos, TACTICS.beatenR, TACTICS.beatenS, BURST) < CREW_HOLD.shellBursts;
 }
 
 /** Where to move a gun that is set up, or stands at its post, and sees none of the enemies in its range: a place a few metres off that does; null: none, or it is not blind. The move goes on until it is there or sees somebody. */
 export function betterSpot(world: World, u: Unit): V2 | null {
-  if (!CREW_HOLD_AB.spot || !holders.has(u.def.id)) return null;
+  if (!holders.has(u.def.arm)) return null;
   const g = gunOf(u);
   if (g.spot) {
     if (world.time < g.spotUntil && dist(u.pos, g.spot) > 3) return g.spot;
@@ -116,6 +115,7 @@ export function betterSpot(world: World, u: Unit): V2 | null {
   const range = u.primary?.range ?? 0;
   const near = foes(world, u, range * CREW_HOLD.nearK).slice(0, CREW_HOLD.spotFoes);
   if (near.length === 0) return null;
+  if (g.foeAt && dist(g.foeAt, near[0].pos) < CREW_HOLD.spotFoeM && g.from.some((p) => dist(p, u.pos) < CREW_HOLD.spotFoeM / 2)) return null; // (it has been to the best place there is for him)
   const closest = Math.min(dist(near[0].pos, u.pos), range * CREW_HOLD.spotMinK);
   const nav = world.navFor(u);
   const eye = muzzleHeight(u);
@@ -134,9 +134,9 @@ export function betterSpot(world: World, u: Unit): V2 | null {
     }
     if (score > 0 && score - r / 60 > bs) { bs = score - r / 60; best = p; }
   }
-  if (best) { g.spot = best; g.spotUntil = world.time + CREW_HOLD.spotMaxS; }
+  if (best) { g.foeAt = { x: near[0].pos.x, z: near[0].pos.z }; g.from = [{ x: u.pos.x, z: u.pos.z }, best]; g.spot = best; g.spotUntil = world.time + CREW_HOLD.spotMaxS; }
   return best;
 }
 
 /** May an anti-tank gun wait for a better shot than the one it has (tacticsThreat.atHoldsFire)? */
-export const mayWait = (hid: boolean, shotAt: boolean): boolean => !CREW_HOLD_AB.on || !CREW_HOLD_AB.open || (hid && !shotAt);
+export const mayWait = (hid: boolean, shotAt: boolean): boolean => hid && !shotAt;

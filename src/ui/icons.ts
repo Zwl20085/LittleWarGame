@@ -3,29 +3,10 @@
  * Strings are static and authored here (no user input), so they are safe to inject.
  */
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
+import { SHIP_GLYPH } from '../render/ships/shipGlyph';
+import { UNIT_CARDS } from '../render/unitCards';
 
-/** NATO-flavoured frame symbol (matches the 3D counters in render/icons.ts). viewBox 0 0 36 24. */
-const NATO: Record<string, string> = {
-  infantry: '<path d="M3 3L33 21M3 21L33 3"/>',
-  // NATO motorized infantry: the infantry cross over two wheels.
-  motor_inf: '<path d="M3 3L33 15M3 15L33 3"/><circle cx="12" cy="19" r="2.5" class="f"/><circle cx="24" cy="19" r="2.5" class="f"/>',
-  recon: '<path d="M3 21L33 3"/>',
-  mg: '<path d="M3 3L33 21M3 21L33 3"/><circle cx="18" cy="5" r="2" class="f"/>',
-  engineer: '<path d="M8 18V8H28V18M18 8V18"/>',
-  at_gun: '<path d="M8 20L18 5L28 20M18 5V20"/>',
-  aa_gun: '<path d="M10 20A8 8 0 0 1 26 20M18 12V4M14 8L18 4L22 8"/>',
-  mortar: '<circle cx="18" cy="16" r="3"/><path d="M18 13V4M14 8L18 4L22 8"/>',
-  light_tank: '<ellipse cx="18" cy="12" rx="11" ry="5"/>',
-  medium_tank: '<ellipse cx="18" cy="12" rx="11" ry="5"/><ellipse cx="18" cy="12" rx="6" ry="2"/>',
-  heavy_tank: '<ellipse cx="18" cy="12" rx="11" ry="5"/><ellipse cx="18" cy="12" rx="6" ry="2"/><ellipse cx="18" cy="12" rx="2" ry="1" class="f"/>',
-  howitzer: '<circle cx="18" cy="12" r="4" class="f"/>',
-  // Rocket artillery: the gun's dot under two chevrons.
-  salvo_launcher: '<circle cx="18" cy="18" r="3" class="f"/><path d="M11 12L18 6L25 12M11 8L18 2L25 8"/>',
-  supply_truck: '<path d="M3 12H33"/><circle cx="11" cy="18" r="2.5"/><circle cx="25" cy="18" r="2.5"/>',
-  // Front commander: headquarters pennant on its staff.
-  commander: '<path d="M11 20V4"/><path d="M11 4.5H27L23 8.5L27 12.5H11Z" class="f"/><path d="M7 20H15"/>',
-};
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Side silhouettes, viewBox 0 0 64 26, drawn in currentColor. */
 const SIL: Record<string, string> = {
@@ -61,6 +42,18 @@ const SIL: Record<string, string> = {
     + '<g class="w"><circle cx="10" cy="19" r="2.4"/><circle cx="18" cy="19" r="2.4"/><circle cx="26" cy="19" r="2.4"/><circle cx="34" cy="19" r="2.4"/><circle cx="42" cy="19" r="2.4"/><circle cx="50" cy="19" r="2.4"/></g>',
   salvo_launcher:
     '<path d="M18 17L46 3l2.4 4.6L20.4 21.6z"/><path d="M20 15.6l28-14M21.6 18.6l28-14" class="cut"/><path d="M14 17h16v4H14z"/><path d="M15 20L4 25l.8 1.2L18 21z"/><circle cx="22" cy="21.5" r="4"/>',
+  tactical_launcher:
+    '<path d="M10 18h38v4H10z"/><path d="M42 9h8l5 6v7H42z"/><path d="M44 10h5l3 4h-8z" class="cut"/><path d="M8 17V7l2-4 2 4v10zM15 17V7l2-4 2 4v10z"/>'
+    + '<g class="w"><circle cx="16" cy="23" r="3"/><circle cx="26" cy="23" r="3"/><circle cx="48" cy="23" r="3"/></g>',
+  missile_launcher:
+    '<path d="M10 18h38v4H10z"/><path d="M42 9h8l5 6v7H42z"/><path d="M44 10h5l3 4h-8z" class="cut"/><path d="M10 17L12 4l3-4 3 4 2 13z"/>'
+    + '<g class="w"><circle cx="16" cy="23" r="3"/><circle cx="26" cy="23" r="3"/><circle cx="48" cy="23" r="3"/></g>',
+  rail_gun_light:
+    '<path d="M14 16h38v3H14z"/><path d="M26 11h9v5H24z"/><path d="M30 10L54 2l.8 2L32 13z"/><g class="w"><circle cx="19" cy="21.5" r="2.4"/><circle cx="25" cy="21.5" r="2.4"/><circle cx="41" cy="21.5" r="2.4"/><circle cx="47" cy="21.5" r="2.4"/></g><path d="M8 24h50v1H8z"/>',
+  rail_gun_heavy:
+    '<path d="M6 15h14l4 3h16l4-3h14v3H44l-3 3H23l-3-3H6z"/><path d="M22 9h10l4 6H20z"/><path d="M26 8L60 0l.8 2.6L28 12z"/><g class="w"><circle cx="9" cy="21" r="2.2"/><circle cx="14" cy="21" r="2.2"/><circle cx="19" cy="21" r="2.2"/><circle cx="45" cy="21" r="2.2"/><circle cx="50" cy="21" r="2.2"/><circle cx="55" cy="21" r="2.2"/></g><path d="M2 24h60v1H2z"/>',
+  rail_gun_super:
+    '<path d="M2 15h60v4H2z"/><path d="M12 10h34v5H12z"/><path d="M18 5h12l4 5H16z"/><path d="M20 3L61-4l1.2 4.4L23 9z"/><g class="w"><circle cx="5" cy="21.5" r="2"/><circle cx="10" cy="21.5" r="2"/><circle cx="15" cy="21.5" r="2"/><circle cx="20" cy="21.5" r="2"/><circle cx="25" cy="21.5" r="2"/><circle cx="39" cy="21.5" r="2"/><circle cx="44" cy="21.5" r="2"/><circle cx="49" cy="21.5" r="2"/><circle cx="54" cy="21.5" r="2"/><circle cx="59" cy="21.5" r="2"/></g><path d="M0 24h64v1H0z"/>',
   howitzer:
     '<path d="M20 18l30-14 1 2.2-30 14z"/><path d="M14 14h18v6H14z"/><path d="M16 18L4 25l1 1.4L18 20z"/><path d="M24 18l12 7-1 1.4-12-7z"/><circle cx="20" cy="21" r="4.5"/>',
   supply_truck:
@@ -73,13 +66,17 @@ const SIL: Record<string, string> = {
     + '<rect x="42" y="1.5" width="1.4" height="23.5"/><path d="M43.4 2.5h15l-4 4.5 4 4.5h-15z"/><path d="M38 24.5h10v1.5H38z"/>',
 };
 
+/** The frame and the sign of a type (the counters over the map show the same one: render/icons.ts). */
 export function natoSymbol(unitId: string): SVGSVGElement {
-  return svg('0 0 36 24', 'nato', `<rect x="1.5" y="1.5" width="33" height="21" rx="1.5"/>${NATO[unitId] ?? ''}`);
+  const sign = UNIT_CARDS[unitId]?.sign;
+  const glyph = SHIP_GLYPH[unitId];
+  const art = sign ? `${sign.line ? `<path d="${sign.line}"/>` : ''}${sign.solid ? `<path d="${sign.solid}" class="f"/>` : ''}` : glyph ? `<path class="f" transform="translate(4 6.5) scale(.58)" d="${glyph}"/>` : '';
+  return svg('0 0 36 24', 'nato', `<rect x="1.5" y="1.5" width="33" height="21" rx="1.5"/>${art}`);
 }
 
 export function silhouette(unitId: string): SVGSVGElement {
   // Motorized rifles travel by truck: reuse the truck silhouette.
-  return svg('0 0 64 26', 'sil', SIL[unitId] ?? (unitId === 'motor_inf' ? SIL.supply_truck : ''));
+  return svg('0 0 64 26', 'sil', SIL[unitId] ?? (unitId === 'motor_inf' ? SIL.supply_truck : SHIP_GLYPH[unitId] ? `<path transform="translate(3 1.5) scale(1.2)" d="${SHIP_GLYPH[unitId]}"/>` : ''));
 }
 
 function svg(viewBox: string, cls: string, inner: string): SVGSVGElement {

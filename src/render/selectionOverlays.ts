@@ -32,6 +32,7 @@ export class SelectionOverlays {
   private readonly rings: RingSpec[] = [];
   private timer = 0;
   private key = '';
+  private playerId = -1;
 
   constructor(private readonly match: Match) {}
 
@@ -49,6 +50,7 @@ export class SelectionOverlays {
     this.group.clear();
     const f = this.match.world.factions[v.playerId];
     if (!f) return;
+    this.playerId = v.spectator ? -1 : v.playerId;
     this.ink(v, routeInk);
     this.destinations(v.selected);
   }
@@ -82,6 +84,8 @@ export class SelectionOverlays {
     const sv = this.match.supplyViews?.[player];
     if (!sv) return;
     for (const r of sv.routes) routes.push({ pts: r.pts, color: SUPPLY_INK.route[r.state], dashed: r.state !== 0, alpha: Math.min(1, 0.6 + 0.08 * r.flow), anchored: true, halfPx: 1 + Math.min(2.5, 0.35 * r.flow) });
+    // Sea lanes, in the same colours (sim/naval/seaSupply.ts).
+    for (const l of this.match.world.factions[player]?.navy?.lanes ?? []) if (l.path.length > 1) routes.push({ pts: l.path, color: SUPPLY_INK.route[l.link], dashed: l.link !== 0, alpha: 0.85, anchored: true, halfPx: 1.6 });
     for (const d of sv.depots) rings.push({ at: d.at, radius: 26, color: d.linked ? SUPPLY_INK.route[0] : SUPPLY_INK.route[2], alpha: d.stock > 0 ? 0.9 : 0.4, dashed: !d.linked });
     for (const d of sv.dumps) { rings.push({ at: d.at, radius: 12, color: SUPPLY_INK.dump, alpha: d.stock > 0 ? 0.95 : 0.4 }); rings.push({ at: d.at, radius: 5, color: SUPPLY_INK.dump, alpha: 0.95 }); }
     for (const p of sv.pockets) {
@@ -114,6 +118,10 @@ export class SelectionOverlays {
     const w = this.match.world;
     for (const id of selected) {
       const u = w.unitAlive(id);
+      if (u?.ship && u.owner === this.playerId && u.ship.pathIdx < u.ship.path.length) {
+        const way = [u.pos, ...u.ship.path.slice(u.ship.pathIdx)];
+        for (let i = 0; i + 1 < way.length; i++) this.group.add(this.line(this.along(way[i], way[i + 1], 1.5), '#9fd08a', true, 0.8));
+      }
       if (!u?.manual) continue;
       const m = u.manual;
       const dest = m.type === 'move' || m.type === 'attackMove' ? m.dest : m.type === 'hold' ? m.pos : null;
@@ -122,7 +130,7 @@ export class SelectionOverlays {
   }
 
   private lift(p: V2, dy = 2): THREE.Vector3 {
-    return new THREE.Vector3(p.x, this.match.world.terrain.heightAt(p.x, p.z) + dy, p.z);
+    return new THREE.Vector3(p.x, this.match.world.terrain.surfaceAt(p.x, p.z) + dy, p.z);
   }
 
   private along(a: V2, b: V2, dy = 2): THREE.Vector3[] {

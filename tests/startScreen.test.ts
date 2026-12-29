@@ -3,7 +3,6 @@ import { menuItems, isPanel } from '../src/ui/menu/items';
 import { LAB_ENTRIES, labHref } from '../src/ui/menu/labs';
 import { hillShade, rasterSheet, SHEET_COLORS } from '../src/ui/menu/mapRaster';
 import { previewKey } from '../src/ui/menu/mapPreviewTypes';
-import { bridgeSpots, columnSpot, fitToMap, nearestOnLine, riverTownSpots, staticCycle, type SpotMap } from '../src/ui/menu/scenicSpots';
 import { defaultState, parseState, quickConfig, spectateConfig, toConfig } from '../src/ui/menu/setupState';
 import { HOVER_HOOKS, pickHook } from '../src/ui/menu/sound';
 import { MENU_EN, MENU_ZH } from '../src/ui/menu/text';
@@ -47,71 +46,24 @@ describe('setup state', () => {
   it('falls back field by field on bad storage', () => {
     expect(parseState(null, def)).toEqual(def);
     expect(parseState('{not json', def)).toEqual(def);
-    const s = parseState(JSON.stringify({ mapId: 'four_cities', factions: 9, difficulty: 'hard', infoMode: 'fog', doctrine: 'tanks', aiDoctrines: ['nope'] }), def);
-    expect(s.mapId).toBe('four_cities');
+    const s = parseState(JSON.stringify({ factions: 9, difficulty: 'hard', infoMode: 'fog', templates: ['nope', 9, 2] }), def);
     expect(s.factions).toBe(4);
     expect(s.difficulty).toBe('hard');
     expect(s.infoMode).toBe('fog');
-    expect(s.doctrine).toBe('balanced');
-    expect(s.aiDoctrines).toEqual(['random', 'random', 'random', 'random']);
+    expect(s.templates).toEqual(['random', 'random', 2, 'random']);
   });
-  it('keeps the hand-made map for two sides, and its two sides', () => {
-    const s = parseState(JSON.stringify({ mapId: 'two_wings', factions: 4 }), def);
-    expect(s.mapId).toBe('two_wings');
-    expect(toConfig(s).factions).toBe(2);
+  it('a stored hand-made map (5.x menu) becomes a generated one: every war has its sea', () => {
+    const s = parseState(JSON.stringify({ mapId: 'two_wings', factions: 2 }), def);
+    expect(toConfig(s)).toMatchObject({ mapId: 'generated', factions: 2 });
   });
   it('builds the same configs as the 5.0 menu', () => {
-    const c = toConfig({ ...def, mapId: 'greystone_pinecreek', factions: 4, teams: '2v2' });
-    expect(c.factions).toBe(2);
+    const c = toConfig({ ...def, factions: 3, teams: '2v2' });
+    expect(c.factions).toBe(3);
     expect(c.teams).toBe('ffa');
     const q = quickConfig(def);
     expect([q.mapId, q.infoMode, q.spectate, q.factions, q.difficulty]).toEqual(['generated', 'fog', false, 4, 'normal']);
     const v = spectateConfig(def);
-    expect([v.spectate, v.infoMode, v.personalities]).toEqual([true, 'open', undefined]);
-  });
-});
-
-describe('scenic spots', () => {
-  const river = { points: [{ x: 0, z: 500 }, { x: 1000, z: 500 }], width: 30 };
-  const map: SpotMap = {
-    width: 1000, depth: 1000,
-    towns: [{ x: 300, z: 580, r: 60, kind: 'town' }, { x: 800, z: 100, r: 60, kind: 'town' }, { x: 600, z: 520, r: 20, kind: 'village' }],
-    rivers: [river],
-    rails: [{ pts: [{ x: 700, z: 300 }, { x: 700, z: 500 }, { x: 700, z: 700 }] }],
-    roads: [[{ x: 200, z: 300 }, { x: 200, z: 500 }, { x: 200, z: 700 }]],
-  };
-  it('finds the nearest point on a polyline', () => {
-    const n = nearestOnLine({ x: 250, z: 520 }, river.points);
-    expect(n.d).toBeCloseTo(20);
-    expect([n.x, n.z]).toEqual([250, 500]);
-  });
-  it('frames river towns (not villages, not towns far from water) looking from the water', () => {
-    const s = riverTownSpots(map);
-    expect(s).toHaveLength(1);
-    expect(s[0].z).toBeGreaterThan(500);
-    expect(s[0].heading).toBeCloseTo(Math.PI / 2);
-  });
-  it('puts rail bridges before road bridges and looks along the river', () => {
-    const b = bridgeSpots(map);
-    expect(b.map((x) => x.x)).toEqual([700, 200]);
-    expect(Math.abs(Math.cos(b[0].heading))).toBeCloseTo(1);
-  });
-  it('turns a shot round when its far side would fall off the table, and scores edge spots down', () => {
-    const edge = fitToMap({ kind: 'bridge', x: 500, z: 900, heading: Math.PI / 2, zoom: 1, score: 100 }, map);
-    expect(edge.heading).toBeCloseTo(Math.PI * 1.5);
-    expect(edge.score).toBeLessThan(100);
-    const mid = fitToMap({ kind: 'bridge', x: 500, z: 500, heading: Math.PI / 2, zoom: 1, score: 100 }, map);
-    expect([mid.heading, mid.score]).toEqual([Math.PI / 2, 100]);
-  });
-  it('interleaves towns and bridges in the static cycle', () => {
-    expect(staticCycle(map).map((s) => s.kind)).toEqual(['riverTown', 'bridge', 'bridge']);
-  });
-  it('finds the heaviest marching group side-on, or nothing for stragglers', () => {
-    const movers = Array.from({ length: 8 }, (_, i) => ({ x: 62 + i * 3, z: 100, heading: 0, w: 1 }));
-    const c = columnSpot([...movers, { x: 900, z: 900, heading: 1, w: 1 }]);
-    expect(c?.x).toBeCloseTo(72.5);
-    expect(c?.heading).toBeCloseTo(Math.PI / 2);
-    expect(columnSpot(movers.slice(0, 2))).toBeNull();
+    expect([v.spectate, v.infoMode, v.templates]).toEqual([true, 'open', ['random', 'random', 'random', 'random']]);
   });
 });
 
@@ -133,8 +85,9 @@ describe('map preview raster', () => {
     expect(px(5, 5)).toEqual([...SHEET_COLORS.capital]);
   });
   it('caches generated maps by seed and size, hand maps by id', () => {
-    expect(previewKey({ mapId: 'generated', mapSize: 'large', factions: 3, seed: 9, size: 220 })).toBe('gen:large:3:9:220');
-    expect(previewKey({ mapId: 'four_cities', mapSize: 'large', factions: 3, seed: 9, size: 220 })).toBe('four_cities:220');
+    expect(previewKey({ mapId: 'generated', mapSize: 'large', land: 'plains', factions: 3, seed: 9, size: 220 })).toBe('gen:large:plains:3:9:220');
+    expect(previewKey({ mapId: 'generated', mapSize: 'large', land: 'mountains', factions: 3, seed: 9, size: 220 })).toBe('gen:large:mountains:3:9:220');
+    expect(previewKey({ mapId: 'four_cities', mapSize: 'large', land: 'plains', factions: 3, seed: 9, size: 220 })).toBe('four_cities:220');
   });
 });
 

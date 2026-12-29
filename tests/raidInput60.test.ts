@@ -16,10 +16,11 @@ import { armies } from '../src/sim/armyWorth';
 import { createDefenceBoard } from '../src/sim/defenceTable';
 import { FOCUS, duelTrailer } from '../src/sim/warFocus';
 import { initTransport } from '../src/sim/rail';
+import { dumpAt } from '../src/sim/supplyDumps';
 import { step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import { Ground } from '../src/sim/terrain';
-import type { Unit } from '../src/sim/types';
+import type { EconBuilding, Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -60,9 +61,12 @@ const troops = (n: number): readonly BattleGroup[] => {
   return groupsOf(world, 0);
 };
 
+/** Side 0 commands by configuration `n` of the template. */
+const lead = (n: number): void => { const t = data.rules.templates; Object.assign(world.factions[0], { template: { ...t.base, ...t.sets[n - 1], set: n } }); };
+
 /** A railway of side 1, from its town in the south-east to its capital. */
 const railway = (): void => {
-  (world.factions[0] as { doctrine: string | null }).doctrine = 'attrition'; // (the one that raids railways)
+  lead(3); // (the one that raids railways)
   Object.assign(world.map, { stations: [{ pos: { x: 2600, z: 2500 }, placeIdx: 4 }, { pos: { x: 5900, z: 1500 }, placeIdx: -2 }], rails: [{ a: 0, b: 1, pts: [{ x: 2600, z: 2500 }, { x: 3300, z: 1500 }, { x: 5900, z: 1500 }] }] });
   initTransport(world);
   expect(world.transport!.lines[0].heldBy).toBe(1);
@@ -288,21 +292,42 @@ describe('the raiders', () => {
     expect(ask()!.raid?.target).toBe(gun.id);
   });
 
+  it('a supply dump behind his men is a target while its place is in sight, until it is gone; an ally\'s is none', () => {
+    withRaiders();
+    noRoads();
+    second();
+    fog();
+    const d = dumpAt(world, 1, 'p', { x: 2700, z: 1500 }, 30);
+    d.stock = 60;
+    expect(ask()!.raid).toBeUndefined(); // (nobody sees it)
+    (world.config as { infoMode: string }).infoMode = 'open';
+    const m = newRaidMemory();
+    const raid = ask(m)!.raid!;
+    expect([raid.what, raid.target]).toEqual(['dump', d.id]);
+    expect(raidUnfinished(world, 0, raid.area)).toBe(false); // (the plan has not taken the memory up)
+    f0().forcePlan = { ...newPlanMemory(), raids: m };
+    expect(raidUnfinished(world, 0, raid.area)).toBe(true);
+    d.stock = 0;
+    expect(raidUnfinished(world, 0, raid.area)).toBe(false);
+    second();
+    expect(ask(m)!.raid).toBeUndefined();
+  });
+
   it('the raiders on the spot destroy a depot second by second; until then there is something left to do', () => {
     const { groups, r } = withRaiders();
     const f = f0();
-    const zone = { id: 77, owner: 1, pos: { x: 3100, z: 1500 }, hp: 1000, maxHp: 1000, ruined: false, progress: 1, level: 1, target: 1, kind: 'ezone1', linked: true };
-    world.econZones.push(zone as unknown as World['econZones'][number]);
+    const depot: EconBuilding = { id: 77, kind: 'depot', placeId: 'x', slot: 0, pos: { x: 3100, z: 1500 }, facing: 0, owner: 1, hp: 1000, maxHp: 1000, progress: 1, ruined: false };
+    world.econ.push(depot);
     const area = { a: { x: 3100, z: 1500 }, b: { x: 3100, z: 1500 }, depthM: RAID.areaM };
-    const now: Raid = { id: 1, what: 'zone', target: 77, area, facing: 0, way: [], turn: 0 };
+    const now: Raid = { id: 1, what: 'building', target: 77, area, facing: 0, way: [], turn: 0 };
     f.forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), by: { [r.id]: { now } } } };
     onIt(r, now);
     stepRaids(world, f, groups);
-    expect(zone.hp).toBe(1000); // (nobody there yet)
+    expect(depot.hp).toBe(1000); // (nobody there yet)
     expect(raidUnfinished(world, 0, area)).toBe(true);
     for (const id of r.members) Object.assign(world.units.get(id)!.pos, { x: 3105, z: 1500 });
     let s = 0;
-    while (!zone.ruined && s < 60) { stepRaids(world, f, groups); s++; }
+    while (!depot.ruined && s < 60) { stepRaids(world, f, groups); s++; }
     expect(s).toBe(Math.ceil(1000 / (RAID.hands * 40)));
     expect(raidUnfinished(world, 0, area)).toBe(false);
   });
@@ -388,15 +413,15 @@ describe('the raiders', () => {
     /** The side has its first line. */
     const onLine = (raids: ReturnType<typeof newRaidMemory>): void => { f0().forcePlan = { ...newPlanMemory(), raids, given: { [groupsOf(world, 0).find((g) => g.kind === 'infantry')!.id]: 'hold:0' } }; };
 
-    it('one, until the plan has fast groups over during an effort; his doctrine says which share of them', () => {
+    it('one, until the plan has fast groups over during an effort; his template says which share of them', () => {
       const { r } = withRaiders();
       const ids = more(4).map((g) => g.id);
       const m = newRaidMemory();
       onIt(r, look(m)[0].raid!);
       expect([m.want, m.more]).toEqual([1, undefined]);
-      const want: Record<string, number> = {};
-      for (const d of ['blitz', 'builder', 'maneuver', 'attrition']) { (f0() as { doctrine: string | null }).doctrine = d; look(m, ids); want[d] = m.want!; }
-      expect(want).toEqual({ blitz: 2, builder: 3, maneuver: 4, attrition: 5 });
+      const want: Record<number, number> = {};
+      for (const d of [1, 2, 3, 4]) { lead(d); look(m, ids); want[d] = m.want!; }
+      expect(want).toEqual({ 1: 3, 2: 2, 3: 5, 4: 4 });
       look(m, Array.from({ length: 40 }, () => ids[0]));
       expect(m.want).toBe(RAID.groupsMax);
       look(m); // (the effort is over: its next one comes first)
@@ -411,7 +436,7 @@ describe('the raiders', () => {
       (world.factions[0] as { isPlayer: boolean }).isPlayer = false;
       const { r } = withRaiders();
       const ids = more(3).map((g) => g.id);
-      (f0() as { doctrine: string | null }).doctrine = 'attrition';
+      lead(3);
       const m = newRaidMemory();
       onLine(m);
       r.strength = 0.3;
@@ -451,7 +476,7 @@ describe('the raiders', () => {
       const raid = look(m)[0].raid!;
       onIt(r, raid);
       Object.assign(r.centre, c(raid.area));
-      f.raidGroups = 0;
+      f.groupsSaid = { raid: 0 };
       expect(look(m)[0].raid?.id).toBe(raid.id); // (it ends this one)
       r.exec = { taskId: r.task!.id, phase: 'return' } as unknown as BattleGroup['exec'];
       const home = look(m)[0].home!;
@@ -496,12 +521,12 @@ describe('the raiders', () => {
       expect([m.use, m.more]).toEqual([undefined, undefined]);
       manRaiders(world, f);
       expect(raidersOf(world, 0)).toEqual([]);
-      f.raidGroups = 1;
+      f.groupsSaid = { raid: 1 };
       manRaiders(world, f);
       expect(raidersOf(world, 0).length).toBe(1);
-      f.raidGroups = 0;
+      f.groupsSaid = { raid: 0 };
       manRaiders(world, f);
-      f.raidGroups = undefined;
+      f.groupsSaid = undefined;
       expect(raidersOf(world, 0)).toEqual([]);
       look(m);
       expect(m.use).toBe(true);
@@ -521,10 +546,10 @@ describe('the raiders', () => {
       manRaiders(world, f);
       expect(raidersOf(world, 0).length).toBe(1);
       f.forcePlan!.short = true;
-      f.raidGroups = 1;
+      f.groupsSaid = { raid: 1 };
       manRaiders(world, f);
       expect(raidersOf(world, 0).length).toBe(1);
-      f.raidGroups = undefined;
+      f.groupsSaid = undefined;
       manRaiders(world, f);
       expect(raidersOf(world, 0)).toEqual([]);
     });
@@ -627,7 +652,7 @@ describe('the raiders', () => {
       const bus = new CommandBus();
       let ok = false;
       bus.onResult = (_, out): void => { ok = out.ok; };
-      const set = (n: number | null): boolean => { bus.issue(match, 0, { type: 'setRaidGroups', n }); bus.flush(match); return ok; };
+      const set = (n: number | null): boolean => { bus.issue(match, 0, { type: 'setGroupCount', kind: 'raid', n }); bus.flush(match); return ok; };
       expect([set(-1), set(1.5), set(RAID.groupsMax + 1), set(3)]).toEqual([false, false, false, true]);
       for (let i = 0; i < 4; i++) manRaiders(world, f);
       expect(raidersOf(world, 0).length).toBe(3);
@@ -644,7 +669,7 @@ describe('the raiders', () => {
       // (the browser's mirror shows the number, and that it was handed back)
       const mirror = emptyMatch(data, map, places, 1, 900, 1);
       const cur = newCursor();
-      const shown = (): number | undefined => { let x = makeSnapshot(match, cur, 0); while (!x.factions) x = makeSnapshot(match, cur, 0); applySnapshot(mirror, structuredClone(x), 0); return mirror.world.factions[0].raidGroups; };
+      const shown = (): number | undefined => { let x = makeSnapshot(match, cur, 0); while (!x.factions) x = makeSnapshot(match, cur, 0); applySnapshot(mirror, structuredClone(x), 0); return mirror.world.factions[0].groupsSaid?.raid; };
       expect(shown()).toBe(0);
       expect(set(null)).toBe(true);
       expect(shown()).toBeUndefined();
@@ -681,7 +706,7 @@ describe('the raiders', () => {
     const { r } = withRaiders();
     const f = f0();
     world.tick = 1e4 * world.tickHz;
-    f.salvoGroups = 0; // (a battery of rockets alone would fill the small army of this field)
+    f.groupsSaid = { salvo: 0, tactical: 0, missile: 0 }; // (a battery of rockets, or the missile truck, alone would fill the small army of this field)
     const withIt = targetArmy(world, f);
     r.kind = 'armour';
     const without = targetArmy(world, f);
@@ -772,21 +797,21 @@ describe('the raiders', () => {
     expect(on).toBeGreaterThanOrEqual(hit);
   }, 120_000);
 
-  it('in the game: they go through to a zone behind his line, he loses it, and they are free for the next', () => {
+  it('in the game: they go through to a building behind his line, he loses it, and they are free for the next', () => {
     const { r } = withRaiders();
     for (const u of body(1, 'infantry', { x: 2650, z: 520 }, 10)) u.ammo = 1;
-    const zone = { id: 77, owner: 1, pos: { x: 3300, z: 1500 }, hp: 1500, maxHp: 1500, ruined: false, progress: 1, level: 1, target: 1, kind: 'ezone1', linked: true };
-    world.econZones.push(zone as unknown as World['econZones'][number]);
+    const depot: EconBuilding = { id: 77, kind: 'depot', placeId: 'x', slot: 0, pos: { x: 3300, z: 1500 }, facing: 0, owner: 1, hp: 1500, maxHp: 1500, progress: 1, ruined: false };
+    world.econ.push(depot);
     // (his road would be raided first: this raid is under way, as `choose` lays it)
-    const area = { a: { ...zone.pos }, b: { ...zone.pos }, depthM: RAID.areaM };
-    f0().forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), seq: 2, by: { [r.id]: { refit: false, now: { id: 1, what: 'zone', target: 77, area, facing: 0, turn: 0, way: [2000, 2250, 2500, 2750, 3000, 3250].map((x) => ({ x, z: 1500 })) } } } } };
+    const area = { a: { ...depot.pos }, b: { ...depot.pos }, depthM: RAID.areaM };
+    f0().forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), seq: 2, by: { [r.id]: { refit: false, now: { id: 1, what: 'building', target: 77, area, facing: 0, turn: 0, way: [2000, 2250, 2500, 2750, 3000, 3250].map((x) => ({ x, z: 1500 })) } } } } };
     let on = -1;
     let s = 0;
     for (; s < 420 && on < 0; s++) {
       for (let k = 0; k < world.tickHz; k++) step(match);
       if (f0().forcePlan?.raids?.by[r.id]?.now?.id !== 1) on = s;
     }
-    expect(zone.ruined || zone.owner !== 1).toBe(true);
+    expect(depot.ruined || depot.owner !== 1).toBe(true);
     expect(on).toBeGreaterThan(0); // (and they go on, or home)
   }, 90_000);
 });

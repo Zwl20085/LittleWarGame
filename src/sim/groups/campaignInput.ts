@@ -136,7 +136,7 @@ export function stepLook(world: World, f: Faction, g: CampaignGoal, groups: read
   if (!leg) { delete g.look; return; }
   const pos = sight[leg.id].find((q) => !q.seen)!.p;
   // (the group whose unit is out goes on with it, from point to point; else the group nearest to it that can send somebody)
-  const can = (x: BattleGroup): boolean => (x.kind === 'infantry' || x.kind === 'armour') && x.members.length > 1 && !x.task?.byPlayer && x.state !== 'spent' && x.state !== 'cut' && SENDS(x.task?.kind);
+  const can = (x: BattleGroup): boolean => (x.kind === 'infantry' || x.kind === 'armour') && x.members.length > 1 && !x.sea && !x.task?.byPlayer && x.state !== 'spent' && x.state !== 'cut' && SENDS(x.task?.kind);
   const by = (alive ? groups.find((x) => x.id === was!.group && can(x)) : undefined) ?? groups.filter(can).sort((p, q) => dist(p.centre, pos) - dist(q.centre, pos) || p.id - q.id)[0];
   if (!by) { delete g.look; return; }
   const u = by.id === was?.group && (alive || was?.unit === undefined) ? unit ?? (alive ? was!.unit : undefined) : undefined;

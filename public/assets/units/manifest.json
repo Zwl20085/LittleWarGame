@@ -1,4 +1,4 @@
 {
  "version": 2,
- "assets": ["medium_tank", "light_tank", "heavy_tank", "supply_truck", "troop_truck", "mg", "at_gun", "mortar", "howitzer", "aa_gun", "salvo_launcher", "staff_post", "rifleman"]
+ "assets": ["medium_tank", "light_tank", "heavy_tank", "supply_truck", "troop_truck", "missile_launcher", "missile_launcher_empty", "tactical_launcher", "mg", "at_gun", "mortar", "howitzer", "aa_gun", "salvo_launcher", "staff_post", "rifleman"]
 }

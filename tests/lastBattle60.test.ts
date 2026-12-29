@@ -45,13 +45,13 @@ describe('two sides are left', () => {
     const w = last(7);
     const f = w.factions[0];
     thinkCommand(w, f);
-    expect(f.command.finishTarget).toBe(1);
+    expect(f.forcePlan?.goal?.enemy).toBe(1);
     expect(kinds(w, 0)).toContain('attack');
     // (the enemy stands before his capital: no group is laid round it before the first echelon is through him)
     expect(kinds(w, 0)).not.toContain('block');
     const told = (): string => groupsOf(w, 0).map((g) => `${g.id}:${g.task?.id}:${g.task?.revision}`).join(' ');
     const before = told();
-    for (let i = 0; i < 5; i++) { second(w); thinkCommand(w, f); expect(f.command.finishTarget).toBe(1); expect(kinds(w, 0)).not.toContain('block'); }
+    for (let i = 0; i < 5; i++) { second(w); thinkCommand(w, f); expect(f.forcePlan?.goal?.enemy).toBe(1); expect(kinds(w, 0)).not.toContain('block'); }
     expect(told()).toBe(before);
     // (the ring is closed once the first echelon is through the ground before the capital: ARCHITECTURE_6.md 6.10)
     for (const g of groupsOf(w, 0)) if (g.task?.kind === 'attack') g.state = 'done';
@@ -173,12 +173,12 @@ describe('a raid behind the line', () => {
     raid.forEach((u, i) => { u.pos.x = 200 + i * 10; u.pos.z = 1250; });
     w.spatial.rebuild(w.aliveUnits);
     thinkForce(w, f);
-    expect([ht.alert, ht.active]).toEqual([false, false]);
+    expect(ht.alert).toBe(false);
     // (it is at the capital, nearer than any group of ours)
     raid.forEach((u, i) => { u.pos.x = w.hqPos(0).x - 20 + i * 10; u.pos.z = w.hqPos(0).z + 100; });
     w.spatial.rebuild(w.aliveUnits);
     thinkForce(w, f);
-    expect([ht.alert, ht.active]).toEqual([true, true]);
+    expect(ht.alert).toBe(true);
     expect(Math.abs(ht.bearing - Math.PI / 2)).toBeLessThan(0.3);
     expect(groupsOf(w, 0).some((g) => (g.task?.kind === 'hold' || g.task?.kind === 'garrison') && dist(g.task.area.a, w.hqPos(0)) < 50)).toBe(true);
     // (a raid of five squads does not strip the line)
@@ -188,7 +188,7 @@ describe('a raid behind the line', () => {
     w.spatial.rebuild(w.aliveUnits);
     second(w);
     thinkForce(w, f);
-    expect([ht.alert, ht.active]).toEqual([false, false]);
+    expect(ht.alert).toBe(false);
   });
 });
 
@@ -207,17 +207,16 @@ describe('the command post', () => {
 });
 
 describe('transport jobs', () => {
-  it('an own economic site no road reaches gets one', () => {
-    const w = scene([town('w1', 1200, 750, 0)]);
+  it('an own town no road reaches gets one', () => {
+    const at = { x: 700, z: 1050 };
+    const w = scene([town('w1', at.x, at.z, 0)]);
     const f = w.factions[0];
     body(w, 0, 'engineer', { x: 700, z: 900 }, 2);
     f.m = 1e4;
     f.p = 1e4;
-    const at = { x: 700, z: 1050 };
-    w.econZones.push({ id: w.newId(), kind: 'ezone1', pos: at, facing: 0, owner: 0, level: 1, target: 1, hp: 1, maxHp: 1, progress: 1, ruined: false, linked: false });
     for (let i = 0; i < 40 && w.transport!.jobs.length === 0; i++) { second(w); thinkCommand(w, f); }
     const job = w.transport!.jobs.find((j) => j.owner === 0 && j.kind === 'road');
     expect(job).toBeDefined();
-    expect(Math.min(dist(job!.a, at), dist(job!.b, at))).toBeLessThan(1);
+    expect(Math.min(dist(job!.pts[0], at), dist(job!.pts[1], at))).toBeLessThan(1);
   });
 });

@@ -6,7 +6,9 @@ import type { World } from '../world';
 import { isSupplyTruck } from '../formulas';
 import { coreFull, GROUPS, slotOfType } from './battleGroups';
 import { raidersBuilt, raidersOf } from './raiders';
-import { SALVO_TYPE, salvosBuilt } from './salvoPlan';
+import { railGunsWanted } from '../railGuns';
+import { RAIL_GUN_IDS } from '../railGunTable';
+import { ARM_KINDS, ARMS, salvosBuilt } from './salvoPlan';
 
 /**
  * 6.0 THE ARMY A SIDE BUILDS TOWARD (docs/ARCHITECTURE_6.md 3.1, 5). The automatic production, the player's and the HQs'
@@ -15,7 +17,7 @@ import { SALVO_TYPE, salvosBuilt } from './salvoPlan';
  *
  *   room      the cap, less the commanders and the supply trucks (as many as the convoys ask for: convoy.trucksAsked, the mean of the last minute: Faction.truckNeed)
  *   an army   n infantry groups with all that belongs to them, an armour group for every `infantryPerArmour` of them,
- *             a battery for every `armourPerBattery` armour groups that STAND (the guns follow the tanks there are), whole batteries
+ *             a battery for every `popPerBattery` of foot and tanks that STAND (the guns follow the army there is), whole batteries
  *   target    the n that fills the room; a type at its cap leaves its room to the others
  *   raiders   beside the army and before it: a whole group of light tanks for the side's raiding group, while it has one or is about to (raiders.raidersBuilt)
  *   missing   target - what stands - what is on order
@@ -24,20 +26,21 @@ import { SALVO_TYPE, salvosBuilt } from './salvoPlan';
  * infantry" follows by itself.
  *
  * THE WEIGHTS shape the army: weight / default weight (rules.json production_unit_weights) multiplies the number of the type
- * for each group, so raising a weight never lowers the number and the default changes nothing. The HQs' weights (personality,
- * doctrine, the enemy's tanks) and the presets stay within `bounds`, so that a group stays a group; the player's own are his. Trucks:
+ * for each group, so raising a weight never lowers the number and the default changes nothing. The HQs' weights (their
+ * template, the enemy's tanks) and the presets stay within `bounds`, so that a group stays a group; the player's own are his. Trucks:
  * never below what the convoys need. Anti-aircraft guns belong to the army from the first enemy aircraft the side has seen (Faction.airMet). His caps and pauses hold as limits, for trucks too.
  */
 export const PRODUCTION6 = {
-  /** Infantry groups for each armour group, armour groups for each battery. */
-  infantryPerArmour: 2.5,
-  armourPerBattery: 4,
-  /** The share of a slot of the establishment that is built up (not listed: all of it). Mortars: at two a group they alone would make over 40 % of all kills. */
-  fill: { mortar: 0.25 } as Record<string, number>,
+  /** Infantry groups for each armour group. */
+  infantryPerArmour: 1.5,
+  /** Population of standing foot and tanks for each battery. (By the tanks alone an army that lost them had no guns to shoot its way with.) */
+  popPerBattery: 80,
+  /** The share of a slot of the establishment that is built up (not listed: all of it). Mortars: at two a group they alone would do most of the killing. */
+  fill: { mortar: 0.6 } as Record<string, number>,
   /** A type not unlocked yet is part of the army from this long before its unlock (s). */
   aheadS: 240,
   /** Weight / default weight of the HQs and the presets, least and most (cityai.ts). */
-  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 1.5], howitzer: [0.5, 1.5], at_gun: [0.5, 2], aa_gun: [0.5, 2], engineer: [0.5, 2], light_tank: [0.5, 1.7], medium_tank: [0.5, 1.7], heavy_tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
+  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 2], howitzer: [0.5, 1.5], at_gun: [0.5, 2], aa_gun: [0.5, 2], engineer: [0.5, 2], tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
   /** The convoys' need of trucks is taken as its mean over this time (s): one fight does not buy a park. */
   truckMeanS: 60,
 };
@@ -61,13 +64,9 @@ const perGroup = (slot: string): number | undefined =>
   slot === 'tank' ? GROUPS.establishment.armour.tank / PRODUCTION6.infantryPerArmour
     : slot in GROUPS.establishment.infantry ? (GROUPS.establishment.infantry as Readonly<Record<string, number>>)[slot] * (PRODUCTION6.fill[slot] ?? 1) : undefined;
 
-/**
- * Guns that go with `tanks` standing tanks: whole batteries, one for every `armourPerBattery` armour groups, to the
- * nearest: the first when half of those tanks stand (a gun for each armour group made batteries of one gun for minutes). `mul`: the weight of the guns.
- */
-export function gunsFor(tanks: number, mul = 1): number {
-  const n = (tanks * mul) / GROUPS.establishment.armour.tank / PRODUCTION6.armourPerBattery + 1e-9;
-  return Math.round(n) * GROUPS.establishment.artillery.howitzer;
+/** Guns that go with `stand` population of standing foot and tanks: whole batteries, to the nearest (single guns made batteries of one gun for minutes). `mul`: the weight of the guns. */
+export function gunsFor(stand: number, mul = 1): number {
+  return Math.round((stand * mul) / PRODUCTION6.popPerBattery + 1e-9) * GROUPS.establishment.artillery.howitzer;
 }
 
 /** The multiplier of a type's weight (0 for a type the default army does not have). */
@@ -81,21 +80,21 @@ export function withinBounds(world: World, weights: Readonly<Record<string, numb
   const out: Record<string, number> = {};
   for (const [id, w] of Object.entries(weights)) {
     const base = world.data.rules.proposed_defaults.production_unit_weights[id] ?? 0;
-    const [lo, hi] = PRODUCTION6.bounds[id] ?? [1, 1];
+    const [lo, hi] = PRODUCTION6.bounds[world.data.units.get(id)?.arm ?? ''] ?? [1, 1];
     out[id] = Math.round(Math.max(base * lo, Math.min(base * hi, w)) * 100) / 100;
   }
   return out;
 }
 
 /** How many units of each type are to stand in `room` population (fractions; `types`: those that may be built). Pure. */
-export function armyTarget(room: number, types: readonly ArmyType[], tanks: number): Map<string, number> {
-  const all = sized(room, types, tanks);
+export function armyTarget(room: number, types: readonly ArmyType[], stand: number): Map<string, number> {
+  const all = sized(room, types, stand);
   if (!types.some((t) => t.less)) return all;
   // (what he has cancelled is a limit as his cap is: the others share the room)
-  return sized(room, types.map((t) => (t.less ? { ...t, cap: Math.max(0, all.get(t.id)! - t.less) } : t)), tanks);
+  return sized(room, types.map((t) => (t.less ? { ...t, cap: Math.max(0, all.get(t.id)! - t.less) } : t)), stand);
 }
 
-function sized(room: number, types: readonly ArmyType[], tanks: number): Map<string, number> {
+function sized(room: number, types: readonly ArmyType[], stand: number): Map<string, number> {
   const out = new Map<string, number>();
   let left = Math.max(0, room);
   const inSlot = new Map<string, number>();
@@ -103,7 +102,7 @@ function sized(room: number, types: readonly ArmyType[], tanks: number): Map<str
   const share = (t: ArmyType): number => t.base / inSlot.get(t.slot)!;
   for (const t of types) {
     if (t.slot !== 'howitzer') continue;
-    const n = Math.min(t.cap, gunsFor(tanks, share(t) * t.mul), left / t.pop);
+    const n = Math.min(t.cap, gunsFor(stand, share(t) * t.mul), left / t.pop);
     out.set(t.id, n);
     left -= n * t.pop;
   }
@@ -124,7 +123,7 @@ function sized(room: number, types: readonly ArmyType[], tanks: number): Map<str
 }
 
 /** What an infantry group is made of and may be built beyond its number (its weight is in the number: the mix of the plan is kept): not what is held low on purpose (mortars), nor what he has cancelled. */
-const mayExceed = (f: Faction, id: string): boolean => id in GROUPS.establishment.infantry && PRODUCTION6.fill[id] === undefined && f.declined?.[id] === undefined;
+const mayExceed = (f: Faction, d: UnitDef): boolean => d.arm in GROUPS.establishment.infantry && PRODUCTION6.fill[d.arm] === undefined && f.declined?.[d.id] === undefined;
 
 /**
  * Is the type built beyond its number when there is room that nobody below his will need? Only in the proportion of a group: the
@@ -132,12 +131,12 @@ const mayExceed = (f: Faction, id: string): boolean => id in GROUPS.establishmen
  * furthest behind. (A free slot of the barracks does not wait for the guns of the workshop.)
  */
 export function surplus(world: World, f: Faction, id: string, army: ReadonlyMap<string, number>, have: ReadonlyMap<string, number>): boolean {
-  if (!mayExceed(f, id)) return false;
+  if (!mayExceed(f, world.data.units.get(id)!)) return false;
   const full = (x: string): number => (have.get(x) ?? 0) / Math.max(1, army.get(x)!);
   let least = Infinity;
   for (const x of army.keys()) {
     const d = world.data.units.get(x)!;
-    if (!mayExceed(f, x) || d.facility !== world.data.units.get(id)!.facility || world.time < d.unlockSeconds || (have.get(x) ?? 0) >= (f.caps[x] ?? Infinity)) continue;
+    if (!mayExceed(f, d) || d.facility !== world.data.units.get(id)!.facility || world.time < d.unlockSeconds || (have.get(x) ?? 0) >= (f.caps[x] ?? Infinity)) continue;
     least = Math.min(least, full(x));
   }
   return full(id) <= least + 1 / Math.max(1, army.get(id)!) + 1e-9;
@@ -152,12 +151,12 @@ export function standing(world: World, f: Faction): Map<string, number> {
 }
 
 /**
- * The army `f` builds toward now: units of each type that are to stand. In it: the engineers the waiting works ask for
- * (fortplans.requestEngineers), within his cap; one less of a type for each order of the automatic he has cancelled (production.declineOrder).
+ * The army `f` builds toward now: units of each type that are to stand. In it: the engineers the waiting jobs ask for
+ * (engineerJobs.sendEngineers), within his cap; one less of a type for each order of the automatic he has cancelled (production.declineOrder).
  */
 export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, number> = standing(world, f)): Map<string, number> {
   const data = world.data;
-  const may = (d: UnitDef): boolean => d.producible && !f.paused[d.id] && world.time >= d.unlockSeconds - PRODUCTION6.aheadS && (d.id !== 'aa_gun' || !!f.airMet);
+  const may = (d: UnitDef): boolean => d.producible && !f.paused[d.id] && world.time >= d.unlockSeconds - PRODUCTION6.aheadS && (d.arm !== 'aa_gun' || !!f.airMet);
   const cap = (id: string): number => f.caps[id] ?? Infinity;
   const mul = (id: string): number => weightMul(world, id, f.weights[id] ?? 0);
   let room = populationCap(world, f);
@@ -167,33 +166,48 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
   const trucks = truck && may(truck) ? Math.min(cap(truck.id), trucksNeeded(world, f) * Math.max(1, mul(truck.id))) : 0;
   // (the trucks there are over that number stand all the same)
   if (truck) room -= Math.max(trucks, have.get(truck.id) ?? 0) * truck.population;
+  // (the ships, and those on the slips: a part of its own as well, naval/fleetPlan.ts)
+  for (const u of world.ships) if (u.owner === f.id && u.hp > 0) room -= u.def.population;
+  for (const o of f.navy?.orders ?? []) room -= data.units.get(o.unitId)!.population;
   // (THE RAIDERS, a small fixed part: their room comes off first, they are in no proportion to the infantry, and they call for no guns)
   const n = raidersBuilt(world, f);
   const raid = new Set(raidersOf(world, f.id).slice(0, n).flatMap((g) => g.members));
   const fast = n > 0 ? data.units.get(GROUPS.raiderTypes[0]) : undefined;
   const raiders = fast && may(fast) && mul(fast.id) > 0 ? Math.min(cap(fast.id), n * coreFull('raiders')) : 0;
   if (fast) room -= raiders * fast.population;
-  // (THE ROCKET BATTERIES the same way: a number of their own, salvoPlan.salvosBuilt)
-  const tube = data.units.get(SALVO_TYPE);
-  const tubes = tube && may(tube) && mul(tube.id) > 0 ? Math.min(cap(tube.id), Math.max(0, salvosBuilt(world, f) * coreFull('salvo') - (f.declined?.[tube.id] ?? 0))) : 0;
-  if (tube) room -= Math.max(tubes, have.get(tube.id) ?? 0) * tube.population;
+  // (THE ROCKET BATTERIES and the missile truck the same way: a number of their own, salvoPlan.salvosBuilt)
+  const tubes = ARM_KINDS.map((arm) => {
+    const d = data.units.get(ARMS[arm].type)!;
+    const n = may(d) && mul(d.id) > 0 ? Math.min(cap(d.id), Math.max(0, salvosBuilt(world, f, arm) * coreFull(arm) - (f.declined?.[d.id] ?? 0))) : 0;
+    room -= Math.max(n, have.get(d.id) ?? 0) * d.population;
+    return [d.id, n] as const;
+  });
+  // (THE RAILWAY GUNS too: railGuns.railGunsWanted)
+  const gunMay = (id: string): boolean => { const d = data.units.get(id); return !!d && may(d) && mul(id) > 0 && cap(id) > 0 && !(f.declined?.[id] ?? 0); };
+  const rails = RAIL_GUN_IDS.map((id) => {
+    const d = data.units.get(id);
+    const has = have.get(id) ?? 0;
+    const n = d && may(d) && mul(id) > 0 ? Math.min(cap(id), Math.max(0, railGunsWanted(world, f, id, (x) => have.get(x) ?? 0, gunMay) - (f.declined?.[id] ?? 0))) : 0;
+    if (d) room -= Math.max(n, has) * d.population;
+    return [id, n] as const;
+  });
   const types: ArmyType[] = [];
-  let tanks = 0;
+  let stand = 0;
   for (const id of data.unitOrder) {
     const d = data.units.get(id)!;
-    const slot = slotOfType(id);
-    if (slot === 'tank') for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.def === d && !raid.has(u.id)) tanks++;
-    if (isSupplyTruck(d) || !may(d) || !(mul(id) > 0) || (perGroup(slot) === undefined && slot !== 'howitzer')) continue;
+    const slot = slotOfType(d);
+    if (perGroup(slot) !== undefined) for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed && u.def === d && !raid.has(u.id)) stand += d.population;
+    if (isSupplyTruck(d) || d.role === 'rail' || !may(d) || !(mul(id) > 0) || (perGroup(slot) === undefined && slot !== 'howitzer')) continue;
     types.push({ id, slot, pop: d.population, base: data.rules.proposed_defaults.production_unit_weights[id], mul: mul(id), cap: cap(id) - (d === fast ? raiders : 0), less: f.declined?.[id] });
   }
-  const out = armyTarget(room, types, tanks);
+  const out = armyTarget(room, types, stand);
   if (raiders > 0) {
     // (what he has cancelled comes off the army's share, and what is over off the raiders')
     const no = f.declined?.[fast!.id] ?? 0;
-    const share = no > 0 ? armyTarget(room, types.map((t) => (t.id === fast!.id ? { ...t, less: 0 } : t)), tanks).get(fast!.id) ?? 0 : 0;
+    const share = no > 0 ? armyTarget(room, types.map((t) => (t.id === fast!.id ? { ...t, less: 0 } : t)), stand).get(fast!.id) ?? 0 : 0;
     out.set(fast!.id, (out.get(fast!.id) ?? 0) + Math.max(0, raiders - Math.max(0, no - share)));
   }
-  if (tubes > 0) out.set(tube!.id, tubes);
+  for (const [id, n] of [...tubes, ...rails]) if (n > 0) out.set(id, n);
   if (truck && trucks > 0) out.set(truck.id, trucks);
   const eng = out.get('engineer');
   if (eng !== undefined && f.engineersAsked) out.set('engineer', Math.min(cap('engineer'), Math.max(eng, f.engineersAsked)));

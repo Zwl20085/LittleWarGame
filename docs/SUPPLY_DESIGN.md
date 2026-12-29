@@ -27,7 +27,7 @@ Kept from earlier decisions:
 - No time limit and no collapse rule. A war ends when one side holds every capital.
 - The unit cap stays tied to performance.
 - War is driven by territory. Losses matter, resources are scarce.
-- Town stocks and production places, economy buildings, engineer-built zones, roads and rail all stay.
+- Town stocks and production places, economy buildings, roads and rail all stay.
 - Armoured assault must stay worth doing (3.0.2 made tank ammunition cheap for this).
 - The player can do nothing and watch: every part of this has an automatic mode.
 - Orders stay at the level of one directive and an axis.
@@ -35,7 +35,7 @@ Kept from earlier decisions:
 ## 2. The model
 
 ```
- settlements, buildings, zones          capital labour (P, M, L sliders)
+ settlements, buildings                 capital labour (P, M, L sliders)
         |  P, M income                          |
         v                                       v
    faction stock P, M  --- M pays for ---> SUPPLY intake (SP) at the capital
@@ -54,25 +54,14 @@ Kept from earlier decisions:
 
 | Resource | Comes from | Buys | Source |
 |---|---|---|---|
-| P manpower | capital, settlements, recruit offices, zones | units, works, repair of squads | R `sim.ts` economySecond |
-| M munitions | capital, settlements, factories, zones | units, works, upgrades, repair, **supply (new)** | R, P |
+| P manpower | capital, settlements, recruit offices | units, works, repair of squads | R `sim.ts` economySecond |
+| M munitions | capital, settlements, factories | units, works, upgrades, repair, **supply (new)** | R, P |
 | SP supply | bought with M as it enters a stock | ammunition and fuel | P |
 
 1 SP is today's cargo unit: a full load of a unit is its `supply_demand` in SP (R `units.csv`).
 
 **Settlements are the resource points.** A village, town or city pays P and M while owned, uncontested
 and on connected ground; towns and cities also hold stock and can be depots (R `settlements.ts` initPlaces).
-
-**Industry and manpower types.** Generated maps mark settlements alternately `industry` or `manpower`
-(R `mapgen.ts:427`), and territory mode discards the result (R `sim.ts` economySecond, `nodeBonus`). Give the mark an effect:
-
-| Type | P income | M income |
-|---|---|---|
-| industry | x0.85 (P) | x1.30 (P) |
-| manpower | x1.30 (P) | x0.85 (P) |
-
-The map label shows the mark. The unused `economy.node_*` values and `nodeBonus` stay only for maps
-without settlement kinds.
 
 ### 2.2 Intake: how SP enters the network
 
@@ -118,7 +107,7 @@ overlay highlights.
 ### 2.4 Delivery
 
 Two ways, both existing: standing inside a depot's draw radius (200 / 130 / 100 m, R `draw_radius_m`), or
-a truck within 80 m (R `truck_handover_radius_m`). Trucks load only at depots. A unit walks back to refill
+a truck within 60 m (R `truck_handover_radius_m`). Trucks load only at depots. A unit walks back to refill
 only if a depot is within 600 m (P, today 2,200 m); farther out it waits for a truck.
 
 ### 2.5 The three states
@@ -244,12 +233,11 @@ In step 1 (no fuel) the same army asks 295 SP/min, about 95 M/min or 8 %. Intake
 | Problem (audit) | Fix | Mark |
 |---|---|---|
 | Buildings pay at scale 36 and cost at scale 1: a factory repays in about 80 s | multiply building cost by army scale x income factor x `econ.cost_scale_mul` 0.4: factory about 290 P + 780 M, repaid in about 6 min | A, P |
-| Same for zones | `econ_zones.cost_scale_mul` 0.25: level 1 repays in about 6 min, all three levels together in about 8 min | A, P |
 | Upgrades, works, units | unchanged in this design; the balance pass owns unit prices | |
 | `supply.rebuildSupply` has no caller | delete. It meant relay chains of trucks, hostile cuts and priority for the main front and large fronts. Its cut test and `allocateSupply` move into the new network | R |
 | Front tier `supply_weight` does nothing | use it to rank truck destinations and depot draw | R, P |
 | Node types overwritten | section 2.1 | |
-| Damaged buildings and zones never heal | own, uncontested, no enemy within 150 m for 30 s: +1 % of max hp per second; a full repair costs half the M price; a ruin is rebuilt as now | P |
+| Damaged buildings never heal | own, uncontested, no enemy within 150 m for 30 s: +1 % of max hp per second; a full repair costs half the M price; a ruin is rebuilt as now | P |
 | Demand forecast counts 72 / 36 / 36 slots | count the slots the faction really has (`slotsFor`) | R `sim.ts:231` |
 | A recovering unit accepts a truck without an engineer and then does not heal | one test for "repair point", used by both | R `behavior.ts:42`, `supply.ts` |
 
@@ -475,7 +463,7 @@ is narrower than `openNeckM` (= `NECK.minWidthM`, 240 m) somewhere, or trucks re
 a leaky pocket; else `open`. Deviations from 5.2 as designed: ground that is linked on foot but has no truck route
 is `interdicted`, not `cut`; a screen thinner than its denial radius does not seal. Pockets: `pocketsOf(world, f)`,
 `pocketOf(world, u)`, `enemyPocketsOf` with id, since, sealed, seal quality, cells, outline, units, centre, stock
-inside, `gapAt`, `reliefFrom`, captor. `sim.inSupply` = `linkedAt` (switch `SUPPLY_AB.inSupply`);
+inside, `gapAt`, `reliefFrom`, captor. `sim.inSupply` = `linkedAt` ;
 `capitalCutOff.ts` is unchanged and fed by it. `neck.ts` was NOT replaced: `supplyNet.corridorOf` feeds it the
 field's walls and the same table width, so there is one corridor model.
 
@@ -484,20 +472,20 @@ intent is owned by `axis`, `counter` or `arrow`: key `p<task>`), a reserve (`r<t
 `sectorGroup` neighbouring sectors (`<front>s<n>`), else the front; bodies under `minUnits` go with their front.
 Per mission: need, count, middle, use (fall of ammunition + what it was handed, mean over `useWindowS`), trace,
 and the supply point: the truck route from the nearest stocked source to its middle, walked back `standoffM`
-(110 m) behind its rear, further while the ground is under fire; `quietStandoffM` (50 m, inside hand-over reach)
+(60 m) behind its rear, further while the ground is under fire; `quietStandoffM` (50 m, inside hand-over reach)
 when no enemy is known within `quietEnemyM`. `convoy.ts` sends trucks by mission (`pickMission`): cargo out for a
 mission <= need + reserve + use x (look-ahead + trip time); nothing to a mission without a truck route or beyond
 denied ground from the truck, half over a route under fire; a truck on the way to ground that became cut turns
 back. A party's point moves in steps of `dumpEveryM` / 2; trucks there unload onto the ground (a forward dump,
-`supplyDumps.ts`) and turn round; the dump hands over as a truck does and is lost to an enemy standing on it.
+`supplyDumps.ts`) and turn round; the dump hands over as a truck does and is lost to an enemy standing on it, or blown up by his shells, rockets and bombs (`damageDumps`); raiders go for it (`raidInput.ts`).
 Hand-over: the crowd factor no longer divides a truck's hand-over (it capped it at about 0.08 loads a second for
 any number of takers); it stays at stocks. `supply.rebuildSupply` (no caller) is deleted; `convoy.convoySecond`
 is the one writer of `supplied`.
 
 What the lab showed about "delivered / used below 1": neither the dispatch cap nor the crowd factor was the main
-cause. Trucks stood 110 m behind a line whose hand-over reach is 80 m, so only units that had fallen to
+cause. Trucks then stood 110 m behind a line whose hand-over reach was 80 m, so only units that had fallen to
 `rearm_below` and walked back were fed, and the level sank to the rearm band (8 to 45 %). With the quiet standoff
-the same fights end at 78 to 94 % mean ammunition; with an enemy near the standoff stays 110 m and the level is
+the same fights end at 78 to 94 % mean ammunition; with an enemy near the standoff stayed 110 m and the level is
 the rearm band, as before.
 
 (Steps 3 to 5 were built after this was written: sections 5.8 to 5.10. Then not built: states that change behaviour, surrender, rout toward a source, the economy side, the
@@ -506,8 +494,8 @@ overlay). No truck is lost "by rule" on an interdicted link: fire does that.
 ### 5.8 As built: steps 3, 4 and 5 (2026-12-24)
 
 Files: `supplyState.ts` (unit states, surrender, retreat, the verdict on parties), `supplyView.ts` (the overlay's
-data), `SUPPLY_STATE` and `SUPPLY_ECON` tables; switches `SUPPLY_AB.states`, `.surrender`, `.culmination`,
-`.retreat`, `.carriers`, `.leadDump`, `.economy` (all on).
+data), `SUPPLY_STATE` and `SUPPLY_ECON` tables; switches `SUPPLY_AB.surrender`, `.culmination`,
+`.retreat`, `.carriers`, `.economy` (all on).
 
 **Step 3.** A unit is FULL / STRETCHED / CUT by the trace of its ground (open / interdicted / cut), held 10 s; CUT's
 penalties start 30 s later: fire interval x1.25 (mortar x1.5, howitzer x2; STRETCHED mortar x1.25, howitzer x1.5),
@@ -522,14 +510,14 @@ sealed pocket to the pocket's middle. Nobody is shifted or lifted into cut groun
 A party (axis task) is `blocked` with reason `culminated` (mean ammunition under 25 % for 40 s while it is handed
 less than it uses), `noSupply` (no truck route for 45 s) or `cutOff` (sealed pocket): it halts and holds
 (`Task.defensive`), goes on when fed (45 %); after 180 s `supplyGivesUp` lets `sectorAxis.ts` recall it.
-Feeding a body in contact: carriers hand over within 240 m at half the rate to squads that are not held down, and a
+Feeding a body in contact: carriers hand over within 130 m at half the rate to squads that are not held down, and a
 unit in contact that nobody hit for 12 s draws in full. A moving party's point is laid up to 260 m toward its goal.
 (Built since, section 5.9: lowered intents per front, refill x0.5 when STRETCHED, works drawing from stocks, a `defence.ts` reader.)
 
 **Step 4.** `settlements.stockSecond`: half of `logistics_base` is free; the rest of the intake is bought at 0.5 M
 per SP as it enters a stock, with at most 30 % of the M income and never what is saved for a unit; a depot
 building's fill x1/3, bought too. Rocket, air and ship ammunition are rows of `SUPPLY_ECON.heavySp` only. Not
-built: industry / manpower marks, building cost scaling, healing of buildings, the forecast's slot count, works
+built: building cost scaling, healing of buildings, the forecast's slot count, works
 consuming supply (the rest of sections 2 to 4).
 
 **Step 5.** The "supply" layer button now also draws `match.supplyViews` (in the snapshot with the supply nodes):
@@ -546,7 +534,7 @@ New files: `supplyBudget.ts` (what supply costs, for the stewards), `render/supp
 New switches, all on: `SUPPLY_AB.budget`, `.posture`, `.works`.
 
 **The stewards know the price.** `supplyBudgetSecond` keeps a 30 s mean of the M paid for supply. Every automatic
-spender leaves 60 s of it in the treasury: `econai.ts` (reserve), `econZoneAi.ts` (reserve), `upgrades.ts`
+spender leaves 60 s of it in the treasury: `econai.ts` (reserve), `upgrades.ts`
 (reserve), `production.ts` (the scheduler's reserve; a player's own order is not touched). Supply BINDS when the
 army's mean ammunition is under 50 % and the stocks under 25 % of their caps for 20 s: the investor then builds a
 depot where the place has none, else a factory (paid intake is a share of the M income), and the scheduler orders
@@ -579,9 +567,9 @@ is the operations layer's and was being rewritten. The halt itself is covered by
 **Depots.** "Automatic depots" are what steps 1 and 2 already do: every own, uncontested, linked town is a depot
 (intake, truck loading, the mission's `railhead`), and forward dumps are laid by the trucks. Nothing was added.
 
-**Section 4.** Done earlier: `rebuildSupply` deleted. Not done, with reasons: building and zone cost scaling
+**Section 4.** Done earlier: `rebuildSupply` deleted. Not done, with reasons: building cost scaling
 (it changes every payback time: it needs a ledger check of income and payback over 30 minutes, and belongs to the balance pass);
-healing of buildings; the forecast's slot count; one "repair point" test; `supply_weight`; industry / manpower marks.
+healing of buildings; the forecast's slot count; one "repair point" test; `supply_weight`.
 
 **The eye.** `convoy.supplyFlowsOf`: the hand-overs of the last second (from, unit, SP, owner; the 64 strongest), in
 every snapshot; nothing in the sim reads it. `render/supplyFlows.ts` draws on the 2D screen overlay (no mesh, no
@@ -625,7 +613,7 @@ cut). The snapshot's flag word is full (24 bits of a float32), so the mark rides
 field. The counter's dot (amber / red), the empty-magazine pip (DRY), the selection panel ("in supply / stretched /
 cut off", "no convoy lately") and the morale rule all read these.
 
-**Batteries (`SUPPLY_AB.batteries`, `.byBurn`).** Cause of "the guns starve and the rifles do not", by lab sweep
+**Batteries (`SUPPLY_AB.byBurn`).** Cause of "the guns starve and the rifles do not", by lab sweep
 (`supply-guns-in-contact`, 8 minutes, 44 enemy squads every minute, mortars 60 m and howitzers 200 m behind the line;
 lowest mean / mean of the last 120 s, guns | MG; delivered over used):
 
@@ -678,7 +666,7 @@ under the 15 to 25 % aimed at; the cap of 0.2 bought a third less than was used 
 fill (the first run of 5.9) the spend sits at the cap, 24 %. The price is the owner's number; 0.75 gave 14.5 % (the
 cap binds). Works A/B (`SUPPLY_AB.works`) in `combined-v-fortified` and `infantry-v-fortified`: identical (those
 arenas have no stocks: nothing to measure), hence the rate taken back to today's. Posture A/B
-(`SUPPLY_AB.posture`) in `line-equal-war` and `line-2to1-blobs`: identical (nobody is stretched or cut there).
+(posture) in `line-equal-war` and `line-2to1-blobs`: identical (nobody is stretched or cut there).
 
 **Older estimates that still live beside the trace**, each with why:
 
@@ -686,7 +674,6 @@ arenas have no stocks: nothing to measure), hence the rate taken back to today's
 |---|---|---|
 | `capitalCutOff.ts` `bandTaken` (ORed with the trace) | a capital whose band of settlements is hostile is "cut off" though roads are open | a rule of tempo from 5.1 (a capital that lost its region refills at 40 %), not a statement about the trace; to be renamed "invested" with the siege operation (P3) |
 | `sim.ts` 900 s pocketed-capital income rule | income of a capital pocketed for long | economy tempo; reads `capitalCutOff`; goes with it |
-| `econZones.ts` second `linkedAt` (used by `econZoneAi.ts`) | is a zone linked to its capital over own ground | answers on the front grid (16 m, ownership), not on denial; unify with `supplyField.linkedAt` when zones move to the network (section 4) |
 | `operations.ts` rear guards on straight lines depot -> truck destination | where convoys pass | should read `Mission.route`; left for the operations layer (their file) |
 | `econwar.ts`, `railraid.ts`, `roamHunt.ts` targets | what to raid | own target lists; `supplyNet` has `enemyFeedRoute`, `lossIfClosed`, `vulnerablePoints` for them (stage E, archive/AI_DESIGN row D) |
 | three truck "safe" rules: `walkBack` (not on denied ground), `safeRear` 170 m, `fleeRadius` 130 m | where a truck may stand / when it runs | three questions (where the point is planned, where a truck parks, when a truck in motion turns back); the numbers differ on purpose; one table would be tidier |
@@ -712,7 +699,7 @@ off). The culmination watch of the old axis tasks does not run for groups: `cut`
 the group's states and the force plan answers them.
 
 **One mission is the groups one supply point reaches** (`supplyMission.groupMissions`): groups fed the same way
-(for a party: of the same operation) whose middles stand within `SUPPLY_FEED.carryM` (240 m) of the first of them
+(for a party: of the same operation) whose middles stand within `SUPPLY_FEED.carryM` (130 m) of the first of them
 (the lowest id) are one mission, key `g<that id>`. With one mission per group every group of 11 on a massed front
 got two trucks of its own, which stood full beside each other. The mission's level (the share of trucks,
 `convoy.partyShare`) is that of the most urgent task among its groups.

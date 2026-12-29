@@ -4,44 +4,15 @@ import { bedLevel } from '../src/audio/battle';
 import { C, CATS, heCategory, shellCategory, weaponCategory } from '../src/audio/battleCats';
 import { cutoffAt, delayAt, DISTANCE, farness, hear, levelAt, newEar, newHeard, zoomBand } from '../src/audio/distance';
 import { ceilingCurve, CEILING, limit, softCeiling } from '../src/audio/limiter';
-import { menuIntensity, MENU_PERIOD } from '../src/audio/menu';
+import { musicDuckGain, MUSIC_DUCK_MAX } from '../src/audio/mixer';
 import { integratedLufs } from '../src/audio/offline/loudness';
 import { encodeWav16, masterTo } from '../src/audio/offline/wav';
-import { RECIPES, SOUND_IDS } from '../src/audio/recipes';
 import { PRIO, VoicePool } from '../src/audio/voices';
+import { WAR_MOOD, WarMood } from '../src/audio/warMood';
 
 const SR = 16000;
 
-describe('battle recipes', () => {
-  const sample = ['rifleCrack', 'mgFast', 'cannonH', 'expHeavy', 'engTankDrive', 'ambBirds'] as const;
-
-  it('are deterministic for a variant and differ between variants', () => {
-    for (const id of sample) {
-      const a = RECIPES[id].make(SR, 0);
-      const b = RECIPES[id].make(SR, 0);
-      expect(Array.from(a.subarray(0, 4000))).toEqual(Array.from(b.subarray(0, 4000)));
-      if (RECIPES[id].variants > 1) {
-        const c = RECIPES[id].make(SR, 1);
-        let diff = 0;
-        for (let i = 0; i < Math.min(a.length, c.length); i++) diff += Math.abs(a[i] - c[i]);
-        expect(diff).toBeGreaterThan(1);
-      }
-    }
-  });
-
-  it('every sound in the bank is finite, non-silent and below full scale', () => {
-    for (const id of SOUND_IDS) {
-      const b = RECIPES[id].make(SR, RECIPES[id].variants - 1);
-      let peak = 0;
-      for (const x of b) {
-        expect(Number.isFinite(x)).toBe(true);
-        peak = Math.max(peak, Math.abs(x));
-      }
-      expect(peak, id).toBeGreaterThan(0.05);
-      expect(peak, id).toBeLessThanOrEqual(1);
-    }
-  }, 60000);
-
+describe('battle categories', () => {
   it('maps every weapon and blast to a category with a sound', () => {
     expect(weaponCategory('rifle', false)).toBe(C.Rifle);
     expect(weaponCategory('mg', false)).toBe(C.MgSlow);
@@ -184,10 +155,35 @@ describe('output protection and delivery master', () => {
   });
 });
 
-describe('menu theme arc', () => {
-  it('starts calm, peaks mid-period and repeats', () => {
-    expect(menuIntensity(0)).toBeLessThan(0.1);
-    expect(menuIntensity(MENU_PERIOD / 2)).toBeGreaterThan(0.6);
-    expect(menuIntensity(MENU_PERIOD)).toBeCloseTo(menuIntensity(0), 6);
+describe('music and the war', () => {
+  const run = (m: WarMood, seconds: number, x: number): void => { for (let t = 0; t < seconds; t += 0.1) m.update(0.1, x); };
+
+  it('a skirmish is no battle, a long fight is, and it takes minutes to be quiet again', () => {
+    const m = new WarMood();
+    run(m, 15, 0.7);
+    expect(m.battle).toBe(false);
+    run(m, 60, 0.3);
+    expect(m.battle).toBe(false);
+    run(m, 90, 0.7);
+    expect(m.battle).toBe(true);
+    run(m, 45, 0);
+    expect(m.battle).toBe(true);
+    run(m, 120, 0);
+    expect(m.battle).toBe(false);
+  });
+
+  it('a great moment is a battle at once', () => {
+    const m = new WarMood();
+    m.moment();
+    m.update(0.1, 0);
+    expect(m.battle).toBe(true);
+    expect(m.heat).toBeLessThanOrEqual(WAR_MOOD.moment);
+  });
+
+  it('gives way to the battle, not to a few shots', () => {
+    expect(musicDuckGain(0)).toBe(1);
+    expect(musicDuckGain(0.1)).toBe(1);
+    expect(musicDuckGain(0.5)).toBeCloseTo(1 - MUSIC_DUCK_MAX, 6);
+    expect(musicDuckGain(1)).toBeCloseTo(1 - MUSIC_DUCK_MAX, 6);
   });
 });

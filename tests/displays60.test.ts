@@ -5,7 +5,8 @@ import { loadGameData } from '../src/data';
 import { registerOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { thinkCommanders } from '../src/sim/groups/groupCommanders';
 import type { CommandFail } from '../src/sim/commands';
-import { ARRIVAL, homeArrival } from '../src/sim/homeguard';
+import { ARRIVAL, homeArrival } from '../src/sim/capitalState';
+import { BODY_UNITS } from '../src/sim/commandTable';
 import type { Match } from '../src/sim/sim';
 import type { Faction, FortKind } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -35,12 +36,12 @@ describe('an enemy army on its way to the capital', () => {
     march(6, 1060);
     const a = come()!;
     expect(a.units).toBe(6);
-    const s = ((1000 - ARRIVAL.townM) * ARRIVAL.detour) / 1.5;
+    const s = ((1000 - w.data.rules.victory.siege_blocks_production_radius_m!) * ARRIVAL.detour) / 1.5;
     expect(a.etaS).toBeGreaterThan(s * 0.97);
     expect(a.etaS).toBeLessThan(s * 1.03);
   });
   it('says nothing of scouts, of an army going elsewhere or standing, or of one far off', () => {
-    march(ARRIVAL.body - 1, 1060);
+    march(BODY_UNITS - 1, 1060);
     expect(come()).toBeNull();
     march(6, 1200, 0);
     expect(come()).toBeNull();
@@ -119,13 +120,6 @@ describe('the same directive again', () => {
     give({});
     expect(f.directive.axis).toBeNull();
   });
-  it('a line named again is not a second zone', () => {
-    const f = w.factions[0];
-    applySetDirective(match, f, { type: 'setDirective', kind: 'fortify', line: { a: { x: 1500, z: 1400 }, b: { x: 1500, z: 1600 } } });
-    const n = f.zones.length;
-    applySetDirective(match, f, { type: 'setDirective', kind: 'fortify', force: true });
-    expect([f.zones.length, !!f.directive.line, f.directive.forced]).toEqual([n, true, true]);
-  });
 });
 
 describe('texts', () => {
@@ -138,7 +132,7 @@ describe('texts', () => {
     expect(whole.length).toBeGreaterThan(80);
     // the keys put together at run time: every one of them must be listed here with its endings
     const ends: Record<string, string[]> = {
-      'log.directive.': ['offensive', 'advance', 'defend', 'fortify', 'contract'],
+      'log.directive.': ['offensive', 'advance', 'defend', 'contract'],
       'log.op.begun.': ['single', 'single.bare', 'envelop', 'envelop.bare'],
       'log.op.done.': [], 'log.op.end.': [],
     };
@@ -156,8 +150,7 @@ describe('texts', () => {
   });
   it('every kind of work has a name', () => {
     const kinds: Record<FortKind, true> = {
-      field_cover: true, mg_bunker: true, trench: true, sandbag: true, pontoon: true, pillbox: true, bunker: true, fortress: true, at_emplacement: true,
-      strongpoint: true, minefield: true, mg_nest: true, gun_casemate: true, mg_cupola: true, gun_fort: true, wire: true,
+      pontoon: true, pillbox: true, strongpoint: true,
     };
     expect(Object.keys(kinds).flatMap((k) => both(`work.${k}`))).toEqual([]);
   });

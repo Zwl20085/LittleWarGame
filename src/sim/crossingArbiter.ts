@@ -7,7 +7,6 @@ import { FORMATION } from './formationTable';
 import { waitPlace } from './gateRoom';
 import { goalBlocked } from './goalState';
 import { moveScale } from './moveScale';
-import { FORD_RULES } from './riverProfile';
 import { hostileMask } from './spatial';
 import { gated as storming } from './stormGate';
 import { Ground } from './terrain';
@@ -59,7 +58,7 @@ import { isSupplyTruck } from './formulas';
 export const ARBITER = {
   /** The queue's rows: the lower goes first. */
   priority: { player: 0, retreat: 1, party: 2, supply: 3, other: 4 },
-  /** Inside one party (the same mission): men on foot, towed pieces (FORD_RULES.towed), vehicles. */
+  /** Inside one party (the same mission): men on foot, towed pieces (units.csv `towed`), vehicles. */
   partyOrder: { foot: 0, towed: 1, vehicle: 2 },
   /** A party's vehicle waits while men of its mission are bound for the deck within this of its near end (m), for at most partyPhaseMaxS (s at scale 1). */
   partyPhaseM: 320,
@@ -132,14 +131,13 @@ export const ARBITER = {
 } as const;
 
 /**
- * A/B switches (scripts and tests). `on` off = nobody is held anywhere but by the truck passes and the column (6.0
- * before the arbiter, without the storm gate); `storm` off = a storm is ordinary traffic; `priority` off = one row;
+ * A/B switches (scripts and tests).
  * `farBlock` ships OFF: in the movement step a unit standing in the far mouth does not stop the traffic behind it (it is
  * walked and driven round: lab deck-jam-two-way, eight tanks two abreast in the mouth, all in 175 s without the rule and
  * 186 s with it, nothing ever stopped on the deck), so holding the bank only costs the time the block lasts.
- * `farBlock`, `oneLane`, `party` off = that rule is not applied; `legLanes` off = a released unit's leg over the deck is the bare route (5.1); `reweigh` off = a held unit never weighs the other decks again.
+ * The tests switch it on to form a queue. `oneLane` off = a pontoon passes both ways at once.
  */
-export const ARBITER_AB = { on: true, storm: true, priority: true, farBlock: false, oneLane: true, party: true, legLanes: true, reweigh: true };
+export const ARBITER_AB = { farBlock: false, oneLane: true };
 
 /** The status key of a unit waiting at a crossing (src/ui/i18n.ts). */
 export const WAIT_STATUS = 'status.waitCrossing';
@@ -200,9 +198,8 @@ const bankOf = (d: Door, side: number): Bank => d.banks[side > 0 ? 1 : 0];
 /** The deck's end on bank `side`. */
 const endOf = (b: Deck, side: number): V2 => ({ x: b.x + Math.cos(b.angle) * side * (b.length / 2), z: b.z + Math.sin(b.angle) * side * (b.length / 2) });
 const kindOf = (deck: number, b: Deck): DeckKind => (isFord(deck) ? 'ford' : (b as AnyDeck).kind === 'pontoon' ? 'pontoon' : 'bridge');
-const isTruck = (u: Unit): boolean => isSupplyTruck(u.def);
 /** A vehicle for the lanes (a squad riding its trucks too). */
-const isVeh = (u: Unit): boolean => u.def.kind === 'vehicle' || u.mounted;
+const takesVehicleLane = (u: Unit): boolean => u.def.kind === 'vehicle' || u.mounted;
 const clock = (world: World, s: number): number => s * moveScale(world);
 
 const newBank = (): Bank => ({ slots: null, queue: new Map(), transit: new Map(), trucks: new Set(), bound: new Map(), nextAt: -1e9, checked: -1, pruned: -1, far: { tick: -1e9, blocked: false, since: 0 } });
@@ -218,7 +215,7 @@ function doorOf(world: World, owner: number, deck: number): Door {
 const doorAt = (world: World, owner: number, deck: number): Door | undefined => doorsOf.get(world)?.get(deck * 64 + owner);
 
 /** Who asks the door on its own route: not a fixed post, a unit on a train or a tank, nor a loaded truck (crossingTraffic.ts asks for it). */
-const subject = (u: Unit): boolean => !u.fixed && !u.rail && u.ridingTankId == null && !(isTruck(u) && (u.truckState === 'out' || u.truckState === 'unload'));
+const subject = (u: Unit): boolean => !u.fixed && !u.rail && u.ridingTankId == null && !(isSupplyTruck(u.def) && (u.truckState === 'out' || u.truckState === 'unload'));
 
 /**
  * 6.0 command structure: a battle group on the march is a party (its men, then its towed pieces, then its vehicles).
@@ -230,18 +227,17 @@ const missionOf = (u: Unit): number => GROUP_PARTY.of?.(u) ?? -1;
 
 /** The queue row of `u` (ARBITER.priority). */
 export function rowOf(u: Unit): Row {
-  if (!ARBITER_AB.priority) return 'other';
-  if (u.manual) return 'player';
+  if (u.manual && !(u.manual.type === 'move' && u.manual.home)) return 'player';
   if (u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate') return 'retreat';
-  if (GROUP_PARTY.of && !isTruck(u) && GROUP_PARTY.of(u) != null) return 'party';
-  return isTruck(u) ? 'supply' : 'other';
+  if (GROUP_PARTY.of && !isSupplyTruck(u.def) && GROUP_PARTY.of(u) != null) return 'party';
+  return isSupplyTruck(u.def) ? 'supply' : 'other';
 }
 
 function reqOf(world: World, u: Unit): Req {
   const row = rowOf(u);
-  const veh = isVeh(u);
-  const sub = row !== 'party' ? 0 : veh ? ARBITER.partyOrder.vehicle : FORD_RULES.towed.includes(u.def.id) ? ARBITER.partyOrder.towed : ARBITER.partyOrder.foot;
-  const storm = ARBITER_AB.storm && storming(world, u);
+  const veh = takesVehicleLane(u);
+  const sub = row !== 'party' ? 0 : veh ? ARBITER.partyOrder.vehicle : u.def.towed ? ARBITER.partyOrder.towed : ARBITER.partyOrder.foot;
+  const storm = storming(world, u);
   return { row: ARBITER.priority[row], sub, since: world.time, mission: row === 'party' ? missionOf(u) : -1, veh, storm, press: storm };
 }
 
@@ -280,7 +276,7 @@ const comesBack = (b: Deck, side: number, goal: V2): boolean => !FORD_DECKS_AB.o
 
 /** After a route is planned (movement.moveTo): remember the deck it crosses and the bank it comes from (or forget). */
 export function noteRoute(world: World, u: Unit): void {
-  if (!ARBITER_AB.on || !u.dest || !subject(u)) return;
+  if (!u.dest || !subject(u)) return;
   const i = deckOnRoute(world, u.pos, u.pathIdx === 0 ? u.path : u.path.slice(u.pathIdx));
   const b = deckAt(world, i);
   if (!b || comesBack(b, sideOf(b, u.pos), u.dest)) {
@@ -289,7 +285,7 @@ export function noteRoute(world: World, u: Unit): void {
   }
   const side = sideOf(b, u.pos);
   routeDecks.set(u, { deck: i, side });
-  if (ARBITER_AB.party && rowOf(u) === 'party') bankOf(doorOf(world, u.owner, i), side).bound.set(u.id, missionOf(u));
+  if (rowOf(u) === 'party') bankOf(doorOf(world, u.owner, i), side).bound.set(u.id, missionOf(u));
 }
 
 /** Staging slots of a bank: dry open ground with a dry line to the deck end and a foot route to it at most routeStretch x the straight way; nearest (by route) first. */
@@ -470,7 +466,7 @@ function refusal(world: World, d: Door, b: Deck, side: number, r: Req): Refusal 
     if (world.time < k.nextAt) return 'flow';
     if (stormLoad(world, d, b, side) >= ARBITER.cap.storm) return 'cap';
   }
-  if (ARBITER_AB.party && r.mission >= 0 && r.sub === ARBITER.partyOrder.vehicle && clock(world, world.time - r.since) < ARBITER.partyPhaseMaxS && menComing(world, d, b, side, r.mission)) return 'phase';
+  if (r.mission >= 0 && r.sub === ARBITER.partyOrder.vehicle && clock(world, world.time - r.since) < ARBITER.partyPhaseMaxS && menComing(world, d, b, side, r.mission)) return 'phase';
   return null;
 }
 
@@ -481,7 +477,7 @@ function menComing(world: World, d: Door, b: Deck, side: number, mission: number
   for (const [id, m] of k.bound) {
     if (m !== mission) continue;
     const o = world.units.get(id);
-    if (!o || o.hp <= 0 || isVeh(o) || along(b, o.pos) * side <= b.length / 2 - 1) continue;
+    if (!o || o.hp <= 0 || takesVehicleLane(o) || along(b, o.pos) * side <= b.length / 2 - 1) continue;
     if (k.queue.has(id) || (o.path.length > o.pathIdx && dist(o.pos, e) <= ARBITER.partyPhaseM)) return true;
   }
   return false;
@@ -527,7 +523,7 @@ function letThrough(world: World, d: Door, u: Unit, side: number, r: Req, goal: 
   const ok = res.ok && !res.partial;
   u.dest = { ...goal };
   // On the deck in its lane (deckLane.ts), as a planned route is: the released of a hold area all came by the same line.
-  u.path = ok ? (ARBITER_AB.legLanes ? deckRoute(world, u, res.points, goal) : res.points) : [];
+  u.path = ok ? deckRoute(world, u, res.points, goal) : [];
   u.pathIdx = 0;
   u.pathPartial = true;
   u.pathFailed = false;
@@ -560,7 +556,7 @@ function release(world: World, d: Door, b: Deck, side: number): void {
     const u = o.u;
     // What it is NOW, not when it was staged: a squad got onto its trucks, a gun was limbered or unhitched meanwhile (its lane, its place in a party).
     let r = o.r;
-    if (r.veh !== isVeh(u)) {
+    if (r.veh !== takesVehicleLane(u)) {
       const now = reqOf(world, u);
       r = { ...r, veh: now.veh, sub: now.sub };
       k.queue.set(u.id, r);
@@ -697,7 +693,6 @@ export const arbiterAsks = (world: World, u: Unit): boolean => (world.tick + u.i
  * before it is staged (true when the unit switched deck and re-planned).
  */
 export function arbiterTick(world: World, u: Unit, goal: V2 | undefined, rechoose: () => boolean): void {
-  if (!ARBITER_AB.on) return;
   const h = holds.get(u);
   if (h) {
     const d = doorOf(world, u.owner, h.deck);
@@ -723,7 +718,7 @@ export function arbiterTick(world: World, u: Unit, goal: V2 | undefined, rechoos
     release(world, d, b, h.side);
     // Still held, under the storm's count: every stage.reweighS it weighs the other decks again (the 5.1 queue re-choice,
     // corridor.rechooseBridge, for a unit in the hold area: one deck's queue does not stand while the next deck is free).
-    if (ARBITER_AB.reweigh && holds.get(u) === h && (h.why === 'cap' || h.why === 'flow') && clock(world, world.time - h.weighedAt) >= ARBITER.stage.reweighS) {
+    if (holds.get(u) === h && (h.why === 'cap' || h.why === 'flow') && clock(world, world.time - h.weighedAt) >= ARBITER.stage.reweighS) {
       h.weighedAt = world.time;
       dropHold(world, u, h);
       // Standing at its slot it has no route: the choice is made for the way over its own deck to its goal.
@@ -758,7 +753,7 @@ export function arbiterTick(world: World, u: Unit, goal: V2 | undefined, rechoos
   const p = passed.get(u);
   if (p && p.deck === ref.deck && p.side === ref.side) {
     // Its pass stands, but for a far mouth that closed since: still short of the deck's mouth, it gives the pass back and waits off the road.
-    if (here || u.routing || !k.transit.has(u.id) || (ARBITER_AB.storm && storming(world, u)) || !farBlocked(world, d, b, ref.side)) return;
+    if (here || u.routing || !k.transit.has(u.id) || storming(world, u) || !farBlocked(world, d, b, ref.side)) return;
     k.transit.delete(u.id);
     passed.delete(u);
   }
@@ -852,7 +847,7 @@ export function arbiterInfo(u: Unit): { held: boolean; slot: number; goal: V2 | 
  */
 export function mouthStop(world: World, u: Unit, bridges: readonly AnyDeck[]): boolean {
   if (yieldsAtDeck(world, u, bridges)) return true;
-  if (!ARBITER_AB.on || !ARBITER_AB.farBlock || u.routing || timedAt(world, u)) return false;
+  if (!ARBITER_AB.farBlock || u.routing || timedAt(world, u)) return false;
   const ref = routeDecks.get(u);
   if (!ref) return false;
   const b = deckAt(world, ref.deck);
@@ -865,19 +860,17 @@ export function mouthStop(world: World, u: Unit, bridges: readonly AnyDeck[]): b
 
 /** Units of `owner` waiting at the door of deck `deck` on bank `side` (corridor.ts: the queue counts toward a deck's load). */
 export function queuedAt(world: World, owner: number, deck: number, side: number): number {
-  if (!ARBITER_AB.on) return 0;
   const d = doorAt(world, owner, deck);
   return d ? bankOf(d, side).queue.size : 0;
 }
 
 /** Is `u`'s crossing timed by a release clock (a storm: corridor.ts weighs its decks by time)? */
-export const timedAt = (world: World, u: Unit): boolean => ARBITER_AB.on && ARBITER_AB.storm && storming(world, u);
+export const timedAt = (world: World, u: Unit): boolean => storming(world, u);
 
 // ---- supply trucks (crossingTraffic.ts keeps their holding area, need and dispatch; the pass is the door's) ----
 
 /** May a truck's pass be issued at this door now (the far mouth, the lane's direction, nobody of a higher row waiting)? */
 export function truckClear(world: World, u: Unit, deck: number, side: number): boolean {
-  if (!ARBITER_AB.on) return true;
   const b = deckAt(world, deck);
   if (!b) return true;
   const d = doorOf(world, u.owner, deck);
@@ -892,7 +885,6 @@ export function truckClear(world: World, u: Unit, deck: number, side: number): b
 
 /** A truck's pass was issued: it is on the way over. */
 export function truckPass(world: World, u: Unit, deck: number, side: number): void {
-  if (!ARBITER_AB.on) return;
   const b = deckAt(world, deck);
   if (!b) return;
   const d = doorOf(world, u.owner, deck);
@@ -904,7 +896,6 @@ export function truckPass(world: World, u: Unit, deck: number, side: number): vo
 
 /** A truck took (`on`) or left a place in the holding area of this bank. */
 export function truckWaits(world: World, u: Unit, deck: number, side: number, on: boolean): void {
-  if (!ARBITER_AB.on) return;
   const k = bankOf(doorOf(world, u.owner, deck), side);
   if (on) {
     k.trucks.add(u.id);
@@ -974,12 +965,6 @@ export function crossingStatus(world: World, owner = -1): CrossingStatus[] {
     if (row.waiting[0] + row.waiting[1] + row.passing[0] + row.passing[1] > 0 || row.farBlocked[0] || row.farBlocked[1]) out.push(row);
   }
   return out.sort((p, q) => p.deck - q.deck || p.owner - q.owner);
-}
-
-/** Units of `owner` waiting at deck `deck`, both banks (0 when none ever asked). */
-export function queueLength(world: World, owner: number, deck: number): number {
-  const d = doorAt(world, owner, deck);
-  return d ? d.banks[0].queue.size + d.banks[0].trucks.size + d.banks[1].queue.size + d.banks[1].trucks.size : 0;
 }
 
 /**

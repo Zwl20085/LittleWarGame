@@ -10,13 +10,6 @@ import type { Rules, WeaponDef } from './types';
  */
 export const ARTY_SPLASH_AB = { on: true };
 
-/**
- * 5.1 artillery damage scale (user decision): rules.json `arty_damage_scale` multiplies the damage of the same
- * ballistic weapons (mortar_shell, howitzer_shell) at load, so every target kind takes it: troops, crews,
- * vehicles, works, buildings and bridges. Direct-fire guns stay.
- */
-export const ARTY_DAMAGE_AB = { on: true };
-
 /** The scale in force: 1 when switched off or absent. Throws on a value that is not a positive number. */
 export function artySplashOf(rules: Rules): number {
   const k = rules.arty_splash_scale ?? 1;
@@ -28,7 +21,7 @@ export function artySplashOf(rules: Rules): number {
 export function artyDamageOf(rules: Rules): number {
   const k = rules.arty_damage_scale ?? 1;
   if (!(k > 0) || !Number.isFinite(k)) throw new Error('rules.json: arty_damage_scale must be > 0');
-  return ARTY_DAMAGE_AB.on ? k : 1;
+  return k;
 }
 
 /** `weapons` with the blast radius of every ballistic weapon x `scale`. */

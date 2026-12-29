@@ -182,6 +182,9 @@ if (roadD < 30.0) {
 }
 `;
 
+/** Over so many metres outside a town a paved street turns into a country road. */
+export const ROAD_FADE_M = 46;
+
 /** Town streets (2.1); also drawn by the 5.0 ground material. */
 export const FRAG_TOWN = /* glsl */ `
 // Town streets (2.1): granite setts in transverse courses between kerbs, flagged pavements,
@@ -194,9 +197,17 @@ if (vTown.z > 0.5) {
   float dGrid = min(fq.x, fq.y);
   // Map roads crossing the town are paved too (no course direction for them); a capital's avenues and ring roads
   // (townPlan.ts: CAPITAL_CELL, it has no street grid) as wide as they are: 12 m of setts between broad pavements.
-  float d = min(dGrid * ${STREET_SCALE.toFixed(2)}, roadD * (vTown.z > 1000.0 ? 0.6 : 1.0));
+  // A map road is a street in the town and a country road outside it (roadShape.ts leads it in along a street): it narrows to its own
+  // width, its pavements end first, and its setts give way to packed earth stone by stone, over the last ${ROAD_FADE_M} m.
+  float suburb = max(0.0, vTown.z - 4096.0);
+  float inPaved = vTown.w - (suburb > 110.0 ? suburb - 110.0 : 0.0);
+  float open = smoothstep(${(-ROAD_FADE_M).toFixed(1)}, -4.0, inPaved);
+  float dGridS = dGrid * ${STREET_SCALE.toFixed(2)};
+  float dRoad = roadD * mix(0.96, vTown.z > 1000.0 ? 0.6 : ${STREET_SCALE.toFixed(2)}, open);
+  float d = min(dGridS, dRoad);
+  float onMapRoad = smoothstep(-0.6, 0.6, dGridS - dRoad);
   float along = alongV ? vTown.y : vTown.x;
-  // Streets fade out over the last metres instead of ending in a clipped rim.
+  // Streets that no road goes on from fade out over the last metres instead of ending in a clipped rim.
   float inTown = smoothstep(-10.0, 0.0, vTown.w);
   float aa = max(fwidth(d), 0.03);
   float fine = 1.0 - smoothstep(0.12, 0.35, fwidth(along * 2.2));
@@ -205,17 +216,41 @@ if (vTown.z > 0.5) {
   // Garden / yard ground deep inside the blocks, with a little plot variation.
   // A capital's suburbs (their depth: townPlan.ts, CAPITAL_CELL): green country between the houses, the roads paved for their
   // first 110 m only.
-  float suburb = max(0.0, vTown.z - 4096.0);
   inTown *= suburb > 110.0 ? smoothstep(-6.0, 6.0, vTown.w - suburb + 110.0) : 1.0;
   float yard = smoothstep(9.0, 13.0, d) * inTown * (suburb > 0.0 ? smoothstep(-8.0, 4.0, vTown.w - suburb) : 1.0);
   // Lawns: broad lusher and drier patches over the plots, so a block is not one flat green.
   float lawn = vnoise(vWPos.xz * 0.085 + 13.0);
   float wear = vnoise(vWPos.xz * 0.21 + 47.0);
   vec3 lawnCol = uGarden * mix(vec3(0.8, 0.92, 0.76), vec3(1.14, 1.06, 0.94), lawn) * (0.94 + 0.1 * n2);
-  diffuseColor.rgb = mix(diffuseColor.rgb, lawnCol, yard * (0.5 + 0.35 * smoothstep(0.25, 0.6, wear)));
+  float yardK = 0.5 + 0.35 * smoothstep(0.25, 0.6, wear);
+  // Plots behind the houses of a street grid (9 x 15 m, in its own direction): lawn, long grass, a gravelled yard or vegetable
+  // beds in rows, with a trodden path along two sides of each.
+  if (yard > 0.01 && vTown.z < 1000.0) {
+    // (every strip of plots starts at its own place, so their ends make no cross pattern)
+    vec2 pq = vTown.xy / vec2(9.0, 15.0);
+    pq.y += th(vec2(floor(pq.x), 2.0));
+    vec2 pid = floor(pq);
+    float ph = th(pid + 5.0);
+    vec2 pf = fract(pq) * vec2(9.0, 15.0);
+    float paa = max(aa, 0.06);
+    float plotK = 1.0 - smoothstep(0.35, 1.1, mpp);
+    vec3 plot = ph < 0.42 ? lawnCol * vec3(1.06, 1.02, 0.95) : ph < 0.62 ? lawnCol * vec3(0.95, 0.98, 0.86) : ph < 0.8 ? mix(uFlag, lawnCol, 0.25 + 0.4 * wear) * 0.9 : vec3(0.3, 0.235, 0.165);
+    if (ph >= 0.8) {
+      float rows = abs(fract(pf.x / 1.1) - 0.5) * 1.1;
+      plot = mix(plot, lawnCol * vec3(0.72, 1.02, 0.55), (1.0 - smoothstep(0.24 - paa, 0.24 + paa, rows)) * (0.55 + 0.45 * step(0.3, th(floor(vec2(pf.x / 1.1, pf.y / 0.9)) + pid * 3.1))));
+    }
+    float path = 1.0 - smoothstep(0.85 - paa, 0.85 + paa, min(pf.x + 9.0 * step(0.55, fract(ph * 7.3)), pf.y + 9.0 * step(0.7, fract(ph * 13.7))) + 1.1 * (vnoise(vWPos.xz * 0.6 + 21.0) - 0.5));
+    plot = mix(plot, uFlag * 0.8, path * 0.6);
+    lawnCol = mix(lawnCol, plot, plotK);
+    yardK = mix(yardK, 0.72, plotK);
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb, lawnCol, yard * yardK);
   float carriage = 1.0 - smoothstep(3.6 - aa, 3.6 + aa, d);
   float kerbIn = 1.0 - smoothstep(4.05 - aa, 4.05 + aa, d);
   float walkOut = 1.0 - smoothstep(6.0 - aa, 6.0 + aa, d);
+  float broken = smoothstep(0.0, 0.35, open * 1.35 - 0.35 * vnoise(vWPos.xz * 0.55 + 3.0) - 0.65 * vnoise(vWPos.xz * 0.12 + 29.0) * (1.0 - open));
+  float kerbs = smoothstep(-18.0, -3.0, inPaved);
+  float paved = mix(walkOut * inTown, carriage * broken * (1.0 - kerbs) + walkOut * kerbs, onMapRoad);
   float course = lineAA(along / 0.42, 0.9) * fine * step(dGrid * ${STREET_SCALE.toFixed(2)}, d + 0.01);
   float gutter = 1.0 - smoothstep(0.0, 0.35, abs(d - 3.35));
   // Two lanes polished pale by wheels, and relaid or oil-stained stretches: readable from the usual height.
@@ -223,11 +258,15 @@ if (vTown.z > 0.5) {
   vec3 sett = uSett * (0.9 + 0.16 * n1 * fine) * (1.0 - 0.18 * course) * (1.0 - 0.12 * gutter) * (0.86 + 0.24 * wear + 0.1 * lane);
   // From far away the setts lighten toward the flags so street grids do not read as dark hashes.
   sett = mix(sett, uFlag * 0.86, 0.5 * smoothstep(0.25, 1.2, aa));
+  // Junctions of the grid: a crossing of pale flags along each kerb line.
+  float across = max(fq.x, fq.y) * ${STREET_SCALE.toFixed(2)};
+  float zebra = smoothstep(4.3 - aa, 4.3 + aa, across) * (1.0 - smoothstep(5.7 - aa, 5.7 + aa, across)) * step(0.5, fract(d / 0.9)) * (1.0 - smoothstep(0.12, 0.35, aa));
+  sett = mix(sett, uFlag * 0.9, zebra * (1.0 - onMapRoad) * 0.55);
   float joint = max(lineAA(along / 1.5, 0.9), lineAA((d - 4.05) / 1.0, 0.9) * step(4.5, d)) * fine;
   vec3 flag = uFlag * (0.96 + 0.07 * th(floor(vec2(along / 1.5, d)))) * (1.0 - 0.12 * joint);
   vec3 street = mix(flag, uKerb, kerbIn);
   street = mix(street, sett, carriage);
-  diffuseColor.rgb = mix(diffuseColor.rgb, street, walkOut * 0.96 * inTown);
+  diffuseColor.rgb = mix(diffuseColor.rgb, street, paved * 0.96);
   float ds = vSquare;
   float aas = max(fwidth(ds), 0.03);
   float sq = 1.0 - smoothstep(13.0 - aas, 13.0 + aas, ds);

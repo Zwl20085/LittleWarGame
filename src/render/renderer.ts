@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { burstsAloft } from './fx/arsenal';
 import type { MapFeature } from '../sim/mapdef';
 import { placeOwner, stockCap } from '../sim/settlements';
-import type { Fort, Place } from '../sim/types';
+import type { Place } from '../sim/types';
 import type { Match } from '../sim/sim';
 import type { Ground } from '../sim/terrain';
 import type { V2 } from '../sim/vec';
-import { lang } from '../ui/i18n';
+import { lang, t as text } from '../ui/i18n';
 import { backdropTexture, Haze, LIGHT } from './atmosphere';
 import { DayCycle } from './timeOfDay';
 import { TiltShift } from './tiltShift';
@@ -13,7 +14,7 @@ import { CameraRig, ORTHO, projectionFromSearch } from './camera';
 import { LIGHT_PRESETS, presetFromSearch, type LightPreset } from './lightPresets';
 import { FireLights } from './fireLights';
 import { PostPipeline } from './post/postPipeline';
-import { allLoaded, registerWarmVariants, ShaderWarm, unregisterWarm, warmFromSearch, type Loader } from './perceptual/shaderWarm';
+import { allLoaded, clearWarm, registerWarmVariants, ShaderWarm, warmFromSearch, type Loader } from './perceptual/shaderWarm';
 import { autoShadowsOff, ShadowSuppress, shadowsOffWanted } from './perceptual/shadowSuppress';
 import { addSunThenFill } from './perceptual/lightOrder';
 import { POST_TIERS, postFromSearch } from './post/postSettings';
@@ -32,6 +33,8 @@ import { deviceHint, initialLevel, QUALITY_PROFILES, QualityGovernor, type Quali
 import { OpArrows } from './opArrows';
 import { GroupMark } from './groupMark';
 import { OrderLines } from './orderLines';
+import { dumpCap } from '../sim/convoy';
+import { NO_DUMPS, SupplyDumpModels } from './supplyDumpModels';
 import { SupplyFlowMarks, supplyDemo, supplyDemoOn } from './supplyFlows';
 import { DrawnInk } from './drawnInk';
 import { SectorInk } from './sectorInk';
@@ -39,17 +42,23 @@ import { RouteInk } from './overlay/routeInk';
 import { CounterMask } from './overlay/counterMask';
 import { runInkDemo } from './overlay/inkDemo';
 import { FLAG_TIME } from './flags';
-import { FieldWorks, isLineWork } from './fieldWorks';
 import { StructureViews, type StructureRecord } from './structures';
 import { registerEconModels } from './econModels';
 import { registerWorksModels } from './worksModels';
-import { structureKind } from './structureKinds';
+import { AirHeight } from './airHeight';
+import { baseOf } from '../sim/airfields';
+import { AirfieldView } from './airfields';
 import { PlaneView } from './planes';
+import { GroundRings, type GroundRing } from './groundRings';
+import { isMissile, missileFall, missileSize, MissileView } from './missiles';
+import { inTheAir, raidsShown, type Plane } from '../sim/air';
+import { AIR } from '../sim/airTable';
 import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
 import { FrontPainter } from './frontPainter';
 import { LooseForts } from './looseForts';
 import { BridgeCollapse } from './bridgeCollapse';
+import { ShipViews } from './ships/shipViews';
 import { SelectionOverlays } from './selectionOverlays';
 import { createSun } from './sunLight';
 import { ScreenOverlay } from './screenOverlay';
@@ -61,7 +70,7 @@ import { UnitArt } from './units/unitArt';
 import { unitArtEnabled } from './units/manifest';
 import { BuildingArt } from './buildings/buildingArt';
 import { buildingArtEnabled, forcedRuinShare, levelFadeMode, ruinPropsTopple } from './buildings/manifest';
-import { townTrees } from './townProps';
+import { forgetTown, townTrees } from './townProps';
 import { configureTextureCodec } from './textures/textureCodec';
 import type { TownTreeSink } from './vegetation/townTrees';
 
@@ -94,6 +103,8 @@ export const STEEP_SLOPE_DEG = 18;
 const ORDER_RING = new THREE.RingGeometry(2.5, 4, 24).rotateX(-Math.PI / 2);
 
 /** Owns the Three.js scene for one match. Reads sim state; never mutates it. */
+const RED = new THREE.Color('#ff3b22');
+
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -118,17 +129,25 @@ export class GameRenderer {
    * frame pipeline (on by default). `?post=off`: ignored, as the Phase 1a default (no tilt-shift).
    */
   depthBlur = true;
-  /** 5.1 start screen: pure diorama, see setDiorama. */
+  /** Pure diorama for filming, see setDiorama. */
   private diorama = false;
   private cityRings: THREE.Mesh[] = [];
   private readonly objectiveMarkers: ObjectiveMarkers;
-  /** Pontoons and the 4.x field cover / bunker models (looseForts.ts). */
+  /** Pontoon bridges (looseForts.ts). */
   private readonly looseForts: LooseForts;
   /** 6.0 stage C: demolition charges and the collapse of a bridge (bridgeCollapse.ts). */
   readonly bridgeCollapse: BridgeCollapse;
+  /** The ships and the guns of the ports (ships/shipViews.ts). */
+  readonly ships: ShipViews;
   private readonly railField: RailField;
-  private readonly planes: PlaneView;
-  private readonly fieldWorks: FieldWorks;
+  readonly planes: PlaneView;
+  readonly airfields: AirfieldView;
+  /** How high the aircraft are drawn, and what is fired at them (airHeight.ts). */
+  private readonly airHeight: AirHeight;
+  private missiles!: MissileView;
+  private rings!: GroundRings;
+  private readonly fall = { x: 0, z: 0, s: 0 };
+  private readonly ringColor = new THREE.Color();
   /** Pillboxes / bunkers (instanced; works agent). */
   private readonly structureViews: StructureViews;
   /**
@@ -146,6 +165,7 @@ export class GameRenderer {
   readonly groupMark: GroupMark;
   /** 6.0 stage D: resupply made visible (chevrons from truck or dump to the squad, crate pips). */
   private readonly supplyFlows = new SupplyFlowMarks();
+  private readonly supplyDumps: SupplyDumpModels;
   /** Debug: `?supplyDemo` (render/supplyFlows.ts). */
   private readonly supplyDemo = supplyDemoOn();
   /** 6.0 drawn defence lines and attack arrows (render/drawnInk.ts). */
@@ -210,8 +230,9 @@ export class GameRenderer {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly match: Match) {
     const w = match.world;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    this.renderer.localClippingEnabled = true; // (ships at the edge of the map: ships/shipViews.ts)
     // 5.1: shipped textures load as KTX2 (BC7/ASTC) when the GPU takes them; before any loader starts.
-    configureTextureCodec(this.renderer, (what, err) => console.warn(`[textures] ${what}`, err));
+    configureTextureCodec(this.renderer);
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = this.post ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -323,6 +344,9 @@ export class GameRenderer {
     // 6.0 stage C: charges on a span and the span falling (bridgeCollapse.ts); its splash and dust are effect recipes.
     this.bridgeCollapse = new BridgeCollapse(w, (r, x, y, z, sc, seed) => { this.effects.fire(r, x, y, z, sc, seed); });
     this.scene.add(this.bridgeCollapse.group);
+    this.ships = new ShipViews(w, this.units, { smoke: (x, y, z) => this.effects.chimneySmoke(x, y, z), burst: (r, x, y, z, k) => this.effects.fire(r, x, y, z, k, Math.floor(Math.random() * 1e6)) });
+    this.scene.add(this.ships.group);
+    this.units.ships = this.ships;
     // Burning wrecks are effect streams started by the vehicle's death event (fx/streams.ts).
     this.units.onWreckFire = null;
     this.units.onTrackDust = (x, y, z, h) => this.effects.trackDust(x, y, z, h);
@@ -330,27 +354,15 @@ export class GameRenderer {
     this.effects.terrain = w.terrain;
     this.effects.scars = this.terrainView.scars;
     this.effects.setTowns(w.objectives.filter((o) => o.kind !== 'point').map((o) => ({ x: o.pos.x, z: o.pos.z, r: Math.max(30, o.radius), y: w.terrain.heightAt(o.pos.x, o.pos.z) })));
-    this.fieldWorks = new FieldWorks(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888');
-    this.scene.add(this.fieldWorks.group);
-    // 5.1: bare earth under and behind trench bays on the ground's scar map.
-    this.fieldWorks.setScarSink(this.terrainView.scars ?? null);
-    this.fieldWorks.setSurface((x, z) => this.terrainView.surfaceAt(x, z));
+    this.supplyDumps = new SupplyDumpModels((x, z) => this.terrainView.surfaceAt(x, z));
+    this.scene.add(this.supplyDumps.group);
     this.structureViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
     this.scene.add(this.structureViews.group);
     this.extraViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
     // 2.2 economic buildings (factory, recruitment office, depot) through the kind registry.
     registerEconModels();
-    // 3.0: economic zones and the new works kinds (worksModels.ts).
-    const mines = w.data.rules.construction.defensive.tiers?.minefield;
-    registerWorksModels(mines?.depth_m, mines?.length_m);
-    const extra: StructureRecord[] = [];
-    this.extraStructures = () => {
-      if (w.econZones.length === 0) return w.econ;
-      extra.length = 0;
-      for (const b of w.econ) extra.push(b);
-      for (const z of w.econZones) extra.push(z);
-      return extra;
-    };
+    registerWorksModels();
+    this.extraStructures = () => w.econ;
     this.scene.add(this.extraViews.group);
     this.opArrows = new OpArrows((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.opArrows.mesh);
@@ -370,7 +382,7 @@ export class GameRenderer {
     // Debug specimen sheet of the map ink (`?inkdemo`): window.__inkDemo(x, z) (overlay/inkDemo.ts).
     if (new URLSearchParams(location.search).has('inkdemo')) {
       (window as unknown as { __inkDemo?: (x: number, z: number, k?: number) => void }).__inkDemo = (x, z, k) => runInkDemo({
-        opArrows: this.opArrows, orderLines: this.orderLines, routeInk: this.routeInk, frontLines: this.front.lines,
+        opArrows: this.opArrows, routeInk: this.routeInk, frontLines: this.front.lines,
         heightAt: (px, pz) => w.terrain.heightAt(px, pz), towns: w.terrain.def.towns, colors: w.factions.map((f) => f.color), size: [w.terrain.width, w.terrain.depth],
       }, x, z, k);
     }
@@ -378,16 +390,24 @@ export class GameRenderer {
     this.scene.add(this.objectiveMarkers.group);
     // 3.0 railways, stations, trains and engineer roads (railField.ts).
     this.railField = new RailField(w.terrain, () => w.transport, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
+    this.units.trackUnder = this.railField.trackUnder;
     if (this.terrainView.snow?.winter) this.railField.setSnowAt((x, z) => this.terrainView.snowAt(x, z));
     this.railField.setGroundColorAt((x, z) => { const c = this.terrainView.groundColorAt(x, z); return [c.r, c.g, c.b] as const; });
     if (this.terrainView.snow?.winter) this.terrainView.vegetation?.setSnowAt((x, z) => this.terrainView.snowAt(x, z));
     this.railField.onSteam = (x, y, z) => this.effects.chimneySmoke(x, y, z);
     this.scene.add(this.railField.group);
     // 6.1 aircraft (planes.ts).
-    this.planes = new PlaneView((owner) => w.factions[owner]?.color ?? '#888888');
+    this.airHeight = new AirHeight(w.terrain);
+    this.planes = new PlaneView((owner) => w.factions[owner]?.color ?? '#888888', this.airHeight);
+    this.effects.skyY = (x, y, z) => this.airHeight.drawn(x, y, z);
     this.planes.groundY = (x, z) => w.terrain.heightAt(x, z);
-    this.planes.onSmoke = (x, y, z) => this.effects.chimneySmoke(x, y, z);
-    this.scene.add(this.planes.group);
+    this.airfields = new AirfieldView(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888');
+    this.scene.add(this.airfields.group, this.planes.group);
+    // The ballistic missile in flight, and the rings on the ground under what is in the air.
+    this.missiles = new MissileView((owner) => w.factions[owner]?.color ?? '#888888');
+    this.scene.add(this.missiles.group);
+    this.rings = new GroundRings((x, z) => w.terrain.heightAt(x, z));
+    this.scene.add(this.rings.mesh);
     this.cityRings = buildCityMarkers(this.scene, w);
     this.freezeStatic();
   }
@@ -406,7 +426,7 @@ export class GameRenderer {
     // The scene root and the container groups never move. With matrixAutoUpdate on, the root
     // recomposed its matrix every frame and flagged itself dirty, which forced a world-matrix
     // multiply for every object in the scene; now only objects that move pay for it.
-    for (const o of [this.scene, this.units.group, this.effects.group, this.selOverlays.group, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group, this.drawn.group]) {
+    for (const o of [this.scene, this.units.group, this.ships.group, this.effects.group, this.selOverlays.group, this.structureViews.group, this.extraViews.group, this.orderLines.group, this.drawn.group]) {
       o.updateMatrix();
       o.matrixAutoUpdate = false;
     }
@@ -459,26 +479,20 @@ export class GameRenderer {
     const rules = w.data.rules;
     // Capture time depends on the settlement kind (the arc used to assume the point rule).
     this.objectiveMarkers.sync(w.objectives, w.factions, (o) => rules.territory?.capture_seconds[o.kind] ?? rules.victory.point_capture_seconds);
+    this.objectiveMarkers.cull(this.rig.camera);
   }
 
   private syncForts(dt: number): void {
     const w = this.match.world;
-    // Trenches and barricades (including wrecked ones) are batched separately.
-    // 5.1: the units let labour crews stand aside where engineers are working (fieldWorksCrews.ts).
-    this.fieldWorks.sync(w.forts, w.time, w.units.values());
-    for (let i = 0; i < this.fieldWorks.siteCount; i++) this.effects.workSite(this.fieldWorks.sites[i], dt);
     this.structureViews.sync(w.forts, w.time);
+    this.supplyDumps.sync(this.match.supplyViews?.[this.playerId]?.dumps ?? NO_DUMPS, this.match.supplyViews?.[this.playerId]?.foeDumps ?? NO_DUMPS, dumpCap(w, this.playerId), this.playerId, (o) => w.factions[o]?.color ?? '#888888');
     for (let i = 0; i < this.structureViews.siteCount; i++) this.effects.workSite(this.structureViews.sites[i], dt);
     if (this.extraStructures) {
       this.extraViews.sync(this.extraStructures(), w.time);
       for (let i = 0; i < this.extraViews.siteCount; i++) this.effects.workSite(this.extraViews.sites[i], dt);
     }
-    // 5.0: field covers and MG nests drawn from their authored asset by structureViews (fortArt).
-    this.looseForts.sync(w.forts, dt, this.drawnByViews);
+    this.looseForts.sync(w.forts, dt);
   }
-
-  /** Forts a batched view draws: line works, registered structure kinds, fort art. */
-  private readonly drawnByViews = (f: Fort): boolean => isLineWork(f.kind) || !!structureKind(f.kind) || this.structureViews.drawsKind(f.kind);
 
   frame(alpha: number, dt: number): void {
     const w = this.match.world;
@@ -509,12 +523,13 @@ export class GameRenderer {
     fv.cz = t.z;
     fv.ext = ext;
     const art = this.units.art;
-    if (art) for (const e of w.fx) if (e.t === 'explosion') art.noteExplosion(e.pos.x, e.pos.z, e.radius);
+    if (art) for (const e of w.fx) if (e.t === 'explosion' && !burstsAloft(e.weapon)) art.noteExplosion(e.pos.x, e.pos.z, e.radius);
     this.buildingArt?.frame(w.fx, this.rig.camera, ppm, this.rig.distance, this.rig.shake);
     // Only the hit-table texels of buildings marked this frame go to the GPU.
     this.buildingArt?.uploadHits(this.renderer);
     // 5.0 vegetation: wind clock, shell damage from this frame's explosions, levels on a camera move, canopy reveal over infantry.
-    this.terrainView.vegetation?.frame(w.fx, this.rig.camera, ppm, this.rig.distance, realDt, w.units.values(), this.rig.shake);
+    this.terrainView.vegetation?.frame(w.fx, this.rig.camera, ppm, this.rig.distance, realDt, w.aliveUnits, this.rig.shake);
+    this.airHeight.setView(this.rig.halfHeight, this.rig.elevationDeg, this.rig.target.x, this.rig.target.z);
     this.effects.handleAll(w.fx, w.tick);
     w.fx.length = 0;
     this.rig.shake = this.effects.shake;
@@ -534,8 +549,7 @@ export class GameRenderer {
     this.front.lines.update(realDt, ppm);
     this.opArrows.sync(w, this.playerId, this.spectator, this.layers.fronts);
     this.opArrows.update(ppm);
-    // (6.0 battle groups: of these only the fortified zones and their captions, not the old fronts' orders; the selected group's mark and name are)
-    this.orderLines.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
+    this.orderLines.sync(ppm);
     this.drawn.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.sectorInk.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.routeInk.setZoom(ppm);
@@ -558,6 +572,7 @@ export class GameRenderer {
     if (far && this.shadowTick % 8 === 0) this.renderer.shadowMap.needsUpdate = true;
     this.units.art?.setView(this.rig.camera, ppm, this.rig.distance);
     this.units.sync(alpha, dt, this.rig.camera, this.playerId, this.fog);
+    this.ships.sync(alpha, dt, this.playerId, this.fog, ppm);
     this.fogShroud.update(w, this.playerId, this.fog, realDt);
     const fxDt = this.fxDtOverride ?? dt;
     // 5.0 chimney smoke (fx/chimneyLayer.ts): the house chimneys of the buildings at full detail.
@@ -565,7 +580,7 @@ export class GameRenderer {
     // 5.0 battle smoke (fx/battleSmoke.ts): town fires on the buildings the damage ledger marks.
     this.effects.battle.setBurnSource(this.buildingArt?.enabled ? this.buildingArt.ledger : null, w.terrain.buildings, this.buildingArt?.enabled ? this.buildingArt : null);
     this.effects.setGameTime(w.time);
-    this.effects.syncProjectiles(w.projectiles, alpha, fxDt);
+    this.effects.syncProjectiles(w.projectiles, alpha, fxDt, this.planes.smoking);
     this.bridgeCollapse.update(fxDt, this.quality.level);
     this.effects.update(fxDt, this.rig.camera, this.renderer.getDrawingBufferSize(this.bufferSize).y);
     this.fireLights?.update(fxDt, ppm, t.x, t.z, ext);
@@ -576,7 +591,10 @@ export class GameRenderer {
     this.syncObjectives();
     this.syncForts(dt);
     this.railField.update(alpha, dt);
+    this.airfields.update(w.econ);
     this.planes.update(w.planes, w.bombs, w.time + (alpha - 1) * w.dt, alpha, dt);
+    this.missiles.update(w.projectiles, alpha, w.dt, (x, y, z) => this.units.art?.hardwareScaleAt(x, y, z) ?? 1);
+    this.rings.update(this.ringsUnder(ppm));
     this.front.paint(this.match.frontView ?? this.match.front, this.layers.front);
     const l = this.layers;
     this.selOverlays.draw(realDt, { fronts: l.fronts, supply: l.supply, ranges: l.ranges, selected: this.units.selected, playerId: this.playerId, spectator: this.spectator }, this.routeInk);
@@ -615,8 +633,12 @@ export class GameRenderer {
     this.overlay.begin(this.rig.camera);
     if (this.diorama) return;
     this.groupMark.draw(this.overlay);
-    this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf);
+    this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf, this.allyOf, text('pact.tag'));
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
+    this.ships.draw(this.overlay, ppm, this.units.markerScale);
+    this.planes.draw(this.overlay, w.planes, alpha, ppm, this.units.markerScale);
+    this.planes.drawSelected(this.overlay, w.planes, alpha, this.units.markerScale);
+    this.alpha = alpha;
     this.groupMark.drawNames(this.overlay, ppm); // (6.0 battle groups: every group's name, in the far view only)
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).
     this.counterMask.update(this.counterBoxes, this.counters.screenBoxes(this.counterBoxes), this.overlay.w, this.overlay.h, this.rig.camera.matrixWorld.elements);
@@ -624,13 +646,12 @@ export class GameRenderer {
       const cs = this.rig.viewCorners();
       supplyDemo(this.match, this.playerId, now / 1000, cs.length === 4 ? { x: (cs[0].x + cs[1].x + cs[2].x + cs[3].x) / 4, z: (cs[0].z + cs[1].z + cs[2].z + cs[3].z) / 4 } : null);
     }
-    this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000);
-    this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
+    this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000, text('supply.dump'));
     this.drawn.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
   }
 
   /**
-   * 5.1 start screen: show the table as a pure diorama: no objective or HQ rings, map labels,
+   * For the filming scripts: show the table as a pure diorama: no objective or HQ rings, map labels,
    * unit counters, front / territory ink or selection overlays. Off restores the defaults.
    */
   setDiorama(on: boolean): void {
@@ -651,6 +672,24 @@ export class GameRenderer {
    */
   private readonly stockOf = (f: MapFeature): number | null => {
     const w = this.match.world;
+    const p = this.placeOf(f);
+    if (!p) return null;
+    const owner = placeOwner(w, p);
+    if (owner < 0 || (!this.spectator && owner !== this.playerId)) return null;
+    const cap = stockCap(w, p);
+    return cap > 0 ? p.stock / cap : null;
+  };
+
+  /** Is the place a map label names held by an ally of the player's? */
+  private readonly allyOf = (f: MapFeature): boolean => {
+    const w = this.match.world;
+    if (this.spectator || !w.pacts?.pact?.members.includes(this.playerId)) return false;
+    const p = this.placeOf(f);
+    return !!p && w.inPact(this.playerId, placeOwner(w, p));
+  };
+
+  private placeOf(f: MapFeature): Place | null {
+    const w = this.match.world;
     if (w.places.length === 0) return null;
     let p = this.placeOfFeature.get(f);
     if (p === undefined) {
@@ -662,12 +701,8 @@ export class GameRenderer {
       }
       this.placeOfFeature.set(f, p);
     }
-    if (!p) return null;
-    const owner = placeOwner(w, p);
-    if (owner < 0 || (!this.spectator && owner !== this.playerId)) return null;
-    const cap = stockCap(w, p);
-    return cap > 0 ? p.stock / cap : null;
-  };
+    return p;
+  }
 
   /** Faint smoke from the factory chimneys near the view (a wisp every ~1.5 s each). */
   private chimneySmoke(dt: number, at: THREE.Vector3, ext: number): void {
@@ -789,13 +824,56 @@ export class GameRenderer {
     return this.front.diff;
   }
 
+  private alpha = 1;
+  /** The aircraft drawn at the point of the canvas (NDC), if `ok` says yes to it. */
+  planeAt(ndc: THREE.Vector2, maxPx: number, ok: (p: Plane) => boolean): Plane | null {
+    return this.planes.pick(this.overlay, this.match.world.planes, this.alpha, this.pixelsPerMetre(), this.onOverlay(ndc), maxPx, ok);
+  }
+  planesInBox(a: THREE.Vector2, b: THREE.Vector2, ok: (p: Plane) => boolean): Plane[] {
+    return this.planes.inBox(this.overlay, this.match.world.planes, this.alpha, this.onOverlay(a), this.onOverlay(b), ok);
+  }
+  private onOverlay(ndc: THREE.Vector2): { x: number; y: number } {
+    return { x: ((ndc.x + 1) / 2) * this.overlay.w, y: ((1 - ndc.y) / 2) * this.overlay.h };
+  }
+
+  /** Where our missiles in the air will come down (red, an inner ring closing in as they fall), and what our recon aircraft see. */
+  private ringsUnder(ppm: number): GroundRing[] {
+    const w = this.match.world;
+    const out: GroundRing[] = [];
+    const width = Math.max(1.6, 2.2 / Math.max(0.05, ppm));
+    for (const p of w.projectiles) {
+      if (!isMissile(p) || p.done || (!this.spectator && w.isHostile(this.playerId, p.owner))) continue; // (an enemy's is not given away)
+      missileFall(p, (x, z) => w.terrain.heightAt(x, z), this.fall);
+      const r = p.blastRadius;
+      const beat = 0.55 + 0.35 * Math.sin(performance.now() / 160);
+      out.push({ x: this.fall.x, z: this.fall.z, r, width: width * 1.6, color: RED, alpha: beat });
+      if (missileSize(p) === 1) out.push({ x: this.fall.x, z: this.fall.z, r: Math.max(2, r * Math.min(1, this.fall.s / 30)), width, color: RED, alpha: 0.8 });
+    }
+    for (const { stops } of raidsShown(w, this.spectator ? null : this.playerId)) for (const s of stops) out.push({ x: s.x, z: s.z, r: AIR.raid.ringM, width: width * 1.4, color: RED, alpha: 0.4 + 0.25 * Math.sin(performance.now() / 260) });
+    // how far the squadrons that are selected reach
+    for (const g of w.wings) {
+      const b = this.planes.selected.has(g.id) ? baseOf(w, g) : null;
+      const r = AIR.rows[g.kind].radiusM;
+      if (b && r < Infinity) out.push({ x: b.pos.x, z: b.pos.z, r, width: width * 1.2, color: this.ringColor.set(w.factions[g.owner].color).clone(), alpha: 0.45 });
+    }
+    for (const p of w.planes) {
+      if (p.kind !== 'recon' || !inTheAir(p) || (!this.spectator && p.owner !== this.playerId)) continue;
+      out.push({ x: p.x, z: p.z, r: AIR.sightM, width, color: this.ringColor.set(w.factions[p.owner].color).clone(), alpha: 0.4 });
+    }
+    return out;
+  }
+
   dispose(): void {
-    unregisterWarm('renderer:shadows-off');
+    clearWarm();
+    forgetTown();
     this.buildingArt?.dispose();
     this.structureViews.dispose();
     this.bridgeCollapse.dispose();
     this.railField.dispose();
     this.planes.dispose();
+    this.airfields.dispose();
+    this.missiles.dispose();
+    this.rings.dispose();
     this.extraViews.dispose();
     this.objectiveMarkers.dispose();
     this.routeInk.dispose();
@@ -807,6 +885,10 @@ export class GameRenderer {
     this.pipeline?.dispose();
     this.fireLights?.dispose();
     this.effects.dispose();
+    // Take the scene apart, so that one mesh somebody still points at does not hold all of it.
+    const all: THREE.Object3D[] = [];
+    this.scene.traverse((o) => all.push(o));
+    for (const o of all) o.clear();
     this.renderer.dispose();
   }
 }

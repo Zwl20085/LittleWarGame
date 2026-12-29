@@ -4,6 +4,7 @@ import type { UnitDef } from '../../../src/data/types';
 import { CommandBus, type Command } from '../../../src/sim/commands';
 import { removeUnit } from '../../../src/sim/damage';
 import { targetArmy } from '../../../src/sim/groups/groupProduction';
+import { capitalSecond } from '../../../src/sim/capitalState';
 import { advanceProduction, populationCap, populationOf, scheduleProduction } from '../../../src/sim/production';
 import type { Match } from '../../../src/sim/sim';
 import type { Faction, Unit } from '../../../src/sim/types';
@@ -63,6 +64,7 @@ export function second(s: Side, mps: number, pps = 35): void {
   for (const o of f.orders) if (!s.seen.has(o.id)) { s.seen.add(o.id); const k = o.unitId + (o.manual ? '*' : ''); s.made[k] = (s.made[k] ?? 0) + 1; }
   const had = new Set(w.unitsOf(f.id).map((u) => u.id));
   w.spatial.rebuild(w.aliveUnits);
+  capitalSecond(w, () => true);
   advanceProduction(w, f, 1);
   for (const u of w.unitsOf(f.id)) if (!had.has(u.id)) { const at = parkAt(s); u.pos.x = at.x; u.pos.z = at.z; }
   w.fx.length = 0;

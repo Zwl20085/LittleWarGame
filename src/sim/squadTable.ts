@@ -15,7 +15,7 @@ export const BREAK_AB = { on: true };
 export const COMBAT_STATES = ['march', 'advance', 'fire', 'bound', 'assault', 'pinned', 'withdraw', 'broken'] as const;
 export type CombatState = (typeof COMBAT_STATES)[number];
 /** What it is lying behind; the renderer lays the men along it. */
-export const COVER_KINDS = ['none', 'wall', 'work', 'trench', 'crest', 'wood', 'pit', 'house'] as const;
+export const COVER_KINDS = ['none', 'wall', 'crest', 'wood', 'house'] as const;
 export type CoverKind = (typeof COVER_KINDS)[number];
 
 /** State machine: a state is kept at least this long, unless the new one is `urgent`. */
@@ -127,9 +127,8 @@ export const APPROACH = {
   wSeen: 1,
   wWay: 0.35,
   wFlank: 45,
-  /** Against a work with an embrasure: worth of coming in through its blind arc, and further bearings tried for it. */
+  /** Against a work with an embrasure: worth of coming in through its blind arc. */
   wBlind: 90,
-  workAngles: [120, -120] as readonly number[],
   stepM: 15,
   /** Another enemy this near the way costs `wOther` metres. */
   otherM: 60,
@@ -176,8 +175,6 @@ export const FLANK: readonly FlankRow[] = [
   { deg: 115, damage: 1.35, suppression: 1.5, morale: 25 },
   { deg: 180, damage: 1.6, suppression: 1.8, morale: 40 },
 ];
-/** Off the trench's front by more than this the trench keeps only `share` of its protection. */
-export const ENFILADE = { deg: 65, share: 0.4 } as const;
 
 /** Close assault (closeAssault.ts). */
 export const ASSAULT = {
@@ -188,7 +185,7 @@ export const ASSAULT = {
   fullM: 15,
   farShare: 0.6,
   safeM: 12,
-  /** Out of grenades, or against a work in a trench line: this near, and there it fights with its rifles at closeRifles x their damage. */
+  /** Out of grenades: this near, and there it fights with its rifles at closeRifles x their damage. */
   closeM: 13,
   closeRifles: 1.3,
   /** One throw per squad every throwS: damage, suppression and morale at full strength; `through`: share of the defender's protection grenades ignore. */
@@ -200,15 +197,10 @@ export const ASSAULT = {
   /** The same for troops in a house, and in a pillbox or bunker (there only from fullM: through the slit). */
   throughHouse: 0.7,
   throughWork: 0.5,
-  /** The 5.2 rules (ROUNDS_AB.on off): magazine share a throw cost, and their distances and interval. */
-  ammo: 0.01,
-  old: { startM: 32, throwM: 13, throwS: 1.3 },
-  /** Share that reaches the crew of a fixed strongpoint. Works built into a trench line: beltWorks.closeCombat alone resolves them. */
+  /** Share that reaches the crew of a fixed strongpoint. */
   fixedMul: 0.5,
   /** Not over by then: beaten off, back by backM, no new one for coolS. */
   maxS: 16,
-  /** The same for a work built into a trench line (its walls are worn down, not its crew). */
-  workMaxS: 45,
   backM: 40,
   coolS: 20,
   /** A steady defender against troops coming at it within chargeM: hit and damage. */
@@ -224,25 +216,4 @@ export const ASSAULT = {
   defenceShare: 0.6,
   defenceNearM: 20,
   defenceKeep: 2,
-  /** Works in a trench line (beltWorks.closeCombat): a squad at them uses one throw every workS; without grenades it does workBare of the damage. */
-  workS: 5,
-  workBare: 0.5,
-} as const;
-
-/** Tanks and the gun casemates of a trench line (beltTactics.ts). */
-export const CASEMATE = {
-  /** A work's gun from this penetration on is a casemate to a tank. */
-  penetration: 60,
-  blindBonus: 0.15,
-  frontPenalty: 0.3,
-  lookM: 320,
-  /** In its reach: its range x this. */
-  rangeK: 1.05,
-  /** Firing place beside it: this far inside the blind arc, at the tank gun's range x standK (at least minM); at most detourM away. */
-  insideDeg: 12,
-  standK: 0.7,
-  minM: 60,
-  detourM: 330,
-  driveS: 60,
-  retryS: 8,
 } as const;

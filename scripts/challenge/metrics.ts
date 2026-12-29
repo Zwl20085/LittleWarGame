@@ -37,7 +37,7 @@ export function hqHolders(w: World, owner: number, city: number): number {
 export function createSampler(w: World, me: number): Sampler {
   const hqMe = w.hqPos(me);
   const ai: AiDefence[] = w.factions.filter((f) => f.id !== me).map((f) => ({
-    id: f.id, personality: f.personality, capitalDistM: Math.round(dist(hqMe, w.hqPos(f.id))),
+    id: f.id, template: f.template.set, capitalDistM: Math.round(dist(hqMe, w.hqPos(f.id))),
     firstAlarmS: -1, firstAlarmAfterAttackS: -1,
     worksPeak: 0, worksKinds: {}, counterAttackS: -1, counterAfterAttackS: -1, arrivalS: -1, defenceAtArrival: 0,
     homeValueAtArrival: 0, attackerAtArrival: 0, alarmActiveAtArrival: false, holdersAtArrival: 0, lostS: -1, lostTo: -1, unitsLost: 0,
@@ -75,16 +75,16 @@ export function createSampler(w: World, me: number): Sampler {
       const ht = f.command.homeThreat;
       const hq = w.hqPos(a.id);
       aliveS[i]++;
-      if (ht.active) alarmS[i]++;
-      if (ht.active && !wasOn[i]) a.alarmOnsets++;
-      wasOn[i] = ht.active;
+      if (ht.alert) alarmS[i]++;
+      if (ht.alert && !wasOn[i]) a.alarmOnsets++;
+      wasOn[i] = ht.alert;
       a.alarmShare = Math.round((alarmS[i] / aliveS[i]) * 100) / 100;
       const alert = ht.alert;
       if (alert) alertS[i]++;
       a.alertShare = Math.round((alertS[i] / aliveS[i]) * 100) / 100;
       if (alert && attackS >= 0 && t >= attackS && a.firstAlertAfterAttackS < 0) a.firstAlertAfterAttackS = t;
-      if (ht.active && a.firstAlarmS < 0) a.firstAlarmS = t;
-      if (ht.active && attackS >= 0 && t >= attackS && a.firstAlarmAfterAttackS < 0) a.firstAlarmAfterAttackS = t;
+      if (ht.alert && a.firstAlarmS < 0) a.firstAlarmS = t;
+      if (ht.alert && attackS >= 0 && t >= attackS && a.firstAlarmAfterAttackS < 0) a.firstAlarmAfterAttackS = t;
       if (t % 5 === 0) {
         const kinds: Record<string, number> = {};
         let n = 0;
@@ -111,12 +111,12 @@ export function createSampler(w: World, me: number): Sampler {
         a.attackerAtArrival = Math.round(att);
         a.defenceAtArrival = Math.round(valueNear(w, a.id, hq, ARRIVAL_R));
         a.homeValueAtArrival = Math.round(valueNear(w, a.id, hq, 1500));
-        a.alarmActiveAtArrival = ht.active;
+        a.alarmActiveAtArrival = ht.alert;
         a.holdersAtArrival = hqHolders(w, a.id, a.id);
       }
       if (t % TRACE_EVERY_S === 0 || (t % TRACE_CLOSE_S === 0 && (prog > 0 || att >= ARRIVAL_VALUE))) {
         a.trace.push({
-          t, on: ht.active,
+          t, on: ht.alert,
           forecast: Math.round(ht.enemy), defence: Math.round(valueNear(w, a.id, hq, ARRIVAL_R)), att600: Math.round(att),
           att1500: Math.round(valueNear(w, me, hq, 1500)), home1500: Math.round(valueNear(w, a.id, hq, 1500)), army: Math.round(armyValue(w, a.id)),
           myArmy: Math.round(myArmy), progress: Math.round(prog),

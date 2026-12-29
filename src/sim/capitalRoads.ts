@@ -7,7 +7,7 @@ import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
  * the outer defence ring, and the army moves faster in and near its capital"; then "four rings, the inner two as they are").
  *
  *    HQ - 1st ring round the core - 2nd ring, the city's edge, just inside the bunkers (capitalDefence.ts, 210 m) - suburb -
- *    3rd ring - loose suburb - 4th ring, the capital's edge: the farmsteads and the trench line lie before it.
+ *    3rd ring - loose suburb - 4th ring, the capital's edge: the farmsteads lie before it.
  *
  * Avenues join the rings and the roads of the map; in the wide outer bands they branch, so the whole is a web and not only
  * spokes. All of it is plain `MapDef.roads`: the path search finds the rings because they are roads, and columns, trucks,

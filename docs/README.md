@@ -9,17 +9,23 @@ you found wrong; do not check the others.
 | You work on | Look in |
 |---|---|
 | Anything new: who already answers this question, who writes this state | [SYSTEMS.md](./SYSTEMS.md) (Chinese); known conflicts: [COMPATIBILITY_WORKLIST.md](./COMPATIBILITY_WORKLIST.md) |
+| The Rust core made from `src/sim`; how to write rules that it can take | [CORE.md](./CORE.md) (Chinese) |
 | Numbers of units, weapons, rules | [data/units.csv](./data/units.csv), [data/weapons.csv](./data/weapons.csv), [data/rules.json](./data/rules.json): what the game loads |
 | Command: battle groups, force plan, raiders | [ARCHITECTURE_6.md](./ARCHITECTURE_6.md) section 3, 6.12 (Chinese) |
 | What became of the old fronts; player's orders old and new | [CUTOVER_6.md](./CUTOVER_6.md) (Chinese) |
 | How a unit fights and moves | [COMBAT_MOVEMENT.md](./COMBAT_MOVEMENT.md) |
 | Supply | [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) |
+| The sea (6.2): ports, supply ships, warships | [NAVAL_DESIGN.md](./NAVAL_DESIGN.md) (Chinese) |
+| Troops by sea and landings (built); planned: archipelago map, long steel bridges, submarines and carriers | [ARCHIPELAGO_DESIGN.md](./ARCHIPELAGO_DESIGN.md) (Chinese) |
 | Grenades, rockets, towed guns, fire missions, observation | [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) |
 | Rocket artillery (6.1), heavy ammunition shared with ships and aircraft | [SALVO_DESIGN.md](./SALVO_DESIGN.md) (Chinese) |
+| The air force: squadrons, airfields, air combat | [AIR_DESIGN.md](./AIR_DESIGN.md) (Chinese) |
+| Railways laid by engineers, the three railway guns | [RAIL_GUNS.md](./RAIL_GUNS.md) (Chinese) |
 | Scope of 6.0 to 6.2, the owner's decisions, pacts, visual round, the four-ring capital | [V6_DESIGN.md](./V6_DESIGN.md) sections 7, 8, 10, 11, 12 (its chapter 3 is replaced by ARCHITECTURE_6) |
 | Formulas; the last balance round | [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese); its number tables and section 6 are out of date, 11.4 is the plan |
 | Game rules as a player sees them | [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese); 2.1.1 wins over its older text |
-| Doctrines, upgrades, music | [DOCTRINES.md](./DOCTRINES.md), [UPGRADES.md](./UPGRADES.md), [MUSIC.md](./MUSIC.md) |
+| Tactical template, upgrades, music | [TACTICAL_TEMPLATE.md](./TACTICAL_TEMPLATE.md), [UPGRADES.md](./UPGRADES.md), [MUSIC.md](./MUSIC.md) |
+| What each release up to 5.1 changed (6.x: the two READMEs) | [CHANGELOG.md](./CHANGELOG.md) |
 | Look and UI direction | [VISUAL_UX.md](./VISUAL_UX.md) (Chinese) |
 | Building a release, the updater | [UPDATER.md](./UPDATER.md) |
 | A performance or balance question | [PERFORMANCE.md](./PERFORMANCE.md), [LABS.md](./LABS.md) |
@@ -58,4 +64,5 @@ now under `archive/`, as are `AI_DESIGN.md` and `COMMAND_V2.md`.
 
 ## Media
 
-`media/` holds the images and clips used by the two READMEs.
+`media/` holds the images and clips used by the two READMEs. `scripts/readme-clips.mjs` films them again from real wars, and with
+`title` the film behind the start screen (`public/assets/menu/`); what it films is listed in `scripts/readme-shots.mjs`.

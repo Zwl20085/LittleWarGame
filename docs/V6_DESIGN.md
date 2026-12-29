@@ -151,20 +151,13 @@ and the counter-strokes set intents, and their units stay under the one reflex l
 strikes the squad off through `leaveSector`, a reserve off its roll, an axis off its force). The planners that take
 units without an intent of their own (garrisons, occupations, raids, hunts, rearguards, infiltration, the doctrine's
 manoeuvre and siege parties, spearheads, tank riders, exit blocks, SECURE-REAR, the home guard) ask
-`takeable(u, 'detach' | 'home')` / `claim(...)`: a detachment gets no mission's unit, the home guard gets any. The
-player's direct order and focus order call `playerTakes`. `behavior.thinkUnit` calls `auditOwned`: a mission's unit
+`takeable(u, 'detach' | 'home')` / `claim(...)`: a detachment gets no mission's unit, the home guard gets any. `behavior.thinkUnit` calls `auditOwned`: a mission's unit
 whose `opRole` or `spearhead` somebody wrote past the door is counted (`OWN_COUNT.takenWithoutTransfer`) and its
 mission told; the test runs three minutes of both sides' planners and asserts 0. Every intent field has a reader
 (listed in `unitIntent.ts`): `mayHalt: never` and stance `withdraw` (`withdrawing`: no halt on the way), `mayHalt:
 bounds` (`byBounds` in `fireHalt.forwardOrder`), stance `delay` + `holdUntil` (`standsFast`: a rearguard does not
 back out before its time), `facing` (crew guns set up for a mission; squad frontage), `tempo: fast` (`hurries` in
-`fireHalt.presses`). **Engineers at work** are inside the door: a free engineer on a works job (`structures.assignJob`, a road / rail job)
-is held as `works`, one on a crossing errand (charges, an ordered pontoon, a breach, a bridge repair) as `crossing`
-(`holdWorks`, renewed by the job's registry, lapsing with the job); `takeable` and `transfer` refuse takers of the
-same or a lower priority, a higher one has the job dropped (`onWorksRelease`), `sectors.attackForce` leaves them
-out, and the job-givers (works dispatch, demolition, pontoon, the breach pool, bridge repair, road / rail jobs) take
-only free engineers (`freeForWorks`: no intent, role `line`, no spearhead) unless the order named one (`takeNamed`).
-The player's engineer orders (engineers on a drawn line, named for charges or a pontoon) call `playerTakes`.
+`fireHalt.presses`). **Engineers at work**: one book, `engineerDuty.ts` (`docs/SYSTEMS.md`).
 **The player's drawn arrow** is carried out by battle groups (`groups/playerOrders.ts`), not by manual orders. **Stand points** (`standPoint.ts`) are never in
 the side's own wire or minefield (`inOwnObstacle`); a drawn line of template `wire` is not manned. **Rearguard:** a
 sector with two or more squads that falls back leaves the squad farthest
@@ -527,10 +520,9 @@ pincer is switched off.
 
 ### 4.5 Engineers
 Engineers become the unit that changes the map:
-- build works along drawn lines: trench levels, wire, AT obstacles, MG nests, gun pits, turret groups;
 - build pontoon bridges at fordable stretches and repair blown bridges;
 - **blow bridges** (animation of the span collapsing; the wreck is cleared by rebuilding);
-- clear wire and wrecks during an attack.
+- build and extend railways (section 8, decision 11).
 
 As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGINEER_AB`):
 - **Demolition** (`demolition.ts`): order *prepare* on a held, standing bridge (cost and time from the table, an
@@ -540,15 +532,10 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
 - **Pontoons** (`pontoon.ts`, `pontoonDeck.ts`): at any stretch no wider than `PONTOON_ORDER.maxWidthM` (the narrow,
   fordable class of 5.1); row `pontoon` of the one crossing table (`crossingTable.ts`): slower and half the flow of
   a bridge; 320 HP, sunk by fire.
-- **Wire belt** (`wire.ts`, fort kind `wire`): slows foot and wheels by a speed factor (no cover, absent from the
-  protection table; not a path cost, so nothing routes around it), tracked vehicles crush a section, engineers cut
-  it, blast damage clears it. Drawn-line templates `wire` and `wireTrench`.
-- **Breach** (`breach.ts`): engineers in an axis force go to hostile wire and minefields ahead on the axis.
-- **Jobs** (`engineerJobs.ts`): one ranked list per faction (repair > pontoon > breach > demolition > drawn works >
-  front works > wire > upgrades > rear); idle engineers take the best job in reach; the engineering panel shows it.
+- **Jobs** (`engineerJobs.ts`): one ranked list per faction (repair > pontoon > demolition > rail > road); idle engineers take the best job in reach; the engineering panel shows it.
 
 ### 4.6 Buildings and cities
-- Infantry can garrison buildings (cover like a trench level 2, with firing arcs).
+- Infantry can garrison buildings (with firing arcs).
 - Buildings have hit points, collapse to rubble under artillery, and rubble is still light cover.
 - Cities grow; **streets three times wider** so units can fight inside; city blocks become sectors
   of their own.
@@ -580,11 +567,11 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   (`protection.ts`: hit x1.2, small arms x1.15, no cover) and fire at 0.3 of their accuracy
   (`TERRAIN_COMBAT.wadingHitMul`); nobody is ordered to stand in one. No vehicle wades (`FORD_RULES.vehiclesWade`);
   a pontoon may span any channel up to 70 m (`PONTOON_ORDER.maxWidthM`: every narrow stretch, fordable or not),
-  never a wide one. Queries for other systems: `riverClassAt`, `riverAt`, `riverWidthAt`, `fordableStretches`,
+  never a wide one. Queries for other systems: `riverAt`, `fordableStretches`,
   `fordWatchPoints`, `deckSiteAt`.
 - **As built, second round (stage C follow-ups):**
   - *Who wades:* one rule, `riverProfile.wadesFords(u)`: men on foot only. No vehicle, no squad riding its trucks
-    (`u.mounted`), no crew of a towed gun (`FORD_RULES.towed`: at_gun, howitzer; a machine gun or mortar is carried and
+    (`u.mounted`), no crew of a towed gun (units.csv `towed`: at_gun, howitzer; a machine gun or mortar is carried and
     its crew wades). Such foot units path on the foot grid without the fords (`World.navFor`, `NavClass.noFord`); the
     bridge choice (`corridor.ts`) and the pontoon order (`pontoon.ts`) ask the same rule.
   - *Railways:* the rail net is routed in rounds (`RIVER.railRounds`, at most 4): after each, the river is drawn in to
@@ -633,16 +620,16 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   - *Column on the deck:* `column.columnMul` asks `mouthStop` (the oncoming-traffic yield of `deckTraffic.ts`, and, with
     `farBlock` on, the blocked far mouth for a unit short of the water).
   - *Numbers for planners and UI:* `crossingStatus(world, owner)` (per crossing: waiting and passing per bank, by
-    row, far mouth blocked, lane direction), `queueLength`, `capacityOf(kind)`.
+    row, far mouth blocked, lane direction), `capacityOf(kind)`.
   - *Retired:* `crossingGate.ts` and its switch `CROSSING_GATE_AB` (the gate of every front, off since 5.1) are
     deleted with `CROSSING.squad.approachCap`; `tests/crossingGate51` became `tests/crossingArbiter60` (its storm
     scene kept with the same limits; its scene of the every-front gate has no door left to test).
   - *Spacing on the deck (was a known regression):* `tests/bridgeLanes51` asks 4.5 m on the deck and 10 m between
     waiting squads again (measured 5.0 m and 11.9 m; was 3.6 m and 8.7 m). Causes fixed: a squad took the lane of its
     march file although its route turned off to the other side beyond the deck and so crossed the other file at the
-    far mouth (`deckLane.footLaneSide`, `DECK_EXIT`, switch `DECK_LANE_AB.exitSide`); the stagger between the two
+    far mouth (`deckLane.footLaneSide`, `DECK_EXIT`); the stagger between the two
     files was not kept on the approach (`COLUMN.approachStaggerM`); a leader held up at the far mouth and already
-    turned was not seen by the squad behind it (`COLUMN.deckHeadingRad`, `deckTurn*`; switch `LANE_KEEP_AB`).
+    turned was not seen by the squad behind it (`COLUMN.deckHeadingRad`, `deckTurn*`).
   - *Measured* (movement lab, `scripts/lab/scenarios/movement/arbiter.json`): see `docs/LABS.md`.
 - **Known regressions of the wider rivers (open):**
   - `tests/railApproach` `KNOWN_TURN`: four rail junctions beside bank-side stations turn more than 6 deg per 3 m
@@ -653,25 +640,16 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   answer to the crossing jams.
 
 ### 5.2 Sea
-- Maps with a coast. Battleships (and at least one smaller escort class) are produced at a port,
+Built in 6.2: [NAVAL_DESIGN.md](./NAVAL_DESIGN.md).
+- Every match has the sea, four sides included, on a somewhat larger map (owner, 2026-12-27). Battleships (and at least one smaller escort class) are produced at a port,
   move on water only, and bombard land targets inside range with observation rules as 4.4.
 - Detailed models and recorded gun sound are part of the item, not an afterthought.
 - Counterplay: coastal guns (an engineer work), aircraft, and range limits inland.
 
-### 5.3 Air: recommendation
-Recommended: **yes, but as HQ assets, not as units the player flies.** Three items only:
-recon aircraft (4.4), a ground-attack sortie (called on a target, limited sorties, rearm at an
-airfield), and an **anti-aircraft unit** that denies an area. No fighters and no dogfights in 6.0:
-they cost a great deal and add little to the land front.
-
-**As built (6.1), `src/sim/air.ts`; numbers in `airTable.ts`.** Aircraft are no units. A side buys one recon aircraft and up to two
-attackers from minute 9. They take off from the exit of the capital and come back there; getting one ready again takes time and munitions,
-paid in one sum at the capital (bombs are not carried by trucks and are no heavy ammunition). A recon aircraft circles a place, and what
-stands below it is seen by its side, so guns can fire at it. An attacker drops two bombs on a seen enemy or on the player's place, and never with troops of its own
-side or an ally close by. Only fire from the ground brings aircraft down: the anti-aircraft gun (`aa_gun`, towed, 340 m; one to an
-infantry group from the first enemy aircraft its side has seen; against troops a slow automatic gun), a little the machine guns. The staff (`airPlan.ts`)
-sends recon where the most is known to stand unseen, near its own howitzers first, and an attacker where the bombs take more than the refit costs.
-The player can switch the staff off, name the recon aircraft's place, and order a strike, which comes before the staff's (`Faction.air.strike`).
+### 5.3 Air
+Built from 6.1 on; since the version after 6.3.5 the air force is made of squadrons, and the old "no fighters" is void: [AIR_DESIGN.md](./AIR_DESIGN.md) (Chinese).
+Against it stands the **anti-aircraft gun** (`aa_gun`, towed, 340 m; one to an infantry group from the first enemy aircraft its side has seen), a little the machine guns, and warships;
+one gun fires at one aircraft at a time, so a formation needs several.
 
 ## 6. Economy
 
@@ -702,7 +680,7 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 ## 8. Decisions (owner, 2026-12-23)
 
 1. Three releases: **6.0** = stages A-E, **6.1** = F-G, **6.2** = H.
-2. Air as in 5.3: recon aircraft, ground-attack sortie, anti-aircraft unit; no fighters.
+2. Air as in 5.3; "no fighters" was withdrawn by the owner on 2026-12-28.
 3. Sea: both shore bombardment and ship-against-ship in the first version.
 4. Sector length 250 m and a one-squad screen as starting values.
 5. Supply Plan B defaults are settled as in `SUPPLY_DESIGN.md` section 6; the numbers are to be tuned
@@ -727,12 +705,16 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 
 9. **Guns fire only at what is seen** (owner, 2026-12-24: "只打看得见的"). Mortars and howitzers, in open and fog mode alike,
    need somebody of their side to see the target at every round; nothing is fired from memory. The same holds for the HQ's
-   fire missions. The player's own barrage on a drawn place needs no observer (`STAGE_E_SPEC.md` 6.3, `OBSERVE_AB`).
+   fire missions. The player's own barrage on a drawn place needs no observer (`STAGE_E_SPEC.md` 6.3).
 
-10. **Artillery's share of kills** (owner): 25 to 30 % of all kills over a whole war, and at most 35 % in any 5 minutes of
+10. **Fire decides** (owner, 2026-12-27, instead of the older 25 to 30 % for artillery's share of kills): heavy fire is much stronger, killing is to outrun production where fire is massed, so that a front breaks and does not only thicken. The older figure was: 25 to 30 % of all kills over a whole war, and at most 35 % in any 5 minutes of
    it. Not met by the last measured war (after-30min, seed 7, old structure): 4 % in minutes 0 - 5, 44 % in 5 - 10, 52 % in
    10 - 15, 26 % in 15 - 30 (`BALANCE_SPEC.md` 8.2). LEFT FOR THE BALANCE ROUND (owner, 2026-12-25): no longer a gate for
    any change to the structure, and nothing is tuned for it before that round.
+
+11. **No field works** (owner, 2026-12-28): trenches, pits, wire, mines, belts and fortified zones are gone, dug by engineers or
+   by the infantry; sections above that speak of them are history. The engineers build and extend railways instead. The
+   capitals keep the pillboxes and strongpoints they start with. A drawn defence line is an order to hold there.
 
 ## 9. Risks
 
@@ -757,12 +739,12 @@ three states: *war*, *pact*, *notice* (the pact has been ended, the troops go ho
 true worth; of another what his capital and places could have raised so far (public: who held what, and when) at the share of such means
 that it turned into men itself, less those it has seen fall: the units it knows of as it knows them, the rest as whole as its own army is on the average.
 So hiding makes nobody weaker, and his losses count. Without fog what is known is all, and nothing is guessed. Let S be the strongest,
-r = `ratio` (1.3; it was 1.6 while an older estimate by places alone took S for up to 80 % too strong and so made the pacts). A and B may join when, by what
+r = `ratio` (1.5; at 1.3 pacts were made about 8 minutes into the war against a side a third stronger than each member, that is far weaker than they together). A and B may join when, by what
 they know TOGETHER, S >= r x A and S >= r x B: he could beat each of them singly. Who would join says how strong he is (a player who has not
-answered yet does not); with each judging alone a guess at the partner that was too high forbade the pact (fog, seed 11: none in 960 s with S at 1.45x two others). ALL living sides of whom that is true unite in one act, as far as the limits
-allow; who was kept out by the limits, or comes into danger later, is taken in as soon as he may, while a member is still in danger. There is at
-most one pact, always against S, and S never belongs to one. (Tried first: the smallest group that is enough. The weak side left out was then
-the prey of the pact, and S gained by it: wars of 900 s, seed 3.)
+answered yet does not); with each judging alone a guess at the partner that was too high forbade the pact (fog, seed 11: none in 960 s with S at 1.45x two others). Of those of whom that is true NO MORE unite than are needed: the weakest, as few as together
+have the strength of S; all of them when even that is not enough. Another is taken in when the members no longer match S and one of them is still in danger. There is at
+most one pact, always against S, and S never belongs to one. (The smallest group that is enough had been tried first, when the pact still attacked the weak side left out, and then dropped for all at once: three against one with
+half their strength. Now who is outside is let be, below, and the smallest group is back.)
 
 **Who is outside and is not S is let be** (`pactRules.spares`): while the pact stands the members' plans offer none of his places, nor his
 capital, his bodies standing forward, a pincer round him, or raids on him. Except where he attacks: he is shot at like any enemy, the line and
@@ -801,15 +783,17 @@ out: whether S is beaten without them is a lab question for later.
 **The end without a shot in the back.** (1) *Notice*: both are told first, with the reason. Still no fire; sharing of sightings stops.
 (2) The LINE counts the other as an enemy at once (a second question, `opposes(a, b)` = war or notice, asked only where the line is cut and
 faced). Each plan then deals its groups to its own ground again, by the same tasks as always; supply trucks and raiders behind his
-line are called home. (3) War begins when no unit of either stands on the other's ground (nearest held place), not before 30 s (time to
-man the line) and at the latest after 90 s. Who is still there then walks home under safe conduct: he neither shoots at the former partner nor
+line are called home. Whoever stands on the other's ground (nearest held place) is led to the nearest place of his own that hangs together
+with his capital's ground, the player's men too, except whom he has sent himself; on his own side again he is his group's, once
+that has something for him there. A free town on the partner's side is no goal while the notice runs (`partnersSide`), and an attack that starts from there is called off (`startsAbroad`). (3) War begins
+when nobody is left there, not before 120 s (time to man the line) and at the latest after 240 s; its hour is told to all 30 s ahead. Who is still on his way home then goes on under safe conduct: he neither shoots at the former partner nor
 is hurt by him, and takes no place, until he is off that ground, for 90 s more at most. The other's mines do him no harm for the same time.
 
 **Victory** stays one side's own: the last one standing. When S is out the notice begins by itself, uncounted, also with three members; two sides alone can make no pact. So the last war is always fought out, and nobody wins together. 2v2 stays as is.
 
-**The player.** Set-up, three and four sides without 2v2: "Pacts: on / off" (default on). HQ automatic: he joins like the others, with a
-message naming the reason ("III has 1.9 x your strength; with II you are 1.1 x his") and can leave at the next allowed moment. HQ
-off: he is asked; no answer is no. A small panel at the places bar: a line between allied sides, the reason, the time until it may
+**The player.** Set-up, three and four sides without 2v2: "Pacts: on / off" (default on). He is always asked before he enters one, on a slip in the middle of the screen (`ui/pactPanel.ts`), and has `answer_s`:
+with the HQ automatic his silence is a yes if the reason still stands, else a no. A pact made (his, or one against him), its notice and the war after it come on the same slip; an ally is marked on the top bar, the
+minimap and the names of his towns. A small panel at the places bar: who is allied against whom, the time until it may
 be ended, changes left. He may offer a pact himself, to a side that by ITS knowledge would accept (else the refusal says why). He is
 warned early when he is S: from 0.8 x of the condition on, "II and IV may unite against you"; and at once when they have. A drawn arrow
 or fire order against an ally is refused with that reason; standing ones are laid down when the pact is made.
@@ -827,7 +811,7 @@ or fire order against an ally is refused with that reason; standing ones are lai
 | `combat.ts`, tasks, missions, shells | a target chosen before the pact; shells in the air | strike targets and missions at the change; shells in the air land |
 | `sectors.ts` `lookSectors` | the line is cut every `recutEveryS` only | cut at once at a change; the plan sees stretches merge or vanish by its usual events |
 | `forcePlanInput.ts` operations | an operation against a new ally | ends as "objective gone" by itself (its test asks `isHostile`); same for raids |
-| `minefields.ts`, `wire.ts`, `demolition.ts` | ask at the moment of the event: right in a pact, deadly at its end | safe conduct, above |
+| `demolition.ts` | ask at the moment of the event: right in a pact, deadly at its end | safe conduct, above |
 | `rail.ts`, `pontoon.ts`, `supplyField.ts` | ask live; an ally's ground and bridges are open, his depots are not ours | nothing (as in 2v2) |
 | `knownFoes.ts`, `capitalCutOff.ts`, `warFocus.ts`, `hostileMask` | ask live, keep nothing | nothing |
 

@@ -1,21 +1,19 @@
-import { freeForWorks } from './worksHold';
 import { routeUsesSpan } from './bridgeCut';
 import { ledger } from './bridgeLedger';
-import { BRIDGE_REPAIR, onRepairDuty, repairFortOf, startRepair } from './bridgeRepair';
+import { BRIDGE_REPAIR, repairFortOf, startRepair } from './bridgeRepair';
 import type { BridgeSite } from './bridgeSites';
 import { addSuppression, applyDamage, lastFortAttacker } from './damage';
 import { liveAxes } from './groups/groupAxes';
 import { refund, trySpend } from './economy';
-import { clearDuty, dutyOf, setDuty } from './engineerDuty';
-import { ENGINEER_AB, PONTOON_ORDER } from './engineerTable';
+import { clearDuty, dutyOf, type Need } from './engineerDuty';
+import { PONTOON_ORDER } from './engineerTable';
 import { completeBridge, PONTOON } from './engineering';
 import { moveTo, stop } from './movement';
 import { hasDeck, liftDeck } from './pontoonDeck';
 import { deckSiteAt, pointAtS, riverAt, riverLength, wadesFords } from './riverProfile';
-import { dropJob, enemyNear, jobOf } from './structures';
+import { enemyNear } from './structures';
 import { Ground } from './terrain';
 import { crossings } from './terrainai';
-import { onTransportJob } from './transportjobs';
 import type { Faction, Fort, Unit } from './types';
 import { workMul } from './upgradestats';
 import { dist, headingTo, type V2 } from './vec';
@@ -25,7 +23,7 @@ import type { World } from './world';
  * 6.0 stage C pontoon bridges as an order (docs/V6_DESIGN.md 4.5, 5.1). The pontoon itself is the 5.0 one
  * (engineering.ts: a `pontoon` fort, floated bay by bay, its deck laid on the terrain when finished); new here:
  *  - `openPontoon`: the one order (the player's tool and the HQ's axis planner) for a pontoon at a narrow stretch;
- *  - engineers are sent to it on their own (`pontoonSecond`, `pontoonDuty`);
+ *  - engineers are sent to it on their own (`pontoonNeeds`, `pontoonDuty`);
  *  - a pontoon whose hit points are gone sinks: the deck leaves the terrain and the crossing records, what stood on
  *    it is thrown to a bank, routes over it are planned again;
  *  - what stands on its deck moves at the pontoon row of the one crossing table (`pontoonSpeedMul`);
@@ -63,7 +61,6 @@ const livePontoon = (f: Fort): boolean => f.kind === 'pontoon' && f.repairOf ===
 /** May `f` order a pontoon at `pos`? The site, or the reason it may not. Pure (the tool's preview calls it on the mirror). */
 export function checkPontoon(world: World, f: Faction, pos: V2, ownerAt: ((p: V2) => number) | null): { ok: true; site: DeckSite; near: V2; far: V2 } | { ok: false; reason: PontoonFail; site?: DeckSite } {
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return { ok: false, reason: 'BAD_VALUE' };
-  if (!ENGINEER_AB.pontoon) return { ok: false, reason: 'DISABLED' };
   if (!world.terrain.inBounds(pos.x, pos.z)) return { ok: false, reason: 'OUT_OF_BOUNDS' };
   const site = RIVER_API.siteAt(world, pos);
   if (!site) return { ok: false, reason: 'BAD_SITE' };
@@ -91,7 +88,7 @@ export function checkPontoon(world: World, f: Faction, pos: V2, ownerAt: ((p: V2
 
 export const pontoonCostM = (world: World): number => PONTOON.costM * (world.data.rules.proposed_defaults.army_scale ?? 1);
 
-interface Order { readonly manual: boolean; readonly hands: readonly number[]; workers: number[] }
+interface Order { readonly manual: boolean; readonly hands: readonly number[] }
 const orders = new WeakMap<World, Map<number, Order>>();
 
 /**
@@ -113,7 +110,7 @@ export function openPontoon(
   world.forts.push(fort);
   let m = orders.get(world);
   if (!m) orders.set(world, (m = new Map()));
-  m.set(fort.id, { manual: opts.manual, hands: (opts.engineers ?? []).slice(), workers: [] });
+  m.set(fort.id, { manual: opts.manual, hands: (opts.engineers ?? []).slice() });
   world.note(f.id, 'log.bridgeStarted', {}, 'info');
   return { ok: true, fort };
 }
@@ -129,36 +126,21 @@ export function cancelPontoon(world: World, f: Faction, fortId: number): boolean
 
 // ---------------------------------------------------------------- the engineers
 
-const fit = (u: Unit | null, fort: Fort): u is Unit =>
-  !!u && u.owner === fort.owner && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.routing && !u.rail && !u.mounted && !u.fixed && dist(u.pos, fort.pos) <= PONTOON_ORDER.workerM;
-
-function assignWorkers(world: World, fort: Fort, o: Order): void {
-  o.workers = o.workers.filter((id) => { const u = world.unitAlive(id); return fit(u, fort) && dutyOf(u, world.time)?.target === fort.id; });
-  for (const id of o.workers) setDuty(world.unitAlive(id)!, 'pontoon', fort.id, world.time);
-  while (o.workers.length < PONTOON_ORDER.workers) {
-    let best: Unit | null = null;
-    let bd = Infinity;
-    for (const u of world.unitsOf(fort.owner)) {
-      if (!fit(u, fort) || o.workers.includes(u.id) || onTransportJob(world, u) || onRepairDuty(world, u)) continue;
-      // One owner (engineerDuty.ts): only a FREE engineer (no mission, no role, no spearhead), unless the order named it.
-      if (!o.hands.includes(u.id) && !freeForWorks(u)) continue;
-      const d = dist(u.pos, fort.pos) + (o.hands.includes(u.id) ? 0 : 1e6) + (jobOf(u) !== null ? 1e5 : 0);
-      if (d < bd) { bd = d; best = u; }
-    }
-    if (!best) break;
-    dropJob(best);
-    o.workers.push(best.id);
-    setDuty(best, 'pontoon', fort.id, world.time);
+export function pontoonNeeds(world: World): Need[] {
+  const out: Need[] = [];
+  for (const [id, o] of orders.get(world) ?? []) {
+    const fort = world.fortById(id);
+    if (fort && livePontoon(fort) && fort.progress < 1) out.push({ kind: 'pontoon', owner: fort.owner, targets: [{ id, pos: fort.pos }], want: PONTOON_ORDER.workers, reachM: PONTOON_ORDER.workerM, hands: o.hands });
   }
+  return out;
 }
 
-/** Unit hook (behavior.thinkUnit): an engineer sent to an ordered pontoon walks to its bank and floats it. */
+/** Unit hook (engineerJobs.engineerDuty): an engineer sent to an ordered pontoon walks to its bank and floats it. */
 export function pontoonDuty(world: World, u: Unit): boolean {
-  if (u.def.id !== 'engineer') return false;
-  const d = dutyOf(u, world.time);
+  const d = dutyOf(u);
   if (!d || d.kind !== 'pontoon') return false;
   const fort = world.fortById(d.target);
-  if (!fort || !livePontoon(fort) || fort.progress >= 1 || !fort.start || u.manual || u.routing) {
+  if (!fort || !livePontoon(fort) || fort.progress >= 1 || !fort.start) {
     clearDuty(u);
     return false;
   }
@@ -173,10 +155,6 @@ export function pontoonDuty(world: World, u: Unit): boolean {
   u.status = 'status.bridging';
   return true;
 }
-
-/** Engineers on ordered pontoon `fortId` now (the job list). */
-export const pontoonWorkers = (world: World, fortId: number): readonly number[] => orders.get(world)?.get(fortId)?.workers ?? [];
-export const isOrderedPontoon = (world: World, fortId: number): boolean => orders.get(world)?.has(fortId) ?? false;
 
 // ---------------------------------------------------------------- sinking
 
@@ -216,11 +194,9 @@ function sink(world: World, fort: Fort): void {
 }
 
 /**
- * Once per game second (sim.ts): destroyed pontoons sink and leave the fort list, engineers are kept on the ordered
- * ones, and the HQs' axis planner asks for crossings.
+ * Once per game second (sim.ts): destroyed pontoons sink and leave the fort list, and the HQs' axis planner asks for crossings.
  */
 export function pontoonSecond(world: World, ownerAt: (p: V2) => number): void {
-  if (!ENGINEER_AB.pontoon) return;
   const m = orders.get(world);
   for (let k = world.forts.length - 1; k >= 0; k--) {
     const f = world.forts[k];
@@ -234,10 +210,8 @@ export function pontoonSecond(world: World, ownerAt: (p: V2) => number): void {
       }
       continue;
     }
-    const o = m?.get(f.id);
-    if (o && f.progress < 1) assignWorkers(world, f, o);
   }
-  if (ENGINEER_AB.pontoonAi && Math.round(world.time) % 5 === 0) {
+  if (Math.round(world.time) % 5 === 0) {
     for (const f of world.factions) if (f.alive && !(f.isPlayer && !f.autoEngineering)) planAxisPontoons(world, f, ownerAt);
   }
 }

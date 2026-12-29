@@ -4,9 +4,11 @@ import { loadGameData } from '../src/data';
 import { selectTarget, updateWeapons } from '../src/sim/combat';
 import { CommandBus } from '../src/sim/commands';
 import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
-import { clearFor, dangerM, orderSalvo, SALVO, salvoAt, salvoForecast, salvosBuilt, salvosOf, seatOf, thinkSalvo } from '../src/sim/groups/salvoPlan';
+import { ARMS, clearFor, dangerM, orderSalvo, salvoAt, salvoForecast, salvosBuilt, salvosOf, seatOf, thinkSalvo } from '../src/sim/groups/salvoPlan';
 import { HEAVY, heavyAt, heavySecond, takeHeavy } from '../src/sim/heavyAmmo';
 import { isTube, sigmaAt } from '../src/sim/indirectTable';
+import { dumpCap } from '../src/sim/convoy';
+import { dumpAt, dumpsOf } from '../src/sim/supplyDumps';
 import { drawsAmmo, stockSecond } from '../src/sim/settlements';
 import { step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
@@ -47,15 +49,16 @@ beforeEach(() => {
 });
 
 describe('the rockets', () => {
-  const want = (n: number, at: Place | null) => (_w: World, f: Faction) => (at && f.id === 0 ? [{ at, n }] : []);
-  it('are made one load at a time out of the stock of the place and the M of the side, up to what is wanted and what it holds', () => {
+  const want = (n: number, at: Place | null) => (_w: World, f: Faction) => (at && f.id === 0 ? [{ kind: 'salvo' as const, at, n }] : []);
+  it('are made one load at a time out of the stock of the place and the P of the side, up to what is wanted and what it holds', () => {
     const p = place('west');
     p.stock = 100;
-    const m0 = me.m;
+    const p0 = me.p;
     heavySecond(world, want(2, p));
-    expect([p.stock, m0 - me.m, me.heavyOrders!.length]).toEqual([100 - HEAVY.salvo.sp, HEAVY.salvo.m, 1]);
+    expect([p.stock, p0 - me.p, me.heavyOrders!.length]).toEqual([100 - HEAVY.salvo.sp, 0, 1]);
     for (let s = 0; s < HEAVY.salvo.makeS * 3; s++) heavySecond(world, want(2, p));
     expect(heavyAt(p, 'salvo')).toBe(2);
+    expect(p0 - me.p).toBeCloseTo(2 * HEAVY.salvo.p, 5); // (paid for as they are made)
     expect(me.heavyOrders).toEqual([]);
     for (let s = 0; s < HEAVY.salvo.makeS * 20; s++) { p.stock = 100; heavySecond(world, want(99, p)); }
     expect(heavyAt(p, 'salvo')).toBe(HEAVY.salvo.cap.city);
@@ -116,7 +119,10 @@ describe('the launcher', () => {
     expect(u.ammo).toBeLessThan(1);
     tickGuns(8);
     expect([u.ammo, u.fireOrder]).toEqual([0, undefined]);
-    expect(world.projectiles.filter((p) => p.weapon!.id === 'salvo_rocket').length).toBe(12);
+    // (36 aboard; one that would burst on a fold of the ground before it is let go without being counted)
+    const n = world.projectiles.filter((p) => p.weapon!.id === 'salvo_rocket').length;
+    expect(n).toBeGreaterThan(30);
+    expect(n).toBeLessThanOrEqual(36);
   });
   it('stops when it is driven off, and does not go on with it later', () => {
     const [u] = battery();
@@ -132,9 +138,9 @@ describe('the launcher', () => {
     expect(u.ammo).toBe(left);
     expect(left).toBeGreaterThan(0);
   });
-  it('keeps our own 140 m away at its full range, so that what a squad sees may be fired at', () => {
+  it('keeps our own not much farther away at its full range than a squad sees', () => {
     const w = data.weapons.get('salvo_rocket')!;
-    expect(dangerM(sigmaAt('salvo_rocket', w.range))).toBeLessThan(140);
+    expect(dangerM(sigmaAt('salvo_rocket', w.range))).toBeLessThan(data.units.get('infantry')!.vision * 1.6);
     expect(isTube(data.units.get('salvo_launcher')!)).toBe(false);
   });
   it('is not fired where ours are, nor where they will be when the rockets fall', () => {
@@ -160,8 +166,8 @@ describe('the battery', () => {
     crowd(2200, 1500);
     outNow(us);
     expect(orders(us)).toBe(3);
-    expect(me.salvo!.fired).toBe(1);
-    tickGuns(9);
+    expect(me.salvo!.fired.salvo).toBe(1);
+    tickGuns(12);
     thinkSalvo(world, me);
     const b = Object.values(me.salvo!.by)[0];
     expect([b.out, b.depot]).toEqual([false, 'west']);
@@ -185,12 +191,39 @@ describe('the battery', () => {
     expect(orders(us)).toBe(3);
     expect(more.length).toBe(12);
   });
+  it('fires at a full forward dump of his that is seen, not at one nobody sees nor at an empty one', () => {
+    const us = battery();
+    const d = dumpAt(world, 1, 'lab', { x: 2200, z: 1500 }, 1);
+    d.stock = dumpCap(world, 1);
+    outNow(us);
+    expect(orders(us)).toBe(0);
+    put(0, 'infantry', 2107, 1500);
+    d.stock = 0;
+    outNow(us);
+    expect(orders(us)).toBe(0);
+    d.stock = dumpCap(world, 1);
+    outNow(us);
+    expect(orders(us)).toBe(3);
+    tickGuns(1);
+    for (let i = 0; i < 30 * world.tickHz && dumpsOf(world).length > 0; i++) step(match);
+    expect(dumpsOf(world).length).toBe(0);
+  });
   it('does not where our own stand beside it', () => {
     const us = battery();
     crowd(2200, 1500);
-    put(0, 'infantry', 2120, 1500);
+    for (const dz of [-90, 0, 90]) for (const x of [2130, 2260]) put(0, 'infantry', x, 1500 + dz);
     outNow(us);
     expect(orders(us)).toBe(0);
+  });
+  it('moves the aim away from ours who stand near, as long as it still pays', () => {
+    const us = battery();
+    crowd(2200, 1500);
+    const own = put(0, 'infantry', 2120, 1500);
+    outNow(us);
+    expect(orders(us)).toBe(3);
+    const at = us[0].fireOrder!.at;
+    expect(at.x).toBeGreaterThan(2205);
+    expect(Math.hypot(at.x - own.pos.x, at.z - own.pos.z)).toBeGreaterThan(dangerM(sigmaAt('salvo_rocket', 700)));
   });
   it('two of them do not fire at the same crowd at once', () => {
     battery(1500, 1400);
@@ -199,7 +232,7 @@ describe('the battery', () => {
     settle();
     expect(salvosOf(world, 0).length).toBe(2);
     thinkSalvo(world, me);
-    expect(me.salvo!.fired).toBe(1);
+    expect(me.salvo!.fired.salvo).toBe(1);
   });
   it('goes forward to where a known crowd is in range, on ground of ours', () => {
     const us = battery(300, 1500);
@@ -209,7 +242,57 @@ describe('the battery', () => {
     expect(b.out).toBe(true);
     const d = Math.hypot(b.spot!.x - 2600, b.spot!.z - 1500);
     expect(d).toBeGreaterThan(350);
-    expect(d).toBeLessThan(950);
+    expect(d).toBeLessThan(data.weapons.get('salvo_rocket')!.range);
+  });
+  it('keeps to the post it is on its way to while the crowd it goes for changes, and thinks again once it stands there ready', () => {
+    const us = battery(900);
+    const first = crowd(2900, 1500);
+    outNow(us);
+    const b = me.salvo!.by[salvosOf(world, 0)[0].id];
+    const post = { ...b.spot! };
+    for (const u of first) world.visibleTo[0].delete(u.id);
+    for (const u of crowd(2600, 600)) world.visibleTo[0].add(u.id);
+    for (const u of us) { u.pos = { x: 1200, z: u.pos.z }; u.setup = 'packed'; }
+    settle();
+    thinkSalvo(world, me);
+    expect(b.spot).toEqual(post);
+    // (there, and it finds nothing in reach)
+    for (const [i, u] of us.entries()) { u.pos = { x: post.x, z: post.z + (i - 1) * 30 }; u.setup = 'set'; u.moving = false; }
+    for (const u of world.aliveUnits) if (u.owner === 1) u.pos = { x: u.pos.x + 1200, z: u.pos.z };
+    settle();
+    thinkSalvo(world, me);
+    expect(b.spot).not.toEqual(post);
+  });
+  it('goes back to be loaded when most of its launchers are empty: they came to it at the front', () => {
+    const us = battery();
+    crowd(2200, 1500);
+    outNow(us);
+    const b = me.salvo!.by[salvosOf(world, 0)[0].id];
+    for (const u of us) u.fireOrder = undefined;
+    b.out = true;
+    us[1].ammo = us[2].ammo = 0;
+    thinkSalvo(world, me);
+    expect(b.out).toBe(false);
+    expect(b.depot).toBe('west');
+  });
+  it('is not drawn forward by tanks that are known and out of sight', () => {
+    const us = battery(900);
+    const far = Array.from({ length: 6 }, (_, i) => put(1, 'heavy_tank', 2900 + i * 10, 1500));
+    for (const u of far) world.visibleTo[0].add(u.id);
+    settle();
+    for (const u of far) world.visibleTo[0].delete(u.id);
+    settle();
+    thinkSalvo(world, me);
+    thinkSalvo(world, me);
+    expect(Math.abs((me.salvo!.by[salvosOf(world, 0)[0].id].spot ?? us[0].pos).x - 900)).toBeLessThan(150);
+  });
+  it('does not spend rockets on tanks alone', () => {
+    const us = battery();
+    outNow(us);
+    for (let i = 0; i < 6; i++) world.visibleTo[0].add(put(1, 'heavy_tank', 2200 + i * 10, 1500).id);
+    settle();
+    thinkSalvo(world, me);
+    expect(orders(us)).toBe(0);
   });
   it('waits in the city while nothing is known', () => {
     const us = battery(300, 1500);
@@ -217,17 +300,19 @@ describe('the battery', () => {
     const s = Object.values(me.salvo!.by)[0].spot!;
     expect(Math.min(Math.hypot(s.x - 900, s.z - 1500), Math.hypot(s.x - 60, s.z - 1500))).toBeLessThan(200);
   });
-  it('is built for a side that has its first line, the next only when the first finds work; the player sets the number', () => {
+  it('is built for a side that has its first line, one more only when those it has find work; the player sets the number', () => {
     expect(salvosBuilt(world, me)).toBe(0);
     for (let i = 0; i < 12; i++) for (let k = 0; k < 8; k++) put(0, 'infantry', 600 + k * 12, 200 + i * 210);
     settle();
-    expect(salvosBuilt(world, me)).toBe(1);
-    battery();
+    const row = ARMS.salvo;
+    expect(salvosBuilt(world, me)).toBe(row.start);
+    for (let i = 0; i < row.start; i++) battery(1500, 900 + i * 600);
     settle();
-    expect(salvosBuilt(world, me)).toBe(1);
-    me.salvo = { seq: 1, by: {}, asks: [], shots: [], fired: SALVO.moreFrom };
-    expect(salvosBuilt(world, me)).toBe(2);
-    me.salvoGroups = 0;
+    expect(salvosOf(world, 0).length).toBe(row.start);
+    expect(salvosBuilt(world, me)).toBe(row.start);
+    me.salvo = { seq: 1, by: {}, asks: [], shots: [], fired: { salvo: row.moreFrom * row.start, tactical: 0, missile: 0 } };
+    expect(salvosBuilt(world, me)).toBe(row.start + 1);
+    me.groupsSaid = { salvo: 0 };
     expect(salvosBuilt(world, me)).toBe(0);
   });
 });
@@ -238,7 +323,7 @@ describe('the player', () => {
     const us = battery();
     settle();
     const f = salvoForecast(world, me, at);
-    expect([f.refused, f.inRange, f.rounds, f.seen]).toEqual([null, 3, 36, false]);
+    expect([f.refused, f.inRange, f.rounds, f.seen]).toEqual([null, 3, 108, false]);
     expect(f.sigma).toBeGreaterThan(sigmaAt('salvo_rocket', 700) * 2);
     expect(orderSalvo(world, me, at).ok).toBe(true);
     thinkSalvo(world, me);
@@ -264,7 +349,7 @@ describe('the player', () => {
     expect(orderSalvo(world, me, at).ok).toBe(true);
     thinkSalvo(world, me);
     expect(orders(us)).toBe(0);
-    expect(Math.hypot(b.spot!.x - 2200, b.spot!.z - 1500)).toBeLessThan(950);
+    expect(Math.hypot(b.spot!.x - 2200, b.spot!.z - 1500)).toBeLessThan(data.weapons.get('salvo_rocket')!.range);
   });
   it('his commands: the salvo, calling it off, the number of batteries; bad values are refused', () => {
     battery(300, 1500);
@@ -276,12 +361,12 @@ describe('the player', () => {
     bus.flush(match);
     const id = me.salvo!.asks[0].id;
     bus.issue(match, 0, { type: 'cancelBarrage', missionId: id, arm: 'salvo' });
-    bus.issue(match, 0, { type: 'setSalvoGroups', n: 2 });
-    bus.issue(match, 0, { type: 'setSalvoGroups', n: 99 });
+    bus.issue(match, 0, { type: 'setGroupCount', kind: 'salvo', n: 2 });
+    bus.issue(match, 0, { type: 'setGroupCount', kind: 'salvo', n: 99 });
     bus.issue(match, 0, { type: 'orderBarrage', a: { x: NaN, z: 0 }, b: at.b, halfW: 40, arm: 'salvo' });
     bus.flush(match);
     expect(out).toEqual([true, true, true, false, false]);
-    expect([me.salvo!.asks.length, me.salvoGroups]).toEqual([0, 2]);
+    expect([me.salvo!.asks.length, me.groupsSaid?.salvo]).toEqual([0, 2]);
   });
   it('an attack order to a launcher is one salvo at that place, and then it is free again', () => {
     const [u] = battery();
@@ -294,7 +379,7 @@ describe('the player', () => {
   });
   it('an attack order at what nobody sees keeps the wider distance the wider scatter needs', () => {
     const [u] = battery();
-    put(0, 'infantry', 2200, 1655);
+    put(0, 'infantry', 2200, 1598);
     settle();
     expect(salvoAt(world, u, { x: 2200, z: 1500 })).toBe('TOO_CLOSE');
   });
@@ -311,7 +396,7 @@ describe('the player', () => {
     settle();
     thinkSalvo(world, me);
     for (const u of us) { expect(salvoAt(world, u, { x: 2200, z: 1500 })).toBeNull(); world.tick += 5; }
-    expect(me.salvo!.fired).toBe(1);
+    expect(me.salvo!.fired.salvo).toBe(1);
   });
   it('what is left in a battery that is being loaded does not use up his salvo', () => {
     const us = battery();
@@ -330,8 +415,8 @@ describe('the player', () => {
     const b = Object.values(me.salvo!.by)[0];
     b.out = true;
     me.salvo!.shots = [];
-    const ask = (x: number, z: number): void => { me.salvo!.asks = [{ id: 99, at: { x, z }, spread: 40, until: 999, why: 'NO_AMMO' }]; };
-    put(0, 'infantry', 2200, 2000);
+    const ask = (x: number, z: number): void => { me.salvo!.asks = [{ id: 99, arm: 'salvo', at: { x, z }, spread: 40, until: 999, why: 'NO_AMMO' }]; };
+    put(0, 'infantry', 2200, 1950);
     settle();
     ask(2200, 1900);
     thinkSalvo(world, me);
@@ -370,7 +455,7 @@ describe('the player', () => {
   it('the number he sets counts again after he struck launchers off the list', () => {
     me.declined = { salvo_launcher: 3 };
     const bus = new CommandBus();
-    bus.issue(match, 0, { type: 'setSalvoGroups', n: 1 });
+    bus.issue(match, 0, { type: 'setGroupCount', kind: 'salvo', n: 1 });
     bus.flush(match);
     expect(me.declined?.salvo_launcher).toBeUndefined();
   });
@@ -411,6 +496,6 @@ describe('loading', () => {
   it('the rockets of the other side are not told to the player', () => {
     place('east').heavy = { salvo: 4 };
     (world.config as { spectate?: boolean }).spectate = false;
-    expect([...makeSnapshot(match, newCursor(), 0).placeSalvo].every((n) => n === 0)).toBe(true);
+    expect([...makeSnapshot(match, newCursor(), 0).placeHeavy.salvo].every((n) => n === 0)).toBe(true);
   });
 });

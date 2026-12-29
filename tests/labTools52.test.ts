@@ -21,18 +21,18 @@ const side = (cost: number, lost: number, over: Partial<SideResult> = {}): SideR
 const result = (win: FightResult['win'], t: number, lostA: number, lostB: number): FightResult => ({ win, t, sides: [side(100, lostA), side(200, lostB)], foot: [10, 1], veh: [0, 0] });
 
 describe('scenario parser', () => {
-  const base = { id: 'x', a: { units: { infantry: 2 } }, b: { units: { mg: 1 }, cover: 'trench', level: 1 } };
+  const base = { id: 'x', a: { units: { infantry: 2 } }, b: { units: { mg: 1 }, cover: 'wood' } };
 
   it('fills in the defaults: a attacks, b holds', () => {
     const s = parseScenario(base, data);
-    expect([s.mode, s.terrain, s.a.posture, s.b.posture, s.a.cover, s.b.cover, s.b.level, s.a.ammo]).toEqual(['battle', 'flat', 'attack', 'hold', 'open', 'trench', 1, 1]);
+    expect([s.mode, s.terrain, s.a.posture, s.b.posture, s.a.cover, s.b.cover, s.a.ammo]).toEqual(['battle', 'flat', 'attack', 'hold', 'open', 'wood', 1]);
   });
 
   it.each([
     ['unknown unit', { ...base, a: { units: { dragoon: 1 } } }, /unknown unit "dragoon"/],
     ['unknown key', { ...base, cover: 'open' }, /unknown key "cover"/],
     ['unknown side key', { ...base, a: { units: { infantry: 1 }, dug: true } }, /unknown key "dug"/],
-    ['unknown cover', { ...base, a: { units: { infantry: 1 }, cover: 'wood' } }, /not one of/],
+    ['unknown cover', { ...base, a: { units: { infantry: 1 }, cover: 'moat' } }, /not one of/],
     ['half a squad', { ...base, a: { units: { infantry: 1.5 } } }, /whole number/],
     ['no units', { ...base, a: {} }, /no units/],
     ['budget without a mix', { ...base, a: { budget: 500 } }, /go together/],

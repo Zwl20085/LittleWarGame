@@ -1,8 +1,10 @@
-import { declineOrder, cancelQueued, placeSlots, replan } from '../production';
+import { declineOrder, cancelQueued, placeSlots, replan, unitCount } from '../production';
+import { railYard } from '../railGuns';
+import { RAIL_GUNS } from '../railGunTable';
 import { startBuilding, ECON_KINDS } from '../econ';
 import { placeById, placeOwner } from '../settlements';
 import { releaseFund } from '../econai';
-import { doctrineCaps } from '../doctrines';
+import { startCaps } from '../template';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
@@ -12,7 +14,7 @@ type C<T extends Command['type']> = Extract<Command, { type: T }>;
 
 /** He has touched the settings of a type: what he cancelled of it before is forgotten, and the plan is made anew. */
 function touched(match: Match, f: Faction, id: string): CommandOutcome {
-  if (f.declined?.[id] !== undefined) { const { [id]: _gone, ...rest } = f.declined; f.declined = rest; }
+  if (f.declined?.[id] !== undefined) { f.declined = { ...f.declined }; delete f.declined[id]; }
   replan(match.world, f);
   return OK;
 }
@@ -22,7 +24,7 @@ export function applyResetProduction(match: Match, f: Faction, c: C<'resetProduc
   const d = match.world.data.rules.proposed_defaults;
   if (c.unitId !== undefined && !producibleId(match.world, c.unitId)) return fail('BAD_VALUE');
   const start = f.startWeights ?? d.production_unit_weights;
-  const caps = doctrineCaps(match.world, f, d.production_unit_caps);
+  const caps = startCaps(match.world, f);
   for (const id of c.unitId !== undefined ? [c.unitId] : Object.keys(d.production_unit_weights)) {
     f.weights = { ...f.weights, [id]: start[id] ?? 0 };
     f.caps = { ...f.caps, [id]: caps[id] ?? 0 };
@@ -59,6 +61,11 @@ export function applyQueueUnit(match: Match, f: Faction, c: C<'queueUnit'>, acto
   const w = match.world;
   // Front commanders are appointed by the supreme HQ, never bought.
   if (!w.data.units.get(c.unitId)?.producible || c.unitId === w.data.rules.command.commander_unit) return fail('BAD_VALUE');
+  const rail = RAIL_GUNS[c.unitId];
+  if (rail) {
+    if (!railYard(w, f)) return fail('NO_RAILWAY');
+    if (unitCount(w, f, c.unitId) + f.manualQueue.filter((q) => q.unitId === c.unitId).length >= rail.most) return fail('RAIL_LIMIT');
+  }
   if (c.placeId !== undefined) {
     // 2.2: queue at a chosen place, which must be ours and have a slot of the unit's facility.
     const p = placeById(w, c.placeId);
@@ -78,7 +85,7 @@ export function applyBuildEcon(match: Match, f: Faction, c: C<'buildEcon'>): Com
   if (!ECON_KINDS.includes(c.kind)) return fail('BAD_VALUE');
   const r = startBuilding(match.world, f, c.placeId, c.kind);
   if (typeof r !== 'string') return OK;
-  return fail(r === 'INSUFFICIENT_P' || r === 'INSUFFICIENT_M' || r === 'NOT_OWNER' || r === 'NO_SLOT' ? r : r === 'CONTESTED' ? 'CONTESTED' : 'BAD_VALUE');
+  return fail(r === 'INSUFFICIENT_P' || r === 'INSUFFICIENT_M' || r === 'NOT_OWNER' || r === 'NO_SLOT' || r === 'NO_STRIP' || r === 'MOST_FIELDS' ? r : r === 'CONTESTED' ? 'CONTESTED' : 'BAD_VALUE');
 }
 
 export function applyCancelOrder(match: Match, f: Faction, c: C<'cancelOrder'>): CommandOutcome {

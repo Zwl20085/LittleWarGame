@@ -28,11 +28,11 @@ let closeTitle: (() => void) | null = null;
 function menu(): void {
   game?.dispose();
   game = null;
-  closeTitle = showTitle(root, data, start);
+  closeTitle = showTitle(root, start);
 }
 
 function start(cfg: MatchConfig): void {
-  // Dispose the title screen (and its background battle) before building the real match.
+  // Dispose the title screen before building the real match.
   closeTitle?.();
   closeTitle = null;
   game?.dispose();
@@ -77,6 +77,7 @@ if (params.has('quick') || params.get('lab') === 'fx' || params.get('lab') === '
   start({
     mapId,
     mapSize: params.get('size') === 'large' ? 'large' : 'medium',
+    land: params.get('land') === 'mountains' ? 'mountains' : 'plains',
     factions: mapId === 'greystone_pinecreek' || mapId === 'two_wings' ? 2 : Number(params.get('factions') ?? 4),
     teams: params.get('teams') === '2v2' ? '2v2' : 'ffa',
     infoMode: params.get('fog') !== null ? 'fog' : 'open',

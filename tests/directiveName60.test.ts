@@ -12,7 +12,7 @@ const memory = (over: Partial<PlanMemory>): PlanMemory => ({ ...newPlanMemory(),
 const op = (over: Partial<NonNullable<PlanMemory['op']>> = {}): Partial<PlanMemory> => ({ op: { option, phase: 'assault', since: 0, ...over } as PlanMemory['op'] });
 const plan = (go: boolean | null): Pick<ForcePlan, 'main' | 'tasks'> => (go === null ? { main: null, tasks: new Map() }
   : { main: { option, phase: 'assault', ratio: [1], first: [[7]], second: [], entries: [1] }, tasks: new Map([[7, { go }]]) as unknown as ForcePlan['tasks'] });
-const out = (homeAlert: boolean): Partial<PlanMemory> => ({ out: { finishTarget: null, aggression: 0, homeAlert, homeEnemy: 0 } });
+const out = (homeAlert: boolean): Partial<PlanMemory> => ({ out: { homeAlert, homeEnemy: 0, homeFrom: null } });
 
 describe('the name of what the plan does', () => {
   it('an operation is an offensive from its go on, with its objective, also while a later step waits for its own go', () => {
@@ -28,13 +28,11 @@ describe('the name of what the plan does', () => {
     expect(planName('advance', memory({ ...op(), ...out(true) }), plan(false)).kind).toBe('defend'); // (one that only gathers does not hide the alarm)
   });
 
-  it('no operation: advance; the enemy inside the line or at the capital: defend; the shortened line: contract; attacks forbidden by the doctrine: its own word', () => {
+  it('no operation: advance; the enemy inside the line or at the capital: defend; the shortened line: contract', () => {
     expect(planName('advance', memory({}), plan(null)).kind).toBe('advance');
-    expect(planName('offensive', memory({}), plan(null)).kind).toBe('advance'); // (it wants to, and does not)
     expect(planName('advance', memory({ entered: { 1: { area: { a: { x: 0, z: 0 }, b: { x: 0, z: 400 }, depthM: 200 }, facing: 0, at: 0 } } }), plan(null)).kind).toBe('defend');
     expect(planName('advance', memory(out(true)), plan(null)).kind).toBe('defend');
     expect(planName('contract', memory({ line: {} as PlanMemory['line'], entered: { 1: { area: { a: { x: 0, z: 0 }, b: { x: 0, z: 400 }, depthM: 200 }, facing: 0, at: 0 } } }), plan(null)).kind).toBe('contract');
-    expect(planName('fortify', memory({}), plan(null)).kind).toBe('fortify');
   });
 });
 
@@ -47,9 +45,9 @@ describe('in the game', () => {
     const go = (s: number): void => { for (let i = 0; i < s * w.tickHz; i++) { step(m); w.fx.length = 0; } };
     go(12);
     expect([f.directive.kind, f.directive.manual, e.directive.kind]).toEqual(['advance', false, 'advance']);
-    expect(applySetDirective(m, f, { type: 'setDirective', kind: 'fortify' })).toEqual({ ok: true });
+    expect(applySetDirective(m, f, { type: 'setDirective', kind: 'contract' })).toEqual({ ok: true });
     go(12);
-    expect([f.directive.kind, f.directive.manual, leading(f).kind]).toEqual(['fortify', true, 'fortify']);
+    expect([f.directive.kind, f.directive.manual, leading(f).kind]).toEqual(['contract', true, 'contract']);
     expect(e.stance?.kind).toBe('advance');
   }, 120_000);
 });

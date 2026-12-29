@@ -49,18 +49,17 @@ export function pincerSign(f: Pick<Faction, 'forcePlan'>): { label: string; at: 
   return { label: t('op.pincer.sealed'), at: { x: c.reduce((n, p) => n + p.x, 0) / 3, z: c.reduce((n, p) => n + p.z, 0) / 3 } };
 }
 
-/** Where a point is, for the lists of works: with the battle groups the nearest group, else the nearest front. */
-export function nearestBodyLabel(world: World, owner: number, at: V2): string | null {
-  let best: BattleGroup | null = null;
-  for (const g of groupsOf(world, owner)) if (g.members.length > 0 && (!best || Math.hypot(g.centre.x - at.x, g.centre.z - at.z) < Math.hypot(best.centre.x - at.x, best.centre.z - at.z))) best = g;
-  return best ? groupLabel(best) : null;
-}
-
 export function factionLabel(world: World, f: number): string {
   const fac = world.factions[f];
   if (!fac) return '?';
   const city = world.map.cities[fac.cityIdx].name[lang()];
   return t('faction', { roman: fac.roman, city }) + (fac.isPlayer ? t('you') : '');
+}
+
+/** The name of a side's capital, for where its numeral stands beside it. */
+export function cityLabel(world: World, f: number): string {
+  const fac = world.factions[f];
+  return fac ? world.map.cities[fac.cityIdx].name[lang()] + (fac.isPlayer ? t('you') : '') : '?';
 }
 
 export function objectiveLabel(world: World, id: string): string {
@@ -77,7 +76,7 @@ export function objectiveLabel(world: World, id: string): string {
 export function localizeParams(world: World, params: Record<string, string | number>): Record<string, string | number> {
   const out: Record<string, string | number> = { ...params };
   if (typeof params.unit === 'string') out.unit = unitShortName(params.unit);
-  if (typeof params.plane === 'string') out.plane = t(`air.${params.plane}`);
+  if (typeof params.plane === 'string') out.plane = t(`air.one.${params.plane}`);
   if (typeof params.weapon === 'string') out.weapon = weaponName(params.weapon);
   if (typeof params.bld === 'string') out.bld = t(`econ.${params.bld}`);
   if (typeof params.upg === 'string') out.upg = t(`upg.${params.upg}`);

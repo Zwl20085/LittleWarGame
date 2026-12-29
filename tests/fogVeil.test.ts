@@ -71,23 +71,22 @@ describe('fog veil: start-path flag (regression: the veil follows the match conf
   };
 
   it('a player in fog mode gets the veil on every start path', () => {
-    expect(fogVeilOn(quickConfig(defaultState()), false)).toBe(true);
-    expect(fogVeilOn(toConfig({ ...defaultState(), infoMode: 'fog' }), false)).toBe(true);
-    expect(fogVeilOn(quickUrl('?quick&map=gen&seed=7&fog'), false)).toBe(true);
+    expect(fogVeilOn(quickConfig(defaultState()))).toBe(true);
+    expect(fogVeilOn(toConfig({ ...defaultState(), infoMode: 'fog' }))).toBe(true);
+    expect(fogVeilOn(quickUrl('?quick&map=gen&seed=7&fog'))).toBe(true);
   });
 
-  it('open mode, spectators and the attract battle get none', () => {
-    expect(fogVeilOn(toConfig(defaultState()), false)).toBe(false);
-    expect(fogVeilOn(spectateConfig(defaultState()), false)).toBe(false);
-    expect(fogVeilOn(toConfig({ ...defaultState(), infoMode: 'fog', spectate: true }), false)).toBe(false);
-    expect(fogVeilOn(quickUrl('?quick&map=gen&fog&spectate'), false)).toBe(false);
-    expect(fogVeilOn(quickUrl('?quick&map=gen'), false)).toBe(false);
-    expect(fogVeilOn(quickConfig(defaultState()), true)).toBe(false);
+  it('open mode and spectators get none', () => {
+    expect(fogVeilOn(toConfig(defaultState()))).toBe(false);
+    expect(fogVeilOn(spectateConfig(defaultState()))).toBe(false);
+    expect(fogVeilOn(toConfig({ ...defaultState(), infoMode: 'fog', spectate: true }))).toBe(false);
+    expect(fogVeilOn(quickUrl('?quick&map=gen&fog&spectate'))).toBe(false);
+    expect(fogVeilOn(quickUrl('?quick&map=gen'))).toBe(false);
   });
 
   it('game.ts sets the renderer flag through fogVeilOn', () => {
     const src = readFileSync(new URL('../src/game.ts', import.meta.url), 'utf8');
-    expect(src).toMatch(/this\.renderer\.fog = fogVeilOn\(config, this\.attract\);/);
+    expect(src).toMatch(/this\.renderer\.fog = fogVeilOn\(config\);/);
   });
 });
 

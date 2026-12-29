@@ -95,7 +95,7 @@ export function lookOf(seed: number, archetype: Archetype, at?: { readonly x: nu
 /**
  * Roof form of a building (deterministic from its seed). Blocks keep the 4.x share of flat roofs
  * with parapets (28 %); houses get gables, hips and, when tall enough, mansards; towers carry a
- * flat terrace or a hipped crown; barns gables or half-hips; churches and factories one form.
+ * flat terrace, a mansard storey with dormers or a hipped crown; barns gables or half-hips; churches and factories one form.
  */
 export function roofTypeOf(seed: number, archetype: Archetype, b: { readonly h: number }): RoofType {
   const r = rand(seed, 40);
@@ -104,7 +104,7 @@ export function roofTypeOf(seed: number, archetype: Archetype, b: { readonly h: 
     case 'house':
       if (b.h >= 7 && r < 0.12) return 'mansard';
       return r < 0.42 ? 'hip' : 'gable';
-    case 'tower': return r < 0.35 ? 'flat' : 'hip';
+    case 'tower': return r < 0.35 ? 'flat' : r < 0.8 ? 'mansard' : 'hip';
     case 'barn': return r < 0.35 ? 'hip' : 'gable';
     default: return 'gable';
   }

@@ -6,7 +6,6 @@ import { thinkInvestment } from '../src/sim/econai';
 import { SUPPLY_ECON } from '../src/sim/supplyTable';
 import { logisticsDemand } from '../src/sim/settlements';
 import { stewardStep } from '../src/sim/economy';
-import { planStructures } from '../src/sim/fortplans';
 import { targetArmy } from '../src/sim/groups/groupProduction';
 import { forecastNeeds, populationCap, populationOf, scheduleProduction, unitCount } from '../src/sim/production';
 import { freeM, setAside } from '../src/sim/purse';
@@ -59,6 +58,13 @@ describe('the purse', () => {
     for (const k of ['p', 'm'] as const) expect(unit[k] + research[k] + building[k]).toBeLessThan(10 * 0.8);
     f.saving.for = null;
     expect(setAside(w, f, 'research').m).toBeGreaterThan(research.m);
+    // (the aircraft's part comes off first, and only while they want something)
+    f.saving.for = 'heavy_tank';
+    f.airFund.want = true;
+    const air = setAside(w, f, 'air');
+    expect(air.m).toBeGreaterThan(0);
+    expect(setAside(w, f, 'unit').m).toBeCloseTo((10 - air.m) * data.rules.economy.saving_income_share, 6);
+    f.airFund.want = false;
   });
   it('buildings are not paid out of what is saved for a unit', () => {
     f.autoInvest = true;
@@ -184,14 +190,6 @@ describe('the staff\'s engineers are part of the automatic', () => {
     f.paused = { ...f.paused, engineer: true };
     for (let i = 0; i < 90; i++) second(0);
     expect(unitCount(w, f, 'engineer')).toBe(0);
-  });
-  it('none are asked for with automatic engineering off', () => {
-    f.zones = [{ id: w.newId(), a: { x: 700, z: 700 }, b: { x: 700, z: 900 }, createdAt: w.time, cancelled: false }];
-    planStructures(w, f);
-    expect(f.engineersAsked).toBeGreaterThan(0);
-    f.autoEngineering = false;
-    planStructures(w, f);
-    expect(f.engineersAsked).toBe(0);
   });
 });
 

@@ -6,9 +6,8 @@ import { trucksAsked } from '../src/sim/convoy';
 import { GROUPS } from '../src/sim/groups/battleGroups';
 import { armyTarget, gunsFor, PRODUCTION6, surplus, targetArmy, withinBounds, type ArmyType } from '../src/sim/groups/groupProduction';
 import { applyCancelOrder, applyQueueUnit, applyResetProduction, applySetCap, applySetWeight, applyTogglePause } from '../src/sim/commands/production';
-import { personalityWeights, thinkCity } from '../src/sim/cityai';
-import { applyDrawn } from '../src/sim/commands/drawn';
-import { planStructures } from '../src/sim/fortplans';
+import { answerMix, thinkCity } from '../src/sim/cityai';
+import { templateWeights } from '../src/sim/template';
 import { createMatch } from '../src/sim/sim';
 import { advanceProduction, byNeed, cancelOrder, gatesAsked, populationCap, roomFreed, roomKept, scheduleProduction } from '../src/sim/production';
 import { isArmedThreat, isThreat } from '../src/sim/threat';
@@ -37,11 +36,10 @@ describe('armyTarget', () => {
     expect(a.get('light_tank')! + a.get('medium_tank')!).toBeCloseTo((groups / PRODUCTION6.infantryPerArmour) * est.armour.tank, 6);
     expect(a.get('medium_tank')).toBeCloseTo(3 * a.get('light_tank')!, 6);
   });
-  it('batteries follow the tanks that stand, not the infantry and not the clock', () => {
-    const perBattery = PRODUCTION6.armourPerBattery * est.armour.tank;
+  it('batteries follow the size of the army that stands, not the room it has left and not the clock', () => {
+    const perBattery = PRODUCTION6.popPerBattery;
     expect(armyTarget(600, all(), 0).get('howitzer')).toBe(0);
-    expect(armyTarget(600, all(), est.armour.tank - 1).get('howitzer')).toBe(0);
-    // (was a gun for each armour group: a battery of one gun is none, coordinator's review B; whole batteries, the first at half the tanks)
+    // (whole batteries, a battery of one gun is none: the first at half of what one goes with)
     expect(armyTarget(600, all(), perBattery / 2 - 1).get('howitzer')).toBe(0);
     expect(armyTarget(600, all(), perBattery / 2).get('howitzer')).toBe(est.artillery.howitzer);
     expect(armyTarget(600, all(), perBattery).get('howitzer')).toBe(est.artillery.howitzer);
@@ -78,7 +76,7 @@ describe('armyTarget', () => {
   it('the numbers are read when it is called: the lab can set them', () => {
     const was = PRODUCTION6.fill.mortar;
     const a = armyTarget(600, all(), 0).get('mortar')!;
-    PRODUCTION6.fill.mortar = 0.5;
+    PRODUCTION6.fill.mortar = 1;
     const b = armyTarget(600, all(), 0).get('mortar')!;
     PRODUCTION6.fill.mortar = was;
     expect(b).toBeGreaterThan(a * 1.5);
@@ -148,7 +146,8 @@ describe('the scheduler builds toward it', () => {
     // (no more than what those still locked at this second will need: everybody else has his number)
     const locked = Object.entries(f.army!).filter(([id]) => data.units.get(id)!.unlockSeconds > world.time);
     expect(free).toBeLessThanOrEqual(locked.reduce((n, [id, k]) => n + Math.ceil(k) * data.units.get(id)!.population, 0) + 2);
-    expect(popOf()).toBeGreaterThan(cap * 0.5);
+    // (the guns are locked for the first 90 s as well, and they go with the army that stands: their room is counted out)
+    expect(popOf()).toBeGreaterThan((cap - f.army!.howitzer * data.units.get('howitzer')!.population) * 0.45); // (tanks are two fifths of foot and tanks)
   });
   it('a heavy tank ten minutes off keeps none', () => {
     at(1);
@@ -205,13 +204,13 @@ describe('the scheduler builds toward it', () => {
     at(100);
     const auto = [...targetArmy(world, f)];
     const start = { weights: { ...f.weights }, caps: { ...f.caps } };
-    f.weights = { ...data.rules.proposed_defaults.production_unit_weights };
+    f.weights = { ...f.startWeights! };
     const plain = [...targetArmy(world, f)];
     applySetWeight(match, f, { type: 'setWeight', unitId: 'mg', weight: 24 });
     applySetCap(match, f, { type: 'setCap', unitId: 'infantry', cap: 5 });
     applyTogglePause(match, f, { type: 'togglePause', unitId: 'mortar' });
     applyResetProduction(match, f, { type: 'resetProduction', unitId: 'mg' });
-    expect(f.weights.mg).toBe(data.rules.proposed_defaults.production_unit_weights.mg);
+    expect(f.weights.mg).toBe(f.startWeights!.mg);
     expect(f.caps.infantry).toBe(5);
     applyResetProduction(match, f, { type: 'resetProduction' });
     expect(f.paused.mortar).toBe(false);
@@ -233,7 +232,7 @@ describe('the scheduler builds toward it', () => {
     applyTogglePause(match, f, { type: 'togglePause', unitId: 'supply_truck' });
     expect(targetArmy(world, f).has('supply_truck')).toBe(false);
   });
-  // (was: none beyond its number of a type he or his doctrine has lowered. A mechanized side, whose weights are all lowered, left its barracks idle for the whole war: second review of the wars.)
+  // (was: none beyond its number of a type he or his template has lowered. A mechanized side, whose weights are all lowered, left its barracks idle for the whole war: second review of the wars.)
   it('a lowered type is built beyond its number too, in the proportion he wants; a mortar and a type at weight 0 are not', () => {
     f.weights = { ...f.startWeights! };
     applySetWeight(match, f, { type: 'setWeight', unitId: 'infantry', weight: f.weights.infantry / 3 });
@@ -372,7 +371,7 @@ describe('the scheduler builds toward it', () => {
     scheduleProduction(world, f);
     expect(f.orders.filter((o) => o.manual).length).toBe(next);
   });
-  it('a doctrine with few rifles does not fill its spare room with engineers alone', () => {
+  it('a side with few rifles does not fill its spare room with engineers alone', () => {
     at(100);
     const base = data.rules.proposed_defaults.production_unit_weights;
     f.weights = { ...base, infantry: base.infantry * 0.8, mg: base.mg * 0.9 };
@@ -381,17 +380,6 @@ describe('the scheduler builds toward it', () => {
     have.set('engineer', have.get('engineer')! + 2);
     expect(surplus(world, f, 'engineer', army, have)).toBe(false);
     expect(surplus(world, f, 'infantry', army, have)).toBe(true);
-  });
-  it('automatic engineering off: engineers are still asked for the lines he has drawn himself, and for nothing else', () => {
-    at(100);
-    (f as { isPlayer: boolean }).isPlayer = true;
-    f.autoEngineering = false;
-    planStructures(world, f);
-    expect(f.engineersAsked).toBe(0);
-    const p = world.places.find((x) => world.objectives[x.objIdx]?.owner === f.id && x.capitalOf < 0)!.pos;
-    expect(applyDrawn(match, f, { type: 'drawDefenceLine', points: [{ x: p.x, z: p.z - 100 }, { x: p.x, z: p.z + 100 }], template: 'trench1' })).toEqual({ ok: true });
-    planStructures(world, f);
-    expect(f.engineersAsked).toBeGreaterThan(0);
   });
   it('the reset goes back to the mix he chose at the start', () => {
     f.startWeights = { ...f.weights, mg: 7 };
@@ -432,22 +420,23 @@ describe('the scheduler builds toward it', () => {
     for (let i = 0; i < 12; i++) scheduleProduction(world, f);
     expect(Object.fromEntries(Object.entries(f.why!).map(([id, x]) => [id, x.k])), `${f.orders.length} ${f.p} ${f.m} ${populationCap(world, f)}`).toMatchObject({ infantry: 'threat' });
   });
-  it('five inclinations, five armies; each within the bounds that keep a group a group', () => {
+  it('four configurations, four armies; each within the bounds that keep a group a group', () => {
     at(700);
     field('medium_tank', 24);
-    const seen = (['balanced', 'armor', 'infantry', 'mechanized', 'artillery'] as const).map((p) => {
-      f.weights = personalityWeights(world, p);
+    const seen = [0, 1, 2, 3, 4].map((p) => {
+      const rules = data.rules.templates;
+      f.weights = templateWeights(world, { ...rules.base, ...rules.sets[p - 1] });
       expect(withinBounds(world, f.weights)).toEqual(f.weights);
       const a = targetArmy(world, f);
       return { p, inf: a.get('infantry')!, mg: a.get('mg')!, tanks: a.get('light_tank')! + a.get('medium_tank')! + a.get('heavy_tank')!, guns: a.get('howitzer')! + a.get('mortar')! };
     });
-    const by = Object.fromEntries(seen.map((x) => [x.p, x]));
-    expect(by.armor.tanks).toBeGreaterThan(by.balanced.tanks * 1.3);
-    expect(by.infantry.mg).toBeGreaterThan(by.balanced.mg * 1.2);
-    expect(by.infantry.tanks).toBeLessThan(by.balanced.tanks * 0.9);
-    expect(by.artillery.guns).toBeGreaterThan(by.balanced.guns * 1.2);
-    expect(by.mechanized.tanks).toBeGreaterThan(by.balanced.tanks * 1.1);
-    expect(by.mechanized.guns).toBeLessThan(by.balanced.guns);
+    const [plain, , armour, foot, fast] = seen;
+    expect(armour.tanks).toBeGreaterThan(plain.tanks * 1.15);
+    expect(foot.mg).toBeGreaterThan(plain.mg * 1.2);
+    expect(foot.tanks).toBeLessThan(plain.tanks * 0.9);
+    expect(foot.guns / foot.tanks).toBeGreaterThan((plain.guns / plain.tanks) * 1.1);
+    expect(fast.tanks).toBeGreaterThan(plain.tanks * 1.1);
+    expect(fast.guns).toBeLessThan(plain.guns);
   });
   it('an HQ that sees many tanks builds more AT guns', () => {
     at(100);
@@ -459,6 +448,19 @@ describe('the scheduler builds toward it', () => {
     thinkCity(world, f);
     expect(targetArmy(world, f).get('at_gun')!).toBeGreaterThan(before * 1.2);
   });
+  it('the mix answers the enemy\'s: mortars against foot and guns, AT guns in proportion to his armour, within the bounds', () => {
+    const plain = data.rules.proposed_defaults.production_unit_weights;
+    const of = (armor: number, total: number): Record<string, number> => withinBounds(world, answerMix(plain, { armor, total }));
+    const [foot, usual, tanks, all] = [of(10, 200), of(24, 200), of(40, 200), of(160, 200)];
+    expect(foot.mortar).toBeGreaterThan(usual.mortar);
+    expect(usual.mortar).toBeGreaterThan(tanks.mortar);
+    expect(foot.at_gun).toBeLessThan(usual.at_gun);
+    expect(usual.at_gun).toBeLessThan(tanks.at_gun);
+    expect(all.at_gun).toBe(plain.at_gun * 2);
+    expect(of(0, 0)).toEqual(usual); // (nothing known: an ordinary army)
+    expect(of(1, 1).at_gun).toBeLessThan(usual.at_gun * 1.4); // (the first tank met turns nothing round)
+    expect({ ...foot, mortar: 0, at_gun: 0 }).toEqual({ ...plain, mortar: 0, at_gun: 0 });
+  });
 });
 
 describe('the gates of a capital on a generated map', () => {
@@ -469,6 +471,8 @@ describe('the gates of a capital on a generated map', () => {
     let turned = 0;
     let line = 0;
     let out = 0;
+    // (without guns, as before they came with the size of the army: whoever comes out is gone at once here, and they would be built again and again, at four times the time of a squad)
+    f.caps.howitzer = 0;
     const old = new Set(w.units.keys());
     for (let s = 0; s < 180; s++) {
       w.tick += Math.round(1 / w.dt);
@@ -483,7 +487,8 @@ describe('the gates of a capital on a generated map', () => {
       w.spatial.rebuild(w.aliveUnits);
     }
     expect(turned).toBeGreaterThan(60);
-    expect(out).toBeGreaterThan(turned * 0.85);
+    // (what is still under way at the end counts in `turned`: the fewer and dearer the units, the larger that part)
+    expect(out).toBeGreaterThan(turned * 0.8);
     // Seconds a finished unit waits at the gates, per unit (6.0: was a line of 3 at the 102 units side 0 turned out on this map before the four ring roads, which is
     // 3.5 s each; it holds more workshops now and turns out 145: 2.6 s each before, 2.7 s now).
     expect(line / turned).toBeLessThan(3.5);

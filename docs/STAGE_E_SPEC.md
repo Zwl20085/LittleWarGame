@@ -52,7 +52,7 @@ New module `src/sim/rounds.ts`:
 ```ts
 export const ROUNDS = {
   grenades: { max: 6, sp: 0.05, perS: 0.5, from: ['truck', 'dump', 'town'] },
-  rockets:  { max: 2, sp: 1.5,  perS: 0.1, from: ['town'] },
+  rockets:  { max: 2, sp: 1.5,  perS: 0.1, from: ['town', 'truck'] },
 } as const;
 export const ROUNDS_AB = { on: true, grenades: true, rockets: true };
 ```
@@ -265,22 +265,22 @@ toward it and unescorted tanks are wary.
 
 - One soldier of a carrier squad has a launcher in his kit (`render/units/kits.ts` is the place; medium tier:
   the same instanced soldier with one more prop, only at the zoom where props are drawn).
-- Flight: the AP projectile with a smoke trail look of its own in `fxRouter.ts`; back-blast by the `muzzle` event with
+- Flight: the AP projectile with a smoke trail look of its own in `arsenal.ts`; back-blast by the `muzzle` event with
   `weapon: 'rocket_launcher'`. Sound: one new recipe in `audio/recipesGuns.ts`.
 - `stats.ts`: new cause `rocket` in `REPORT_CAUSES` and `CAUSE_OF`; strings in `i18n-report.ts`.
 
 ---
 
-**As built (`rocketTeam.ts`, table `ROCKET`, switches `ROCKET_AB`; `tests/rounds60`).**
+**As built (`rocketTeam.ts`, table `ROCKET`; `tests/rounds60`).**
 - Lab `rocket-medium-side`: 52 % destroyed, 85 % at 20 % strength or less; heavy tank front 0 %, rear 54 %. `tri-rifle-at-v-medium`
   went from +0.44 to +0.28 to +0.07 (24 seeds); the AT gun's loss of penetration over range is unchanged.
 - Fetching: a depot within 560 m in a straight line; the squad may be its front's, a reserve's, or a sector's that keeps at least
   `Sector.required` squads without it. It leaves the sector through `transfer`, and the budget does not deal it until it is back.
 - A focus order on a plated target brings a squad with a loaded launcher to 0.9 x 80 m, not to rifle range.
 - The enemy counts a launcher once he has seen the squad (`armourFacing.launcherSeen`); he does not know its rockets or the hold.
-- The rocket leaves a smoke trail (`fxRouter.TRAIL_ROCKET`, the shell trails' ribbon pool). `ARMOUR_FACING_AB.waitSide` is on.
-- The third man of a carrier squad has the launcher in his hands (kit bit 512, `kits.LAUNCHER_MAN`; `assets-src/units/add_launcher.py`
-  adds it to the shipped soldier without a new bake). A squad down to two men no longer shows it.
+- The rocket leaves a smoke trail (`arsenal.ts` `TRAILS.bazooka`, the shell trails' ribbon pool). `ARMOUR_FACING_AB.waitSide` is on.
+- The third man of a carrier squad has the launcher in his hands (kit bit 512, `kits.LAUNCHER_MAN`; the soldier's own build,
+  `assets-src/units/soldier_body.py`). A squad down to two men no longer shows it.
 - Not built: its own sound recipe (it uses the mortar tube's), dealing carriers to sectors by threat.
 
 ## 4. Truck-towed anti-tank gun
@@ -322,7 +322,7 @@ Table `TOW` in a new `src/sim/tow.ts`:
   dropped and asked again at every hitch and unhitch.
 - **Last stretch:** if the goal is not on the wheeled grid, the truck stops at the nearest wheeled point and the
   crew pushes the gun the rest (foot grid without fords), at most 80 m. The placement (4.3) must respect that.
-- **Fords:** `FORD_RULES.towed` stays: neither state wades. A gun never unhitches within 25 m of a deck.
+- **Fords:** column `towed` of units.csv: neither state wades. A gun never unhitches within 25 m of a deck.
 
 **Built (step 2, first part; `src/sim/tow.ts`, `tests/tow60`, lab `tow-move`, `tow-howitzers`):** the limbered state on
 `Unit.mounted` (`movement.handleMount` -> `tow.towStep`), table `TOW`, switch `TOW_AB`, the truck's grid in `world.navFor`,
@@ -414,7 +414,7 @@ they stand with no enemy near. The separate quota sends a gun to every sector wi
 nearest, by hand (a trip under 120 m is not towed), and the line falls back under the tanks before the guns are set.
 What keeps a set gun from firing with an enemy in range is on the crew side (`behaviorCrew`, `crewHold`), not in the
 placement. Settled since: a crew's own place (a sight line, out of shellfire) is kept while its mission keeps the
-post it was taken from (`crewHold.crewStand`, `CREW_HOLD_AB.stand`), and an exposed gun no longer waits for a flank.
+post it was taken from (`crewHold.crewStand`), and an exposed gun no longer waits for a flank.
 
 ### 4.4 Production and cost
 
@@ -595,8 +595,8 @@ section 6.3).
   asserts that the rows equal `supply_demand x ammoCost`, so the table cannot drift.
 - A mission asks for `rounds x guns x price`. Preparation and rolling open only when every gun's load covers its rounds
   plus a reserve of 3, and the battery's supply trace is not cut. A prepared attack asks the battery's supply mission
-  (`<front>g`, `SUPPLY_AB.batteries` [moving]) to fill the guns first.
-- Ceiling: `FIRE.spPerMin` = 16 for the group (six guns in steady fire: 6 x 6.7 x .4). When supply binds
+  (`<front>g`, `supplyMission.ts` [moving]) to fill the guns first.
+- Ceiling: `FIRE.spPerMin` = 14 for each battery (four guns in steady fire: 4 x 6.7 x .4, and a little more). When supply binds
   (`supplyBudget`), only `player` and `defensive` missions open.
 - The rows are for shells of existing guns only; `rocketSalvo` stays for stage F.
 
@@ -632,7 +632,8 @@ the HQ's artillery group, the other has not, and the reverse (`FIRE_LAB.sides`);
 - The old standing group (`FIRE_AB.hq`) is gone; its button turns the plan's own fires on and off (`FireBoard.auto`).
 
 **Its successor is the artillery battle group** (`groups/groupFires.ts`): each artillery group is one battery and
-supports one other group (`GroupTask.supports`). Preparation on that group's objective from `ready` until its `go`; defensive fire before the
+supports one other group (`GroupTask.supports`). Before an attack and for as long as it goes on, each battery fires on a circle of its own of the covering fire
+(`groups/prepPlan.ts`: circles on what is known in the way, and how much of it is to be taken); defensive fire before the
 ground it holds; counter-battery for the side; the player's barrage as before. The HQ gives the guns' area with `firingArea` and asks
 `preparationOf` before it sets `go`. The sight rule and its geometry are the same, so the missions stay rare until something sees farther.
 
@@ -712,13 +713,13 @@ the remembered place. Direct fire, planners and strength estimates keep using `k
 open mode is a different, much larger step and is not part of stage E.
 
 **This weakens guns in open mode, which is the owner's default.** It is what makes observers, heights and forward posts
-matter. It is owner question 6, and it has its own switch `OBSERVE_AB.guns`.
+matter. It is owner question 6.
 
-**As built: stricter than the table (the owner's answer to question 6, 2026-12-24: only fire at what is seen).** `OBSERVE_AB.guns` is on.
+**As built: stricter than the table (the owner's answer to question 6, 2026-12-24: only fire at what is seen).**
 A gun fires by itself only at an enemy that somebody of its side sees now (`observation.shellable`, one look into `world.visibleTo`, the
 fog-of-war set: units, and the watch of held settlements and the capital), in every information mode. `combat.canEngage` asks when it
 picks the target and before every round, so the gun stops when sight is lost; a round in the air flies on. The HQ's missions,
-counter-battery and preparation included, need somebody to see the place at every round (`eyesNeeded`). The player's barrage goes by the
+counter-battery and preparation included, need somebody to see the place at every round. The player's barrage goes by the
 map with its wider scatter, and the panel says so. "Remembered" is for planning only: the variant that
 fired from memory is removed. The sight memory itself lasts `enemy_memory_seconds` (15 s) for every unit.
 
@@ -785,7 +786,7 @@ The rifle row is shared by nothing else (engineers and recon have rows of their 
 - Morale and break thresholds use the share of HP lost: they follow, so a squad breaks after 6-7 dead, not 4-5.
 - **Unscaled against squads, so weaker by a third:** MG, tank guns, artillery, mines, grenades (105), `beltWorks` close
   combat per squad. Per point of population this is neutral; per squad it is not. Decide in the lab, first with no change. If
-  artillery falls short, raise `heTargetMul` for foot (now 1, `formulas.ts:66`) rather than each weapon.
+  artillery falls short, raise `he_mul` for foot (now 1, `units.csv`) rather than each weapon.
 - Unit-count rules: `AXES.minUnits`, `HQ_OPS` [moving], front tiers (12 / 24 / 40), `units_per_front`,
   `DEFENCE` reserves, `SECTORS.minScreenSquads`, fire group size, `CROSSING.squad.stormApproachCap`. A side has about a quarter fewer units, so
   scale these by 0.75 where they count rifle squads; leave those that count time.
@@ -838,7 +839,7 @@ If no answer comes, the default is built.
 | # | Question | Default |
 |---|---|---|
 | 1 | Are rocket launchers part of the rifle squad (one man in every third squad), or a unit of their own that can be selected and massed? | Part of the squad |
-| 2 | Where are rockets replaced: only at own towns, or by trucks at the front too? | Only at towns and the capital; 2 rounds a carrier |
+| 2 | Where are rockets replaced: only at own towns, or by trucks at the front too? | First: only at towns and the capital. Since the 6.2 play-test: by trucks too (`rounds.ts`); 2 rounds a carrier |
 | 3 | Is the tow truck part of the gun (drawn, but one unit), or a truck that can be shot and lost separately? | Part of the gun |
 | 4 | Do howitzers get tow trucks as well? The HQ group cannot move to the main effort without them. | Yes |
 | 5 | May the HQ hold an attack back for a preparation of up to 60 s? | Yes, for main efforts only; the player's own arrow is not delayed |

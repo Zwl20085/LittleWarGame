@@ -3,7 +3,6 @@ import type { CityDef, MapDef, ObjectiveDef } from '../../../src/sim/mapdef';
 import { MAPS } from '../../../src/sim/maps';
 import { seedStocks } from '../../../src/sim/settlements';
 import { createMatch, type Match } from '../../../src/sim/sim';
-import type { MatchConfig } from '../../../src/sim/types';
 import type { V2 } from '../../../src/sim/vec';
 import type { Field } from '../../../tests/fixtures/firefight';
 
@@ -73,19 +72,19 @@ export function labMap(s: LabMapSpec): MapDef {
     id: s.id, name: NAME, width: s.width, depth: s.depth, seed: 11, baseHeight: 10, noiseAmp: s.noiseAmp ?? 0, hills: s.hills ?? [], ridges: [], roads: s.roads, forests: [], mud: [], rivers: s.rivers,
     towns: s.places.filter((p) => (p.buildings ?? 0) > 0).map((p) => ({ x: p.pos.x, z: p.pos.z, r: p.radius ?? 60, buildings: p.buildings!, kind: p.kind })),
     cities: [city(a, a.x < b.x ? 0 : 180), city(b, a.x < b.x ? 180 : 0)],
-    objectives: s.places.map((p) => ({ id: p.id, type: 'manpower' as const, pos: p.pos, name: NAME, kind: p.kind, radius: p.radius ?? 60 })),
+    objectives: s.places.map((p) => ({ id: p.id, type: 'settlement' as const, pos: p.pos, name: NAME, kind: p.kind, radius: p.radius ?? 60 })),
   };
 }
 
 /**
  * A whole match (for sim.step: HQ, fronts, supply) on a lab map, emptied of its armies and works. Every settlement
  * has the owner the map gives it, the stocks are set for those owners, `armyScale` as in a game (the rules scale
- * with it). Both sides have the given doctrines (the same one unless a scenario says otherwise) and the balanced
- * production personality, so that two equal armies are led alike. The fronts the match set-up made are kept.
+ * with it). Both sides have the given configurations of the tactical template (the same one unless a scenario says otherwise), so
+ * that two equal armies are led alike. The fronts the match set-up made are kept.
  */
-export function emptyMatch(data: GameData, def: MapDef, places: readonly LabPlace[], armyScale: number, startS: number, seed: number, doctrines: readonly [string, string] = ['builder', 'builder']): Match {
+export function emptyMatch(data: GameData, def: MapDef, places: readonly LabPlace[], armyScale: number, startS: number, seed: number, templates: readonly [number, number] = [1, 1]): Match {
   (MAPS as unknown as Record<string, () => MapDef>)[def.id] = () => def;
-  const match = createMatch(data, { mapId: def.id as 'four_cities', factions: 2, infoMode: 'open', seed: 1, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale, doctrines: doctrines as unknown as MatchConfig['doctrines'], personalities: ['balanced', 'balanced'] });
+  const match = createMatch(data, { mapId: def.id as 'four_cities', factions: 2, infoMode: 'open', seed: 1, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale, templates });
   const world = match.world;
   for (const u of world.units.values()) u.hp = 0;
   world.removeDead();

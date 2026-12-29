@@ -1,14 +1,18 @@
 import type { MapDef, TownDef } from './mapdef';
+import { offStrip, overStrip, STRIP, type Strip } from './airstrip';
 import { nearWall } from './buildings';
 import { CAPITAL_CITY_R } from './capitalRoads';
+import { SEA } from './naval/coast';
 import { reliefAt } from './relief';
 import { CAPITAL_TOWN, clearOfRoads, roadsRound, layoutCapital, layoutRingFarms, ringedCity } from './capitalTown';
 import { placeRural } from './countryside';
 import { rectsClear } from './countrysideField';
 import { ValueNoise } from './noise';
 import { arcOf, fordIntervals, RIVER, widthAtS } from './riverProfile';
+import { TOWN_STREET_M, townBlockM } from './roadShape';
 import { Rng } from './rng';
 import { clamp, type V2 } from './vec';
+import { stampWonder } from './wonder';
 
 export const enum Ground {
   Open = 0,
@@ -22,8 +26,6 @@ export const enum Ground {
   Ford = 6,
 }
 
-/** 6.1 from house front to house front across a street of a town or city: a column passes and a tank turns in it (12 m before). */
-const TOWN_STREET_M = 36;
 /** Left open at each corner of a block (m). */
 const TOWN_CORNER_M = 7;
 /** Between a terrace and what is not of it (m). */
@@ -108,6 +110,7 @@ export class Terrain {
     this.buildHeights();
     this.paintGround();
     this.carveRivers();
+    this.floodSea();
     this.scatterProps();
     this.rasterizeBuildings();
   }
@@ -140,6 +143,7 @@ export class Terrain {
         }
       }
     }
+    for (const f of this.def.features ?? []) stampWonder(f, H, this.bnx, this.bnz, c);
     this.sealCourtyards();
   }
 
@@ -365,10 +369,24 @@ export class Terrain {
     }
     // Flatten around cities and along roads so traffic flows (GAME_DESIGN §5.1.1).
     for (const town of this.def.towns) this.flattenDisc(town.x, town.z, town.r, 0.85);
+    for (const c of this.def.cities) if (c.strip) this.level(c.strip);
     for (const road of this.def.roads) {
       for (let s = 0; s < road.length - 1; s++) this.smoothSegment(road[s], road[s + 1], 10);
     }
     for (let k = 0; k < this.heights.length; k++) this.maxHeight = Math.max(this.maxHeight, this.heights[k]);
+  }
+
+  /** The ground of an airfield: one level, with a bank round it. */
+  private level(s: Strip): void {
+    let sum = 0;
+    let n = 0;
+    overStrip(s, STRIP.capitalW, 0, 12, (p) => { sum += this.sampleRaw(p.x, p.z); n++; return true; });
+    const at = sum / n;
+    this.forCells(s.x, s.z, STRIP.halfL + STRIP.capitalW + 50, (idx) => {
+      const i = idx % this.nx;
+      const w = clamp(1.15 - offStrip(s, STRIP.capitalW, { x: i * this.cell, z: ((idx - i) / this.nx) * this.cell }) / 45, 0, 1);
+      this.heights[idx] += (at - this.heights[idx]) * w * w * (3 - 2 * w);
+    });
   }
 
   private flattenDisc(cx: number, cz: number, r: number, strength: number): void {
@@ -561,6 +579,71 @@ export class Terrain {
     }
   }
 
+  /** The sea (naval/coast.ts): its bed, its surface and the beach; over the river mouths, which run out into it. */
+  private floodSea(): void {
+    const sea = this.def.sea;
+    if (!sea) return;
+    const ownVisual = this.visualHeights !== this.heights;
+    for (let k = 0; k < this.heights.length; k++) {
+      const m = sea.shore[k];
+      if (m > SEA.beachWidthM) continue;
+      if (m >= 0) {
+        // The beach slopes to the water line; the water runs on under it so that the ground clips a smooth shore.
+        if (this.ground[k] === Ground.Water || this.ground[k] === Ground.Ford) continue;
+        const t = m / SEA.beachWidthM;
+        this.heights[k] = Math.min(this.heights[k], sea.level + 0.25 + (SEA.beachM - 0.25) * t * t);
+        if (m < 12) this.waterSurface[k] = sea.level;
+      } else {
+        const d = -m;
+        // (shelving over the shoal, then falling off to the deep; `shore` is told up to 127 m only)
+        this.heights[k] = sea.level - Math.max(0.4, d <= SEA.shoalM ? (SEA.shoalDepthM * d) / SEA.shoalM : SEA.deepM);
+        this.ground[k] = Ground.Water;
+        this.waterSurface[k] = sea.level;
+      }
+      if (ownVisual) this.visualHeights[k] = this.heights[k];
+    }
+  }
+
+  /** Is `(x, z)` at sea (not a river)? */
+  isSea(x: number, z: number): boolean {
+    return this.shoreM(x, z) < 0;
+  }
+
+  /** Distance to the sea's shore (m, at most 127): positive on land, negative at sea; 127 on a map without a sea. */
+  shoreM(x: number, z: number): number {
+    const sea = this.def.sea;
+    if (!sea) return 127;
+    const i = clamp(Math.round(x / this.cell), 0, this.nx - 1);
+    const j = clamp(Math.round(z / this.cell), 0, this.nz - 1);
+    return sea.shore[j * this.nx + i];
+  }
+
+  /** THE answer to "is this on the land of this map": `m` or more from the map's edge and from the sea (m; at most 120 from the sea). */
+  onLand(p: V2, m = 0): boolean {
+    return p.x >= m && p.z >= m && p.x <= this.width - m && p.z <= this.depth - m && this.shoreM(p.x, p.z) >= Math.min(m, 120);
+  }
+
+  /** `p`, or the ground nearest the way from it to the middle of the land that is `onLand` by `m`. */
+  landward(p: V2, m = 0): V2 {
+    const l = this.def.sea?.land ?? { x0: 0, z0: 0, x1: this.width, z1: this.depth };
+    const q = { x: clamp(p.x, l.x0 + m, l.x1 - m), z: clamp(p.z, l.z0 + m, l.z1 - m) };
+    const c = { x: this.width / 2, z: this.depth / 2 };
+    const L = Math.hypot(c.x - q.x, c.z - q.z);
+    for (let d = 0; d < L && !this.onLand(q, m); d += 16) {
+      q.x += ((c.x - q.x) / Math.max(16, L - d)) * 16;
+      q.z += ((c.z - q.z) / Math.max(16, L - d)) * 16;
+    }
+    return q;
+  }
+
+  /** How far the land goes from `p` along the unit vector (ux, uz), looked at up to `mostM` (m). */
+  landRoomM(p: V2, ux: number, uz: number, mostM: number): number {
+    const to = (q: number, u: number, max: number): number => (Math.abs(u) > 1e-9 ? ((u > 0 ? max : 0) - q) / u : Infinity);
+    const edge = Math.max(0, Math.min(mostM, to(p.x, ux, this.width), to(p.z, uz, this.depth)));
+    if (this.def.sea) for (let d = 0; d < edge; d += 16) if (this.isSea(p.x + ux * d, p.z + uz * d)) return Math.max(0, d - 16);
+    return edge;
+  }
+
   private scatterProps(): void {
     const rng = new Rng(this.def.seed ^ 0x5eed);
     for (const t of this.def.towns) this.layoutSettlement(t, rng);
@@ -643,10 +726,11 @@ export class Terrain {
       return;
     }
     // Street grid, rotated to the town's local orientation.
-    const ang = rng.range(0, Math.PI / 2);
+    const lot = rng.range(0, Math.PI / 2);
+    const ang = t.streetAng ?? lot;
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
-    const block = kind === 'town' ? 46 : 52;
+    const block = townBlockM(kind);
     const street = TOWN_STREET_M;
     this.streetGrids.push({ x: t.x, z: t.z, ang, block, street });
     const toWorld = (u: number, v: number): { x: number; z: number } => ({ x: t.x + u * ca - v * sa, z: t.z + u * sa + v * ca });
@@ -783,6 +867,12 @@ export class Terrain {
     const c = h[(j + 1) * n + i];
     const d = h[(j + 1) * n + i + 1];
     return a * (1 - tx) * (1 - tz) + b * tx * (1 - tz) + c * (1 - tx) * tz + d * tx * tz;
+  }
+
+  /** What a shell coming down at `(x, z)` meets: the ground, or the sea. */
+  surfaceAt(x: number, z: number): number {
+    const h = this.heightAt(x, z);
+    return this.def.sea && h < this.def.sea.level && this.isSea(x, z) ? this.def.sea.level : h;
   }
 
   groundAt(x: number, z: number): Ground {

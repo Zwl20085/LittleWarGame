@@ -18,7 +18,7 @@ import type { Unit } from '../src/sim/types';
 import { kitFire } from '../src/sim/upgradekit';
 import { refit, UPG } from '../src/sim/upgradestats';
 import { headingTo } from '../src/sim/vec';
-import { at, clear, openField, squad, tick, work } from './fixtures/firefight';
+import { at, clear, openField, squad, tick, grove } from './fixtures/firefight';
 
 /** 6.0 stage E steps 1 and 4 (docs/STAGE_E_SPEC.md 1-3): round counters, grenades, rocket launchers. */
 const data = loadGameData();
@@ -52,14 +52,15 @@ describe('round counters', () => {
     expect(spendRound(c, 'rockets')).toBe(false);
     expect(c.ammo).toBe(1);
   });
-  it('a truck hands out grenades only, a town both; each pays its supply, and two trucks do not make it faster', () => {
+  it('a truck hands out grenades and rockets, as a town does; each pays its supply, and two trucks do not make it faster', () => {
     const u = carrier(0);
     fillRounds(u, false);
-    expect(roundsNeed(u, 'truck', 'rockets')).toBe(0);
+    expect(roundsNeed(u, 'truck', 'rockets')).toBe(2);
     let sp = 0;
     for (let s = 0; s < 20; s++) { sp += giveRounds(w, u, 'truck', 10); expect(giveRounds(w, u, 'truck', 10)).toBe(0); pass(1); }
-    expect([u.nades, u.rockets]).toEqual([6, 0]);
-    expect(sp).toBeCloseTo(6 * ROUNDS.grenades.sp, 9);
+    expect([u.nades, u.rockets]).toEqual([6, 2]);
+    expect(sp).toBeCloseTo(6 * ROUNDS.grenades.sp + 2 * ROUNDS.rockets.sp, 9);
+    u.rockets = 0;
     sp = 0;
     let n = 0;
     while (u.rockets < 2 && n < 60) { sp += giveRounds(w, u, 'town', 10); pass(1); n++; }
@@ -287,8 +288,8 @@ describe('rocket launchers', () => {
     expect(dangersTo(w, t).length).toBe(0);
     u.launcher = true;
   });
-  it('a squad with a rocket stays and lies in ambush in its trench', () => {
-    work(f, 0, 'trench', at(f, 0), 0, 14);
+  it('a squad with a rocket stays and lies in ambush in its wood', () => {
+    grove(f, at(f, 0));
     const u = carrier(0);
     u.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: at(f, 0), b: at(f, 0), depthM: 10 }, facing: 0, revision: 1 };
     const tank = facing('heavy_tank', 100, 0);
@@ -367,7 +368,7 @@ describe('rocket launchers', () => {
     }
   });
   it('lying in ambush for a tank it does not throw at men 25 m off, only at those upon it', () => {
-    work(f, 0, 'trench', at(f, 0), 0, 14);
+    grove(f, at(f, 0));
     const u = carrier(0);
     u.nades = 6;
     const tank = facing('heavy_tank', 100, 0);

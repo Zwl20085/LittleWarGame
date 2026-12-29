@@ -58,7 +58,7 @@ export function countGoal(world: World, u: Unit, old: GoalRecord | undefined, ro
 export function goalCounters(world: World): Readonly<Record<string, Readonly<GoalCount>>> {
   const out: Record<string, GoalCount> = {};
   for (const [r, c] of counts.get(world) ?? []) out[r] = { ...c };
-  for (const u of world.units.values()) if (u.goal && u.hp > 0) add((out[u.goal.role] ??= empty()), u.goal, u);
+  for (const u of world.aliveUnits) if (u.goal && u.hp > 0) add((out[u.goal.role] ??= empty()), u.goal, u);
   return out;
 }
 

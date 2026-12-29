@@ -26,7 +26,7 @@ export function facingArcs(unitOf: (id: number) => Unit | null | undefined, sele
   let n = 0;
   for (const id of selected) {
     const u = unitOf(id);
-    if (!u || !plated(u.def)) continue;
+    if (!u || u.ship || !plated(u.def)) continue;
     if (++n > ARC_INK.maxVehicles) return;
     const base = { dashed: false, alpha: ARC_INK.alpha, anchored: false, halfPx: ARC_INK.halfPx } as const;
     routes.push({ ...base, pts: arcLine(u.pos, u.heading, ARMOUR_FACING.frontArcDeg * DEG, ARC_INK.frontR), color: ARC_INK.front });

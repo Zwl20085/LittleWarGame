@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch, step } from '../src/sim/sim';
 import { CommandBus } from '../src/sim/commands';
-import { cancelResearch, grantUpgrade, incomeSteady, nextWanted, researchBlock, startResearch, upgradeCost, upgradePriority, upgradeSecond, UPGRADE_IDS } from '../src/sim/upgrades';
+import { cancelResearch, grantUpgrade, incomeSteady, nextWanted, researchBlock, startResearch, upgradeCost, upgradeSecond, UPGRADE_IDS } from '../src/sim/upgrades';
 import { classMask, isMotorized, refit, refitAtTown, staffThresholdMul, truckCapacityMul, UPG, workMul } from '../src/sim/upgradestats';
 import { kitFire } from '../src/sim/upgradekit';
 import { drawSecond } from '../src/sim/settlements';
@@ -110,7 +110,7 @@ describe('3.0 unit upgrades', () => {
     const fresh = w.spawnUnit(0, 'light_tank', w.cityOf(0).exit);
     expect(fresh.upg).toBe(UPG.armour_1);
     refitAtTown(w, old);
-    expect(old.upg).toBe(UPG.armour_1 & classMask('light_tank'));
+    expect(old.upg).toBe(UPG.armour_1 & classMask(data.units.get('light_tank')!));
   });
 
   it('motorization: new rifle squads are motorized, old ones at a town rearm (drawSecond)', () => {
@@ -156,14 +156,12 @@ describe('3.0 unit upgrades', () => {
     expect(w.projectiles.length).toBe(n);
   });
 
-  it('AI buyer saves a share of income and follows its priority table', () => {
+  it('AI buyer saves a share of income and follows the order of its template', () => {
     const m = makeMatch(21, true);
     const w = m.world;
     const f = w.factions[1];
-    expect(upgradePriority(undefined, 'armor')[0]).toBe('gun_1');
-    expect(upgradePriority('no_such_doctrine')).toEqual(upgradePriority());
-    expect(nextWanted(f, data.rules.upgrades!)).toBe(upgradePriority(undefined, f.personality)[0]);
-    expect(incomeSteady({ owned: 0, research: null, aiAt: 0, incomeSamples: [100, 80], want: null, fundP: 0, fundM: 0 }, 0.15)).toBe(false);
+    expect(nextWanted(f, data.rules.upgrades!)).toBe(f.template.upgrades[0]);
+    expect(incomeSteady({ owned: 0, research: null, aiAt: 0, incomeSamples: [100, 80], want: null, fund: { p: 0, m: 0 } }, 0.15)).toBe(false);
     // Rich and safe after the start delay: it ends up researching.
     for (let i = 0; i < (data.rules.upgrades!.ai.start_s + 5) * w.tickHz; i++) step(m);
     f.incomeP = 2000;

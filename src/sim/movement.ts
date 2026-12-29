@@ -1,20 +1,19 @@
-import { worksNear } from './worksNear';
+import { pontoonSpeedMul } from './pontoonDeck';
 import { supplyMoveMul, supplyMoveMulAs, noFuelStop } from './supplyState';
 import { COMBAT } from './config';
 import type { NavGrid } from './nav';
+import { railGunTick } from './railGuns';
 import { groundMul, moveClassOf, transportRules } from './transport';
 import { aboard, railLeg } from './rail';
-import { roadUnderFire } from './rideSafe';
+import { foeTooNear, roadUnderFire } from './rideSafe';
 import type { Unit } from './types';
 import { pivotRate } from './armourFacing';
 import { clamp, DEG, dist, headingTo, turnToward, type V2, angleDiff } from './vec';
 import type { World } from './world';
-import { updateWorksCover } from './works';
-import { isStructure, updateStructureGarrison } from './structures';
+import { updateStructureGarrison } from './structures';
 import { queuedRoute, queueRoute } from './routeQueue';
 import { pocketExit } from './pocket';
 import { zocMul } from './zoc';
-import { mineSpeedMul } from './minefields';
 import { isMotorized } from './upgradestats';
 import { longRouteNav } from './march';
 import { columnMul, crossingState, onRoute } from './column';
@@ -22,7 +21,6 @@ import { fileRoute } from './files';
 import { deckDest, deckRoute, deckWalk, keepFooting, laneTick } from './deckLane';
 import { COLUMN, SEPARATION, formationOf } from './formationTable';
 import { Ground } from './terrain';
-import { offTrench } from './navWorks';
 import { contractFor } from './goalContract';
 import { failGoal, goalBlocked, goalRests, goalTick, pauseGoal, settleShort } from './goalState';
 import { GOAL, MOVE_CONTRACT_AB, type WaitCause } from './goalTable';
@@ -49,7 +47,7 @@ const laneVias = new WeakSet<Unit>();
  * `opts.withinM`: how far from `dest` still serves the order (e.g. a capture radius; standPoint.ts).
  */
 export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: StandOpts): void {
-  if (u.fixed || noted(u, dest)) return; // (groups/ask.ts: a proposer only says where it would go)
+  if (u.fixed || u.railGun || noted(u, dest)) return; // (groups/ask.ts: a proposer only says where it would go)
   if (u.ridingTankId != null) {
     u.dest = { x: dest.x, z: dest.z };
     return;
@@ -169,14 +167,13 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: St
 
 /** 5.2 the stand point of moveTo's order `dest` (goalContract.ts); a re-plan of the route in hand (`dest` = u.dest) is no new order. */
 function orderPoint(world: World, u: Unit, dest: V2, force: boolean, opts: StandOpts | undefined, byRail: boolean): V2 {
-  if (force && u.goal && u.dest && u.dest.x === dest.x && u.dest.z === dest.z) return standPoint(world, u, dest).point;
+  if (force && u.goal && u.dest && u.dest.x === dest.x && u.dest.z === dest.z) return standPoint(world, u, dest, { onDeck: true }).point;
   return contractFor(world, u, dest, opts, byRail).point;
 }
 
-/** The 5.1 snaps after reachableDest (MOVE_CONTRACT_AB.stand off): out of houses, a vehicle off trench bands, a goal over a river onto the deck. */
+/** The 5.1 snaps after reachableDest (MOVE_CONTRACT_AB.stand off): out of houses, a goal over a river onto the deck. */
 function snaps51(world: World, u: Unit, dest: V2): V2 {
-  const free = world.terrain.freeNear(dest, 40);
-  return deckDest(world, u, u.def.kind === 'vehicle' ? offTrench(world, world.navFor(u), free) : free);
+  return deckDest(world, u, world.terrain.freeNear(dest, 40));
 }
 
 /** What keeps `u` from getting on right now (goalState.ts: how long that may last). */
@@ -284,7 +281,7 @@ export const motorSpeed = (world: World): number => MOTOR.speed * moveScale(worl
 
 /** May squad `u` not ride here? Riding: what it covers while it gets down must be out of fire; to get on: a trip worth it. */
 export const rideUnsafe = (world: World, u: Unit): boolean =>
-  roadUnderFire(world, u, u.mounted ? motorSpeed(world) * MOTOR.mountSeconds : MOTOR.minTripM, MOTOR.mountSeconds);
+  (!u.mounted && foeTooNear(world, u)) || roadUnderFire(world, u, u.mounted ? motorSpeed(world) * MOTOR.mountSeconds : MOTOR.minTripM, MOTOR.mountSeconds);
 
 /** The truck's stop is the nearest cell to the goal, not the nearest point: this much over TOW.pushMaxM is still the last stretch (m). */
 const PUSH_SLACK_M = 24;
@@ -327,7 +324,7 @@ export function speedOf(world: World, u: Unit, heading: number): number {
     // 3.0: riding its trucks = wheeled off road (transport.ts); 2.2 vehicle table when transport is off.
     // Slowed as a unit on foot is: pinned or suppressed (the strongest only; routing is not held back), cut off from supply (supplyState.ts).
     const status = u.routing ? 1 : u.moraleState === 'pinned' ? 0.25 : u.moraleState === 'suppressed' ? 0.7 : 1;
-    return motorSpeed(world) * rideSpeedShare(u) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * status * mineSpeedMul(world, u) * zocMul(world, u) * supplyMoveMulAs(world, u, tows(u));
+    return motorSpeed(world) * rideSpeedShare(u) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * status * pontoonSpeedMul(world, u) * zocMul(world, u) * supplyMoveMulAs(world, u, tows(u));
   }
   const veh = u.def.kind === 'vehicle';
   // Ground type and grade change slowly along a path: sample them every few ticks (perf).
@@ -347,9 +344,7 @@ export function speedOf(world: World, u: Unit, heading: number): number {
   s *= status;
   if (veh && u.hp < u.def.maxHp * 0.25) s *= COMBAT.lowHpVehicleSpeedMul;
   if (veh && u.primary !== null && u.ammo <= 0) s *= world.data.rules.supply.empty_vehicle_speed_multiplier;
-  // 3.0: minefields slow hostile vehicles; 5.2: a level-4 belt's wire slows foot too (minefields.ts, beltWorks.ts: rules belts).
-  s *= mineSpeedMul(world, u);
-  return s * zocMul(world, u) * supplyMoveMul(world, u); // 6.0 stage D: cut off = slower; a vehicle out of fuel stands (supplyState.ts)
+  return s * pontoonSpeedMul(world, u) * zocMul(world, u) * supplyMoveMul(world, u); // 6.0 stage D: cut off = slower; a vehicle out of fuel stands (supplyState.ts)
 }
 
 /**
@@ -364,6 +359,7 @@ export function updateMovement(world: World, u: Unit): void {
   // In place: avoids one allocation per unit per tick (prev is only copied out by snapshots).
   u.prev.x = u.pos.x;
   u.prev.z = u.pos.z;
+  if (u.railGun) { railGunTick(world, u); return; } // (on rails, by its own executor)
   // Its road speed, not its last speed: a unit starts, or leaves a waypoint, at full speed within a tick.
   const top = (u.mounted ? motorSpeed(world) * rideSpeedShare(u) : u.def.speed) * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1);
   const n = Math.max(1, Math.ceil((top * world.dt) / MAX_STEP_M));
@@ -492,7 +488,11 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
     }
     if (requeue(world, u)) return;
   } else queuedSince.delete(u);
-  const s = speedOf(world, u, u.heading) * (veh ? clamp(1 - misalign / (70 * DEG), 0, 1) : footTurn) * col;
+  let s = speedOf(world, u, u.heading) * (veh ? clamp(1 - misalign / (70 * DEG), 0, 1) : footTurn) * col;
+  // Nobody drives a circle round his waypoint: a squad on its trucks (20 m/s, a circle of 1.1 m) went round a corner it had to come within 0.6 m
+  // of until the watchdog took its order (6.2 play-test). Whoever would pass it by at this speed slows down until he can turn onto it.
+  const side = misalign < Math.PI / 2 ? Math.sin(misalign) : 1;
+  if (side > 0.05) s = Math.min(s, (turnRate / dt) * d / (2 * side));
   const step = Math.min(s * dt, d);
   const nx = u.pos.x + Math.cos(u.heading) * step;
   const nz = u.pos.z + Math.sin(u.heading) * step;
@@ -636,8 +636,6 @@ const UNSTICK_AGAIN_S = 150;
 const SLIDE_ANGLES = [0, 0.52, 1.05, 1.57];
 /** Ticks between terrain speed samples per unit (0.25 s). */
 const TERRAIN_SAMPLE_TICKS = 5;
-/** Ticks between garrison (field-work occupancy) checks per unit. */
-const GARRISON_CHECK_TICKS = 5;
 /** Ticks between terrain-cover samples for a moving unit. */
 const COVER_CHECK_TICKS = 4;
 /** Stuck watchdog: seconds without 1 m of progress before a forced re-plan / dropping the order. */
@@ -737,18 +735,13 @@ function aheadInColumn(u: Unit, o: Unit, ox: number, oz: number, fx: number, fz:
 const COLUMN_CONE_TAN = Math.tan(COLUMN.coneRad);
 
 export function updateHeight(world: World, u: Unit): void {
+  if (u.railGun) return; // (railGuns.ts: over a river it is on the deck)
   // Height and terrain cover only change when the unit moved this tick (prev is the tick-start
   // position; separation nudges happen after it is taken, so this comparison is exact).
   const moved = u.pos.x !== u.prev.x || u.pos.z !== u.prev.z || u.terrainMulAt < 0;
   if (moved) u.y = world.terrain.heightAt(u.pos.x, u.pos.z);
-  if (world.forts.length > 0) {
-    const dense = world.aliveUnits.length > 1000;
-    if (!dense || moved || (world.tick + u.id) % 4 === 0) updateWorksCover(world, u);
-    // Pillboxes / bunkers: enter / leave (structures.ts, staggered every 10th tick per unit).
-    updateStructureGarrison(world, u);
-    // Scanning every work for every squad each tick is O(units × works): stagger it.
-    if ((world.tick + u.id) % (dense ? 8 : GARRISON_CHECK_TICKS) === 0) updateGarrison(world, u);
-  }
+  // Pillboxes: enter / leave (structures.ts, staggered every 10th tick per unit).
+  if (world.forts.length > 0) updateStructureGarrison(world, u);
   // Terrain/building cover samples nine raster cells: refresh it a few times a second when moving
   // (a squad crosses a 2 m cell in ~0.7 s), or once a second when stopped.
   if (u.def.kind !== 'vehicle' && u.fortId === null && !u.fixed && (u.terrainMulAt < 0 || ((moved ? (world.tick + u.id) % (world.aliveUnits.length > 1000 ? 8 : COVER_CHECK_TICKS) === 0 : (world.tick + u.id) % 20 === 0)))) {
@@ -756,26 +749,3 @@ export function updateHeight(world: World, u: Unit): void {
   }
 }
 
-/** Infantry/crew standing in a finished friendly work occupy it (one squad); leaving frees it. */
-function updateGarrison(world: World, u: Unit): void {
-  if (u.def.kind === 'vehicle' || u.fixed) return;
-  if (u.fortId !== null) {
-    const f = world.fortById(u.fortId);
-    if (f && isStructure(f.kind)) return; // pillbox / bunker occupancy: structures.ts
-    if (!f || f.hp <= 0 || dist(f.pos, u.pos) > 7) {
-      if (f && f.occupant === u.id) f.occupant = null;
-      u.fortId = null;
-    }
-    return;
-  }
-  if (u.moving) return;
-  for (const f of worksNear(world, u.pos.x, u.pos.z)) {
-    if (f.hp <= 0 || f.progress < 1 || f.occupant !== null || isStructure(f.kind) || world.isHostile(u.owner, f.owner)) continue;
-    if (Math.abs(f.pos.x - u.pos.x) > 5 || Math.abs(f.pos.z - u.pos.z) > 5) continue;
-    if (dist(f.pos, u.pos) <= 5) {
-      f.occupant = u.id;
-      u.fortId = f.id;
-      return;
-    }
-  }
-}

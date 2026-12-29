@@ -1,7 +1,10 @@
+import type { Wonder } from './wonder';
+import type { Strip } from './airstrip';
 import type { CapitalRing } from './capitalRoads';
+import type { SeaDef } from './naval/coast';
 import type { V2 } from './vec';
 
-export type ObjectiveType = 'manpower' | 'industry' | 'observation';
+export type ObjectiveType = 'settlement' | 'observation';
 
 export interface HillDef {
   readonly x: number;
@@ -31,6 +34,8 @@ export interface CityDef {
   readonly forwardDeg: number;
   /** 6.0 the capital's ring roads and gates (capitalRoads.ts; the roads themselves are in MapDef.roads). Absent: a map without them (labs, tests). */
   readonly ring?: CapitalRing;
+  /** The ground of the capital's airfield (airstrip.ts), level and kept free. Absent on a map made by hand. */
+  readonly strip?: Strip;
 }
 
 export interface ObjectiveDef {
@@ -46,7 +51,7 @@ export interface ObjectiveDef {
 }
 
 /** Named geographic features, for map labels, terrain readouts and AI terrain analysis. */
-export type FeatureKind = 'mountain' | 'hill' | 'river' | 'lake' | 'forest' | 'town' | 'city' | 'pass' | 'bridge' | 'ford';
+export type FeatureKind = 'mountain' | 'hill' | 'river' | 'lake' | 'forest' | 'town' | 'city' | 'pass' | 'bridge' | 'ford' | 'wonder';
 
 export interface MapFeature {
   readonly kind: FeatureKind;
@@ -54,6 +59,8 @@ export interface MapFeature {
   readonly pos: V2;
   /** Approximate extent radius (m) for label placement / hover hit-testing. */
   readonly radius: number;
+  /** Of a wonder (wonder.ts): what it is and the way it is turned (rad). */
+  readonly wonder?: Wonder;
 }
 
 export type SettlementKind = 'village' | 'town' | 'city' | 'capital';
@@ -65,6 +72,8 @@ export interface TownDef {
   readonly buildings: number;
   /** Layout style: villages are organic clusters, towns/cities get street grids and landmarks. */
   readonly kind?: SettlementKind;
+  /** The way its street grid is turned (rad): the one its roads meet (roadShape.ts); absent: drawn by lot. */
+  readonly streetAng?: number;
 }
 
 /** 6.0 one stretch of a river's width profile (riverProfile.ts), by arc length along `RiverDef.points`. */
@@ -131,4 +140,6 @@ export interface MapDef {
   /** 3.0 railways (railgen.ts; generated maps only): a data layer beside the roads, not a ground type. */
   readonly rails?: RailLineDef[];
   readonly stations?: RailStationDef[];
+  /** The sea round the land (generated maps; the fixed test maps have none). */
+  readonly sea?: SeaDef;
 }

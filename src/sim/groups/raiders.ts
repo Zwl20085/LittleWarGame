@@ -9,7 +9,7 @@ import { canRaid, fittest, RAID } from './raidInput';
 /**
  * 6.0 THE RAIDING GROUPS (docs/ARCHITECTURE_6.md 6.12): every side that can afford it keeps a group of light tanks whose only duty is to
  * raid (raidInput.ts chooses what), and more while the plan has fast groups over and he has roads for them (raidInput.howMany), or as many as the
- * player sets (Faction.raidGroups). It is no part of the army the force plan deals: not in its holds, attacks, counter-attacks or reserve.
+ * player sets (Faction.groupsSaid). It is no part of the army the force plan deals: not in its holds, attacks, counter-attacks or reserve.
  * It is called home for one reason only, a fact: the capital is besieged (Faction.besieged). It goes back to the army when there are more
  * than the side is to have, when it cannot be made fit, or when it has nothing to raid and the army wants for men.
  *
@@ -34,9 +34,9 @@ function hasLine(world: World, f: Faction): boolean {
 /** How many whole groups of light tanks the production keeps for them beside the army (groupProduction.targetArmy): one, or as many as the player asks for. More of the commander's own come out of the army's. */
 export function raidersBuilt(world: World, f: Faction): number {
   const has = raidersOf(world, f.id).length;
-  if (f.raidGroups === 0 || (has === 0 && !(hasLine(world, f) && groupsOf(world, f.id).filter((g) => g.kind === 'armour').length >= 2))) return 0;
-  if (has === 0 && f.raidGroups === undefined && !f.forcePlan?.raids?.use) return 0; // (no raid for one: raidInput.howMany)
-  return f.raidGroups === undefined ? 1 : Math.min(f.raidGroups, has + 1);
+  if (f.groupsSaid?.raid === 0 || (has === 0 && !(hasLine(world, f) && groupsOf(world, f.id).filter((g) => g.kind === 'armour').length >= 2))) return 0;
+  if (has === 0 && f.groupsSaid?.raid === undefined && !f.forcePlan?.raids?.use) return 0; // (no raid for one: raidInput.howMany)
+  return f.groupsSaid?.raid === undefined ? 1 : Math.min(f.groupsSaid?.raid, has + 1);
 }
 
 const away = (g: BattleGroup): boolean => g.task?.kind === 'raid' || !!g.task?.byPlayer;
@@ -56,7 +56,7 @@ export function manRaiders(world: World, f: Faction): void {
   if (!f.alive || f.besieged) return;
   const rs = raidersOf(world, f.id);
   const m = f.forcePlan?.raids;
-  const want = Math.min(RAID.groupsMax, f.raidGroups ?? m?.want ?? 1);
+  const want = Math.min(RAID.groupsMax, f.groupsSaid?.raid ?? m?.want ?? 1);
   const men = (g: BattleGroup): Unit[] => g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u);
   const dissolve = (g: BattleGroup): void => { regroup(world, f, men(g), 'armour'); };
   if (rs.length > want) {
@@ -66,13 +66,13 @@ export function manRaiders(world: World, f: Faction): void {
     return;
   }
   // (THE COMMANDER'S OWN WITH NOTHING TO RAID, while the army wants for men: back to it. There is one again when there is a raid for one)
-  if (f.raidGroups === undefined && f.forcePlan?.short) { const g = rs.find((x) => m?.by[x.id]?.idle && atHome(f, x)); if (g) { dissolve(g); return; } }
+  if (f.groupsSaid?.raid === undefined && f.forcePlan?.short) { const g = rs.find((x) => m?.by[x.id]?.idle && atHome(f, x)); if (g) { dissolve(g); return; } }
   const r = rs.find((g) => !away(g) && g.members.length < coreFull('raiders'));
   if (!r && (rs.length >= want || !hasLine(world, f))) return;
   const fast = groupsOf(world, f.id).filter((g) => g.kind === 'armour');
   const lights = (g: BattleGroup): Unit[] => fittest(men(g));
   // (the commander's own: the group there is a raid for, and which the plan has over when it is not the first)
-  const more = !r && f.raidGroups === undefined;
+  const more = !r && f.groupsSaid?.raid === undefined;
   const from = fast.filter((g) => (!more || g.id === m?.more) && !g.task?.byPlayer && g.state !== 'engaged' && g.state !== 'cut' && !busy(g, more && rs.length > 0)
     // (THE FIRST FAST GROUP STAYS THE ARMY'S)
     && fast.some((o) => o !== g && o.strength >= FORCE.refitTo))

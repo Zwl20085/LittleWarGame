@@ -15,7 +15,7 @@ interface SUnit {
   id: number;
   owner: number;
   hp: number;
-  def: { id: string; kind: 'infantry' | 'crew' | 'vehicle'; speed: number };
+  def: { id: string; arm: string; kind: 'infantry' | 'crew' | 'vehicle'; speed: number };
   pos: { x: number; z: number };
   moving: boolean;
   speedNow: number;
@@ -67,8 +67,11 @@ export class BattleScene {
   readonly projectiles: SShell[] = [];
   readonly forts: SFort[] = [];
   readonly transport = { trains: [] as never[] };
+  readonly planes: never[] = [];
+  readonly ships: never[] = [];
+  readonly bombs: never[] = [];
   readonly log: never[] = [];
-  readonly factions = [{ id: 0, alive: true, doctrine: null }, { id: 1, alive: true, doctrine: null }];
+  readonly factions = [{ id: 0, alive: true }, { id: 1, alive: true }];
   readonly result = null;
   readonly data = { rules: { simulation: { gravity_mps2: G } } };
   readonly terrain = {
@@ -93,7 +96,7 @@ export class BattleScene {
   }
 
   private unit(id: string, kind: SUnit['def']['kind'], owner: number, speed: number, path: SUnit['path']): SUnit {
-    const u: SUnit = { id: this.nextId++, owner, hp: 100, def: { id, kind, speed }, pos: { x: path.x0, z: path.z0 }, moving: false, speedNow: 0, rail: null, path };
+    const u: SUnit = { id: this.nextId++, owner, hp: 100, def: { id, arm: id.endsWith('_tank') ? 'tank' : id, kind, speed }, pos: { x: path.x0, z: path.z0 }, moving: false, speedNow: 0, rail: null, path };
     this.aliveUnits.push(u);
     return u;
   }

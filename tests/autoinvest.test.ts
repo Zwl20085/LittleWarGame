@@ -45,6 +45,6 @@ describe('2.2.1 player auto-investment', () => {
     f.p = 3000;
     f.m = 3000;
     thinkInvestment(w, f);
-    expect(w.econ.some((b) => b.owner === f.id)).toBe(false);
+    expect(w.econ.some((b) => b.owner === f.id && b.kind !== 'airfield')).toBe(false); // (the capital's airfield is there from the start)
   });
 });

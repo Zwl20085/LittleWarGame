@@ -1,9 +1,9 @@
+import { copyDumps, type Dump, dumpsOf } from './supplyDumps';
 import type { GameData } from '../data/types';
 import { shareBridgeSites } from './bridgeSites';
 import { bridgeCutVersion, ledger } from './bridgeLedger';
 import type { Plane } from './air';
 import { collapsedList, copyCollapsed, razedOf } from './buildings';
-import type { EconZone } from './econZones';
 import type { DefenceBoard } from './defenceTable';
 import { isSupplyTruck } from './formulas';
 import type { FrontInfo } from './frontai';
@@ -11,7 +11,6 @@ import { preparationOf } from './groups/groupFires';
 import { groupsOf } from './groups/battleGroups';
 import type { UnitTask } from './groups/contracts';
 import type { PlanMemory } from './groups/forcePlan';
-import { copyTrenchMask, trenchMask, trenchRev } from './navWorks';
 import { judgeForce, type Judgement } from './groups/forcePlanInput';
 import { stormsCapital } from './groups/storms';
 import { copyReports, infiltrationReports } from './infiltration';
@@ -25,11 +24,11 @@ import type { Bridge, Terrain } from './terrain';
 import { mirrorRide } from './transportsnap';
 import { aboard } from './rail';
 import type { RailLine, TransportState } from './transportstate';
+import type { MapDef } from './mapdef';
 import type { Behavior, EconBuilding, Faction, Fort, FortKind, LogEntry, MatchConfig, Objective, Unit } from './types';
 import { refit } from './upgradestats';
 import type { V2 } from './vec';
 import { TERRAIN_CHANGE_PAD_M, World } from './world';
-import { setOwnClock } from './worksHold';
 
 /**
  * 6.1 THE STAFF: the force plan is judged beside the war, on a copy of it.
@@ -37,11 +36,11 @@ import { setOwnClock } from './worksHold';
  * At its look (groups/command6.ts) a side writes down what the plan reads (`StaffAsk`, plain data) and hands it over; at its order, a fixed
  * number of ticks later, it takes the answer. In between the judgement (forcePlanInput.judgeForce, a quarter of all the work of a big war) is
  * nobody's business in the war itself. WHO does it is a matter of the machine and never of the war:
- *   in the game     a thread of its own (staff.worker.ts, started by sim.worker.ts);
- *   everywhere else the same thread, at once (labs, tests, headless wars, or where a second thread cannot be had).
+ *   in the game     a thread of its own (staff.worker.ts, started by sim.worker.ts), and in whole wars without a screen when cores are free (scripts/quickwar);
+ *   everywhere else the same thread, at once (labs, tests, or where a second thread cannot be had).
  * Both do the same with the same data: the judgement ALWAYS runs on a copy (`StaffCopy`), a World with navigation grids and caches of its own,
  * brought up to the look by the ask alone. So the same seed gives the same war with and without the thread, and if the answer is not
- * there at the order the war waits for it (`staffWait`) and never goes on without.
+ * there at the order the war waits for it (`staffMissing`) and never goes on without.
  *
  * What the plan reads and the ask does not carry is wrong on the copy: who adds a reading adds it here (tests/staff61.test.ts
  * holds the judgements of short wars on the copy against those on the war itself: it finds what matters there, not everything).
@@ -53,8 +52,8 @@ const U = { id: 0, owner: 1, def: 2, upg: 3, x: 4, z: 5, y: 6, heading: 7, hp: 8
 const U_STRIDE = 17;
 const FLAG = { fixed: 1, routing: 2, wavering: 4, moving: 8, mounted: 16, aboard: 32, garrison: 64, task: 128, move: 256 } as const;
 /** One work in the ask. */
-const W = { id: 0, owner: 1, kind: 2, x: 3, z: 4, facing: 5, hp: 6, maxHp: 7, progress: 8, occupant: 9, bay: 10, tier: 11, ax: 12, az: 13, bx: 14, bz: 15 } as const;
-const W_STRIDE = 16;
+const W = { id: 0, owner: 1, kind: 2, x: 3, z: 4, facing: 5, hp: 6, maxHp: 7, progress: 8, occupant: 9, ax: 10, az: 11, bx: 12, bz: 13 } as const;
+const W_STRIDE = 14;
 
 /** Cells of the terrain as they are now in a box (inclusive), for a copy that has a ground of its own. */
 interface GroundPatch { readonly i0: number; readonly j0: number; readonly nx: number; readonly nz: number; readonly ground: Uint8Array; readonly heights: Float32Array; readonly water: Float32Array }
@@ -70,9 +69,9 @@ export interface StaffAsk {
   readonly objectives: { readonly all?: Objective[]; readonly owner: Int8Array; readonly contested: Uint8Array; readonly progress: readonly (readonly [number, Record<number, number>])[] };
   readonly lines: { readonly all?: RailLine[]; readonly cut: Uint8Array; readonly heldBy: Int8Array } | null;
   readonly econ: EconBuilding[];
-  readonly econZones: EconZone[];
+  readonly dumps: readonly Dump[];
   readonly planes: Plane[];
-  readonly factions: readonly Partial<Faction>[];
+  readonly factions: readonly FactionRow[];
   /** The side's own: its register, orders and what it knows. */
   readonly own: Pick<Faction, 'groups' | 'directive' | 'stance' | 'salvo'>;
   readonly sectors: readonly (readonly [number, SectorBoard | undefined])[];
@@ -91,8 +90,6 @@ export interface StaffAsk {
   readonly ground: { readonly boxes: [V2, V2][]; readonly patches?: GroundPatch[]; readonly bridges?: { list: Bridge[]; rev: number } };
   readonly cuts?: { readonly cut: Uint8Array; readonly state: Uint8Array; readonly version: number };
   readonly collapsed?: number[];
-  /** Where finished trenches cost vehicles their way (navWorks.ts), when that has changed. */
-  readonly trenches?: Uint8Array;
 }
 
 export interface StaffAnswer extends Judgement {
@@ -112,14 +109,14 @@ export interface StaffDesk {
 // ------------------------------------------------------------------------------------------------ the war's side
 
 /** What the copy has been told already of the things that seldom change. */
-interface Told { changes: number; bridges: number; cuts: number; collapsed: number; trenches: number; objectives: number; lines: number; readonly front: (FrontInfo | undefined)[] }
-interface Office { desk: StaffDesk; told: Told; readonly open: Map<number, { readonly tick: number; answer?: StaffAnswer }>; wake: (() => void) | null }
+interface Told { changes: number; bridges: number; cuts: number; collapsed: number; objectives: number; lines: number; readonly front: (FrontInfo | undefined)[] }
+interface Office { desk: StaffDesk; told: Told; readonly open: Map<number, { readonly tick: number; answer?: StaffAnswer }> }
 const offices = new WeakMap<World, Office>();
-const nothingTold = (): Told => ({ changes: 0, bridges: 0, cuts: 0, collapsed: 0, trenches: 0, objectives: -1, lines: -1, front: [] });
+const nothingTold = (): Told => ({ changes: 0, bridges: 0, cuts: 0, collapsed: 0, objectives: -1, lines: -1, front: [] });
 
 /** Who judges for this war from now on (before its first look; without it: the same thread, on a copy of this world). */
 export function setStaff(world: World, desk: StaffDesk): void {
-  offices.set(world, { desk, told: nothingTold(), open: new Map(), wake: null });
+  offices.set(world, { desk, told: nothingTold(), open: new Map() });
 }
 
 function officeOf(world: World): Office {
@@ -138,7 +135,6 @@ export function askStaff(world: World, f: Faction, m: PlanMemory): void {
   o.open.set(f.id, job);
   o.desk.send(packAsk(world, f, m, o.told, o.desk.ownGround), (a) => {
     job.answer = a;
-    o.wake?.();
   });
 }
 
@@ -147,21 +143,23 @@ export function takeStaff(world: World, f: Faction): StaffAnswer | null {
   const o = offices.get(world);
   const job = o?.open.get(f.id);
   if (!o || !job) return null;
-  if (!job.answer) throw new Error('staff: the order came before the answer (staffWait was not asked)');
+  if (!job.answer) throw new Error('staff: the order came before the answer (staffMissing was not asked)');
   o.open.delete(f.id);
   return job.answer;
 }
 
-/**
- * Does the next tick need an answer that is not there yet? Then the promise of it: whoever steps a war whose staff is a thread of
- * its own waits for it before he steps on. `needs`: the sides that order at that tick (command6.commandWait).
- */
-export function staffWait(world: World, needs: (side: number) => boolean): Promise<void> | null {
+/** Is an answer missing that one of these sides needs? Then whoever steps a war whose staff is a thread of its own waits for it before he steps on (war.warWaits). `needs`: the sides that order at the next tick. */
+export function staffMissing(world: World, needs: (side: number) => boolean): boolean {
   const o = offices.get(world);
-  if (!o) return null;
-  const missing = (): boolean => { for (const [side, job] of o.open) if (!job.answer && world.factions[side]?.alive && needs(side)) return true; return false; };
-  if (!missing()) return null;
-  return new Promise((resolve) => { o.wake = () => { if (missing()) return; o.wake = null; resolve(); }; });
+  if (!o) return false;
+  for (const [side, job] of o.open) if (!job.answer && world.factions[side]?.alive && needs(side)) return true;
+  return false;
+}
+
+/** What has been asked and is neither answered nor waited for (`waits`): the judgement has failed. The side goes without. */
+export function dropAsks(world: World, waits: (side: number) => boolean): void {
+  const o = offices.get(world);
+  if (o) for (const [side, job] of o.open) if (!job.answer && !waits(side)) o.open.delete(side);
 }
 
 function packUnits(world: World, own: number): { units: Float64Array; ways: [number, V2[]][] } {
@@ -193,7 +191,7 @@ function packForts(world: World): StaffAsk['forts'] {
     let kind = kinds.indexOf(w.kind);
     if (kind < 0) kind = kinds.push(w.kind) - 1;
     rows[o + W.id] = w.id; rows[o + W.owner] = w.owner; rows[o + W.kind] = kind; rows[o + W.x] = w.pos.x; rows[o + W.z] = w.pos.z; rows[o + W.facing] = w.facing;
-    rows[o + W.hp] = w.hp; rows[o + W.maxHp] = w.maxHp; rows[o + W.progress] = w.progress; rows[o + W.occupant] = w.occupant ?? -1; rows[o + W.bay] = w.bayId ?? -1; rows[o + W.tier] = w.tier ?? -1;
+    rows[o + W.hp] = w.hp; rows[o + W.maxHp] = w.maxHp; rows[o + W.progress] = w.progress; rows[o + W.occupant] = w.occupant ?? -1;
     rows[o + W.ax] = w.start?.x ?? NaN; rows[o + W.az] = w.start?.z ?? NaN; rows[o + W.bx] = w.end?.x ?? NaN; rows[o + W.bz] = w.end?.z ?? NaN;
     if (w.occupants) occupants.push([w.id, w.occupants]);
     o += W_STRIDE;
@@ -202,9 +200,10 @@ function packForts(world: World): StaffAsk['forts'] {
 }
 
 /** What everybody may know of a side, and what the judgement of any side reads of it. */
-const factionRow = (f: Faction): Partial<Faction> => ({
-  id: f.id, isPlayer: f.isPlayer, cityIdx: f.cityIdx, personality: f.personality, doctrine: f.doctrine, difficulty: f.difficulty,
-  alive: f.alive, popPresent: f.popPresent, autoCommand: f.autoCommand, besieged: f.besieged, raidGroups: f.raidGroups, trucksUnderFire: f.trucksUnderFire,
+type FactionRow = Pick<Faction, 'id' | 'isPlayer' | 'cityIdx' | 'template' | 'difficulty' | 'alive' | 'popPresent' | 'autoCommand' | 'besieged' | 'groupsSaid' | 'upgrades' | 'trucksUnderFire'>;
+const factionRow = (f: Faction): FactionRow => ({
+  id: f.id, isPlayer: f.isPlayer, cityIdx: f.cityIdx, template: f.template, difficulty: f.difficulty,
+  alive: f.alive, popPresent: f.popPresent, autoCommand: f.autoCommand, besieged: f.besieged, groupsSaid: f.groupsSaid, upgrades: f.upgrades, trucksUnderFire: f.trucksUnderFire,
 });
 
 function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround: boolean): StaffAsk {
@@ -220,9 +219,6 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
   const fallen = razedOf(world.terrain).size;
   const collapsed = fallen !== told.collapsed ? collapsedList(world).slice(told.collapsed) : undefined;
   told.collapsed = fallen;
-  const dug = trenchRev(world.terrain);
-  const trenches = dug !== told.trenches ? trenchMask(world.terrain) : undefined;
-  told.trenches = dug;
   const info = world.frontInfo[f.id];
   const front = info && told.front[f.id] !== info ? { cells: [], enemyDist: info.enemyDist, nx: info.nx, nz: info.nz, cell: info.cell } : undefined;
   told.front[f.id] = info;
@@ -236,7 +232,7 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
       progress: os.map((o, i): [number, Record<number, number>] => [i, o.progress]).filter(([, p]) => { for (const _ in p) return true; return false; }),
     },
     lines: lines ? { ...(told.lines !== lines.length ? { all: lines } : {}), cut: Uint8Array.from(lines, (l) => (l.cut ? 1 : 0)), heldBy: Int8Array.from(lines, (l) => l.heldBy) } : null,
-    econ: world.econ, econZones: world.econZones, planes: world.planes,
+    econ: world.econ, dumps: dumpsOf(world), planes: world.planes,
     factions: world.factions.map(factionRow),
     own: { groups: f.groups, directive: f.directive, stance: f.stance, salvo: f.salvo },
     // (its own line, and those of its allies: forcePlanInput.planLine)
@@ -244,7 +240,7 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
     defence: f.command.defence, m, prep, reports: infiltrationReports(f),
     visible: Int32Array.from(world.visibleTo[f.id]), lastSeen: Array.from(world.lastSeen[f.id], ([id, s]): [number, number, number, number] => [id, s.tick, s.pos.x, s.pos.z]),
     pacts: world.pacts, hostile: world.hostile, front,
-    ground: { boxes, ...(ownGround ? { patches: boxes.map((b) => groundPatch(world.terrain, b)), bridges } : {}) }, cuts, collapsed, trenches,
+    ground: { boxes, ...(ownGround ? { patches: boxes.map((b) => groundPatch(world.terrain, b)), bridges } : {}) }, cuts, collapsed,
   };
   told.objectives = os.length;
   told.lines = lines?.length ?? -1;
@@ -287,10 +283,13 @@ function replace<T>(list: T[], by: readonly T[]): void {
 export class StaffCopy {
   readonly world: World;
   private readonly ownGround: boolean;
+  /** Whose ground this is, where it is not the copy's own. */
+  private readonly shared: Terrain | null;
 
   /** `of`: over the ground of that world (the same thread); else a ground of its own, made from the config. */
-  constructor(data: GameData, config: MatchConfig, of?: World) {
+  constructor(data: GameData, config: MatchConfig, of?: World, map?: MapDef) {
     this.ownGround = !of;
+    this.shared = of?.terrain ?? null;
     if (of) {
       // (the same cells through another object: grids, fields and all that is kept by terrain are the copy's own)
       const terrain = Object.create(of.terrain) as Terrain;
@@ -304,10 +303,9 @@ export class StaffCopy {
       l.state.set(ledger(of).state);
       l.cutVersion = bridgeCutVersion(of);
       copyCollapsed(w, collapsedList(of), false);
-      copyTrenchMask(terrain, trenchMask(of.terrain));
       w.frontInfo = [...of.frontInfo];
     } else {
-      this.world = new World(data, config);
+      this.world = new World(data, config, map && { map });
       ledger(this.world); // (the bridge sites are those of the map as it was made)
     }
   }
@@ -328,9 +326,10 @@ export class StaffCopy {
   apply(ask: StaffAsk): void {
     const w = this.world;
     w.tick = ask.tick;
-    setOwnClock(w.time);
+    // (the cells are the same ones; the counters of their changes are numbers, and each object has its own: core/ copies the object)
+    if (this.shared) { w.terrain.surfaceRev = this.shared.surfaceRev; w.terrain.bridgesRev = this.shared.bridgesRev; }
     for (const row of ask.factions) {
-      const f = w.factions[row.id!];
+      const f = w.factions[row.id];
       if (f) Object.assign(f, row, { groups: undefined, forcePlan: undefined });
       else w.factions.push({ ...row, command: {}, upgrades: { owned: 0 } } as unknown as Faction);
     }
@@ -376,7 +375,6 @@ export class StaffCopy {
       l.state.set(ask.cuts.state);
       l.cutVersion = ask.cuts.version;
     }
-    if (ask.trenches) copyTrenchMask(t, ask.trenches);
     for (const [a, b] of ask.ground.boxes) w.onTerrainChanged!(a, b);
   }
 
@@ -390,7 +388,7 @@ export class StaffCopy {
       w.transport!.lines.forEach((l, i) => { l.cut = ask.lines!.cut[i] === 1; l.heldBy = ask.lines!.heldBy[i]; });
     }
     replace(w.econ, ask.econ);
-    replace(w.econZones, ask.econZones);
+    copyDumps(w, ask.dumps);
     replace(w.planes, ask.planes);
   }
 
@@ -404,7 +402,7 @@ export class StaffCopy {
       const id = rows[o + W.id];
       list.push({
         id, owner: rows[o + W.owner], kind: kinds[rows[o + W.kind]], pos: { x: rows[o + W.x], z: rows[o + W.z] }, facing: rows[o + W.facing], start: at(W.ax), end: at(W.bx),
-        hp: rows[o + W.hp], maxHp: rows[o + W.maxHp], progress: rows[o + W.progress], occupant: none(W.occupant) ?? null, bayId: none(W.bay), tier: none(W.tier), occupants: inside.get(id),
+        hp: rows[o + W.hp], maxHp: rows[o + W.maxHp], progress: rows[o + W.progress], occupant: none(W.occupant) ?? null, occupants: inside.get(id),
       });
     }
     replace(w.forts, list);
@@ -456,39 +454,5 @@ export function deskHere(world: World): StaffDesk {
 
 // ------------------------------------------------------------------------------------------------ the thread
 
-export type ToStaff = { t: 'open'; config: MatchConfig } | { t: 'ask'; ask: StaffAsk };
-export type FromStaff = { t: 'answer'; answer: StaffAnswer } | { t: 'error'; message: string };
-
-/** The staff in a thread of its own. When the thread fails its work is done here from then on (the copy starts anew: what it is asked is the same,
- * but what it keeps by age, sight and the enemy's field, is fresh; so after a failure the war may differ from one without). */
-export function deskThere(worker: Worker, world: World, onFail: (message: string) => void): StaffDesk {
-  const waiting = new Map<number, { ask: StaffAsk; done: (a: StaffAnswer) => void }>();
-  let here: StaffDesk | null = null;
-  const fail = (message: string): void => {
-    if (here) return;
-    onFail(message);
-    worker.terminate();
-    here = deskHere(world);
-    for (const { ask, done } of waiting.values()) here.send(ask, done);
-    waiting.clear();
-  };
-  worker.onmessage = (e: MessageEvent<FromStaff>) => {
-    const msg = e.data;
-    if (msg.t === 'error') { fail(msg.message); return; }
-    const w = waiting.get(msg.answer.side);
-    waiting.delete(msg.answer.side);
-    w?.done(msg.answer);
-  };
-  worker.onerror = (e) => fail(e.message);
-  return {
-    ownGround: true,
-    send: (ask, done) => {
-      if (here) { here.send(ask, done); return; }
-      waiting.set(ask.side, { ask, done });
-      worker.postMessage({ t: 'ask', ask } satisfies ToStaff);
-    },
-  };
-}
-
 /** The copy in the thread (staff.worker.ts): made from the config as the match itself is. */
-export const openCopy = (base: GameData, config: MatchConfig): StaffCopy => new StaffCopy(matchData(base, config), config);
+export const openCopy = (base: GameData, config: MatchConfig, map?: MapDef): StaffCopy => new StaffCopy(matchData(base, config), config, undefined, map);

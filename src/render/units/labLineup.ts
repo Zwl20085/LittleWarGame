@@ -12,7 +12,7 @@ import type { UnitArt } from './unitArt';
  */
 
 /** Unit types in the line-up, left to right (the art falls back silently for missing assets). */
-export const LINEUP: readonly string[] = ['light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'troop_truck', 'mg', 'at_gun', 'mortar', 'howitzer', 'salvo_launcher'];
+export const LINEUP: readonly string[] = ['light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'troop_truck', 'mg', 'at_gun', 'mortar', 'howitzer', 'salvo_launcher', 'tactical_launcher', 'missile_launcher', 'missile_launcher_empty'];
 const GUNS = new Set(['mg', 'at_gun', 'mortar', 'howitzer', 'salvo_launcher']);
 /** Crew posts behind a gun (gun model units: forward, left), as the 4.x crew slots. */
 const CREW_POSTS: readonly [number, number][] = [[-1.4, 1.2], [-1.6, -1.1], [-2.6, 0.4], [-0.6, -1.8]];

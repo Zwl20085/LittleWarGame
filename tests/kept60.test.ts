@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabMapSpec, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
-import { applyDrawn } from '../src/sim/commands/drawn';
 import { groupOf, groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { type BattleGroup, type GroupTask } from '../src/sim/groups/contracts';
 import { step, type Match } from '../src/sim/sim';
@@ -40,19 +39,6 @@ function order(w: World, us: Unit[], task: Pick<GroupTask, 'kind' | 'area'>): Ba
 function run(m: Match, s: number, each: () => void = () => undefined): void {
   for (let t = 0; t < s && !m.world.result; t++) { for (let k = 0; k < m.world.tickHz; k++) step(m); each(); }
 }
-
-describe('works that were not begun are paid back (row 10)', () => {
-  it('a drawn line called off before a hand was on it: the whole price comes back', () => {
-    const m = scene('refund');
-    const f = m.world.factions[0];
-    f.p = f.m = 1000;
-    expect(applyDrawn(m, f, { type: 'drawDefenceLine', points: [{ x: 1100, z: 670 }, { x: 1100, z: 750 }, { x: 1100, z: 830 }], template: 'gunLine' })).toEqual({ ok: true });
-    expect(f.m).toBeLessThan(1000);
-    expect(applyDrawn(m, f, { type: 'cancelDefenceLine', lineId: f.drawn!.lines[0].id })).toEqual({ ok: true });
-    expect(f.p).toBeCloseTo(1000, 6);
-    expect(f.m).toBeCloseTo(1000, 6);
-  });
-});
 
 describe('a place is ground its vehicle can get to (row 12)', () => {
   const river = { points: [{ x: 1600, z: 0 }, { x: 1600, z: D }], width: 60, bridges: [], fords: [] };

@@ -1,11 +1,7 @@
-import { freeForWorks } from './worksHold';
 import { onBridgeRepaired, setWreck } from './bridgeCut';
-import { onEngineerDuty } from './engineerDuty';
+import { clearDuty, dutyOf, type Need } from './engineerDuty';
 import { BRIDGE_DAMAGE, BRIDGE_STATE, bridgesBlockMovement, isDown, ledger, type Ledger } from './bridgeLedger';
 import { moveTo, stop } from './movement';
-import { dropJob, jobOf } from './structures';
-import { ENGINEER_AB } from './engineerTable';
-import { onTransportJob } from './transportjobs';
 import { workMul } from './upgradestats';
 import type { BridgeSite as Site } from './bridgeSites';
 import { trySpend } from './economy';
@@ -50,41 +46,22 @@ export const BRIDGE_REPAIR = {
   thinkS: 0.4,
 } as const;
 
-/** HQ-assigned repair workers: work site (fort) id -> engineer id, per world. */
-const workers = new WeakMap<World, Map<number, number>>();
-
-/** `u` is the HQ's worker on a bridge repair (transport jobs and works leave it alone). */
-export function onRepairDuty(world: World, u: Unit): boolean {
-  // 6.0: laying charges, floating an ordered pontoon and breaching are errands of the same standing (engineerDuty.ts).
-  if (onEngineerDuty(u, world.time)) return true;
-  const m = workers.get(world);
-  if (!m || m.size === 0) return false;
-  for (const id of m.values()) if (id === u.id) return true;
-  return false;
-}
-
-/** Engineer hook (behavior.thinkUnit, next to transport duty): the assigned worker walks to the bank and builds. */
+/** Unit hook (engineerJobs.engineerDuty): the engineer sent to a fallen bridge walks to the bank and builds. */
 export function repairDuty(world: World, u: Unit): boolean {
-  const m = workers.get(world);
-  if (!m || m.size === 0 || u.def.id !== 'engineer' || u.manual || u.routing) return false;
-  for (const [fid, uid] of m) {
-    if (uid !== u.id) continue;
-    const fort = world.forts.find((f) => f.id === fid);
-    if (!fort || fort.repairOf === undefined || !liveRepair(fort, fort.repairOf) || !fort.start) {
-      m.delete(fid);
-      return false;
-    }
-    if (dist(u.pos, fort.start) > BRIDGE_REPAIR.workM) moveTo(world, u, fort.start);
-    else {
-      stop(u);
-      if (u.moraleState === 'normal') {
-        creditRepair(world, fort, BRIDGE_REPAIR.thinkS * workMul(u));
-      }
-    }
-    u.status = 'status.bridging';
-    return true;
+  const d = dutyOf(u);
+  if (d?.kind !== 'repair') return false;
+  const fort = world.fortById(d.target);
+  if (!fort || fort.repairOf === undefined || !liveRepair(fort, fort.repairOf) || !fort.start) {
+    clearDuty(u);
+    return false;
   }
-  return false;
+  if (dist(u.pos, fort.start) > BRIDGE_REPAIR.workM) moveTo(world, u, fort.start);
+  else {
+    stop(u);
+    if (u.moraleState === 'normal') creditRepair(world, fort, BRIDGE_REPAIR.thinkS * workMul(u));
+  }
+  u.status = 'status.bridging';
+  return true;
 }
 
 /**
@@ -107,39 +84,10 @@ export function creditRepair(world: World, fort: Fort, seconds: number): void {
   if (fort.progress >= 1) completeRepair(world, fort);
 }
 
-const fitWorker = (u: Unit | null, fort: Fort): boolean =>
-  !!u && u.hp > 0 && !u.manual && !u.routing && !u.rail && dist(u.pos, fort.pos) <= BRIDGE_REPAIR.workerM;
-
-/** Every live repair site keeps one HQ worker: the nearest free engineer of its owner. */
-function assignWorkers(world: World): void {
-  let m = workers.get(world);
-  for (const fort of world.forts) {
-    if (fort.repairOf === undefined || !liveRepair(fort, fort.repairOf)) continue;
-    if (!m) workers.set(world, (m = new Map()));
-    const cur = m.get(fort.id);
-    if (cur !== undefined && fitWorker(world.unitAlive(cur), fort)) continue;
-    let best: Unit | null = null;
-    let bd: number = BRIDGE_REPAIR.workerM;
-    // 6.0 (ENGINEER_JOBS: a crossing repair is the first job): with no free engineer, the nearest one on a works job is taken off it.
-    let busy: Unit | null = null;
-    let busyD: number = BRIDGE_REPAIR.workerM;
-    for (const u of world.aliveUnits) {
-      if (u.owner !== fort.owner || u.def.id !== 'engineer' || !fitWorker(u, fort)) continue;
-      if (onTransportJob(world, u) || onRepairDuty(world, u)) continue;
-      if (!freeForWorks(u)) continue; // one owner (engineerDuty.ts): only a free engineer
-      const d = dist(u.pos, fort.pos);
-      if (jobOf(u) !== null) {
-        if (d < busyD) { busyD = d; busy = u; }
-      } else if (d < bd) { bd = d; best = u; }
-    }
-    if (!best && busy && ENGINEER_AB.dispatch) {
-      dropJob(busy);
-      best = busy;
-    }
-    if (best) m.set(fort.id, best.id);
-    else m.delete(fort.id);
-  }
-}
+/** Every live repair site keeps one engineer; the first kind that is served. */
+export const repairNeeds = (world: World): Need[] => world.forts
+  .filter((f) => f.repairOf !== undefined && liveRepair(f, f.repairOf))
+  .map((f) => ({ kind: 'repair', owner: f.owner, targets: [{ id: f.id, pos: f.pos }], want: 1, reachM: BRIDGE_REPAIR.workerM }));
 
 /** What a group's engineers are sent to (engineering.ts BridgeSite with the site id). */
 export interface RepairSite {
@@ -226,7 +174,6 @@ export function bridgeSecond(world: World, ownerAt: (p: V2) => number): void {
       l.version++;
     }
   }
-  assignWorkers(world);
   if (Math.round(world.time) % BRIDGE_REPAIR.hqThinkS !== 0) return;
   for (let i = 0; i < l.sites.length; i++) {
     if (!ready(world, l, i) || repairFortOf(world, i)) continue;

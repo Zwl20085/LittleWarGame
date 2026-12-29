@@ -198,7 +198,7 @@ describe('what an option costs, and what is inside the line', () => {
     body(world, 1, 'infantry', { x: 2450, z: 1500 }, 10);
     thinkGroups(world, f);
     thinkForce(world, f);
-    f.directive = { kind: 'offensive', axis: { x: 2600, z: 1500 }, line: null, issuedAt: world.time, manual: true, forced: true };
+    f.directive = { kind: 'offensive', axis: { x: 2600, z: 1500 }, issuedAt: world.time, manual: true, forced: true };
     const first = thinkForce(world, f);
     expect(first).not.toBeNull();
     const op = f.forcePlan!.op!;

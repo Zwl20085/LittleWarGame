@@ -4,15 +4,39 @@
  * decoded buffers.
  */
 import type { AudioManifest, Mood, Track } from './manifest';
-import { Playlist, type TrackPlayer } from './musicPlaylist';
+import { Playlist, type HeardStore, type TrackPlayer } from './musicPlaylist';
 import { AUDIO_BASE, type SampleBank } from './sampleBank';
 
 /** A running track: its fade gain and source. */
 interface Voice {
   readonly gain: GainNode;
   left(): number;
+  failed(): boolean;
   stop(at: number): void;
+  /** Hold the piece (the window is hidden: the audio clock stands still). */
+  hold(on: boolean): void;
 }
+
+const HEARD_KEY = 'lwg.musicHeard';
+
+/** The pieces heard lately, so that a new game does not open with yesterday's. */
+const heardStore: HeardStore = {
+  load: () => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(HEARD_KEY) ?? '[]');
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  },
+  save: (files) => {
+    try {
+      localStorage.setItem(HEARD_KEY, JSON.stringify(files));
+    } catch {
+      // storage unavailable: only this session remembers
+    }
+  },
+};
 
 export class MusicDeck implements TrackPlayer {
   private voice: Voice | null = null;
@@ -20,7 +44,7 @@ export class MusicDeck implements TrackPlayer {
   private readonly buffers = new Map<string, AudioBuffer>();
 
   constructor(private readonly ctx: BaseAudioContext, private readonly out: AudioNode, private readonly bank: SampleBank, private readonly live: boolean, r: () => number = Math.random) {
-    this.list = new Playlist((m) => this.manifest.music[m] ?? [], this, r);
+    this.list = new Playlist((m) => this.manifest.music[m] ?? [], this, r, live ? heardStore : undefined);
   }
 
   private get manifest(): AudioManifest {
@@ -31,8 +55,18 @@ export class MusicDeck implements TrackPlayer {
     return this.list.playing;
   }
 
-  get title(): string | null {
-    return this.list.current?.title ?? null;
+  /** The piece playing now. */
+  get track(): Track | null {
+    return this.list.current;
+  }
+
+  /** Go on to the next piece now. */
+  skip(): void {
+    this.list.skip(this.ctx.currentTime);
+  }
+
+  hold(on: boolean): void {
+    this.voice?.hold(on);
   }
 
   /** Seconds of silence before the next piece (null while one plays). */
@@ -63,6 +97,10 @@ export class MusicDeck implements TrackPlayer {
     return this.voice?.left() ?? 0;
   }
 
+  failed(): boolean {
+    return this.voice?.failed() ?? false;
+  }
+
   fadeOut(seconds: number): void {
     const v = this.voice;
     if (!v) return;
@@ -78,6 +116,7 @@ export class MusicDeck implements TrackPlayer {
     const at = this.ctx.currentTime + 0.05;
     const g = this.ctx.createGain();
     g.connect(this.out);
+    g.gain.value = 0;
     g.gain.setValueAtTime(0, at);
     g.gain.linearRampToValueAtTime(t.gain, at + fadeIn);
     const src = this.live ? this.streamed(t, g) : this.buffered(t, g, at);
@@ -94,7 +133,9 @@ export class MusicDeck implements TrackPlayer {
     src.start(at);
     return {
       left: () => at + b.duration - this.ctx.currentTime,
+      failed: () => false,
       stop: (when) => { try { src.stop(when); } catch { /* already stopped */ } },
+      hold: () => undefined,
     };
   }
 
@@ -106,12 +147,18 @@ export class MusicDeck implements TrackPlayer {
     const node = ctx.createMediaElementSource(el);
     node.connect(g);
     let failed = false;
-    const fail = (): void => { failed = true; };
+    // (a pause that overtakes the start aborts it: `hold` starts it again)
+    const fail = (e: unknown): void => { if (!(e instanceof DOMException && e.name === 'AbortError')) failed = true; };
     el.addEventListener('error', fail);
     void el.play().catch(fail);
     return {
-      // The element's own clock: it stalls with a slow disk and stops with a hidden window.
+      // The element's own clock: it stalls with a slow disk.
       left: () => (failed || el.ended ? 0 : Math.max(0, (Number.isFinite(el.duration) ? el.duration : t.seconds) - el.currentTime)),
+      failed: () => failed,
+      hold: (on) => {
+        if (on) el.pause();
+        else if (!el.ended) void el.play().catch(fail);
+      },
       stop: (when) => {
         setTimeout(() => {
           el.removeEventListener('error', fail);

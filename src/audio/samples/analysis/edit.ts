@@ -3,7 +3,7 @@
  * downward expander for tape hiss, raised-cosine fades and trimming. Functions return new
  * arrays and never touch their inputs.
  */
-import { Biquad } from '../../synth';
+import { Biquad } from '../../biquad';
 
 export const EDIT = {
   /** Expander: threshold above the floor (dB), ratio, deepest cut (dB), detector / attack / release (s). */

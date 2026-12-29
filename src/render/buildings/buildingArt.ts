@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { burstsAloft } from '../fx/arsenal';
 import type { Building, BuildingKind, Terrain } from '../../sim/terrain';
 import type { FxEvent } from '../../sim/types';
 import { newLodView, ppmAt, setLodView } from '../units/lod';
@@ -305,7 +306,7 @@ export class BuildingArt {
   frame(fx: readonly FxEvent[], camera: THREE.Camera, ppmCentre: number, targetDist: number, shake = 0): void {
     let changed = false;
     for (const e of fx) {
-      if (e.t === 'explosion') {
+      if (e.t === 'explosion' && !burstsAloft(e.weapon)) {
         if (this.ledger.note({ x: e.pos.x, z: e.pos.z, radius: e.radius, kind: e.kind, y: e.pos.y }) >= 0) changed = true;
       } else if (e.t === 'tracer') this.ledger.volley(e.from, e.to, e.weapon);
       else if (e.t === 'ricochet') this.ledger.chip(e.pos.x, e.pos.y, e.pos.z);

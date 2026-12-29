@@ -1,4 +1,4 @@
-import { TACTICS, TACTICS_AB } from './tacticsTable';
+import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
 import type { World } from './world';
 
@@ -12,7 +12,7 @@ export { VETO } from './tacticsTarget';
  */
 
 /** Is `u` gone to ground now (set by tacticsFire.goToGround; not while moving; foot and crews only). */
-export const grounded = (world: World, u: Unit): boolean => TACTICS_AB.on && (u.groundUntil ?? -1) > world.time && !u.moving && u.def.kind !== 'vehicle';
+export const grounded = (world: World, u: Unit): boolean => (u.groundUntil ?? -1) > world.time && !u.moving && u.def.kind !== 'vehicle';
 
 /** Incoming direct-fire hit multiplier on target `t`. */
 export const groundHitMul = (world: World, t: Unit): number => (grounded(world, t) ? TACTICS.groundHitMul : 1);
@@ -20,5 +20,5 @@ export const groundHitMul = (world: World, t: Unit): number => (grounded(world, 
 /** Fire interval multiplier of shooter `u`. */
 export const groundIntervalMul = (world: World, u: Unit): number => (grounded(world, u) ? TACTICS.groundIntervalMul : 1);
 
-/** Target-score bias (tacticsTarget.targetBias), 0 with tactics off. */
-export const targetBias: typeof bias = (world, u, w, t) => (TACTICS_AB.on ? bias(world, u, w, t) : 0);
+/** Target-score bias (tacticsTarget.targetBias). */
+export const targetBias: typeof bias = (world, u, w, t) => bias(world, u, w, t);

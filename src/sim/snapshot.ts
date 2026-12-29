@@ -1,7 +1,9 @@
 import { placeOwner } from './settlements';
-import { heavyAt } from './heavyAmmo';
+import { HEAVY_KINDS, heavyAt, type HeavyKind } from './heavyAmmo';
 import { razeBuilding, razedOf } from './buildings';
-import { knowsPlane, type Bomb, type Plane } from './air';
+import { knowsPlane, planeFor, type Bomb, type Plane, type Wing } from './air';
+import { looksOn } from './fogview';
+import { seesFx, seesRound } from './missileSight';
 import type { PactState } from './pactRules';
 import type { Level } from './orderPriority';
 import type { SupplyView } from './supplyView';
@@ -14,10 +16,8 @@ import type {
 import { COMBAT_STATES, COVER_KINDS } from './squadTable';
 import type { V2 } from './vec';
 import { applyTransport, mirrorRide, packTransport, type TransportSnap } from './transportsnap';
-import type { EconZone } from './econZones';
 import { refit } from './upgradestats';
 import { packRounds, unpackRounds } from './rounds';
-import { fogFiltered, knownZones } from './fogview';
 import { applyBridges, packBridges, type BridgeSnap } from './bridgeDamage';
 
 /**
@@ -75,6 +75,8 @@ export interface Snapshot {
   readonly projectiles: Projectile[];
   /** 6.1 aircraft the observer knows of (air.knowsPlane). */
   readonly planes: Plane[];
+  /** ... and the observer's own squadrons (a spectator: all). */
+  readonly wings: Wing[];
   readonly bombs: Bomb[];
   /** Null on most snapshots: sent every FORT_EVERY-th, and whenever works are added or removed. */
   readonly forts: Fort[] | null;
@@ -82,12 +84,13 @@ export interface Snapshot {
   readonly rubble: number[] | null;
   /** 2.2 supply stock per place (world.places order) and economic buildings (render + town panel). */
   readonly placeStock: Float32Array;
-  /** 6.1 loads of rockets per place (heavyAmmo.ts). */
-  readonly placeSalvo: Float32Array;
+  /** 6.1 loads of heavy ammunition per place, by kind (heavyAmmo.ts). */
+  readonly placeHeavy: Readonly<Record<HeavyKind, Float32Array>>;
   readonly placeContestedSince: Float32Array;
+  /** The record of every ship by its id, and hit points and bearing of the battery of every place (-1: it has none). */
+  readonly ships: readonly (readonly [number, import('./naval/ships').ShipState])[];
+  readonly batteries: readonly (readonly [number, number])[];
   readonly econ: EconBuilding[];
-  /** 3.0 economic zones (econZones.ts; render + zone panel). */
-  readonly econZones: EconZone[];
   readonly fx: FxEvent[];
   readonly log: LogEntry[];
   /** Observer's visible enemy ids and memory (fog mode only; null in open mode). */
@@ -174,7 +177,8 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const fog = match.world.config.infoMode === 'fog';
   cur.sent++;
   const w = match.world;
-  const raw = w.aliveUnits;
+  // (land and sea in one array; the mirror's spawnUnit puts each in its roster)
+  const raw = w.ships.length > 0 ? [...w.aliveUnits, ...w.ships] : w.aliveUnits;
   let alive = 0;
   for (let i = 0; i < raw.length; i++) if (raw[i].hp > 0) alive++;
   const buf = new Float64Array(alive * STRIDE);
@@ -200,7 +204,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
       ((SETUP_IDX[u.setup] & 3) << 8) | ((MORALE_IDX[u.moraleState] & 3) << 10) |
       ((BEHAVIOR_IDX[u.behavior] & 7) << 12) | ((TRUCK_IDX[u.truckState] & 3) << 15) |
       (u.ridingTankId != null ? (1 << 17) : 0) |
-      (u.combat ? COMBAT_STATES.indexOf(u.combat) << 18 : 0) | (u.coverKind ? COVER_KINDS.indexOf(u.coverKind) << 21 : 0);
+      (u.combat ? COMBAT_STATES.indexOf(u.combat) << 18 : 0) | (u.coverKind ? COVER_KINDS.indexOf(u.coverKind) << 21 : 0) | (u.rail?.stage === 'craft' ? 1 << 24 : 0);
     buf[o + F.target] = u.targetId ?? -1; buf[o + F.cargo] = u.cargo;
     buf[o + F.fort] = u.fortId ?? -1; buf[o + F.cover] = u.cover;
     buf[o + F.vseed] = u.vseed; buf[o + F.lastDamaged] = u.lastDamagedAt; buf[o + F.lastFired] = u.lastFiredAt;
@@ -219,7 +223,9 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const from = cur.lastLog ? w.log.lastIndexOf(cur.lastLog) + 1 : 0;
   const log = w.log.slice(from);
   if (w.log.length) cur.lastLog = w.log[w.log.length - 1];
-  const fx = w.fx.splice(0, w.fx.length);
+  const allFx = w.fx.splice(0, w.fx.length);
+  const seesAll = looksOn(w, observer);
+  const fx = seesAll ? allFx : allFx.filter((e) => seesFx(w, observer, e));
   const front = match.front.version !== cur.frontVersion ? { owner: match.front.owner.slice(), version: match.front.version } : null;
   cur.frontVersion = match.front.version;
   const fv = match.frontView;
@@ -233,11 +239,11 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const slow = whole || cur.sent % FACTION_EVERY === 0;
   const np = w.places.length;
   const placeStock = new Float32Array(np);
-  const placeSalvo = new Float32Array(np);
+  const placeHeavy = Object.fromEntries(HEAVY_KINDS.map((k) => [k, new Float32Array(np)])) as Record<HeavyKind, Float32Array>;
   const placeContestedSince = new Float32Array(np);
   for (let i = 0; i < np; i++) {
     placeStock[i] = w.places[i].stock;
-    placeSalvo[i] = w.config.spectate || placeOwner(w, w.places[i]) === observer ? heavyAt(w.places[i], 'salvo') : 0; // (what he has made is not known)
+    if (w.config.spectate || placeOwner(w, w.places[i]) === observer) for (const k of HEAVY_KINDS) placeHeavy[k][i] = heavyAt(w.places[i], k); // (what he has made is not known)
     placeContestedSince[i] = w.places[i].contestedSince;
   }
   return {
@@ -251,17 +257,18 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     factions: slow ? w.factions.map(factionRecord) : null,
     pacts: slow && w.pacts ? { state: w.pacts, hostile: w.hostile } : null,
     objectives: packObjectives(w.objectives),
-    projectiles: w.projectiles,
-    planes: w.planes.filter((p) => w.config.spectate || knowsPlane(w, observer, p)),
+    projectiles: seesAll ? w.projectiles : w.projectiles.filter((p) => seesRound(w, observer, p)),
+    planes: w.planes.filter((p) => w.config.spectate || knowsPlane(w, observer, p)).map((p) => (w.config.spectate ? p : planeFor(w, observer, p))),
+    wings: w.wings.filter((g) => w.config.spectate || g.owner === observer),
     bombs: w.bombs,
     forts: sendForts ? w.forts : null,
     rubble,
     placeStock,
-    placeSalvo,
+    placeHeavy,
     placeContestedSince,
+    ships: w.ships.filter((u) => u.hp > 0).map((u) => [u.id, u.ship!]),
+    batteries: w.places.map((p) => (p.battery ? [p.battery.hp, p.battery.dir] : [-1, 0])),
     econ: w.econ,
-    // Review HIGH 2: in fog the observer gets only the zones it knows (fogview.ts).
-    econZones: fogFiltered(w, observer) ? knownZones(w, observer) : w.econZones,
     fx,
     log,
     // Only the observer's visibility matters on the main thread, and only in fog mode.
@@ -291,6 +298,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   const batchDt = Math.max(w.dt, dtTicks * w.dt);
   // Mark existing mirror units dead first; every surviving unit in `buf` restores its positive `hp` below.
   for (let i = 0; i < w.aliveUnits.length; i++) w.aliveUnits[i].hp = 0;
+  for (const u of w.ships) u.hp = 0;
   for (let k = 0; k < n; k++) {
     const o = k * STRIDE;
     const id = buf[o + F.id];
@@ -320,7 +328,8 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     const movedBatch = multi && had && batchDist > 0.04 && batchDist < 45;
     u.moving = (fl & 1) !== 0 || movedBatch; u.routing = (fl & 2) !== 0; u.wavering = (fl & 4) !== 0; u.supplied = (fl & 8) !== 0; u.pathFailed = (fl & 32) !== 0; u.mounted = (fl & 64) !== 0;
     u.ridingTankId = (fl & (1 << 17)) !== 0 ? 1 : null;
-    u.rail = (fl & 128) !== 0 ? (u.rail ?? mirrorRide(u)) : null;
+    u.rail = (fl & (128 | (1 << 24))) !== 0 ? (u.rail ?? mirrorRide(u)) : null;
+    if (u.rail) u.rail.stage = (fl & 128) !== 0 ? 'aboard' : 'craft';
     u.moraleState = MORALE[(fl >> 10) & 3] ?? 'normal'; u.behavior = BEHAVIOR[(fl >> 12) & 7] ?? 'advance';
     u.targetId = buf[o + F.target] < 0 ? null : buf[o + F.target]; u.cargo = buf[o + F.cargo];
     u.truckState = TRUCK[(fl >> 15) & 3] ?? 'load'; u.fortId = buf[o + F.fort] < 0 ? null : buf[o + F.fort];
@@ -343,9 +352,15 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
       u.queue = new Array(q).fill(m);
     }
   }
+  for (const [id, s] of snap.ships) { const u = w.units.get(id); if (u) u.ship = s; }
   w.removeDead();
   w.tick = snap.tick;
-  if (snap.factions) snap.factions.forEach((f, i) => Object.assign(w.factions[i], f));
+  if (snap.factions) snap.factions.forEach((f, i) => {
+    // (the record is the whole side: what it does not have, the side has no more)
+    const mine = w.factions[i] as unknown as Record<string, unknown>;
+    for (const k in mine) if (!(k in f)) mine[k] = undefined;
+    Object.assign(mine, f);
+  });
   if (snap.pacts) {
     w.pacts = snap.pacts.state;
     snap.pacts.hostile.forEach((row, a) => row.forEach((h, b) => { w.hostile[a][b] = h; }));
@@ -372,16 +387,18 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     if (was) { p.px = was.x; p.pz = was.z; p.py = was.y; }
   }
   replace(w.planes, snap.planes);
+  replace(w.wings, snap.wings);
   replace(w.bombs, snap.bombs);
   if (snap.forts) replace(w.forts, snap.forts);
   if (snap.rubble) for (const k of snap.rubble) razeBuilding(w.terrain, k);
   for (let i = 0; i < w.places.length && i < snap.placeStock.length; i++) {
     w.places[i].stock = snap.placeStock[i];
-    w.places[i].heavy = snap.placeSalvo[i] > 0 ? { salvo: snap.placeSalvo[i] } : undefined;
+    w.places[i].heavy = HEAVY_KINDS.some((k) => snap.placeHeavy[k][i] > 0) ? { salvo: snap.placeHeavy.salvo[i], tactical: snap.placeHeavy.tactical[i], missile: snap.placeHeavy.missile[i] } : undefined;
     w.places[i].contestedSince = snap.placeContestedSince[i];
+    const b = w.places[i].battery;
+    if (b && snap.batteries) [b.hp, b.dir] = snap.batteries[i];
   }
   replace(w.econ, snap.econ);
-  replace(w.econZones, snap.econZones ?? []);
   for (const e of snap.fx) w.fx.push(e);
   if (w.fx.length > 4000) w.fx.splice(0, w.fx.length - 4000);
   for (const l of snap.log) w.log.push(l);

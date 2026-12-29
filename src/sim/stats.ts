@@ -33,7 +33,7 @@ export const OWN_FIRE = 'ownFire';
 export interface MatchStats {
   /** [faction][unitType] */
   readonly byType: Record<string, TypeStats>[];
-  /** attacker type (OWN_FIRE: shells of the victim's own side; '?': a mine or a collapse) → victim type ('fixed': the crew of an emplacement) → { dmg, kills } (all factions pooled). */
+  /** attacker type (OWN_FIRE: shells of the victim's own side; '?': a collapse) → victim type ('fixed': the crew of an emplacement) → { dmg, kills } (all factions pooled). */
   readonly matrix: Record<string, Record<string, { dmg: number; kills: number }>>;
   readonly timeline: TimelinePoint[];
   /** 6.0 live battle report (docs/V6_DESIGN.md 3.4): casualties by arm and cause, a loss timeline, captures. */
@@ -51,17 +51,17 @@ export const REPORT_MAX_CAPTURES = 300;
  * What destroyed a unit, as far as the damage code can tell (from the weapon id). `collapse`: a
  * pillbox or a bridge span coming down with the unit in or on it.
  */
-export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'salvo', 'tankGun', 'atGun', 'rocket', 'fortGun', 'aaGun', 'air', 'mine', 'collapse', 'surrendered', 'evacuated', 'other'] as const;
+export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'salvo', 'missile', 'railGun', 'tankGun', 'atGun', 'rocket', 'aaGun', 'air', 'naval', 'collapse', 'surrendered', 'evacuated', 'other'] as const;
 export type ReportCause = (typeof REPORT_CAUSES)[number];
 
 const CAUSE_OF: Record<string, ReportCause> = {
   rifle: 'rifle', recon_rifle: 'rifle', engineer_rifle: 'rifle', commander_pistols: 'rifle',
-  mg: 'mg', pillbox_mg: 'mg', coax_mg: 'mg', nest_mg: 'mg',
+  mg: 'mg', pillbox_mg: 'mg', coax_mg: 'mg',
   grenade: 'assault',
-  mortar_shell: 'mortar', howitzer_shell: 'howitzer', salvo_rocket: 'salvo',
+  mortar_shell: 'mortar', howitzer_shell: 'howitzer', salvo_rocket: 'salvo', missile: 'missile', tactical_missile: 'missile', rail_light: 'railGun', rail_heavy: 'railGun', rail_super: 'railGun',
   light_cannon: 'tankGun', medium_cannon: 'tankGun', heavy_cannon: 'tankGun',
-  at_cannon: 'atGun', rocket_launcher: 'rocket', casemate_gun: 'fortGun',
-  aa_cannon: 'aaGun', air_bomb: 'air', mine: 'mine', collapse: 'collapse',
+  at_cannon: 'atGun', rocket_launcher: 'rocket', destroyer_gun: 'naval', battleship_gun: 'naval', coastal_gun: 'naval', home_gun: 'naval', torpedo: 'naval', depth_charge: 'naval',
+  aa_cannon: 'aaGun', air_bomb: 'air', plane: 'air', collapse: 'collapse',
 };
 
 /** Cause class of a weapon id; ids the table does not know fall back on their suffix, then `other`. */

@@ -1,13 +1,13 @@
 import { BRIDGE_STATE, bridgesBlockMovement, isDown, ledger, type Ledger } from './bridgeLedger';
 import type { BridgeSite } from './bridgeSites';
-import { DEMOLITION, ENGINEER_AB } from './engineerTable';
+import { DEMOLITION } from './engineerTable';
 import { addSuppression, applyDamage } from './damage';
 import { moveTo, stop } from './movement';
 import { haltTrainsAt } from './rail';
 import { arcOf, widthAtS } from './riverProfile';
 import { Ground } from './terrain';
 import type { Unit } from './types';
-import type { V2 } from './vec';
+import { dist, type V2 } from './vec';
 import type { World } from './world';
 
 /**
@@ -308,7 +308,7 @@ export function onBridgeDestroyed(world: World, i: number, attacker: number): vo
   l.destroyedAt[i] = world.time;
   l.destroyedCount++;
   // 6.0: the fallen span lies in the river; engineers clear it before the rebuild (bridgeRepair.creditRepair).
-  setWreck(l, i, ENGINEER_AB.wreck ? DEMOLITION.wreckSeconds : 0);
+  setWreck(l, i, DEMOLITION.wreckSeconds);
   l.charge[i] = 0;
   l.chargeOwner[i] = -1;
   const s0 = l.sites[i];
@@ -318,6 +318,11 @@ export function onBridgeDestroyed(world: World, i: number, attacker: number): vo
   if (s.kind === 'rail') {
     cutCrossing(world, i);
     haltTrainsAt(world, s.line, { x: s.x, z: s.z }, s.length / 2);
+    // (a railway gun on the span goes down with it)
+    for (const u of world.aliveUnits) if (u.railGun?.line === s.line && u.hp > 0 && u.setup === 'packed' && dist(u.pos, s) <= s.length / 2) {
+      u.y = world.terrain.heightAt(u.pos.x, u.pos.z);
+      applyDamage(world, u, u.hp, attacker, 'collapse');
+    }
     return;
   }
   cutCrossing(world, i);

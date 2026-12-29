@@ -24,6 +24,10 @@ export interface TrailLook {
   /** Rise (m/s) and wind coupling of the trail smoke. */
   readonly rise: number;
   readonly wind: number;
+  /** Seconds the smoke behind a burning motor glows. */
+  readonly glow?: number;
+  /** 0: powder smoke, 1: black (burning oil). In steps of a tenth. */
+  readonly dark?: number;
 }
 
 const FLOATS = 16;
@@ -32,7 +36,7 @@ const VERT = /* glsl */ `
 attribute vec4 rA; // point A, birth time A
 attribute vec4 rB; // point B, birth time B
 attribute vec4 rS; // width, growth (m/s), life, alpha
-attribute vec4 rD; // distance along trail at A and B, seed, rise
+attribute vec4 rD; // distance along trail at A and B, seed (under 100) + 1000 * dark, rise
 uniform float uTime;
 uniform vec3 uWind;
 uniform float uWindK;
@@ -42,6 +46,8 @@ varying float vAlpha;
 varying float vDist;
 varying float vWidth;
 varying float vSeed;
+varying float vGlow;
+varying float vDark;
 void main() {
   float atB = position.y + 0.5;
   vec4 P = mix(rA, rB, atB);
@@ -61,12 +67,14 @@ void main() {
   mv.xy += side * position.x * w + dir * (position.y) * w * 0.35;
   gl_Position = projectionMatrix * mv;
   float x = clamp(age / life, 0.0, 1.0);
-  vAlpha = rS.w * pow(1.0 - x, 1.4) * min(1.0, age / 0.08 + 0.2);
+  vGlow = rS.w > 1.0 ? exp(-age * 300.0 / floor(rS.w)) : 0.0;
+  vAlpha = fract(rS.w) * pow(1.0 - x, 1.4) * min(1.0, age / 0.08 + 0.2);
   vAcross = position.x * 2.0;
   vAlong = mix(rD.x, rD.y, atB);
   vDist = -mv.z;
   vWidth = w;
-  vSeed = rD.z;
+  vSeed = mod(rD.z, 100.0);
+  vDark = floor(rD.z / 100.0) * 0.1;
 }`;
 
 const FRAG = /* glsl */ `
@@ -81,6 +89,8 @@ varying float vAlpha;
 varying float vDist;
 varying float vWidth;
 varying float vSeed;
+varying float vGlow;
+varying float vDark;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
 float n1(float x) {
   float i = floor(x);
@@ -97,7 +107,8 @@ void main() {
 #endif
   if (a < 0.003) discard;
   float lit = 0.75 + 0.25 * (vAcross * 0.5 + 0.5);
-  vec3 col = uTrailCol * (uSunCol * (0.4 + 0.6 * uSunUp) * lit + uSkyCol * 0.75);
+  vec3 col = uTrailCol * (uSunCol * (0.4 + 0.6 * uSunUp) * lit + uSkyCol * 0.75) * (1.0 - 0.88 * vDark);
+  col += vec3(3.4, 1.35, 0.35) * vGlow * (1.0 - 0.6 * abs(vAcross));
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -181,6 +192,7 @@ export class Ribbons {
     if (d >= look.spacing || (now - t.t >= look.maxGap && d > 0.05)) {
       this.segment(t, x, y, z, now, d);
     }
+    t.look = look; // (a motor that burns out: from the next segment on)
   }
 
   private segment(t: Track, x: number, y: number, z: number, now: number, d: number): void {
@@ -191,8 +203,8 @@ export class Ribbons {
       const a = this.data;
       a[o] = t.x; a[o + 1] = t.y; a[o + 2] = t.z; a[o + 3] = t.t;
       a[o + 4] = x; a[o + 5] = y; a[o + 6] = z; a[o + 7] = now;
-      a[o + 8] = L.width; a[o + 9] = L.grow; a[o + 10] = L.life; a[o + 11] = L.alpha;
-      a[o + 12] = t.dist; a[o + 13] = t.dist + d; a[o + 14] = t.seed; a[o + 15] = L.rise;
+      a[o + 8] = L.width; a[o + 9] = L.grow; a[o + 10] = L.life; a[o + 11] = Math.min(0.99, L.alpha) + Math.round((L.glow ?? 0) * 100);
+      a[o + 12] = t.dist; a[o + 13] = t.dist + d; a[o + 14] = t.seed + Math.round((L.dark ?? 0) * 10) * 100; a[o + 15] = L.rise;
       if (slot + 1 > this.highWater) this.highWater = slot + 1;
       this.lastDeath = Math.max(this.lastDeath, t.t + L.life);
     }

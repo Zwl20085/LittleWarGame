@@ -5,7 +5,7 @@ import type { World } from '../sim/world';
 import { C, CATS, heCategory, shellCategory, weaponCategory } from './battleCats';
 import { farness, hear, newEar, newHeard, zoomBand, type Ear, type ZoomBand } from './distance';
 import { newReq, PRIO, type LoopVoice, type Mixer, type PlayReq } from './mixer';
-import type { SoundId } from './recipes';
+import type { SoundId } from './sounds';
 import { newPlaced, placeShot, ShotQueue } from './shots';
 
 const N = C.Count;
@@ -54,7 +54,7 @@ export class BattleListener {
   readonly ear: Ear = newEar();
   band: ZoomBand = 'mid';
   private far = 0;
-  private readonly whistled = new Int32Array(64).fill(-1);
+  private readonly whistled = new Float64Array(64);
   private whistleHead = 0;
   private rumble: LoopVoice | null = null;
   private bedSmall: LoopVoice | null = null;
@@ -120,13 +120,14 @@ export class BattleListener {
     this.zoomGain = 1 - 0.75 * this.far;
   }
 
-  update(dt: number, w: World, rig: CameraRig, paused: boolean, feed: boolean): void {
+  update(dt: number, w: World, rig: CameraRig, paused: boolean, feed: boolean, speed = 1): void {
     this.setListener(rig);
     this.hotE *= Math.exp(-dt / 3);
     if (feed) {
       this.readFx(w);
       if (!paused) {
-        this.scanWhistles(w);
+        this.scanWhistles(w, speed);
+        this.scanBombs(w, speed);
         this.scanBridges(w);
       }
     }
@@ -157,7 +158,7 @@ export class BattleListener {
           } else if (e.kind === 'shell') {
             const inTown = w.terrain.buildingH(e.pos.x, e.pos.z) > 0;
             this.add(inTown && e.radius < 15 ? C.BldHit : shellCategory(e.radius), e.pos.x, e.pos.z, 1);
-          } else this.add(heCategory(e.radius), e.pos.x, e.pos.z, e.radius >= 4 ? 1 : 0.5);
+          } else this.add(heCategory(e.radius, e.weapon), e.pos.x, e.pos.z, e.radius >= 4 ? 1 : 0.5);
           break;
         case 'death':
           if (e.vehicle) this.add(C.BrewUp, e.pos.x, e.pos.z, 1);
@@ -225,46 +226,60 @@ export class BattleListener {
     return true;
   }
 
-  /** Incoming bombs and shells near the view whistle or rush in just before they land. */
-  private scanWhistles(w: World): void {
+  /** Incoming shells near the view whistle or rush in just before they land (`speed`: game seconds per second). */
+  private scanWhistles(w: World, speed: number): void {
     if (this.band === 'far') return;
     const g = w.data.rules.simulation.gravity_mps2;
     for (const p of w.projectiles) {
       if (p.kind !== 'shell' || p.vel.y >= 0 || p.done) continue;
-      const id = p.weapon?.id ?? '';
-      const heavy = id === 'howitzer_shell' || id === 'salvo_rocket';
-      const c = heavy ? C.Arrival : C.Whistle;
-      const dur = heavy ? 1.6 : 1.5;
+      const heavy = (p.weapon?.blastRadius ?? 0) >= 13 || p.weapon?.id === 'salvo_rocket';
       const h = p.pos.y - w.terrain.heightAt(p.pos.x, p.pos.z);
       const v = -p.vel.y;
       const tti = (-v + Math.sqrt(v * v + 2 * g * Math.max(0, h))) / g;
-      if (tti > dur * 1.05 || tti < dur * 0.6) continue;
-      if (this.whistled.includes(p.id)) continue;
-      const def = CATS[c];
-      if (this.cd[c] > 0 || this.mix.catCount(c) >= def.max) continue;
-      const heard = placeShot(this.ear, p.pos.x, p.pos.z, def.power, this.placed);
-      if (!heard.inView && heard.gain < 0.2) continue;
-      this.whistled[this.whistleHead] = p.id;
-      this.whistleHead = (this.whistleHead + 1) % this.whistled.length;
-      this.cd[c] = def.cd[0] + Math.random() * (def.cd[1] - def.cd[0]);
-      this.evAcc[c]++;
-      const q = this.req;
-      q.id = (this.band === 'close' ? def.close : def.mid) ?? 'mortarWhistle';
-      q.variant = -1;
-      q.gain = def.base * heard.gain;
-      q.pan = heard.pan;
-      q.cutoff = heard.cutoff;
-      // Stretch so the cut-off lands on the impact (the burst is voiced by the explosion).
-      q.rate = Math.max(0.85, Math.min(1.5, dur / Math.max(0.3, tti)));
-      q.delay = 0;
-      q.bus = 'near';
-      q.prio = PRIO.own;
-      q.cat = c;
-      q.catMax = def.max;
-      q.body = def.body;
-      q.take = '';
-      if (this.mix.play(q)) this.playAcc[c]++;
+      this.incoming(p.id, heavy ? C.Arrival : C.Whistle, p.pos.x, p.pos.z, tti, speed);
     }
+  }
+
+  /** Aircraft bombs whistle all the way down. */
+  private scanBombs(w: World, speed: number): void {
+    if (this.band === 'far') return;
+    for (const b of w.bombs) this.incoming(-1 - Math.round(b.at * 1000 + b.x), C.Whistle, b.x, b.z, b.at - w.time, speed);
+  }
+
+  /**
+   * Voice something that lands at (x, z) in `fallS` game seconds, once, so that its sound ends with the impact.
+   * In fast play the fall is shorter than the take: the take then starts part-way in.
+   */
+  private incoming(id: number, c: number, x: number, z: number, fallS: number, speed: number): void {
+    const tti = fallS / speed;
+    const dur = c === C.Arrival ? 1.6 : 1.5;
+    if (tti > dur * 1.05 || tti < (speed > 1 ? 0.3 : dur * 0.6) || this.whistled.includes(id)) return;
+    const def = CATS[c];
+    if (this.cd[c] > 0 || this.mix.catCount(c) >= def.max) return;
+    const heard = placeShot(this.ear, x, z, def.power, this.placed);
+    if (!heard.inView && heard.gain < 0.2) return;
+    this.whistled[this.whistleHead] = id;
+    this.whistleHead = (this.whistleHead + 1) % this.whistled.length;
+    this.cd[c] = def.cd[0] + Math.random() * (def.cd[1] - def.cd[0]);
+    this.evAcc[c]++;
+    const q = this.req;
+    q.id = (this.band === 'close' ? def.close : def.mid) ?? 'mortarWhistle';
+    q.variant = -1;
+    q.gain = def.base * heard.gain;
+    q.pan = heard.pan;
+    q.cutoff = heard.cutoff;
+    // Stretch so the cut-off lands on the impact (the burst is voiced by the explosion).
+    q.rate = Math.max(0.85, Math.min(1.5, dur / tti));
+    q.from = Math.max(0, dur - tti * q.rate);
+    q.delay = 0;
+    q.bus = 'near';
+    q.prio = PRIO.own;
+    q.cat = c;
+    q.catMax = def.max;
+    q.body = def.body;
+    q.take = '';
+    if (this.mix.play(q)) this.playAcc[c]++;
+    q.from = 0;
   }
 
   /** A bridge that went down since the last look is demolished, audibly. */

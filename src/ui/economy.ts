@@ -1,9 +1,10 @@
 import { economyRates } from '../sim/economy';
 import { econCounts } from '../sim/econ';
-import { zoneOutput, zoneRules } from '../sim/econZones';
+import { portsOf } from '../sim/naval/seaSupply';
+import { tradeIncome } from '../sim/naval/seaTrade';
 import { stockSummary } from '../sim/settlements';
 import type { GameContext } from './context';
-import { h, PressGuard } from './dom';
+import { h, PressGuard, toggle } from './dom';
 import { t } from './i18n';
 import { spreadShares } from './productionView';
 import { autoResearchRow } from './upgrades';
@@ -43,7 +44,7 @@ export class EconomyPanel {
       return;
     }
     this.el.style.display = '';
-    const sig = JSON.stringify([f.alloc.map((a) => Math.round(a * 100)), f.locks, f.autoEconomy, f.autoInvest, f.autoResearch, f.upgrades?.want, Math.round((f.upgrades?.fundP ?? 0) + (f.upgrades?.fundM ?? 0)), Math.round(f.econFund.p), Math.round(f.econFund.m), f.stewardReason, f.stewardParams, Math.round(f.incomeP), Math.round(f.incomeM), Math.round(f.econP), Math.round(f.econM), Math.round(f.depot / 10), econCounts(w, f.id), w.econZones.map((z) => (z.owner === f.id ? `${z.level}${z.ruined ? 'x' : ''}${z.linked ? 'l' : ''}` : '')).join()]);
+    const sig = JSON.stringify([f.alloc.map((a) => Math.round(a * 100)), f.locks, f.autoEconomy, f.autoInvest, f.autoResearch, f.upgrades?.want, Math.round((f.upgrades?.fund.p ?? 0) + (f.upgrades?.fund.m ?? 0)), Math.round(f.econFund.p), Math.round(f.econFund.m), f.stewardReason, f.stewardParams, Math.round(f.incomeP), Math.round(f.incomeM), Math.round(f.econP), Math.round(f.econM), Math.round(f.depot / 10), econCounts(w, f.id)]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
     const rates = economyRates(f.alloc, w.data.rules);
@@ -53,7 +54,7 @@ export class EconomyPanel {
     this.el.append(
       h('div', { class: 'title' }, t('eco.title'), h('button', { class: 'btn icon close', onclick: () => this.toggle() }, '×')),
       h('div', { class: 'row' },
-        h('button', { class: `btn ${f.autoEconomy ? 'on' : ''}`, onclick: () => this.ctx.issue({ type: 'setAuto', on: !f.autoEconomy }) }, f.autoEconomy ? t('eco.autoOn') : t('eco.autoOff')),
+        toggle(f.autoEconomy, f.autoEconomy ? t('eco.autoOn') : t('eco.autoOff'), () => this.ctx.issue({ type: 'setAuto', on: !f.autoEconomy })),
         h('button', { class: 'btn', title: t('eco.resetTip'), onclick: () => {
           // (the steward goes on from there: the locks come off too)
           f.locks.forEach((on, index) => { if (on) this.ctx.issue({ type: 'setLock', index, locked: false }); });
@@ -62,7 +63,7 @@ export class EconomyPanel {
         this.ctx.match.world.transport ? h('button', { class: 'btn', onclick: () => this.onEngineering() }, t('eng.btn')) : null),
       // 2.2.1: the steward invests in economic buildings unless the player takes it over.
       h('div', { class: 'row' },
-        h('button', { class: `btn ${f.autoInvest ? 'on' : ''}`, title: t('eco.investTip'), onclick: () => this.ctx.issue({ type: 'setAutoInvest', on: !f.autoInvest }) }, f.autoInvest ? t('eco.investOn') : t('eco.investOff')),
+        toggle(f.autoInvest, f.autoInvest ? t('eco.investOn') : t('eco.investOff'), () => this.ctx.issue({ type: 'setAutoInvest', on: !f.autoInvest }), { title: t('eco.investTip') }),
         f.autoInvest && (f.econFund.p >= 1 || f.econFund.m >= 1) ? h('span', { class: 'small' }, t('eco.investFund', { p: Math.round(f.econFund.p), m: Math.round(f.econFund.m) })) : null),
       // 3.0.1: auto research sits next to auto invest (the same toggle as the Upgrades panel's).
       ...(w.data.rules.upgrades?.enabled && f.upgrades ? [autoResearchRow(f, (on) => this.ctx.issue({ type: 'setAutoResearch', on }))] : []),
@@ -90,27 +91,14 @@ export class EconomyPanel {
         const c = econCounts(w, f.id);
         return h('div', { class: 'small' }, t('eco.buildings', { f: c.factory, r: c.recruit, d: c.depot, p: Math.round(f.econP), m: Math.round(f.econM) }));
       })(),
+      ...(w.map.sea ? [(() => {
+        const s = tradeIncome(f);
+        const under = w.ships.filter((u) => u.owner === f.id && u.hp > 0 && u.ship?.task.kind === 'trade').length;
+        return h('div', { class: 'small', title: t('port.tradeTip') }, t('eco.trade', { p: Math.round(s.p), m: Math.round(s.m), n: portsOf(w, f.id).length, s: under }));
+      })()] : []),
       (() => {
         const s = stockSummary(w, f);
         return h('div', { class: 'small' }, t('eco.stock', { s: Math.round(s.stock), c: Math.round(s.cap) }));
-      })(),
-      // 3.0: economic zones — summary and the build button (click on the map to site one).
-      (() => {
-        let lv = 0;
-        let n = 0;
-        let p = 0;
-        let m = 0;
-        for (const z of w.econZones) {
-          if (z.owner !== f.id) continue;
-          n++;
-          lv += z.level;
-          const o = zoneOutput(w, z);
-          p += o.p;
-          m += o.m;
-        }
-        return h('div', { class: 'row' },
-          h('button', { class: 'btn', title: t('zone.buildTip'), disabled: !zoneRules(w), onclick: () => { this.ctx.mode = { kind: 'placeZone' }; } }, t('zone.build')),
-          h('span', { class: 'small' }, t('zone.count', { n, lv, p: Math.round(p), m: Math.round(m) })));
       })(),
       h('div', { class: 'reason' }, f.autoEconomy ? (f.locks.filter(Boolean).length > 1 ? t('steward.locked') : t(f.stewardReason, f.stewardParams)) : t('steward.manual')),
     );

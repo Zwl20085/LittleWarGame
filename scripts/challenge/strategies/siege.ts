@@ -3,14 +3,13 @@
 // the directive becomes an offensive on that capital, which the front commanders run as a siege.
 import { dist } from '../../../src/sim/vec';
 import type { Strategy } from '../types';
-import { directive, enemiesByDistance, lineAcross, setMix } from '../worldq';
+import { directive, enemiesByDistance, setMix, towards } from '../worldq';
 import { allOnCapital } from './common';
 import { pick } from './squad';
 
 const MIX = { howitzer: 22, mortar: 10, infantry: 26, engineer: 10, mg: 10, at_gun: 8, medium_tank: 10 };
 const CAPS = { howitzer: 14, mortar: 10 };
 const LINE_SHARE = 0.45;
-const LINE_LEN_M = 400;
 const GUNS_READY = 8;
 const MIN_FORTIFY_S = 360;
 const MAX_FORTIFY_S = 900;
@@ -34,6 +33,6 @@ export const siege: Strategy = {
     if (ctx.state.grind === true || ready) {
       ctx.state.grind = true;
       allOnCapital(ctx, target);
-    } else directive(ctx, 'fortify', undefined, lineAcross(home, hq, dist(home, hq) * LINE_SHARE, LINE_LEN_M));
+    } else directive(ctx, 'defend', towards(home, hq, dist(home, hq) * LINE_SHARE));
   },
 };

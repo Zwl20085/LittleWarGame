@@ -1,14 +1,13 @@
-import { backToStock, freeM, freeP, setAside } from './purse';
+import { covers, freeM, freeP, giveBack, saveUp, setAside } from './purse';
 import { leading } from './groups/directiveName';
 import { supplyBinds, supplyReserveM } from './supplyBudget';
 import type { EconKind } from '../data/types';
+import { isField } from './airfields';
 import { buildCost, buildingsAt, econCounts, econRules, freeEconSlot, startBuilding } from './econ';
 import { enemyDistance } from './frontai';
 import { populationCap, populationOf } from './production';
 import { placeEfficiency, placeOwner, placeContested } from './settlements';
 import type { Faction, Place } from './types';
-import { investWeight, profileOf } from './doctrines';
-import { setInvestStyle, thinkZones } from './econZoneAi';
 import { dist } from './vec';
 import type { World } from './world';
 import { armyRatio } from './armyWorth';
@@ -19,6 +18,8 @@ import { armyRatio } from './armyWorth';
  * income does not cripple it. Army first: it invests only with a reserve left after the cost, and
  * more readily when its army is near the population cap.
  */
+/** What it builds for the economy; the airfields are the air staff's (airPlan.ts). */
+type Works = Exclude<EconKind, 'airfield'>;
 export const ECON_AI = {
   /** Stock kept back after paying for a building. */
   reserveP: 120,
@@ -32,7 +33,7 @@ export const ECON_AI = {
   /** Sites under construction at once. */
   maxSites: 2,
   /** Target mix (factories : recruitment offices : depots). */
-  mix: { factory: 3, recruit: 2, depot: 1 } as Record<EconKind, number>,
+  mix: { factory: 3, recruit: 2, depot: 1 } as Record<Works, number>,
 } as const;
 
 /**
@@ -80,7 +81,7 @@ function investPlace(world: World, f: Faction, safeDistance: number = ECON_AI.sa
   for (const p of world.places) {
     if (p.capitalOf >= 0 || p.slotPos.length === 0 || placeOwner(world, p) !== f.id || placeContested(world, p)) continue;
     if (freeEconSlot(world, p) < 0 || enemyDistance(world, f.id, p.pos) < safeDistance) continue;
-    const ruin = buildingsAt(world, p.id).some((b) => b.ruined);
+    const ruin = buildingsAt(world, p.id).some((b) => b.ruined && !isField(b));
     const score = dist(p.pos, hq) - (ruin ? 600 : 0) - (p.kind === 'city' ? 200 : 0);
     if (score < bs) {
       bs = score;
@@ -91,18 +92,18 @@ function investPlace(world: World, f: Faction, safeDistance: number = ECON_AI.sa
 }
 
 /** Kind most behind the target mix; depots only where the stock is far from the capital. */
-function investKind(world: World, f: Faction, p: Place): EconKind {
+function investKind(world: World, f: Faction, p: Place): Works {
   const c = econCounts(world, f.id);
-  const ruin = buildingsAt(world, p.id).find((b) => b.ruined);
-  if (ruin) return ruin.kind;
+  const ruin = buildingsAt(world, p.id).find((b) => b.ruined && !isField(b));
+  if (ruin) return ruin.kind as Works;
   // 6.0 stage D: supply is what the army lacks: build what raises intake (a depot here, else M income: paid intake is a share of it)
   if (supplyBinds(f)) return buildingsAt(world, p.id).some((b) => b.kind === 'depot') ? 'factory' : 'depot';
-  const kinds: EconKind[] = ['factory', 'recruit'];
+  const kinds: Works[] = ['factory', 'recruit'];
   const hasDepot = buildingsAt(world, p.id).some((b) => b.kind === 'depot');
   if (!hasDepot && placeEfficiency(world, p, f.id) < 0.75) kinds.push('depot');
   // The scarcer stock decides: munitions piling up while manpower runs dry → recruitment offices.
   const tilt = f.m > f.p * 1.5 + 100 ? { factory: 0.6, recruit: -0.6 } : f.p > f.m * 1.5 + 100 ? { factory: -0.6, recruit: 0.6 } : { factory: 0, recruit: 0 };
-  const want = (k: EconKind): number => (c[k] + 1) / ECON_AI.mix[k] + (k === 'depot' ? 0 : tilt[k]);
+  const want = (k: Works): number => (c[k] + 1) / ECON_AI.mix[k] + (k === 'depot' ? 0 : tilt[k]);
   return kinds.reduce((a, b) => (want(b) < want(a) ? b : a));
 }
 
@@ -113,7 +114,7 @@ function investKind(world: World, f: Faction, p: Place): EconKind {
 /** Return the money set aside for the next building to the stock (threat, or the steward switched off). */
 export function releaseFund(world: World, f: Faction): void {
   const fund = f.econFund;
-  Object.assign(fund, backToStock(f, fund.p, fund.m, world.data.rules));
+  giveBack(f, fund, world.data.rules);
   fund.active = false;
 }
 
@@ -122,12 +123,8 @@ export function thinkInvestment(world: World, f: Faction): void {
   if (!f.autoInvest) return releaseFund(world, f); // (what had no room in the stock when he switched it off)
   const fund = f.econFund;
   const { appetite: base, safe } = investAppetite(world, f);
-  const weight = investWeight(world, f); // 3.0: the doctrine's invest share (doctrines.ts)
-  const appetite = base * weight;
-  if (profileOf(world, f)) setInvestStyle(f, weight); // zones: the doctrine is the investment style
+  const appetite = base * f.template.invest;
   appetites.set(f, appetite);
-  // 3.0: economic zones (econZoneAi.ts) — rebuild, raise or found one per think.
-  thinkZones(world, f, base, safe);
   // Threatened: the money set aside goes back to the army.
   if (appetite <= 0) releaseFund(world, f);
   const maxSites = appetite >= 1.1 ? ECON_AI.maxSites + 1 : appetite >= 0.5 ? ECON_AI.maxSites : appetite > 0 ? 1 : 0;
@@ -138,25 +135,13 @@ export function thinkInvestment(world: World, f: Faction): void {
   const cost = buildCost(world, p, kind, freeEconSlot(world, p));
   const pop = populationOf(world, f);
   const full = (pop.present + pop.reserved) / Math.max(1, populationCap(world, f)) >= ECON_AI.fullArmy;
-  const fromFund = fund.p + 1e-9 >= cost.p && fund.m + 1e-9 >= cost.m;
+  const fromFund = covers(fund, cost);
   const keep = 1 / Math.max(0.5, appetite);
   const reserveP = full ? 0 : ECON_AI.reserveP * keep;
   const reserveM = (full ? 0 : ECON_AI.reserveM * keep) + supplyReserveM(f); // 6.0 stage D: and the shells of the next minute
   if (!fromFund && (freeP(f) < cost.p + reserveP || freeM(f) < cost.m + reserveM)) return;
-  if (fromFund) {
-    // The price goes into the stock for the atomic spend; what is left over stays set aside. (All of it went there, and what was over the cap was lost)
-    f.p += cost.p;
-    f.m += cost.m;
-  }
-  const built = typeof startBuilding(world, f, p.id, kind) !== 'string';
-  if (built) f.econInvested += cost.p + cost.m;
-  if (fromFund && built) {
-    fund.p = Math.max(0, fund.p - cost.p);
-    fund.m = Math.max(0, fund.m - cost.m);
-  } else if (fromFund) {
-    f.p -= cost.p;
-    f.m -= cost.m;
-  }
+  const purse = fromFund ? fund : undefined; // (a line of its own: docs/CORE.md)
+  if (typeof startBuilding(world, f, p.id, kind, purse) !== 'string') f.econInvested += cost.p + cost.m;
 }
 
 /**
@@ -169,16 +154,11 @@ export function fundSecond(world: World, f: Faction): void {
   if (!r || !f.autoInvest || !f.alive || !fund.active) return;
   let capP = 0;
   let capM = 0;
-  for (const b of Object.values(r.buildings)) {
+  for (const k of ['factory', 'recruit', 'depot'] as const) {
+    const b = r.buildings[k];
     capP = Math.max(capP, b.cost_p);
     capM = Math.max(capM, b.cost_m);
   }
   const share = ECON_AI.share * Math.min(1.5, lastAppetite(f));
-  const put = setAside(world, f, 'building', share);
-  const dp = Math.min(Math.max(0, capP - fund.p), put.p, freeP(f));
-  const dm = Math.min(Math.max(0, capM - fund.m), put.m, freeM(f));
-  f.p -= dp;
-  f.m -= dm;
-  fund.p += dp;
-  fund.m += dm;
+  saveUp(f, fund, { p: capP, m: capM }, setAside(world, f, 'building', share));
 }

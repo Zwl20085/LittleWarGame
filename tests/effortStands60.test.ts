@@ -65,7 +65,7 @@ describe('the second line lies on ground there is', () => {
   // (the line at x = 1000 and the capital's: his side east, ours west; the map begins at 0)
   const at = (x: number, z: number, id: number): Stretch => ({ ...stretch(id), area: { a: { x, z }, b: { x, z: z + 400 }, depthM: 200 } });
   const second = (x: number, home: { x: number; z: number }) => {
-    const p = planForce({ owner: 0, now: 0, groups: [grp(1, x - 50, 1000)], stretches: [at(x, 800, 2)], options: [], worth: () => W, home, size: { x: 2000, z: 2000 } }, newPlanMemory());
+    const p = planForce({ owner: 0, now: 0, groups: [grp(1, x - 50, 1000)], stretches: [at(x, 800, 2)], options: [], worth: () => W, home, roomM: (p, ux, uz) => Math.max(0, Math.min(...[[p.x, ux], [p.z, uz]].map(([q, u]) => (Math.abs(u) > 1e-9 ? ((u > 0 ? 2000 : 0) - q) / u : Infinity)))) }, newPlanMemory());
     return p.tasks.get(1)!;
   };
   it('400 m behind the line; before the capital no farther back than the capital; never outside the map', () => {

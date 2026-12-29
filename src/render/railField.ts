@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain';
-import type { TransportState } from '../sim/transportstate';
+import type { TransportJobView, TransportState } from '../sim/transportstate';
+import { sidingPoint } from '../sim/railGuns';
+import { RAIL_GUN } from '../sim/railGunTable';
 import type { V2 } from '../sim/vec';
 import { DIET, tileOf } from './diet';
 import { tintedMaterial } from './instancing';
@@ -79,11 +81,41 @@ export interface RailCrossing {
 /** A piece of straight track or road: centre, heading, length, height, and whether it bridges water. */
 export interface Piece { readonly x: number; readonly z: number; readonly y: number; readonly h: number; readonly len: number; readonly cut: boolean; readonly bridge: boolean }
 
+const SIDINGS_A_FIELD = 6;
+/** The point of the ways nearest to (x, z), within 14 m. */
+function nearestOn(ways: readonly (readonly V2[])[], x: number, z: number): V2 | null {
+  let bd = 14 * 14;
+  let qx = NaN;
+  let qz = NaN;
+  for (const pts of ways) for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    // (most of the ways are far off)
+    if ((x < a.x - 14 && x < b.x - 14) || (x > a.x + 14 && x > b.x + 14) || (z < a.z - 14 && z < b.z - 14) || (z > a.z + 14 && z > b.z + 14)) continue;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const k = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / Math.max(1e-9, dx * dx + dz * dz)));
+    const px = a.x + dx * k;
+    const pz = a.z + dz * k;
+    const d = (px - x) * (px - x) + (pz - z) * (pz - z);
+    if (d < bd) { bd = d; qx = px; qz = pz; }
+  }
+  return Number.isNaN(qx) ? null : { x: qx, z: qz };
+}
+
 export class RailField {
   readonly group = new THREE.Group();
   private version = -1;
   private cutKey = -1;
   private statics: THREE.InstancedMesh[] = [];
+  /** The player's tracks under construction: the levelled bed ahead, sleepers and rails behind the crew (rebuilt as they get on). */
+  private works: THREE.InstancedMesh[] = [];
+  private worksKey = '';
+  /** The sidings of the railway guns: laid beside the drawn line, each when it is first known. */
+  /** The sidings' track, SIDINGS_A_FIELD in each: a new one builds only the last anew. */
+  private sidingTrack: TrackField[] = [];
+  private sidingPts: V2[][] = [];
+  private sidingsOf: TransportState['sidings'] | null = null;
   /** Rails and sleepers (sub-pixel at the overview; Phase 1a hides them there and tiles them). */
   private detail: THREE.InstancedMesh[] = [];
   /** The 4.x ballast bed (hidden while the 5.0 track is shown). */
@@ -141,6 +173,12 @@ export class RailField {
   /** Bed height the 5.0 track and trains use: smoothed up onto rail bridge decks (no kink at the abutments). */
   /** Bed height for the cars (which do not know their line): lifted onto a crossing's deck along its own line. */
   private readonly bedHeight = (x: number, z: number): number => bedHeightNear(this.crossings, this.linePts, this.lineCums, x, z, this.trackBase(x, z));
+
+  /** The drawn track nearest to (x, z), within 14 m: its middle and the height of its bed (railway guns: units/railGunView.ts). */
+  readonly trackUnder = (x: number, z: number): { x: number; y: number; z: number } | null => {
+    const p = nearestOn([...this.sidingPts, ...this.linePts], x, z);
+    return p ? { x: p.x, y: this.bedHeight(p.x, p.z), z: p.z } : null;
+  };
 
   /**
    * Track height off the crossings: the ground, kept just clear of water (the 4.x bed jumped to
@@ -268,6 +306,67 @@ export class RailField {
     this.applyVisibility();
   }
 
+  /** The sidings: the sim's curve, moved over as far as the drawn line lies off the sim's (its corners are rounded). */
+  private buildSidings(st: TransportState): void {
+    let from = this.sidingsOf === st.sidings ? this.sidingPts.length : 0;
+    this.sidingsOf = st.sidings;
+    this.sidingPts.length = from;
+    for (const x of st.sidings.slice(from)) {
+      const l = st.lines[x.line];
+      const pts: V2[] = [];
+      for (let ds = -RAIL_GUN.sidingM; ds <= RAIL_GUN.sidingM; ds += 5) {
+        const on = sidingPoint(l, x.s + ds, null);
+        const p = sidingPoint(l, x.s + ds, x);
+        const d = nearestOn([this.linePts[x.line]], on.x, on.z) ?? on;
+        pts.push({ x: p.x + d.x - on.x, z: p.z + d.z - on.z });
+      }
+      this.sidingPts.push(pts);
+    }
+    if (!this.track) return;
+    from = Math.floor(from / SIDINGS_A_FIELD);
+    for (const f of this.sidingTrack.splice(from)) { this.group.remove(f.group); f.dispose(); }
+    for (let i = from * SIDINGS_A_FIELD; i < this.sidingPts.length; i += SIDINGS_A_FIELD) {
+      const f = new TrackField();
+      f.setDetail(this.ppm);
+      f.build(this.sidingPts.slice(i, i + SIDINGS_A_FIELD).map((pts) => ({ pts, cut: false })), { ...this.trackFns, height: (_line, _s, x, z) => this.trackBase(x, z), span: () => false, keep: () => true, taper: undefined, pull: undefined });
+      f.group.visible = this.newTrack;
+      this.sidingTrack.push(f);
+      this.group.add(f.group);
+    }
+  }
+
+  private rebuildWorks(jobs: readonly TransportJobView[]): void {
+    for (const m of this.works) {
+      this.group.remove(m);
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      m.dispose();
+    }
+    this.works = [];
+    for (const j of jobs) {
+      const w = j.way;
+      if (!w) continue;
+      const pts = Array.from({ length: w.length / 2 }, (_, k): V2 => ({ x: w[2 * k], z: w[2 * k + 1] }));
+      const bed = this.pieces(pts, PIECE, false);
+      const n = Math.round(bed.length * (j.progress ?? 0));
+      const laid = bed.slice(0, n);
+      const ties = laid.flatMap((p) => [-0.33, 0, 0.33].map((o) => ({ ...p, x: p.x + Math.cos(p.h) * o * p.len, z: p.z + Math.sin(p.h) * o * p.len })));
+      const rails = laid.flatMap((p) => [-1, 1].map((side) => ({ ...p, side })));
+      const plain = (): THREE.Material => new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+      const box = (): THREE.BufferGeometry => new THREE.BoxGeometry(1, 1, 1);
+      this.works.push(...[
+        this.instanced(box(), plain(), bed, (p) => [p.len + 0.3, 0.16, 4.4, 0.06], (p) => (bed.indexOf(p) < n ? BALLAST : DIRT)),
+        this.instanced(box(), plain(), ties, () => [0.26, 0.14, 2.5, 0.2], () => SLEEPER),
+        this.instanced(box(), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.6, color: RAIL }), rails, (p) => [p.len + 0.05, 0.14, 0.08, 0.32], null, (p) => p.side * GAUGE * 0.5),
+      ].filter((m): m is THREE.InstancedMesh => m !== null));
+    }
+    for (const m of this.works) {
+      m.name = 'rails:works';
+      m.computeBoundingSphere();
+      this.group.add(m);
+    }
+  }
+
   /** One mesh for the whole list, or (Phase 1a) one per rail tile so frustum culling works. */
   private tiled<T extends Piece>(list: T[], make: (l: T[]) => THREE.InstancedMesh | null): THREE.InstancedMesh[] {
     const groups = new Map<string, T[]>();
@@ -295,6 +394,7 @@ export class RailField {
   private applyVisibility(): void {
     const nt = this.newTrack;
     if (this.track) this.track.group.visible = nt;
+    for (const f of this.sidingTrack) f.group.visible = nt;
     if (this.oldBed) this.oldBed.visible = !nt;
     for (const m of this.detail) m.visible = !nt && this.detailShown;
     if (this.art) this.art.group.visible = this.artOn;
@@ -305,6 +405,7 @@ export class RailField {
   setDetail(ppm: number): void {
     this.ppm = ppm;
     this.track?.setDetail(ppm);
+    for (const f of this.sidingTrack) f.setDetail(ppm);
     const on = !this.diet || ppm >= DIET.railDetailBelowPpm;
     if (on === this.detailShown) return;
     this.detailShown = on;
@@ -410,6 +511,15 @@ export class RailField {
       this.version = st.version;
       this.cutKey = cutKey;
       this.rebuild(st);
+      this.sidingsOf = null;
+    }
+    if (this.sidingsOf !== st.sidings || this.sidingPts.length !== st.sidings.length) this.buildSidings(st);
+    const jobs = st.jobView ?? [];
+    let works = '';
+    for (const j of jobs) if (j.way) works += `${j.way[0]},${j.way[1]},${j.way.length}:${Math.floor((j.progress ?? 0) * 40)};`;
+    if (works !== this.worksKey) {
+      this.worksKey = works;
+      this.rebuildWorks(jobs);
     }
     const art = this.art;
     if (art && art.loaded && this.artOn) {
@@ -449,9 +559,11 @@ export class RailField {
 
   dispose(): void {
     for (const m of this.statics) m.dispose();
+    this.rebuildWorks([]);
     this.trains.dispose();
     this.art?.dispose();
     this.track?.dispose();
+    for (const f of this.sidingTrack) f.dispose();
   }
 }
 

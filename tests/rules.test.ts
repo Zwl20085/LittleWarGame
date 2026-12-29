@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { buildGameData } from '../src/data/loader';
 import { arcClear, arcPoint, solveArc } from '../src/sim/ballistics';
-import { economyRates, nodeBonus, stewardStep, trySpend } from '../src/sim/economy';
+import { economyRates, stewardStep, trySpend } from '../src/sim/economy';
 import { armorFacing, blastFalloff, firepowerScale, hitProbability, penetrationProbability } from '../src/sim/formulas';
 import { allocateSupply } from '../src/sim/supply';
 import { createMatch } from '../src/sim/sim';
@@ -18,19 +18,19 @@ function faction(over: Partial<Faction> = {}): Faction {
 }
 
 describe('data loading (AGENT_HANDOFF §2)', () => {
-  it('loads all 16 units (incl. motorized rifles, the front commander, the 3.0 train and the 6.1 anti-aircraft gun and rocket launcher) and 18 weapons (incl. the pillbox MG) with valid references', () => {
-    expect(data.units.size).toBe(16);
+  it('loads all 28 units (incl. three railway guns, the anti-aircraft gun, the rocket launcher, the two missile trucks, the front commander, the train and seven ships) and 26 weapons (incl. the naval guns and torpedoes) with valid references', () => {
+    expect(data.units.size).toBe(28);
     expect(data.units.get('train')?.producible).toBe(false);
     expect(data.units.get('infantry')?.producible).toBe(true);
-    expect(data.weapons.size).toBe(18); // (6.0 stage E: rocket_launcher; 6.1: aa_cannon, salvo_rocket)
+    expect(data.weapons.size).toBe(26);
   });
   it('reports the offending field when a value is missing', () => {
-    const units = 'id,label_zh,kind,facility,cost_p,cost_m,population,supply_demand,build_seconds,unlock_seconds,max_hp,member_count,speed_mps,vision_m,primary_weapon,secondary_weapon,armor_front,armor_side,armor_rear,max_slope_deg,hull_turn_degps,turret_turn_degps,setup_seconds,pack_seconds,role\nx,X,infantry,barracks,,1,1,1,1,0,10,1,1,1,,,0,0,0,1,1,0,0,0,combat';
+    const units = 'id,label_zh,kind,facility,cost_p,cost_m,population,supply_demand,build_seconds,unlock_seconds,max_hp,member_count,speed_mps,vision_m,primary_weapon,secondary_weapon,armor_front,armor_side,armor_rear,max_slope_deg,hull_turn_degps,turret_turn_degps,setup_seconds,pack_seconds,role,arm,he_mul,line_weight,towed\nx,X,infantry,barracks,,1,1,1,1,0,10,1,1,1,,,0,0,0,1,1,0,0,0,combat,infantry,1,1,false';
     const weapons = 'id,label_zh,fire_mode,range_m,min_range_m,interval_seconds,damage,penetration,accuracy,blast_radius_m,suppression,can_fire_moving,ammo_cost,muzzle_speed_mps,min_elevation_deg,max_elevation_deg\n';
     expect(() => buildGameData(units, weapons + 'w,W,hitscan,1,0,1,1,1,1,0,0,true,0,0,0,0', JSON.stringify(rules))).toThrow(/cost_p/);
   });
   it('rejects unknown weapon references', () => {
-    const units = 'id,label_zh,kind,facility,cost_p,cost_m,population,supply_demand,build_seconds,unlock_seconds,max_hp,member_count,speed_mps,vision_m,primary_weapon,secondary_weapon,armor_front,armor_side,armor_rear,max_slope_deg,hull_turn_degps,turret_turn_degps,setup_seconds,pack_seconds,role\nx,X,infantry,barracks,1,1,1,1,1,0,10,1,1,1,nope,,0,0,0,1,1,0,0,0,combat';
+    const units = 'id,label_zh,kind,facility,cost_p,cost_m,population,supply_demand,build_seconds,unlock_seconds,max_hp,member_count,speed_mps,vision_m,primary_weapon,secondary_weapon,armor_front,armor_side,armor_rear,max_slope_deg,hull_turn_degps,turret_turn_degps,setup_seconds,pack_seconds,role,arm,he_mul,line_weight,towed\nx,X,infantry,barracks,1,1,1,1,1,0,10,1,1,1,nope,,0,0,0,1,1,0,0,0,combat,infantry,1,1,false';
     const weapons = 'id,label_zh,fire_mode,range_m,min_range_m,interval_seconds,damage,penetration,accuracy,blast_radius_m,suppression,can_fire_moving,ammo_cost,muzzle_speed_mps,min_elevation_deg,max_elevation_deg\nw,W,hitscan,1,0,1,1,1,1,0,0,true,0,0,0,0';
     expect(() => buildGameData(units, weapons, JSON.stringify({ ...rules, proposed_defaults: { ...rules.proposed_defaults, production_unit_weights: {} } }))).toThrow(/unknown weapon/);
   });
@@ -52,12 +52,6 @@ describe('economy (BALANCE_SPEC §2)', () => {
     expect(second.ok).toBe(false);
     expect(f.p).toBeCloseTo(30);
     expect(f.m).toBeCloseTo(40);
-  });
-  it('node bonus has diminishing returns and caps', () => {
-    expect(nodeBonus(1, 0, rules).p).toBe(20);
-    expect(nodeBonus(2, 0, rules).p).toBe(34);
-    expect(nodeBonus(5, 0, rules).p).toBe(40);
-    expect(nodeBonus(0, 3, rules).m).toBe(30);
   });
   it('E03: steward keeps sum = 1, min 15 %, and never touches locked shares', () => {
     let f = faction({ locks: [false, true, false] });

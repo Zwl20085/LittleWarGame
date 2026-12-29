@@ -4,8 +4,8 @@ import { dist, type V2 } from './vec';
  * 3.0 road graph (V30_SPEC §10): the map's road polylines as nodes (settlements at road ends,
  * junctions where roads meet or cross, bridges) and edges with their length. Built once per
  * match from `MapDef.roads` (pure geometry, deterministic); engineer-built segments are added at
- * run time (`addSegment`). Read by the transport lab (fights near junctions), the AI road-link
- * helper (transportjobs.ts) and the economic-zone link test (WP-F).
+ * run time (`addSegment`). Read by the transport lab (fights near junctions) and the AI
+ * road-link helper (transportjobs.ts).
  */
 
 export type RoadNodeKind = 'town' | 'junction' | 'bridge';
@@ -178,45 +178,6 @@ export class RoadNet {
     return best;
   }
 
-  /**
-   * Is a point on the road net: a node within `maxM` of p that is graph-connected (built roads
-   * included) to a node within `reach` of one of `towns`? (Zone road link, WP-X.)
-   */
-  linkedToTown(p: V2, maxM: number, towns: readonly { readonly pos: V2; readonly reach: number }[]): boolean {
-    const start = this.nearestOnNet(p, maxM);
-    if (start < 0 || towns.length === 0) return false;
-    const seen = new Uint8Array(this.nodes.length);
-    const stack = [start];
-    seen[start] = 1;
-    while (stack.length) {
-      const cur = stack.pop()!;
-      const pos = this.nodes[cur].pos;
-      for (const t of towns) if (dist(pos, t.pos) <= t.reach) return true;
-      for (const eid of this.nodes[cur].edges) {
-        const e = this.edges[eid];
-        const o = e.a === cur ? e.b : e.a;
-        if (!seen[o] && !this.blocked.has(o)) { seen[o] = 1; stack.push(o); }
-      }
-    }
-    return false;
-  }
-
-  /** Nearest node whose edge passes within maxM of p (a road or its end), or -1. */
-  private nearestOnNet(p: V2, maxM: number): number {
-    let best = -1;
-    let bd = maxM;
-    for (const e of this.edges) {
-      for (let k = 0; k < e.pts.length - 1; k++) {
-        const d = segDist(p, e.pts[k], e.pts[k + 1]);
-        if (d > bd) continue;
-        // Enter the graph at the nearer end of this edge (the edge is connected through both).
-        bd = d;
-        best = dist(p, this.nodes[e.a].pos) <= dist(p, this.nodes[e.b].pos) ? e.a : e.b;
-      }
-    }
-    return best;
-  }
-
   /** Distance from p to the nearest road centreline (m). */
   distanceToRoad(p: V2): number {
     let best = Infinity;
@@ -302,7 +263,10 @@ function slice(r: readonly V2[], cum: readonly number[], s0: number, s1: number)
 }
 
 function nearestOn(r: readonly V2[], cum: readonly number[], p: V2): { d: number; s: number; p: V2 } {
-  let best = { d: Infinity, s: 0, p: r[0] };
+  let best = Infinity;
+  let s = 0;
+  let bx = 0;
+  let bz = 0;
   for (let k = 0; k < r.length - 1; k++) {
     const a = r[k];
     const b = r[k + 1];
@@ -310,11 +274,12 @@ function nearestOn(r: readonly V2[], cum: readonly number[], p: V2): { d: number
     const dz = b.z - a.z;
     const l2 = dx * dx + dz * dz;
     const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
-    const q = { x: a.x + dx * t, z: a.z + dz * t };
-    const d = dist(p, q);
-    if (d < best.d) best = { d, s: cum[k] + t * Math.sqrt(l2), p: q };
+    const x = a.x + dx * t;
+    const z = a.z + dz * t;
+    const d = Math.sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z));
+    if (d < best) { best = d; s = cum[k] + t * Math.sqrt(l2); bx = x; bz = z; }
   }
-  return best;
+  return { d: best, s, p: best < Infinity ? { x: bx, z: bz } : r[0] };
 }
 
 export function segDist(p: V2, a: V2, b: V2): number {

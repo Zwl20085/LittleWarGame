@@ -9,7 +9,7 @@ import { enemyDistance } from '../frontai';
 import { facesTank, inAmbush, rocketTarget } from '../rocketTeam';
 import { hostileMask } from '../spatial';
 import { runAway, yields } from '../routTactics';
-import { forgetShelling, housedIn, markShot, takeShelter } from '../shelter';
+import { forgetShelling, housedIn, markShot, sitsOut, takeShelter } from '../shelter';
 import { bestPosition } from '../squadPosition';
 import { REFLEX } from '../squadTable';
 import { rearOf } from '../supplyState';
@@ -18,16 +18,15 @@ import { boundBack, friendlyValue, losing, regroup, startRegroup } from '../tact
 import { disperse, displacement } from '../tacticsFire';
 import { TACTICS } from '../tacticsTable';
 import { avoidTank } from '../tacticsThreat';
-import { nearestTrenchSlot, slotOf } from '../trenchSlots';
 import type { Unit } from '../types';
-import { dist, type V2 } from '../vec';
-import { segDist } from '../works';
+import { dist, segDist, type V2 } from '../vec';
 import { asked } from './ask';
 import { groupOf } from './battleGroups';
 import { groupCut } from './command6';
 import { GROUP_EXEC, inArea } from './groupExec';
 import type { World } from '../world';
-import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
+import { isTube } from '../indirectTable';
+import { isCrew, isVehicle, middle, type Ctx, type Proposer, type Want } from './unitContext';
 
 const ARRIVED_M = 4;
 
@@ -41,7 +40,7 @@ const rout: Proposer = {
   propose: ({ world, u }) => {
     if (!u.routing) return null;
     const a = asked(u, () => (runAway(world, u, world.hqPos(u.owner)), true))!;
-    return { to: a.to, status: 'status.routing', worth: 2, endsOn: ['arrived', 'blocked', 'shelled', 'jobDone'], targetId: null };
+    return { to: a.to, status: 'status.routing', worth: 2, endsOn: ['arrived', 'blocked', 'shelled', 'jobDone'], holdsFire: true };
   },
   over: ({ u }) => !u.routing,
 };
@@ -64,8 +63,8 @@ const safeAt = (c: Ctx, p: V2): boolean => enemyDistance(c.world, c.u.owner, p) 
 
 /**
  * A group mends its hurt on its own ground while it is supplied (supply.supplyTick gives the strength there): a hurt unit
- * goes straight back, by bounds, to the first cover out of the enemy's reach, at most to the group's rear (its start line
- * in an attack, the ground it would go back to, else behind its depth). Null: no group, it is cut off, or the enemy
+ * goes straight back, by bounds, to the first cover out of the enemy's reach, at most as far behind the group's rear as a reserve
+ * stands (its rear: its start line in an attack, the ground it would go back to, else the middle of its ground). Null: no group, it is cut off, or the enemy
  * stands even there; then as before, to the recovery zone.
  */
 function mendsAt(c: Ctx): V2 | null {
@@ -75,7 +74,9 @@ function mendsAt(c: Ctx): V2 | null {
   const f = c.task.facing;
   const ground = g.task.axis?.[0] ?? (g.task.fallback ? middle(g.task.fallback) : null);
   const from = ground ?? middle(c.area);
-  const farthest = (u.pos.x - from.x) * Math.cos(f) + (u.pos.z - from.z) * Math.sin(f) + (ground ? 0 : GROUP_EXEC.rearBackM);
+  // (AND AS FAR BEHIND THAT AS ITS RESERVE STANDS: a start line close before the enemy is not out of his reach, and for want of 50 m more three squads of ten walked
+  // 1,100 m to the capital and were not seen again in that attack)
+  const farthest = Math.max(0, (u.pos.x - from.x) * Math.cos(f) + (u.pos.z - from.z) * Math.sin(f)) + GROUP_EXEC.rearBackM;
   for (let m = Math.min(TACTICS.fallbackBoundM, Math.max(0, farthest)); ; m = Math.min(farthest, m + TACTICS.fallbackBoundM)) {
     const p = { x: u.pos.x - Math.cos(f) * m, z: u.pos.z - Math.sin(f) * m };
     if (world.terrain.inBounds(p.x, p.z) && safeAt(c, p)) return findCover(world, u, p, TACTICS.fallbackCoverR, c.threat) ?? placeFor(world, u, p, 40);
@@ -100,9 +101,9 @@ const retire: Proposer = {
     if (u.fixed || c.housed || (going || sent ? mended(world, u) : !needsRetreat(world, u))) return null;
     const hq = world.hqPos(u.owner);
     // (on its way it goes on; arrived, or mending, it stays while the place is safe)
-    const to = going ? c.act!.p.to : undefined;
+    const to = going ? c.act!.p.to : null;
     if (to && !goalLost(u, to, 1) && dist(u.pos, to) > ARRIVED_M) return want(to, 'status.retreat', 9, []);
-    if (to !== undefined && safeAt(c, u.pos)) return want(null, 'status.recovering', 9, []);
+    if (going && safeAt(c, u.pos)) return want(null, 'status.recovering', 9, []);
     const rear = mendsAt(c);
     if (rear && dist(u.pos, rear) < dist(u.pos, hq)) return dist(u.pos, rear) <= ARRIVED_M ? want(null, 'status.recovering', 9, []) : want(rear, 'status.retreat', 9, []);
     if (dist(u.pos, hq) < world.data.rules.supply.city_recovery_radius_m || nearRepairPoint(world, u)) return want(null, 'status.recovering', 9, []);
@@ -128,7 +129,7 @@ const fallBack: Proposer = {
 const SC: Unit[] = [];
 /** Known steady enemy value within reach of the place it was driven from. */
 function foesThere(c: Ctx): number {
-  const p = c.act?.post ?? middle(c.area);
+  const p = c.act?.bound ?? c.act?.post ?? middle(c.area);
   let v = 0;
   for (const e of c.world.spatial.queryOwners(p.x, p.z, TACTICS.friendR, hostileMask(c.world, c.u.owner), SC)) {
     if (e.hp > 0 && e.primary && !yields(e) && dist(e.pos, p) <= TACTICS.friendR && c.world.knows(c.u.owner, e)) v += unitValue(e);
@@ -141,8 +142,8 @@ function tankInTheWay(c: Ctx): boolean {
   const { world, u, act } = c;
   const t = act?.tankId === undefined ? null : world.unitAlive(act.tankId);
   if (!t || t.routing || !t.primary || !world.knows(u.owner, t) || mayHunt(c)) return false;
-  if (inHand(groupOf(world, u), u, t.id)) return false;
-  return segDist(t.pos, u.pos, act!.post ?? middle(c.area)) <= t.primary.range * TACTICS.tankDangerK;
+  if (inHand(groupOf(world, u), u, t.id) || unhurtOnItsWay(c)) return false;
+  return segDist(t.pos, u.pos, act!.bound ?? act!.post ?? middle(c.area)) <= t.primary.range * TACTICS.tankDangerK;
 }
 
 /** Driven back, it does not go again until it is itself again and what drove it out is gone, or it has help enough. */
@@ -160,60 +161,53 @@ const lieLow: Proposer = {
 /** Taking a place and in its circle: it shelters inside it, or not at all (a house beyond it gives the place up). */
 const takenCircle = (c: Ctx): Circle | null => (c.task?.purpose === 'take' && c.inside && dist(c.area.a, c.area.b) < 1 ? { pos: c.area.a, r: c.area.depthM } : null);
 
-/** The nearest finished bay free in the ground a squad holds, when it is out of one and can run (pinned: crawl) to it: better than any house or hole. */
-function ownBayNear(c: Ctx): V2 | null {
-  const { world, u } = c;
-  if (c.task?.purpose !== 'hold' || u.def.kind !== 'infantry' || !mayRunToBay(c) || slotOf(world, u)) return null;
-  const s = nearestTrenchSlot(world, u.pos.x, u.pos.z, u.owner, u.moraleState === 'pinned' ? REFLEX.pinnedReachM : REFLEX.coverReachM);
-  return s && inArea(s.pos, c.area) && !goalLost(u, s.pos, 1) && !c.act?.lost.some((q) => dist(q, s.pos) < 10) ? s.pos : null;
-}
-const mayRunToBay = (c: Ctx): boolean => !c.u.fixed && !c.housed && !c.crossing && !c.u.mounted && !c.goes;
-
-/** Shot at short of its trench: on into it. */
-const bay: Proposer = {
-  by: 'survive.bay', kind: 'survive',
-  propose: (c) => { const p = c.hit ? ownBayNear(c) : null; return p && want({ ...p }, 'status.toCover', 7); },
-};
-
 const shelter: Proposer = {
   by: 'survive.shelter', kind: 'survive', live: true,
   propose: (c) => {
     if (c.crossing && c.passing) forgetShelling(c.world, c.u);
-    if (!mayRun(c) || c.goes || (isCrew(c.u) && keepsFiring(c.world, c.u)) || ownBayNear(c)) return null;
+    if (!mayRun(c) || c.goes || (isCrew(c.u) && keepsFiring(c.world, c.u))) return null;
     if (c.hit && c.u.suppression >= REFLEX.houseSuppression && (housedIn(c.world, c.u) >= 0 || inOpen(c.world, c.u))) markShot(c.world, c.u, c.threat, REFLEX.houseM, takenCircle(c));
     const a = asked(c.u, () => takeShelter(c.world, c.u, takenCircle(c)));
+    // (on its way to a house and in a pillbox: it stays there. Else its post called it out and the house back, at every think)
+    if (!a && c.act?.p.by === 'survive.shelter' && sitsOut(c.world, c.u)) return want(null, 'status.takingCover', 7, ['broken']);
     return a && want(a.to, a.status, 7, ['broken']);
   },
 };
 
+/** ON ITS WAY, or attacking: the way out of the shells is forward. A squad that turned aside at every burst was shelled for longer, and its attack came to nothing. */
+const goesOn = (c: Ctx): boolean => c.task?.purpose === 'take' || c.passing;
+
 const beatenZone: Proposer = {
   by: 'survive.beatenZone', kind: 'survive',
   propose: (c) => {
-    if (!mayRun(c) || isTank(c.u) || (c.task?.purpose === 'take' && c.inside)) return null;
+    if (!mayRun(c) || isVehicle(c.u) || (c.u.def.kind === 'infantry' && goesOn(c))) return null;
     if (c.u.def.kind === 'crew') {
       if (isCrew(c.u) && keepsFiring(c.world, c.u)) return null;
       const p = displacement(c.world, c.u, c.threat);
-      return p && { ...want(p, 'status.displacing', 6), targetId: null };
+      return p && { ...want(p, 'status.displacing', 6), holdsFire: true };
     }
     const a = asked(c.u, () => disperse(c.world, c.u, c.threat));
     return a && want(a.to, a.status, 6);
   },
 };
 
+/** NOBODY SHOOTS AT IT: a tank somewhere near does not stop a squad that is going somewhere. One tank 150 m off, behind a wood, held eight squads of an attack for minutes, and lying there they hurt nobody. */
+const unhurtOnItsWay = (c: Ctx): boolean => goesOn(c) && !c.sn.underFire;
+
 /** A tank it cannot hurt: into cover, or out of its reach; one that holds its area stays in it. */
 const tank: Proposer = {
   by: 'survive.tank', kind: 'survive',
   propose: (c) => {
     const t = c.sn.tank;
-    if (!t || !mayRun(c) || c.u.def.kind !== 'infantry' || mayHunt(c)) return null;
+    if (!t || !mayRun(c) || c.u.def.kind !== 'infantry' || mayHunt(c) || unhurtOnItsWay(c)) return null;
     if (facesTank(c.u, c.sn.tankD)) {
       if (rocketTarget(c.world, c.u)) return null;
-      return inAmbush(c.world, c.u, t, c.sn.underFire) ? { to: null, status: 'status.holdFire', worth: 5, endsOn: ['jobDone', 'taskChanged', 'shelled', 'broken'], targetId: null } : null;
+      return inAmbush(c.world, c.u, t, c.sn.underFire) ? { to: null, status: 'status.holdFire', worth: 5, endsOn: ['jobDone', 'taskChanged', 'shelled', 'broken'], holdsFire: true } : null;
     }
     const a = asked(c.u, () => avoidTank(c.world, c.u, c.sn, c.inside, inHand(groupOf(c.world, c.u), c.u, t.id), c.inside ? c.u.pos : null));
     return a && want(a.to, a.status, 5, ['arrived', 'blocked', 'broken', 'jobDone', 'taskChanged']);
   },
-  over: (c) => !c.sn.tank || mayHunt(c) || (!facesTank(c.u, c.sn.tankD) && inHand(groupOf(c.world, c.u), c.u, c.sn.tank.id)) || (facesTank(c.u, c.sn.tankD) && (rocketTarget(c.world, c.u) !== null || !inAmbush(c.world, c.u, c.sn.tank, c.sn.underFire))),
+  over: (c) => !c.sn.tank || mayHunt(c) || unhurtOnItsWay(c) || (!facesTank(c.u, c.sn.tankD) && inHand(groupOf(c.world, c.u), c.u, c.sn.tank.id)) || (facesTank(c.u, c.sn.tankD) && (rocketTarget(c.world, c.u) !== null || !inAmbush(c.world, c.u, c.sn.tank, c.sn.underFire))),
 };
 
 /** Shot at in the open: the best cover in reach; it looks once from any one place. */
@@ -221,7 +215,7 @@ const cover: Proposer = {
   by: 'survive.cover', kind: 'survive',
   propose: (c) => {
     const { world, u, act } = c;
-    if (!c.hit || c.goes || c.crossing || c.housed || u.fixed || isTank(u) || isGun(u) || u.def.kind === 'crew' || !inOpen(world, u)) return null;
+    if (!c.hit || c.goes || c.crossing || c.housed || u.fixed || isVehicle(u) || isTube(u.def) || u.def.kind === 'crew' || !inOpen(world, u)) return null;
     if (act?.bareAt && dist(act.bareAt, u.pos) < POSITION_MOVED_M) return null;
     const reachM = u.moraleState === 'pinned' ? REFLEX.pinnedReachM : REFLEX.coverReachM;
     const p = bestPosition(world, u, { anchor: u.pos, leashM: reachM, threat: c.threat, target: c.target, reachM, inside: c.inside ? (q) => inArea(q, c.area) : undefined });
@@ -243,4 +237,4 @@ const out: Proposer = {
   },
 };
 
-export const SURVIVE: readonly Proposer[] = [rout, rally, retire, fallBack, bay, shelter, beatenZone, tank, cover, out, lieLow];
+export const SURVIVE: readonly Proposer[] = [rout, rally, retire, fallBack, shelter, beatenZone, tank, cover, out, lieLow];

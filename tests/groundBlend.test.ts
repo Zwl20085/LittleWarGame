@@ -51,12 +51,23 @@ describe('ground weights', () => {
     expect(Array.from(w.b)).toEqual(new Array(36).fill(0));
   });
 
-  it('weights forest, town, mud and fords by their share of the 3x3 neighbourhood', () => {
+  it('thins the town ground out over the last steps of a settlement', () => {
+    const n = 41;
+    const { g, surface } = grid(Array.from({ length: n }, (_, j) => Array.from({ length: n }, (_, i) => (Math.hypot(i - 20, j - 20) <= 14 ? TOWN : OPEN))));
+    const w = groundWeights(g, surface);
+    const at = (i: number): number => w.a[(20 * n + 20 + i) * 4 + 1];
+    expect(at(0)).toBeCloseTo(1, 5);
+    for (let i = 1; i < 20; i++) expect(at(i)).toBeLessThanOrEqual(at(i - 1) + 1e-6);
+    expect(at(12)).toBeGreaterThan(0);
+    expect(at(12)).toBeLessThan(1);
+    expect(at(15)).toBe(0);
+  });
+
+  it('weights forest, mud and fords by their share of the 3x3 neighbourhood', () => {
     const { g, surface } = grid([[FOREST, FOREST, OPEN], [FOREST, TOWN, MUD], [FORD, OPEN, OPEN]]);
     const w = groundWeights(g, surface);
     const c = 4; // centre vertex
     expect(w.a[c * 4]).toBeCloseTo(3 / 9, 5);
-    expect(w.a[c * 4 + 1]).toBeCloseTo(1 / 9, 5);
     expect(w.a[c * 4 + 2]).toBeCloseTo(1 / 9, 5);
     expect(w.a[c * 4 + 3]).toBeCloseTo(1 / 9, 5);
     // Corner (0,0): clamped neighbourhood, mostly forest.
@@ -114,7 +125,7 @@ describe('ground weights', () => {
 describe('ground tiers', () => {
   it('shrinks the scar map and stacks on lower tiers and drops the fine level and trampling on low', async () => {
     const { GROUND_TIERS, groundTier } = await import('../src/render/ground/groundTiers');
-    expect(GROUND_TIERS.map((t) => t.scar.coarseSize)).toEqual([4096, 2048, 2048]);
+    expect(GROUND_TIERS.map((t) => t.scar.coarseSize)).toEqual([4096, 4096, 2048]); // (6.3: medium as high, so that a tank's two ruts stay two lines from afar)
     expect(GROUND_TIERS.map((t) => t.scar.fineN)).toEqual([4, 2, 0]);
     expect(GROUND_TIERS.map((t) => t.textureScale)).toEqual([1, 0.5, 0.5]);
     expect(groundTier(2)).toMatchObject({ fine: false, trample: false });

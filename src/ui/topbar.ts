@@ -1,8 +1,7 @@
-import { doctrineKnown } from '../sim/doctrines';
 import { economyRates } from '../sim/economy';
 import { populationCap } from '../sim/production';
 import type { GameContext } from './context';
-import { fmtTime, h, setText } from './dom';
+import { fmtTime, h, setOn, setText } from './dom';
 import { BrassGauge } from './icons';
 import { lang, setLang, t } from './i18n';
 import { factionLabel } from './labels';
@@ -111,8 +110,7 @@ export class TopBar {
         this.resolveWrap.append(h('div', { class: 'resolve', 'data-f': fac.id, title: factionLabel(w, fac.id) },
           h('span', { class: 'roman', style: `background:${fac.color}` }, fac.roman),
           h('div', { class: 'bar' }, h('div', { class: 'fill', style: `background:${fac.color}` })),
-          h('span', { class: 'num small' }),
-          h('span', { class: 'doc' })));
+          h('span', { class: 'num small' }), h('span', { class: 'ally-tag' }, t('pact.tag'))));
       }
     }
     const resolveOn = !!w.data.rules.victory.resolve_enabled;
@@ -127,31 +125,16 @@ export class TopBar {
       (row.querySelector('.fill') as HTMLElement).style.transform = `scaleX(${frac})`;
       setText(row.querySelector('.num') as HTMLElement, fac.alive ? String(Math.round(value)) : '✕');
       row.classList.toggle('dead', !fac.alive);
+      (row.querySelector('.ally-tag') as HTMLElement).style.display = !this.ctx.spectator && w.inPact(this.ctx.playerId, fac.id) ? '' : 'none';
       row.classList.toggle('me', fac.id === this.ctx.playerId && !this.ctx.spectator);
-      this.doctrineLine(row, fac.id);
     }
     setText(this.time, fmtTime(w.time));
-    this.speedBtns.forEach((b, i) => b.classList.toggle('on', !this.ctx.paused && this.ctx.speed === SPEEDS[i]));
-    this.pauseBtn.classList.toggle('on', this.ctx.paused);
+    this.speedBtns.forEach((b, i) => setOn(b, !this.ctx.paused && this.ctx.speed === SPEEDS[i]));
+    setOn(this.pauseBtn, this.ctx.paused);
   }
 
   /** Light the report key while its panel is open. */
   setReportOpen(open: boolean): void {
-    this.reportBtn.classList.toggle('on', open);
-  }
-
-  /**
-   * 3.0 doctrine flavour on a faction card: an enemy's doctrine once discovered (the first battle
-   * with it, or after `doctrines.reveal_s`); every side's in spectate; nothing on the player's own card.
-   */
-  private doctrineLine(row: HTMLElement, id: number): void {
-    const w = this.ctx.match.world;
-    const fac = w.factions[id];
-    const el = row.querySelector('.doc') as HTMLElement | null;
-    if (!el || !fac) return;
-    const own = id === this.ctx.playerId && !this.ctx.spectator;
-    const known = this.ctx.spectator || doctrineKnown(w, this.ctx.playerId, id);
-    setText(el, own ? '' : known ? t(`wdoc.short.${fac.doctrine}`) : '?');
-    row.title = own ? factionLabel(w, id) : `${factionLabel(w, id)} — ${known ? t('wdoc.line', { d: t(`wdoc.${fac.doctrine}`) }) : t('wdoc.unknown')}`;
+    setOn(this.reportBtn, open);
   }
 }

@@ -1,232 +1,28 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { openDefenceLine } from '../src/sim/drawnLines';
-import { DRAWN } from '../src/sim/drawnOrders';
 import { isCommander } from '../src/sim/formulas';
 import { accuracyMul, moraleLossMul } from '../src/sim/groups/groupCommanders';
 import { setTask, thinkGroups } from '../src/sim/groups/battleGroups';
-import { type Area, type UnitPurpose } from '../src/sim/groups/contracts';
+import { type Area } from '../src/sim/groups/contracts';
 import { liveAxes } from '../src/sim/groups/groupAxes';
 import { COMMANDERS6, ledBy, thinkCommanders } from '../src/sim/groups/groupCommanders';
-import { inArea } from '../src/sim/groups/groupExec';
-import { dealEngineers, oursFor, mayBuildAt, spareFor, thinkGroupWorks, wanted } from '../src/sim/groups/groupWorks';
 import { createMatch } from '../src/sim/sim';
-import { assignJob, jobOf } from '../src/sim/structures';
-import type { Faction, Fort, Unit } from '../src/sim/types';
+import type { Faction, Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 import { at, clear, openField, squad, type Field } from './fixtures/firefight';
 
-/** 6.0 command structure: what is built and by whom (groups/groupWorks.ts), and the commanders (groups/groupCommanders.ts). */
+/** 6.0 command structure: the axes the engineers bridge (groups/groupAxes.ts), and the commanders (groups/groupCommanders.ts). */
 const data = loadGameData();
 const field: Field = openField(data);
 const w = field.world;
 const f0 = (): Faction => w.factions[0];
 beforeEach(() => { clear(field); f0().groups = undefined; f0().drawn = undefined; f0().p = 1e5; f0().m = 1e5; });
 
-let rev = 1;
 const disc = (p: V2, r: number): Area => ({ a: { ...p }, b: { ...p }, depthM: r });
-const give = (u: Unit, purpose: UnitPurpose, area: Area): void => { u.order6 = { groupId: 1, role: 'work', purpose, area, facing: 0, revision: rev++ }; };
-const site = (kind: 'pillbox' | 'bunker', p: V2, progress = 0): Fort => {
-  const d = data.rules.construction.defensive.structures.find((s) => s.id === kind)!;
-  const fort = { id: w.newId(), owner: 0, kind, pos: { ...p }, facing: 0, hp: d.max_hp, maxHp: d.max_hp, progress, occupant: null, occupants: [], capacity: d.capacity } as Fort;
-  w.forts.push(fort);
-  return fort;
-};
-const buildings = (): Fort[] => w.forts.filter((x) => x.owner === 0 && (x.kind === 'pillbox' || x.kind === 'bunker'));
 
-describe('what is built follows from the task and what stands opposite', () => {
-  it('nothing without a known enemy or for a group that does not hold; more under threat; a gun position against armour', () => {
-    const inf = { any: true, armour: false };
-    expect(wanted({ kind: 'hold', level: 2 }, { any: false, armour: false })).toEqual({ pillbox: 0, bunker: 0, mines: false, atGun: false });
-    for (const kind of ['attack', 'reserve', 'raid'] as const) expect(wanted({ kind, level: 2 }, inf).pillbox).toBe(0);
-    const calm = wanted({ kind: 'hold', level: 1 }, inf);
-    const hot = wanted({ kind: 'hold', level: 2 }, { any: true, armour: true });
-    expect(calm).toEqual({ pillbox: 1, bunker: 0, mines: false, atGun: false });
-    expect(hot.pillbox).toBeGreaterThan(calm.pillbox);
-    expect([hot.bunker, hot.mines, hot.atGun]).toEqual([1, true, true]);
-  });
-
-  it('a pillbox is begun in the area of the group that holds, once; a lost one is wanted again', () => {
-    for (let i = 0; i < 4; i++) squad(field, 0, 'infantry', at(field, -40, i * 15 - 20));
-    const foe = squad(field, 1, 'infantry', at(field, 400));
-    w.spatial.rebuild(w.aliveUnits);
-    thinkGroups(w, f0());
-    const g = f0().groups!.list.find((x) => x.kind === 'infantry')!;
-    const area: Area = { a: at(field, -30, -50), b: at(field, -30, 50), depthM: 60 };
-    setTask(w, g, { kind: 'hold', area, facing: 0, level: 1, byPlayer: false });
-    expect(w.knows(0, foe)).toBe(true);
-    const look = (): void => { w.tick = (Math.floor(w.time / 10) + 1) * 10 * w.tickHz; thinkGroupWorks(w, f0()); };
-    const mine = (): Fort[] => buildings().filter((x) => inArea(x.pos, area));
-    for (let i = 0; i < 4; i++) look();
-    expect(mine().length).toBe(1);
-    mine()[0].progress = 1;
-    for (let i = 0; i < 4; i++) look();
-    expect(mine().length).toBe(1);
-    w.forts.splice(w.forts.indexOf(mine()[0]), 1);
-    for (let i = 0; i < 4; i++) look();
-    expect(mine().length).toBe(1);
-  });
-});
-
-describe('what a work may cost', () => {
-  it('an attacked stretch starts a pillbox as soon as its own price is there; a quiet one waits for a full stock', () => {
-    for (let i = 0; i < 4; i++) squad(field, 0, 'infantry', at(field, -40, i * 15 - 20));
-    squad(field, 1, 'infantry', at(field, 400));
-    w.spatial.rebuild(w.aliveUnits);
-    thinkGroups(w, f0());
-    const g = f0().groups!.list.find((x) => x.kind === 'infantry')!;
-    const area: Area = { a: at(field, -30, -50), b: at(field, -30, 50), depthM: 60 };
-    const d = data.rules.construction.defensive.structures.find((x) => x.id === 'pillbox')!;
-    const look = (level: 1 | 2): number => {
-      w.forts.length = 0;
-      // (6.0: 1.7 prices, was 1.5: in the same look the capital's line opens a bay, and with 1.5 a bay 20 % longer left 5.9 P for a pillbox of 6)
-      f0().p = d.cost_p * 1.7;
-      f0().m = d.cost_m * 1.7;
-      setTask(w, g, { kind: 'hold', area, facing: 0, level, byPlayer: false });
-      for (let i = 0; i < 2; i++) { w.tick = (Math.floor(w.time / 10) + 1) * 10 * w.tickHz; thinkGroupWorks(w, f0()); }
-      return buildings().filter((x) => inArea(x.pos, area)).length;
-    };
-    expect(look(1)).toBe(0);
-    expect(look(2)).toBe(1);
-  });
-
-  it('a body on its way to a quiet stretch (a confirmed threat) lifts the reserve there and nowhere else', () => {
-    const threats: { sectors: number[]; level: number }[] = [];
-    const [s, other] = [{ id: 1, standMid: { x: 100, z: 100 } }, { id: 2, standMid: { x: 100, z: 900 } }];
-    const f = { command: { defence: { threats }, sectors: { list: [s, other] } } } as unknown as Faction;
-    const task = (p: V2) => ({ level: 1 as const, area: disc(p, 60) });
-    expect([spareFor(f, task(s.standMid)), spareFor(f, task(other.standMid))]).toEqual([2, 2]);
-    threats.push({ sectors: [s.id], level: 1 });
-    expect([spareFor(f, task(s.standMid)), spareFor(f, task(other.standMid))]).toEqual([0, 2]);
-  });
-});
-
-describe('one deal for all engineers', () => {
-  it('two hands a site, those with the shortest way, also one whose own area has no work; an engineer keeps its site', () => {
-    const near = squad(field, 0, 'engineer', at(field, -20));
-    const far = squad(field, 0, 'engineer', at(field, -80));
-    const third = squad(field, 0, 'engineer', at(field, -100));
-    const bound = squad(field, 0, 'engineer', at(field, 2));
-    for (const u of [near, far, third]) give(u, 'standBy', disc(u.pos, 40));
-    give(bound, 'build', disc(at(field, 0, 50), 20));
-    w.spatial.rebuild(w.aliveUnits);
-    const s = site('pillbox', at(field, 0));
-    expect(dealEngineers(w, f0())).toBe(2);
-    expect([near, far, third, bound].map((u) => jobOf(u))).toEqual([s.id, null, null, s.id]);
-    expect(dealEngineers(w, f0())).toBe(0);
-  });
-
-  it('each engineer goes to the site nearest to it, not to the oldest first', () => {
-    const left = squad(field, 0, 'engineer', at(field, -60, -100));
-    const right = squad(field, 0, 'engineer', at(field, -60, 100));
-    for (const u of [left, right]) give(u, 'standBy', disc(u.pos, 40));
-    w.spatial.rebuild(w.aliveUnits);
-    const first = site('pillbox', at(field, -40, 100));
-    const second = site('pillbox', at(field, -40, -100));
-    dealEngineers(w, f0());
-    expect([left, right].map((u) => jobOf(u))).toEqual([second.id, first.id]);
-  });
-
-  it('no work on ground the plan has given up (nobody holds it, the line lies behind it): none is given, a job there ends', () => {
-    const u = squad(field, 0, 'engineer', at(field, -20));
-    give(u, 'standBy', disc(u.pos, 40));
-    w.spatial.rebuild(w.aliveUnits);
-    const s = site('pillbox', at(field, 0));
-    const c = f0().command as unknown as { sectors?: unknown };
-    const was = c.sectors;
-    try {
-      c.sectors = { list: [{ id: 1, standMid: at(field, 0), facing: 0 }] };
-      expect(oursFor(w, f0(), s.pos)).toBe(Infinity);
-      dealEngineers(w, f0());
-      expect(jobOf(u)).toBe(s.id);
-      c.sectors = { list: [{ id: 1, standMid: at(field, -300), facing: 0 }] };
-      expect(oursFor(w, f0(), s.pos)).toBe(0);
-      dealEngineers(w, f0());
-      expect(jobOf(u)).toBeNull();
-    } finally { c.sectors = was; }
-  });
-
-  it('a site in nobody\'s area gets the engineers of quiet groups, not of one under threat', () => {
-    for (let i = 0; i < 4; i++) squad(field, 0, 'infantry', at(field, -60, i * 15 - 20));
-    const u = squad(field, 0, 'engineer', at(field, -60));
-    w.spatial.rebuild(w.aliveUnits);
-    thinkGroups(w, f0());
-    const g = f0().groups!.list.find((x) => x.members.includes(u.id))!;
-    const area = disc(at(field, -60), 40);
-    give(u, 'build', area);
-    const s = site('pillbox', at(field, 60));
-    setTask(w, g, { kind: 'hold', area, facing: 0, level: 2, byPlayer: false });
-    expect(dealEngineers(w, f0())).toBe(0);
-    setTask(w, g, { kind: 'hold', area, facing: 0, level: 1, byPlayer: false });
-    expect(dealEngineers(w, f0())).toBe(1);
-    expect(jobOf(u)).toBe(s.id);
-  });
-
-  it('the player\'s work goes first: it takes an engineer off the HQ\'s site, also one bound to an area; at level low it does not', () => {
-    const u = squad(field, 0, 'engineer', at(field, -20));
-    give(u, 'build', disc(at(field, -20), 30));
-    w.spatial.rebuild(w.aliveUnits);
-    const own = site('pillbox', at(field, -10));
-    const asked = site('bunker', at(field, 60));
-    const levels = (f0().command.levels ??= {}) as Record<string, 'low' | 'normal' | 'high'>;
-    levels[`job:front:${asked.id}`] = 'low';
-    dealEngineers(w, f0());
-    expect(jobOf(u)).toBe(own.id);
-    levels[`job:front:${asked.id}`] = 'normal';
-    dealEngineers(w, f0());
-    expect(jobOf(u)).toBe(asked.id);
-    delete levels[`job:front:${asked.id}`];
-  });
-
-  it.each(['pin', 'take'] as const)('the engineers of a %s build where the group stands, never on the ground it goes for (a take: until the place is ours)', (kind) => {
-    for (let i = 0; i < 4; i++) squad(field, 0, 'infantry', at(field, -40, i * 15 - 20));
-    const e = squad(field, 0, 'engineer', at(field, -60));
-    w.spatial.rebuild(w.aliveUnits);
-    thinkGroups(w, f0());
-    const g = f0().groups!.list.find((x) => x.members.includes(e.id))!;
-    const enemys = disc(at(field, 40), 60);
-    const behind = disc(at(field, -90), 60);
-    setTask(w, g, { kind, area: enemys, facing: 0, level: 1, byPlayer: false });
-    g.state = 'moving';
-    const there = site('pillbox', at(field, 30));
-    give(e, 'build', enemys);
-    dealEngineers(w, f0());
-    expect(jobOf(e)).not.toBe(there.id);
-    const here = site('pillbox', at(field, -90));
-    give(e, 'build', behind);
-    dealEngineers(w, f0());
-    expect(jobOf(e)).toBe(here.id);
-    // (the place taken is the group's own ground; what a pin fires on never is)
-    g.state = 'done';
-    expect(mayBuildAt(g, there.pos)).toBe(kind === 'take');
-  });
-
-  it('an engineer in an assault gets no site', () => {
-    const u = squad(field, 0, 'engineer', at(field, -20));
-    give(u, 'take', disc(at(field, 0), 60));
-    site('pillbox', at(field, 0));
-    w.spatial.rebuild(w.aliveUnits);
-    expect(dealEngineers(w, f0())).toBe(0);
-    expect(jobOf(u)).toBeNull();
-  });
-
-  it('a drawn defence line is begun and gets the engineers before the HQ\'s site', () => {
-    const u = squad(field, 0, 'engineer', at(field, -20));
-    give(u, 'build', disc(at(field, -20), 30));
-    w.spatial.rebuild(w.aliveUnits);
-    const own = site('pillbox', at(field, -25));
-    assignJob(u, own);
-    const r = openDefenceLine(w, f0(), { points: [at(field, 40, -DRAWN.minLineM / 2 - 5), at(field, 40, DRAWN.minLineM / 2 + 5)], template: 'trench1', manual: true });
-    expect(r.ok).toBe(true);
-    for (let i = 0; i < 3; i++) { w.tick = (Math.floor(w.time / 10) + 1) * 10 * w.tickHz; thinkGroupWorks(w, f0()); }
-    const job = jobOf(u);
-    expect(job).not.toBeNull();
-    expect(job).not.toBe(own.id);
-    expect(w.fortById(job!)!.kind).toBe('trench');
-  });
-
-  it('the attack axes the engineers clear and bridge are those of the groups\' tasks', () => {
+describe('the axes of the engineers', () => {
+  it('the attack axes the engineers bridge are those of the groups\' tasks', () => {
     for (let i = 0; i < 4; i++) squad(field, 0, 'infantry', at(field, -40, i * 15 - 20));
     thinkGroups(w, f0());
     const g = f0().groups!.list.find((x) => x.kind === 'infantry')!;

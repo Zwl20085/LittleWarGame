@@ -23,32 +23,39 @@
   "max": [
    1.550008773803711,
    3.3761942386627197,
-   1.2765806913375854
+   1.327519416809082
   ]
  },
  "lods": [
   {
    "mesh": "lod0",
-   "vertices": 1354,
+   "vertices": 2396,
    "posOffset": 0,
-   "nrmOffset": 3412080
+   "nrmOffset": 6037920
   },
   {
    "mesh": "lod1",
-   "vertices": 349,
-   "posOffset": 4549440,
-   "nrmOffset": 5428920
+   "vertices": 512,
+   "posOffset": 8050560,
+   "nrmOffset": 9340800
   },
   {
    "mesh": "lod2",
-   "vertices": 152,
-   "posOffset": 5722080,
-   "nrmOffset": 6105120
+   "vertices": 269,
+   "posOffset": 9770880,
+   "nrmOffset": 10448760
+  },
+  {
+   "mesh": "lod3",
+   "vertices": 121,
+   "posOffset": 10674720,
+   "nrmOffset": 10979640
   }
  ],
  "lodPpm": [
   9.0,
-  3.0
+  3.0,
+  1.5
  ],
  "clips": {
   "idle": {
@@ -182,9 +189,10 @@
   "launcher": 512
  },
  "triangles": [
-  1870,
-  559,
-  231
+  3756,
+  840,
+  413,
+  161
  ],
  "precisionMm": [
   0.093,

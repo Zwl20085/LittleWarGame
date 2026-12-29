@@ -1,9 +1,9 @@
+import { isMissile } from '../../sim/indirectTable';
 import type { Unit } from '../../sim/types';
 import type { World } from '../../sim/world';
 import { COMBAT_STATES, COVER_KINDS } from '../../sim/squadTable';
 import { FIRE_TURN } from './squadCover';
 import type { UnitView } from './unitView';
-import { trenchToken } from '../trenchPose';
 
 /**
  * Units stage 12: the per-unit change stamp. Everything a unit's drawing reads (drawSquad,
@@ -20,7 +20,7 @@ import { trenchToken } from '../trenchPose';
 export const STAMP_UNIT_KEYS = [
   'pos', 'prev', 'heading', 'turret', 'hp', 'moving', 'speedNow', 'targetId', 'moraleState', 'lastFiredAt',
   'behavior', 'buildTargetId', 'setup', 'setupTimer', 'upg', 'mounted', 'ridingTankId', 'rail',
-  'combat', 'coverKind', 'face', 'launcher', 'frontageM', 'frontDir',
+  'combat', 'coverKind', 'face', 'launcher', 'frontageM', 'frontDir', 'ammo',
 ] as const;
 /** Unit fields that never change for a given unit (identity, type, look seed), or read only once when its view is created (y). */
 export const CONSTANT_UNIT_KEYS = ['id', 'def', 'owner', 'vseed', 'fixed', 'y'] as const;
@@ -43,7 +43,7 @@ export interface StampFrame {
 }
 
 /** Numbers per stamp (see stampUnit). */
-export const STAMP_SIZE = 39;
+export const STAMP_SIZE = 40;
 
 /**
  * Write unit u's stamp into `out`. `level` is the unit's level of detail this frame (squad or
@@ -59,19 +59,18 @@ export function stampUnit(v: UnitView, u: Unit, w: World, f: StampFrame, level: 
   out[16] = MORALE[u.moraleState] ?? 9; out[17] = u.lastFiredAt > w.time - FIRING_S ? 1 + Math.floor(w.time / FIRE_TURN.s) : 0; // whose turn it is to shoot
   out[18] = (u.behavior === 'hold' ? 1 : 0) + (u.launcher ? 2 : 0); out[19] = u.buildTargetId ?? -1;
   out[20] = SETUP[u.setup] ?? 9; out[21] = u.setupTimer; out[22] = u.upg;
-  out[23] = u.mounted ? 1 : 0; out[24] = u.ridingTankId ?? -1; out[25] = u.rail?.stage === 'aboard' ? 1 : 0;
+  out[23] = u.mounted ? 1 : 0; out[24] = u.ridingTankId ?? -1; out[25] = u.rail?.stage === 'aboard' || u.rail?.stage === 'craft' ? 1 : 0;
   out[26] = (f.showSoldiers ? 1 : 0) + (f.showBlobs ? 2 : 0) + (f.soldierShadows ? 4 : 0);
   out[27] = level; out[28] = f.base; out[29] = v.recoil; out[30] = selected ? 1 : 0;
   out[31] = v.y;
   // A squad still walking its men into their slots changes every frame (squadView sets settled).
   out[32] = v.settled ? 1 : 0;
-  // 5.1: a halted squad is laid out in the bay under it (trenchView.ts): redrawn when a bay is
-  // finished or lost, or a squad comes into or leaves a bay (one token per tick, trenchPose.ts).
-  out[33] = !u.moving && v.spec.body === null && v.spec.turret === null ? trenchToken(w) : 0;
   // 5.2: combat state, cover object and facing (squadCover.ts).
-  out[34] = u.combat ? COMBAT_STATES.indexOf(u.combat) : -1; out[35] = u.coverKind ? COVER_KINDS.indexOf(u.coverKind) : -1; out[36] = u.face ?? 0;
+  out[33] = u.combat ? COMBAT_STATES.indexOf(u.combat) : -1; out[34] = u.coverKind ? COVER_KINDS.indexOf(u.coverKind) : -1; out[35] = u.face ?? 0;
   // 6.0: deployed in fire teams along a line (squadFrontage.ts): its width, and the way it faces.
-  out[37] = u.frontageM ?? 0; out[38] = u.frontageM ? u.frontDir ?? 0 : 0;
+  out[36] = u.frontageM ?? 0; out[37] = u.frontageM ? u.frontDir ?? 0 : 0;
+  // A missile truck: its cradle on the move is drawn again whenever the clock has gone on; and what is left on it (gunView).
+  out[38] = v.raising ? w.time : -1; out[39] = isMissile(u) ? Math.ceil(u.ammo * 4) : 0;
 }
 
 /** Same stamp (exact: any change, however small, redraws). */

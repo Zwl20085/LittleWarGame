@@ -1,4 +1,3 @@
-import { unitValue } from './strength';
 import { supplyDefers, supplyReserveM, supplySpendPerMin } from './supplyBudget';
 import type { UnitDef } from '../data/types';
 import { economyRates, refund, splitMul, trySpend } from './economy';
@@ -8,14 +7,15 @@ import type { World } from './world';
 import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import { recordBuilt } from './stats';
-import { hostileMask } from './spatial';
 import { gateRollOut, musterRules, registerMuster } from './muster';
 import { isSupplyTruck } from './formulas';
-import { isArmedThreat, isThreat } from './threat';
-import { setAside } from './purse';
+import { isThreat } from './threat';
+import { covers, giveBack, payWithStock, priceOf, saveUp, setAside } from './purse';
 import { fillRounds } from './rounds';
 import { PRODUCTION6, standing, surplus, targetArmy, trucksNeeded, weightMul } from './groups/groupProduction';
 import { trucksAsked } from './convoy';
+import { railYard } from './railGuns';
+import { RAIL_GUN, RAIL_GUN_IDS, RAIL_GUNS, railGunRow } from './railGunTable';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -105,7 +105,9 @@ export function populationOf(world: World, f: Faction): { present: number; reser
   // Buildings cost no population; the squads manning them keep theirs (lead decision 2.0: taking
   // garrisons off the count let a heavily fortified side over-produce).
   for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed) present += u.def.population;
+  for (const u of world.ships) if (u.owner === f.id && u.hp > 0) present += u.def.population;
   let reserved = 0;
+  for (const o of f.navy?.orders ?? []) reserved += world.data.units.get(o.unitId)!.population;
   for (const o of f.orders) reserved += world.data.units.get(o.unitId)!.population;
   return { present, reserved };
 }
@@ -116,11 +118,15 @@ function unlocked(world: World, def: UnitDef): boolean {
   return world.time >= def.unlockSeconds;
 }
 
-/** Why `unitId` cannot start right now (null = can start). `kept`: population kept free for others; `now`: what the caller has counted already. */
-export function canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve = { p: 0, m: 0 }, kept = 0, now?: { readonly pop: number; readonly cap: number; readonly count: number }): OrderBlock | null {
+/** Why `unitId` cannot start right now (null = can start). `kept`: population kept free for others; `now`: what the caller has counted already; `paid`: the price lies in a fund. */
+export function canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve = { p: 0, m: 0 }, kept = 0, now?: { readonly pop: number; readonly cap: number; readonly count: number }, paid = false): OrderBlock | null {
   if (!unlocked(world, def)) return 'LOCKED';
+  // (railway guns: so many at most, the player's too, and none without a railway at the capital)
+  const rail = railGunRow(def);
+  if (rail && ((now?.count ?? unitCount(world, f, def.id)) >= rail.most || !railYard(world, f))) return 'CAP';
   if (!manual && (now?.count ?? unitCount(world, f, def.id)) >= (f.caps[def.id] ?? Infinity)) return 'CAP';
   if ((now?.pop ?? populationSum(world, f)) + kept + def.population > (now?.cap ?? populationCap(world, f))) return 'POP_FULL';
+  if (paid) return null;
   if (f.p - reserve.p + 1e-9 < def.costP) return reserve.p > 0 && f.p >= def.costP ? 'SAVED' : 'INSUFFICIENT_P';
   if (f.m - reserve.m + 1e-9 < def.costM) return reserve.m > 0 && f.m >= def.costM ? 'SAVED' : 'INSUFFICIENT_M';
   return null;
@@ -226,7 +232,7 @@ interface Claim { readonly unitId: string; readonly p: number; readonly m: numbe
  * its whole price and its population alone. One that is locked or has no slot claims nothing. Each that waits is told why
  * (`why`).
  */
-function ownOrders(world: World, f: Faction): Claim | null {
+export function ownOrders(world: World, f: Faction): Claim | null {
   let claim: Claim | null = null;
   f.manualQueue = f.manualQueue.filter((q) => {
     const def = world.data.units.get(q.unitId)!;
@@ -246,6 +252,9 @@ function ownOrders(world: World, f: Faction): Claim | null {
     } else at = pickPlace(world, f, def.facility);
     if (!unlocked(world, def)) return wait('locked');
     if (contested) return wait('contested');
+    const rail = railGunRow(def);
+    if (rail && !railYard(world, f)) return wait('noRail');
+    if (rail && unitCount(world, f, def.id) >= rail.most) return wait('most');
     if (!at) return wait(q.placeId ? 'slot' : noPlace(world, f, def));
     const block = canStart(world, f, def, true, claim ?? undefined, claim?.pop ?? 0);
     if (block === null) return buy(world, f, def, at, true) ? false : wait('start');
@@ -305,7 +314,7 @@ function missingUnits(world: World, f: Faction, rows: readonly { readonly id: st
   let m = -f.m;
   const slotS = new Map<string, number>();
   for (const [row, r] of rows.entries()) {
-    if (r.missing <= 0 || supplyDefers(f, r.id)) continue;
+    if (r.missing <= 0 || supplyDefers(f, world.data.units.get(r.id)!)) continue;
     const def = world.data.units.get(r.id)!;
     const each = def.buildSeconds / slotsFor(world, f, def.facility);
     for (let i = 0; i < r.missing; i++) {
@@ -321,7 +330,32 @@ function missingUnits(world: World, f: Faction, rows: readonly { readonly id: st
 /** Why the automatic does not build a type now, as the scheduler found it (Faction.why; the cards and the lab show it). `for`: the unit that has the room or the money. */
 export type Why =
   | 'start' | 'enough' | 'cap' | 'off' | 'declined' | 'guns' | 'truckCap' | 'locked' | 'supply' | 'slot' | 'threat'
-  | 'contested' | 'room' | 'popFull' | 'saving' | 'savingFor' | 'shells' | 'noP' | 'noM';
+  | 'contested' | 'most' | 'noRail' | 'room' | 'popFull' | 'saving' | 'savingFor' | 'shells' | 'noP' | 'noM';
+
+/**
+ * THE NEXT RAILWAY GUN has a fund of its own, as the ships and the aircraft: a share of the income (purse.RAIL_SHARE), and it is ordered when its price is there. In the row of the
+ * types it was always the furthest below its number (none of one), so the whole side saved for it, 2,400 M for the largest, while the army it was to support went down to a third.
+ */
+function railSecond(world: World, f: Faction, army: ReadonlyMap<string, number>, have: Map<string, number>, claim: Claim | null, tell: (id: string, k: Why, who?: string | null) => void): void {
+  const fund = f.railFund;
+  const missing = RAIL_GUN_IDS.filter((id) => Math.round((army.get(id) ?? 0) - (have.get(id) ?? 0)) > 0);
+  // (the one it has begun with, else the smallest)
+  const id = fund.want !== null && missing.includes(fund.want) ? fund.want : missing[0];
+  fund.want = id ?? null;
+  if (id === undefined) { giveBack(f, fund, world.data.rules); return; }
+  for (const o of missing) if (o !== id) tell(o, 'savingFor', id);
+  const def = world.data.units.get(id)!;
+  saveUp(f, fund, priceOf(def), setAside(world, f, 'rail'));
+  if (!covers(fund, priceOf(def))) { tell(id, 'saving'); return; }
+  if (!unlocked(world, def)) { tell(id, 'locked'); return; }
+  const at = pickPlace(world, f, def.facility);
+  if (!at) { tell(id, noPlace(world, f, def)); return; }
+  const block = canStart(world, f, def, false, undefined, claim?.pop ?? 0, undefined, true);
+  if (block !== null) { tell(id, block === 'CAP' ? 'cap' : 'room', claim?.unitId); return; }
+  if (!payWithStock(f, fund, () => buy(world, f, def, at, false))) return;
+  have.set(id, (have.get(id) ?? 0) + 1);
+  tell(id, 'start');
+}
 
 /** One look of the automatic: orders for what is furthest below its number, and why the rest waits. */
 function automatic(world: World, f: Faction, claim: Claim | null): void {
@@ -337,20 +371,23 @@ function automatic(world: World, f: Faction, claim: Claim | null): void {
   let saver = claim?.unitId ?? null;
   const maxPerFac = Math.max(1, Math.ceil((rules.proposed_defaults.army_scale ?? 10) / 10));
   const facCount = new Map<string, number>();
+  railSecond(world, f, army, have, claim, (id, k, who) => { why[id] = who && who !== id ? { k, for: who } : { k }; });
   // (counted once: only what is bought here changes it)
   const cap = populationCap(world, f);
   let pop = populationSum(world, f);
   const foes = new Map<string, boolean>();
   const isLocked = (id: string): boolean => !unlocked(world, world.data.units.get(id)!);
+  const isHowitzer = (id: string): boolean => world.data.units.get(id)!.arm === 'howitzer';
   let spare = spareP(world, f);
   for (let pass = 0; pass < maxPerFac; pass++) {
     // (the type furthest below its number first; one that has it is not built)
     const ranked = [...army.entries()]
+      .filter(([id]) => !RAIL_GUN_IDS.includes(id))
       .map(([id, n]) => ({ id, missing: Math.round(n - (have.get(id) ?? 0)), short: n > 0 ? 1 - (have.get(id) ?? 0) / n : 0 }))
       // (room that nobody below his number will need is used now, by more of what an infantry group is made of)
       .filter((c) => c.missing > 0 || surplus(world, f, c.id, army, have))
-      // (the slot he has just freed by a cancellation goes to another type first; of equal need the one that can be ordered now)
-      .sort((a, b) => Number(a.id === f.passOver) - Number(b.id === f.passOver) || b.short - a.short || Number(isLocked(a.id)) - Number(isLocked(b.id)) || (a.id < b.id ? -1 : 1));
+      // (the slot he has just freed by a cancellation goes to another type first; of equal need the one that can be ordered now, and the guns after the army they go with)
+      .sort((a, b) => Number(a.id === f.passOver) - Number(b.id === f.passOver) || b.short - a.short || Number(isLocked(a.id)) - Number(isLocked(b.id)) || Number(isHowitzer(a.id)) - Number(isHowitzer(b.id)) || (a.id < b.id ? -1 : 1));
     let startedAny = false;
     let waits = missingUnits(world, f, ranked);
     for (const [i, cand] of ranked.entries()) {
@@ -358,7 +395,7 @@ function automatic(world: World, f: Faction, claim: Claim | null): void {
       // (a type that has its number lacks nothing)
       const tell = (k: Why, who?: string | null): void => { if (cand.missing > 0 || k === 'start') if (why[cand.id]?.k !== 'start') why[cand.id] = who && who !== cand.id ? { k, for: who } : { k }; };
       const curN = facCount.get(def.facility) ?? 0;
-      if (supplyDefers(f, def.id)) { tell('supply'); continue; } // 6.0 stage D: no more heavy consumers than can be fed (supplyBudget.ts)
+      if (supplyDefers(f, def)) { tell('supply'); continue; } // 6.0 stage D: no more heavy consumers than can be fed (supplyBudget.ts)
       const at = curN >= maxPerFac || !unlocked(world, def) ? null : pickPlace(world, f, def.facility, foes);
       if (!at) {
         tell(!unlocked(world, def) ? 'locked' : curN < maxPerFac ? noPlace(world, f, def) : 'slot');
@@ -401,7 +438,7 @@ function automatic(world: World, f: Faction, claim: Claim | null): void {
     const def = world.data.units.get(id)!;
     if (why[id] || !def.producible || f.paused[id]) continue;
     why[id] = { k: !unlocked(world, def) ? 'locked' : !isSupplyTruck(def) && !(weightMul(world, id, f.weights[id] ?? 0) > 0) ? 'off' : f.declined?.[id] !== undefined ? 'declined'
-      : (have.get(id) ?? 0) >= (f.caps[id] ?? Infinity) ? 'cap' : id === 'howitzer' && Math.round(army.get(id) ?? 0) <= 0 ? 'guns' : 'enough' };
+      : (have.get(id) ?? 0) >= (f.caps[id] ?? Infinity) ? 'cap' : isHowitzer(id) && Math.round(army.get(id) ?? 0) <= 0 ? 'guns' : 'enough' };
   }
   if ((f.caps.supply_truck ?? Infinity) < Math.floor(trucksNeeded(world, f)) && why.supply_truck?.k === 'cap') why.supply_truck = { k: 'truckCap' };
   f.why = why;
@@ -431,7 +468,7 @@ export function forecastNeeds(world: World, f: Faction, secs: number): { p: numb
   const time = new Map<string, number>();
   for (const [id, n] of army) {
     const def = world.data.units.get(id)!;
-    if (def.unlockSeconds >= world.time + secs) continue;
+    if (def.unlockSeconds >= world.time + secs || RAIL_GUN_IDS.includes(id)) continue; // (a railway gun has its fund)
     // (one that stands beyond its number asks for less: its losses are covered already)
     const k = Math.max(0, n - (have.get(id) ?? 0) + (all > 0 ? (freed * n) / all : 0));
     want.push({ def, n: k });
@@ -465,41 +502,6 @@ export function spareP(world: World, f: Faction): number {
   return p - need.p * Math.min(1, m / Math.max(1, need.m));
 }
 
-/** A unit that counts in a siege, on either side: living, armed, able to move, not routed; no truck. */
-const fights = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && !u.fixed && !u.routing;
-
-/** What the fighting units of the sides in `mask` within r of p that `counts` takes are worth (P + M, by their hit points). */
-function fightingValue(world: World, p: V2, r: number, mask: number, counts: (u: Unit) => boolean = () => true): number {
-  let sum = 0;
-  for (const u of world.spatial.queryOwners(p.x, p.z, r, mask)) if (fights(u) && counts(u)) sum += unitValue(u);
-  return sum;
-}
-
-/**
- * IS THE CAPITAL BESIEGED? Then nothing rolls out of it: a capital that cannot be refilled can be taken. Once a second.
- * A siege is a SUPERIORITY: hostile fighting units within `siege_blocks_production_outer_radius_m` worth more than the side's own
- * (and its allies') there, and either in the town already (one within `siege_blocks_production_radius_m`) or an army, worth
- * `siege_blocks_production_outer_value`. A squad that has slipped in among the defenders stops nothing: that is when the side
- * wants its finished units most, and they come out of the gates he does not stand at. An enemy in sight is no siege either: on a
- * small map the front itself runs within that radius of both capitals.
- * Level forces do not switch it to and fro: once on, it ends only when the enemy is worth less than
- * `siege_blocks_production_outer_ends_ratio` of the defenders (or of that least value). Roll-outs add to the defenders,
- * so they can only keep a siege from beginning; while it lasts, relief has to come from outside or the enemy has to lose.
- */
-function capitalBesieged(world: World, f: Faction): boolean {
-  const v = world.data.rules.victory;
-  const inner = v.siege_blocks_production_radius_m ?? 0;
-  if (inner <= 0) return false;
-  const hq = world.hqPos(f.id);
-  const foes = hostileMask(world, f.id);
-  const armed = (u: Unit): boolean => isArmedThreat(world, f.id, u);
-  const r = Math.max(inner, v.siege_blocks_production_outer_radius_m ?? 0);
-  const k = f.besieged ? v.siege_blocks_production_outer_ends_ratio ?? 1 : 1;
-  const enemy = fightingValue(world, hq, r, foes, armed);
-  if (enemy <= 0 || enemy <= fightingValue(world, hq, r, ~foes) * k) return false;
-  return enemy >= (v.siege_blocks_production_outer_value ?? 0) * k || world.spatial.findOwner(hq.x, hq.z, inner, foes, armed) !== null;
-}
-
 /**
  * Advance orders. A completed unit rolls out at its place (5.0), or, under the 5.1 muster rule
  * (muster.ts), at a capital gate whatever place built it; it waits while its roll-out is blocked.
@@ -511,9 +513,6 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
   const queued: number[] = [];
   const gates = muster ? gatesAsked(f, muster.gate_interval_s) : 0;
   const done: ProductionOrder[] = [];
-  const besieged = capitalBesieged(world, f);
-  if (besieged && !f.besieged) world.note(f.id, 'log.capitalBesieged', {}, 'warn');
-  f.besieged = besieged;
   for (let i = 0; i < f.orders.length; i++) {
     const o = f.orders[i];
     // 2.2: a lost place drops its queue (refunded at the cancel ratio); a contested one pauses,
@@ -537,6 +536,21 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
     done.push(o);
   }
   for (const o of byNeed(world, f, done)) {
+    // (a railway gun leaves the works on the track of the capital's station)
+    if (o.unitId in RAIL_GUNS) {
+      const yard = railYard(world, f);
+      o.blocked = !yard;
+      if (!yard) {
+        o.noYardSince ??= world.time;
+        if (world.time - o.noYardSince >= RAIL_GUN.noYardS) { world.note(f.id, 'log.queueLost', { unit: o.unitId, point: o.placeId }, 'warn'); cancelOrder(world, f, o.id); }
+        continue;
+      }
+      o.noYardSince = undefined;
+      if (siegeBlocked(world, f, o, yard)) continue;
+      spawnOrder(world, f, o, yard).ammo = 1;
+      f.orders.splice(f.orders.indexOf(o), 1);
+      continue;
+    }
     if (muster) {
       // 5.1: every unit comes out of the capital (the besieged rule reads the capital exit).
       if (siegeBlocked(world, f, o, world.cityOf(f.id).exit)) continue;

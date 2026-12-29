@@ -6,7 +6,9 @@ import { groupGoals } from '../groupOrder';
 import type { ManualTask, Unit } from '../types';
 import { headingTo, type V2 } from '../vec';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
-import { playerTakes } from '../worksHold';
+import { focusShips, orderShips } from './navy';
+import { clearDuty } from '../engineerDuty';
+import { orderRailGuns } from '../railGuns';
 
 const UNIT_ORDERS: readonly string[] = ['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'face', 'resume'];
 
@@ -39,6 +41,24 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
   if (c.order === 'face' && !c.pos) return fail('BAD_VALUE');
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
+  // Ships keep their own orders (naval/ships.ts ShipTask).
+  const ships = units.filter((u) => u.ship);
+  if (ships.length > 0) {
+    const left = orderShips(match, ships, c);
+    if (left === ships.length && ships.length === units.length) return fail('UNREACHABLE');
+    if (ships.length === units.length) return left > 0 ? { ok: true, skipped: { of: ships.length, routing: 0, unreachable: left } } : OK;
+    return applyUnitOrder(match, { ...c, unitIds: units.filter((u) => !u.ship).map((u) => u.id) }, actor);
+  }
+  // Railway guns go where the lines go (railGuns.ts).
+  const guns = units.filter((u) => u.railGun);
+  if (guns.length > 0) {
+    const left = orderRailGuns(w, guns, c.order === 'retreat' || c.order === 'resume' || c.order === 'face' ? c.order : c.order === 'hold' || !c.pos ? 'hold' : 'move', c.pos, c.queue === true);
+    if (guns.length === units.length) return left === guns.length ? fail('NO_TRACK') : left > 0 ? { ok: true, skipped: { of: guns.length, routing: 0, unreachable: left } } : OK;
+    const rest = applyUnitOrder(match, { ...c, unitIds: units.filter((u) => !u.railGun).map((u) => u.id) }, actor);
+    // (who can not is told for the whole selection; it fails only when nobody can)
+    if (!rest.ok) return left === guns.length ? rest : { ok: true, skipped: { of: units.length, routing: 0, unreachable: left + units.length - guns.length } };
+    return left === 0 ? rest : { ok: true, skipped: { of: units.length, routing: rest.skipped?.routing ?? 0, unreachable: left + (rest.skipped?.unreachable ?? 0) } };
+  }
   if (c.order === 'resume') {
     for (const u of units) {
       u.manual = null;
@@ -65,10 +85,10 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
       : c.order === 'retreat' ? { type: 'retreat' }
       : c.order === 'face' && c.pos ? { type: 'hold', pos: { ...u.pos }, facing: headingTo(u.pos, c.pos) }
       : { type: 'hold', pos: { ...u.pos } };
-    if (c.queue && u.manual && u.queue.length < w.data.rules.manual_control.max_queued_commands) u.queue.push(task);
+    if (c.queue && u.manual && !(u.manual.type === 'move' && u.manual.home) && u.queue.length < w.data.rules.manual_control.max_queued_commands) u.queue.push(task);
     else {
       // The player's direct order beats every mission: the job that held it is told at once (engineerDuty.ts).
-      playerTakes(u);
+      clearDuty(u);
       u.manual = task;
       u.queue = [];
       u.thinkAt = 0;
@@ -86,8 +106,11 @@ export function applyFocus(match: Match, c: Extract<Command, { type: 'focus' }>,
   if (w.inPact(actor, t.owner)) return fail('ALLY');
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
+  const ships = units.filter((u) => u.ship);
+  if (ships.length > 0 && focusShips(match, ships, t) === units.length) return fail('UNREACHABLE');
   for (const u of units) {
-    playerTakes(u);
+    if (u.ship) continue;
+    clearDuty(u);
     u.manual = { type: 'focus', targetId: t.id, startedAt: w.time };
     u.queue = []; // (as every order that is not told to wait its turn)
     u.thinkAt = 0;
@@ -109,6 +132,6 @@ export function applyHoldTow(match: Match, c: Extract<Command, { type: 'holdTow'
   if (!validUnitIds(c.unitIds) || typeof c.on !== 'boolean') return fail('BAD_VALUE');
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
-  for (const u of units) if (TOW.rows[u.def.id]) u.noTow = c.on;
+  for (const u of units) if (TOW.rows[u.def.arm]) u.noTow = c.on;
   return OK;
 }

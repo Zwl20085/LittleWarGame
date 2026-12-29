@@ -4,7 +4,8 @@ import type { World } from './world';
 /**
  * 6.0 stage D, step 2: FORWARD DUMPS and the supply tally (leaf module: no sim imports, so settlements.ts and
  * convoy.ts both read it). A dump is cargo on the ground at a party's supply point: trucks unload into it and drive
- * back at once, the party's units draw from it as from a truck. It is lost when the enemy stands on it. Not in the
+ * back at once, the party's units draw from it as from a truck. It is lost when the enemy stands on it, and blown up by
+ * shells, rockets and bombs (damageDumps); his raiders go for it (groups/raidInput.ts). Not in the
  * snapshot (a loaded game starts with its dumps empty; the trucks fill them again).
  */
 export interface Dump {
@@ -14,6 +15,8 @@ export interface Dump {
   readonly key: string;
   readonly pos: V2;
   stock: number;
+  /** What it still takes of the enemy's blast; at 0 it goes up. */
+  hp: number;
   readonly madeAt: number;
   /** Last time a truck unloaded into it or a unit drew from it. */
   usedAt: number;
@@ -21,6 +24,9 @@ export interface Dump {
 
 /** Cargo per side over the match: handed to units (by trucks and dumps), lost (trucks destroyed with cargo, dumps overrun), unloaded into dumps. */
 export interface SupplyTally { delivered: number; lost: number; dumped: number; used: number }
+
+/** One howitzer shell or bomb on it, two mortar bombs or a few rockets near it. `m`: the stack's own half width (m). */
+export const DUMP = { hp: 110, m: 4, burstM: 14 } as const;
 
 interface Store { seq: number; dumps: Dump[]; tally: SupplyTally[] }
 const stores = new WeakMap<World, Store>();
@@ -41,9 +47,30 @@ export function tallyOf(world: World, f: number): SupplyTally {
 export function dumpAt(world: World, owner: number, key: string, p: V2, r: number): Dump {
   const s = storeOf(world);
   for (const d of s.dumps) if (d.owner === owner && d.key === key && Math.hypot(d.pos.x - p.x, d.pos.z - p.z) <= r) return d;
-  const d: Dump = { id: s.seq++, owner, key, pos: { x: p.x, z: p.z }, stock: 0, madeAt: world.time, usedAt: world.time };
+  const d: Dump = { id: s.seq++, owner, key, pos: { x: p.x, z: p.z }, stock: 0, hp: DUMP.hp, madeAt: world.time, usedAt: world.time };
   s.dumps.push(d);
   return d;
+}
+
+/** The war's dumps as another copy of the world reads them (staff.ts). */
+export const copyDumps = (world: World, dumps: readonly Dump[]): void => { storeOf(world).dumps = [...dumps]; };
+
+/** A burst of side `by` at `at` among the enemy's dumps: `fall(d)` is the share of `damage` at `d` metres. What lies in one that is hit hard enough goes up. */
+export function damageDumps(world: World, at: V2, radius: number, damage: number, by: number, fall: (d: number) => number): void {
+  const s = storeOf(world);
+  let gone = false;
+  for (const d of s.dumps) {
+    const m = Math.hypot(d.pos.x - at.x, d.pos.z - at.z) - DUMP.m;
+    if (m >= radius || (by >= 0 && !world.isHostile(d.owner, by))) continue;
+    d.hp -= damage * fall(Math.max(0, m));
+    if (d.hp > 0) continue;
+    gone = true;
+    tallyOf(world, d.owner).lost += d.stock;
+    if (d.stock < 1) continue;
+    world.emit({ t: 'explosion', pos: { x: d.pos.x, y: world.terrain.heightAt(d.pos.x, d.pos.z), z: d.pos.z }, radius: DUMP.burstM, kind: 'he', weapon: 'supply_dump' });
+    world.note(d.owner, 'log.dumpBlown', {}, 'warn');
+  }
+  if (gone) s.dumps = s.dumps.filter((d) => d.hp > 0);
 }
 
 export function dropDumps(world: World, gone: (d: Dump) => boolean): void {

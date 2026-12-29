@@ -1,9 +1,3 @@
-/**
- * Combat coefficients from BALANCE_SPEC.md that are not yet in docs/data/rules.json.
- * Versioned here so systems never scatter magic numbers. Keep in sync with the spec.
- */
-export const COMBAT_CONFIG_VERSION = 'combat-0.1';
-
 export const COMBAT = {
   rangeFalloff: 0.5, // rangeMul = clamp(1 - 0.5*(d/max)^2, .5, 1)
   shooterMovingMul: 0.75,
@@ -21,7 +15,7 @@ export const COMBAT = {
   /** 2.0 attack-side round: an AP round's burst on a work / pillbox / bunker counts at most this (AT guns kill tanks, tank guns crack concrete). */
   apStructureCap: 250,
   nearMissSuppressionMul: 0.25,
-  heTargetMul: { infantry: 1, crew: 1, supply_truck: 0.8, light_tank: 0.35, medium_tank: 0.2, heavy_tank: 0.12, fort: 1.2 } as Record<string, number>,
+  heTargetMul: { fort: 1.2 },
   armorSuppressionMul: { tank: 0.35, truck: 0.6, none: 1 },
   /** The 5.x arcs of a vehicle's plates, read only with ARMOUR_FACING_AB off (armourFacing.ts holds the arcs in play). */
   frontArcDeg: 60,
@@ -79,10 +73,6 @@ export const FRONTLINE = {
   radiusGround: 90,
   radiusCity: 180,
   radiusPoint: 60,
-  weights: {
-    infantry: 1, recon: 0.6, mg: 0.8, at_gun: 0.5, aa_gun: 0.5, light_tank: 1.2, medium_tank: 1.6,
-    heavy_tank: 2.0, engineer: 0.7, motor_inf: 1, supply_truck: 0.2, mortar: 0, howitzer: 0,
-  } as Record<string, number>,
   cityWeight: 2.5,
   pointWeight: 0.5,
   neutralBelow: 0.25,
@@ -91,10 +81,7 @@ export const FRONTLINE = {
 } as const;
 
 export const AI = {
-  frontThinkSeconds: 2,
   cityThinkSeconds: 20,
-  rallyMinInfantry: 2,
-  rallyMaxWait: 20,
 } as const;
 
 /**

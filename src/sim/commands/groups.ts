@@ -1,7 +1,7 @@
 import { groupById, setTask } from '../groups/battleGroups';
 import { firingArea } from '../groups/groupFires';
 import { unbind } from '../groups/playerOrders';
-import { type GroupKind, type GroupTaskKind, type Level as TaskLevel } from '../groups/contracts';
+import { batteryKind, type GroupKind, type GroupTaskKind, type Level as TaskLevel } from '../groups/contracts';
 import { isLevel, ORDER_PRIORITY } from '../orderPriority';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
@@ -14,7 +14,7 @@ type GroupCommand = Extract<Command, { type: 'groupTask' }>;
 /** What the player may ask of a group himself (the rest are the HQ's and the executor's). */
 export const PLAYER_GROUP_TASKS = ['hold', 'attack', 'reserve', 'withdraw'] as const satisfies readonly GroupTaskKind[];
 /** Of `kind`: a guard is fixed weapons and garrisons, which stand where they stand; a rocket battery holds and takes no ground. */
-export const playerTasksOf = (kind: GroupKind): readonly (typeof PLAYER_GROUP_TASKS)[number][] => (kind === 'guard' ? [] : kind === 'salvo' ? ['reserve', 'withdraw'] : PLAYER_GROUP_TASKS);
+export const playerTasksOf = (kind: GroupKind): readonly (typeof PLAYER_GROUP_TASKS)[number][] => (kind === 'guard' ? [] : batteryKind(kind) ? ['reserve', 'withdraw'] : PLAYER_GROUP_TASKS);
 /** The place a player's task covers when he gives one point (m). */
 export const GROUP_TASK_R = 200;
 /** ... of a reserve or a withdrawal, which are orders to GO there: with 200 m a group 170 m off was in place already and stood still. Guns stand close together. */

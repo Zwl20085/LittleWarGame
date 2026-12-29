@@ -56,10 +56,10 @@ describe('6.0 the HQ operation told to its own side (opNews)', () => {
 
 describe('6.0 强制执行 reaches the plan', () => {
   const d = (over: Partial<Directive>): Directive => ({ kind: 'offensive', axis: { x: 400, z: 10 }, line: null, issuedAt: 0, manual: true, forced: false, ...over }) as Directive;
-  it('a forced manual directive with a direction names its option with force; unforced, or the HQ own, without', () => {
+  it('a forced manual directive with a direction names its option with force; unforced, without; the HQ names none', () => {
     const opts = [option(1), { ...option(2), entry: { x: 100, z: 2000 }, axis: [{ x: 900, z: 2000 }] } as OpOption];
     expect(directivePrefer(d({ forced: true }), opts, [])).toEqual({ option: 1, force: true });
     expect(directivePrefer(d({}), opts, [])).toEqual({ option: 1 });
-    expect(directivePrefer(d({ manual: false, forced: true }), opts, [])).toEqual({ option: 1 });
+    expect(directivePrefer(d({ manual: false, forced: true }), opts, [])).toBeUndefined();
   });
 });

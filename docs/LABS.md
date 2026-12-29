@@ -44,7 +44,7 @@ every folder there as a family). Add the folder to `scripts/lab/tsconfig.json` t
 ```
 npm run lab -- supply                        # all supply scenarios (about 1 minute)
 npm run lab -- bt-g3 --n 1                   # one scenario, one run
-npm run lab -- arbiter --ab ARBITER_AB=off   # the same seeds with and without a switch
+npm run lab -- arbiter --ab ARBITER_AB.oneLane=off   # the same seeds with and without a switch
 npm run lab:sweep -- SUPPLY_PLAN.reserveLoads --values 1,2,4,8 --n 1 sustained
 npm run lab:list -- movement supply
 ```
@@ -56,13 +56,13 @@ truck accounted for, nobody lost where there is no enemy), not opinions about ba
 
 Files `scenarios/grenades.json`, `scenarios/rockets.json`; code `src/sim/rounds.ts`, `closeAssault.ts`, `rocketTeam.ts`. Side keys:
 `launchers` (rifle squads with a launcher; -1: one in three), `nades` (grenades at the start; -1: full), `suppressed` (0-100 at the start).
-Switches: `ROUNDS_AB` (`on`, `grenades`, `rockets`, `closeDefence`), `ROCKET_AB` (`ambush`, `stay`, `fetch`, `works`). The open-field `infantry`
+Switches: `ROUNDS_AB` (`grenades`, `closeDefence`). The open-field `infantry`
 scenarios hardly ever reach grenade range (switching grenades off changes nothing there), so the two `nade-*` scenarios start 45 m apart.
 
 ```
-npm run lab -- nade-trench --n 48 --ab ROUNDS_AB.grenades=off
+npm run lab -- nade-wood --n 48 --ab ROUNDS_AB.grenades=off
 npm run lab -- nade-defence --n 48 --ab ROUNDS_AB.closeDefence=off
-npm run lab -- rockets --ab ROUNDS_AB.rockets=off
+npm run lab -- rockets
 ```
 
 ### Family "movement"
@@ -83,18 +83,16 @@ beside a tank in the next lane is near by design), `last in s` per row of the qu
 
 ```
 npm run lab -- movement                          # all 15 scenarios, about 35 s
-npm run lab -- arbiter --ab ARBITER_AB=off       # the five arbiter scenarios with and without the door
+npm run lab -- arbiter                           # the five arbiter scenarios
 npm run lab -- arbiter --ab ARBITER_AB.farBlock=on   # the far-mouth rule (ships off)
-npm run lab -- movement --ab LANE_KEEP_AB=off    # the deck spacing fix of column.ts
 ```
 
 Towed guns (6.0 stage E step 2, `src/sim/tow.ts`; `scripts/lab/scenarios/movement/tow.json`): `tow-move` (six anti-tank
 guns, 1,200 m of road: 87 s limbered, 431 s with `--ab TOW_AB=off`, by hand), `tow-howitzers` (98 s against 371 s).
 
-Switches: `ARBITER_AB` (`on`, `storm`, `priority`, `farBlock`, `oneLane`, `party`, `legLanes`, `reweigh`),
-`LANE_KEEP_AB.on` (column.ts), `DECK_LANE_AB.exitSide` (deckLane.ts), `STORM_GATE_AB.on`.
+Switches: `ARBITER_AB` (`farBlock`, `oneLane`), `STORM_GATE_AB.on`.
 
-Measured (4 runs, mean; "off" = `ARBITER_AB=off`, the state before stage E):
+Measured (4 runs, mean; "off" = the state before stage E, no longer in the code):
 
 | scenario | all in s, as shipped / off | max queue | waited s | stopped on deck s | closest, one class m, shipped / off | what it shows |
 |---|---|---|---|---|---|---|
@@ -130,8 +128,8 @@ the squads on its line).
 
 | Scenario | What it is |
 |---|---|
-| `fires-assault-both`, `-attacker`, `-defender`, `-none` | 29 units assault a trench line; guns on both sides, one, neither |
-| `fires-v-massed`, `-spread`, `-trench`, `-moving` | 4 mortars and 2 howitzers against 12 squads 12 m apart / 40 m apart / dug in / walking |
+| `fires-assault-both`, `-attacker`, `-defender`, `-none` | 29 units assault a line in woods; guns on both sides, one, neither |
+| `fires-v-massed`, `-spread`, `-wood`, `-moving` | 4 mortars and 2 howitzers against 12 squads 12 m apart / 40 m apart / in woods / walking |
 
 `npm run quickwar -- smoke --fires` prints the same tables for a war: 20 - 50 kills, so its share is good to +-6 to 11
 points. A lab's artillery share is not a match's: the armies start near contact and the ground is level.
@@ -172,15 +170,13 @@ at the end), `ratioHalf1` / `ratioHalf2` (delivered / used in each half). New sc
 "two-bridges"` + `bridge2Z`, `blowAtS` (the main road's bridge is blown), fronts `party`, `advanceM`,
 `advanceFromS`, `advanceSpeed` (an arm that moves; its battle groups carry an attack task), enemy `atS`, `lineM`,
 `ringM`, `gapDeg`, `closeAtS`. Scenarios (`scenarios/supply/network.json`): `supply-cut-road`, `supply-pocket`,
-`supply-arm-advance`, `supply-arm-culminates`, `supply-detour`. Switches: `SUPPLY_AB.dumps`,
-`.consumption`, `.handover`, `.interdiction`, `.field`, `.inSupply` (`.byMission` and `.network` were deleted with
-the code they chose); tables `SUPPLY_NET`,
+`supply-arm-advance`, `supply-arm-culminates`, `supply-detour`. Switches: `SUPPLY_AB.handover`, `.interdiction`, `.field`; tables `SUPPLY_NET`,
 `SUPPLY_FEED`, `SUPPLY_PLAN`. `LAB_SUPPLY_DEBUG=<file>` appends one line per mission and the trucks' states
 every 60 s. Steps 3 to 5 add: columns `ammoP10/50/90` (ammunition of the live front units at the end),
 `prisoners`, `haltedS` / `haltedAtS` / `givenUpAtS` / `advancedM` (a party blocked by supply; the lab plays the
 operation's reaction: it stops advancing); "used up" now also counts what the weapons fired; scenarios
-`supply-in-contact` (a real enemy 100 m in front) and `supply-pocket-breaks`; switches `SUPPLY_AB.states`,
-`.surrender`, `.culmination`, `.retreat`, `.carriers`, `.leadDump`, `.economy`; tables `SUPPLY_STATE`,
+`supply-in-contact` (a real enemy 100 m in front) and `supply-pocket-breaks`; switches `SUPPLY_AB.surrender`,
+`.culmination`, `.retreat`, `.carriers`, `.economy`; tables `SUPPLY_STATE`,
 `SUPPLY_ECON`. The whole family (15 scenarios, 2 runs) takes about 95 s; if it grows past 120 s run it as
 `npm run lab -- network` (the stage D scenarios; a group is a scenario file) and `npm run lab -- supply-bridge-300 supply-contested-bridge supply-open-300 supply-two-fronts supply-long-3km supply-sustained-near supply-sustained-1km supply-sustained-mixed`, or with `--n 1`.
 The lab's enemy is the sim's own: a line or ring put by a scenario shoots at trucks and shifts.
@@ -209,8 +205,8 @@ The review round (2026-12-24). `supply-guns-in-contact` is now 8 sim minutes wit
 a run; the reason: a battery's ammunition only settles after the opening, and the first version's fight was over
 after two minutes, so its "lowest" was the opening and nothing else): 44 enemy squads arrive every minute, front
 keys `mortarBackM` / `howitzerBackM` put the batteries where crews site them, columns "guns lowest at s | last 120 s
-guns / MG %" (`gunsMinAtS`, `gunsLate`, `mgLate`). Switches `SUPPLY_AB.batteries` (mortars and howitzers of a front
-are a mission of their own) and `.byBurn` (hand-over rate by the weapon's use); table keys `SUPPLY_FEED.burnMul`,
+guns / MG %" (`gunsMinAtS`, `gunsLate`, `mgLate`). Mortars and howitzers of a front
+are a mission of their own. Switch `SUPPLY_AB.byBurn` (hand-over rate by the weapon's use); table keys `SUPPLY_FEED.burnMul`,
 `.batteryStandoffM`, `.batteryMinUnits`. Sweep: `npm run lab:sweep SUPPLY_FEED.burnMul --values 1,1.3,2 --n 2
 supply-guns-in-contact`. Command: scenario key `startStock` (0..1: every own stock starts at that share of its cap,
 so that the supply spend measured is use and not filling); `economy-supply` is 150 s with `startStock` 1 and
@@ -239,7 +235,7 @@ treasuries and ammunition put back every second; `"realSupply": true` leaves the
 
 **Cells:** `bt-g3`, `bt-g4` and their `-2to1`, and the establishment cells `bt-e3`, `bt-e4` and `-2to1` (`establishment: true`:
 crew weapons per battle group's establishment on both sides, `FORCE_EST`; not comparable with the bt-g figures);
-`bt-e4-600` and `bt-e4-2to1-600` run 600 s. Rung 3 (`3`): the defender stands in finished trench bays with a mortar and two howitzers, under
+`bt-e4-600` and `bt-e4-2to1-600` run 600 s. Rung 3 (`3`): the defender stands with a mortar and two howitzers, under
 hold-here orders. Rung 4 (`4`): his groups command themselves, with a local reserve. The drill hands the
 groups their tasks as the plan would and gives them as the player's (`byPlayer`) only so that the force plan leaves them
 alone; because a player's own task is never `outmatched`, the drill sets `EXEC_RULES.playerPresses = false` (groupExec.ts)
@@ -250,7 +246,7 @@ result: every second, every living unit of both sides (id, class, owner, x past 
 6.0 phase / role / act as an index into `trackKeys`); about 2 MB a seed, for the split of an attack by step.
 
 **The plan's own battle** (rung 5, key `led`): `bt-led` (1:1) and `bt-led-2to1`, 600 s, on the wide map (2800 x 3200 m). THE FORCE PLAN LEADS
-BOTH SIDES and no task is given by hand: East (five infantry groups by establishment, one of armour, one of guns, `FORCE_LED`; a trench
+BOTH SIDES and no task is given by hand: East (five infantry groups by establishment, one of armour, one of guns, `FORCE_LED`; a
 line of 3 km) is told `defend` and keeps the reserve its plan keeps; West has the same (x ratio) and chooses its place itself. For what an
 attack costs against a live reserve and what counter-attacks do; not comparable with the cells above, `held` is over the whole line.
 `plans` in results.json: both plans' operation, break-in, counter and groups (a row where they changed and every 5 s), the worth lost and
@@ -263,8 +259,7 @@ lost, plus break-throughs. Clear = more than two errors better in one of them an
 on one cell moves by some 30 m by chance and decides nothing. `scripts/lab/breakthrough/judge.py BASE STATE...` prints it
 from the results files (`LAB_JUDGE_ROOT/<STATE>-s<K>/<cell>/r/results.json`).
 
-Every layer is also a scenario key (`trenches`,
-`defArty`, `defLive`, `defReserve`, `gather`, `neighbours`, `atkArty`), so one layer can
+Every layer is also a scenario key (`defArty`, `defLive`, `defReserve`, `gather`, `neighbours`, `atkArty`), so one layer can
 be switched by itself; `--ab` / `--set` work as in every family.
 
 **Sensors** (read only; sampled every second, series every 2 s):
@@ -320,7 +315,7 @@ cell takes 2 - 40 s, the three wars (10a - 10c) 40 - 100 s each on a busy machin
 | `3c-opening-slots` | From second 0 the slots work although AT guns and tanks are locked; the tanks still find room when they unlock | MGs on order or standing at 20 s >= 90 % of their number; tanks at 600 s, 25 M/s, >= 60 % of the plan |
 | `4-manual` | The player's own order comes first for money and room; it can be taken back; staff engineers do not go before it | 1.5 x the time its price needs; 20 s at a full cap; exact refunds; 0 engineers before it |
 | `4b-cancel` | One cancelled order of the automatic is one unit fewer, of that type only; losses are still replaced; touching the type forgets it | 1, 2, 3 fewer after 1, 2, 3 cancels (within 0.6); 5 lost are back in 120 s |
-| `5-settings` | More weight never means fewer; the same value changes nothing; set-up choices, doctrines and presets are legal and differ; trucks never below the convoys' need; the reset restores the automatic | nearest two >= 4 % of the population apart; reset within 0.5 % |
+| `5-settings` | More weight never means fewer; the same value changes nothing; set-up choices, HQs' configurations and presets are legal and differ; trucks never below the convoys' need; the reset restores the automatic | nearest two >= 4 % of the population apart; reset within 0.5 % |
 | `4c-cancel-later` | One order of the automatic cancelled costs one unit, not the type | after 1,100 s at 15 M/s every type within 10 % of the population of the same side without the cancellation |
 | `5b-idle` | A side whose HQ wants fewer infantry (mechanized) does not leave its barracks idle with the manpower in hand. Generated map, scale 36 | from 60 to 150 s at most 30 s with 2500 P, a tenth of the room and a barracks slot free |
 | `5c-plan-first` | The same side: what it builds beyond its plan takes neither the labour nor the room from the tanks. 300 s | tanks at 300 s >= 24; manpower gets no more labour than munitions |
@@ -342,7 +337,7 @@ the shipped 36). The population limits of `1-income` were set from measurements 
 
 ## Whole wars and the war recorder
 
-`npm run quickwar -- [preset]` plays whole wars at the size of a preset (`scripts/quickwar/presets.ts`: `smoke` one shipped
+`npm run quickwar -- [preset]` plays whole wars at the size of a preset (`scripts/quickwar/presets.ts`: `duel` two small armies, `smoke` one shipped
 game to 300 s, `quick`, `full`). Since 6.0 every quick war is **recorded** (`scripts/lab/record/`), and so are combat and
 command scenarios on request (`npm run lab -- <scenario> --record`, or `"record": true` in the scenario; not `mode: range`).
 
@@ -350,7 +345,12 @@ The recorder listens where damage is applied (`World.tap`, `src/sim/warTap.ts`: 
 samples every unit once a second. It only reads: a war with and without it ends in the same state
 (`tests/warRecord.test.ts`; `hash` in `--json` is the end state's hash). Cost: 2 to 3 % of a war's time.
 
+The war runs in the Rust core (docs/CORE.md), 1.3 to 1.4 times as fast and the same war: as it was built last, or built first (two minutes) when the
+runs are long enough to win that back. In TypeScript run: a variant that changes a table (`RAID.guardR=300`; units, weapons and rules may be
+changed in either), `--fires`, `--profile`, a machine without cargo. `--core rust|ts` says which.
+
 ```
+npm run quickwar -- duel                              # two sides, a quarter of the armies, 15 minutes: the fastest whole war
 npm run quickwar -- smoke                             # summary, casualty matrix, table per class; files
 npm run quickwar -- smoke --show dps,time,chance      # other tables in the terminal
 npm run quickwar -- quick --seeds 3,5,7 --ab "weapon.mortar_shell.damage*=0.8"   # A/B: tables of A, then A > B; compare.html
@@ -365,6 +365,10 @@ npm run lab -- fires-hq-full --record --show range,cover
 | `--bin S` | seconds per time bin (default 10 up to 120 s planned, 30 up to 300 s, else 60; quickwar only) |
 | `--out DIR` | where the files go (default `.probe/6.0/war/<preset or scenario>-<UTC stamp>/`) |
 | `--norecord` | quickwar without the recorder |
+| `--sides 2` | 2, 3 or 4 sides; one side less saves more time than fewer units |
+
+When at least half of the cores would stand idle (one war alone, two on four cores), the staff of each war gets a thread of its own, as in the game: the war is the
+same, about 1.3 times as fast. Not under `--profile`.
 
 Files: `report.html` (one file, Chinese, light and dark; choose variant and side at the top; it opens with a list of what stands out:
 classes far from the median, guns that do not fire with an enemy in range, late first kills, sides that stand still;

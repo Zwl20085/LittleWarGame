@@ -1,3 +1,4 @@
+import { STRIP, stripDiscs } from './airstrip';
 import type { MapDef } from './mapdef';
 import { Rng } from './rng';
 import { Ground, type Building, type BuildingKind, type Tree } from './terrain';
@@ -134,12 +135,13 @@ function keepOut(t: RoadsideGround): Array<{ p: V2; r: number }> {
   const out: Array<{ p: V2; r: number }> = [];
   for (const b of t.bridges) out.push({ p: b, r: ROADSIDE.bridgeClearM });
   for (const rv of t.def.rivers) for (const f of rv.fords) out.push({ p: f, r: ROADSIDE.fordClearM });
-  for (const f of t.def.features ?? []) if (f.kind === 'pass' || f.kind === 'bridge' || f.kind === 'ford') out.push({ p: f.pos, r: f.radius + ROADSIDE.passClearM });
+  for (const f of t.def.features ?? []) if (f.kind === 'pass' || f.kind === 'wonder' || f.kind === 'bridge' || f.kind === 'ford') out.push({ p: f.pos, r: f.radius + ROADSIDE.passClearM });
   for (const o of t.def.objectives) out.push({ p: o.pos, r: (o.radius ?? 30) + ROADSIDE.objectiveClearM });
   for (const c of t.def.cities) for (const p of [c.hq, c.exit, c.truck]) out.push({ p, r: ROADSIDE.pointClearM });
   for (const tw of t.def.towns) out.push({ p: tw, r: tw.r + ROADSIDE.townClearM });
   // 6.0 the ground round a capital's outer ring has its own farmsteads (capitalTown.ts), clear of the bunkers' fire.
   for (const c of t.def.cities) if (c.ring) out.push({ p: c.hq, r: c.ring.outerM + ROADSIDE.ringClearM });
+  for (const c of t.def.cities) if (c.strip) for (const p of stripDiscs(c.strip)) out.push({ p, r: STRIP.capitalW + 25 });
   return out;
 }
 

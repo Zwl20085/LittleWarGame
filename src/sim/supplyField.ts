@@ -3,7 +3,7 @@ import { bridgeCutVersion } from './bridgeLedger';
 import { weaponOf } from './structures';
 import { isCombatant, isSupplyTruck } from './formulas';
 import { SECTORS } from './sectorTable';
-import { placeMap } from './sectorLine';
+import { fedBySea } from './naval/seaLink';
 import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
 import { Ground } from './terrain';
 import type { Unit } from './types';
@@ -390,23 +390,30 @@ export function truckFlood(g: StaticGrid, deny: Uint8Array | null, sources: read
     cost[k] = 0; src[k] = s;
     heap.push(0, k);
   });
-  const { nx, cell } = g;
+  const { nx, cell, truck, road } = g;
   const open8 = g.truckOpen;
   const diag = cell * Math.SQRT2;
+  const { offRoadCost, fireCost } = SUPPLY_NET;
+  // (a metre never costs less than this; under 1 only when a lab sets the costs so)
+  const least = Math.min(1, offRoadCost) * Math.min(1, fireCost);
   while (heap.n > 0) {
     const k = heap.pop();
     const c = heap.top;
     if (c > cost[k]) continue;
+    const open = open8[k];
+    const onRoad = road[k] !== 0;
     for (let dir = 0; dir < 8; dir++) {
-      if (!((open8[k] >> dir) & 1)) continue;
+      if (!((open >> dir) & 1)) continue;
       const q = k + DJ[dir] * nx + DI[dir];
-      if (!g.truck[q] || (closed && closed[q])) continue;
+      // (no way in is cheaper than the least a step can cost: a cell already reached for less is not looked at any further)
+      const len = dir < 4 ? cell : diag;
+      if (!penalty && c + len * least >= cost[q]) continue;
+      if (!truck[q] || (closed && closed[q])) continue;
       const dq = deny ? deny[q] : 0;
       if (dq === 2) continue;
       if (dir >= 4 && deny && (deny[k + DI[dir]] === 2 || deny[k + DJ[dir] * nx] === 2)) continue;
-      const len = dir < 4 ? cell : diag;
-      let w = len * (g.road[q] && g.road[k] ? 1 : SUPPLY_NET.offRoadCost);
-      if (dq === 1) w *= SUPPLY_NET.fireCost;
+      let w = len * (onRoad && road[q] ? 1 : offRoadCost);
+      if (dq === 1) w *= fireCost;
       if (penalty) w *= penalty[q];
       const v = c + w;
       if (v < cost[q]) {
@@ -445,44 +452,57 @@ function label(g: StaticGrid, open8: Uint8Array, open: (k: number) => boolean, o
 }
 
 /** Window maximum (`sign` 1) or minimum (-1) of `src` over (2r + 1)^2 cells into `out`, with the cell it came from in `idx` (-1: none). Values not above `floor` (after the sign) do not count. */
-function windowBest(g: StaticGrid, src: ArrayLike<number>, r: number, sign: 1 | -1, floor: number, out: Float32Array, idx: Int32Array): void {
+export function windowBest(g: Pick<StaticGrid, 'nx' | 'nz'>, src: ArrayLike<number>, r: number, sign: 1 | -1, floor: number, out: Float32Array, idx: Int32Array): void {
   const { nx, nz } = g;
   const n = nx * nz;
   if (winV.length < n) { winV = new Float32Array(n); winI = new Int32Array(n); }
+  if (winQ.length < Math.max(nx, nz)) winQ = new Int32Array(Math.max(nx, nz));
   const tmpV = winV;
   const tmpI = winI;
+  // (a queue of the cells that can still be the best of a window to come, best first: each cell enters and leaves it once, however
+  // wide the window. Of equals the first stays before the later one, so it is the first that is named)
+  const q = winQ;
   for (let j = 0; j < nz; j++) {
     const row = j * nx;
+    let head = 0;
+    let tail = 0;
+    let next = 0;
     for (let i = 0; i < nx; i++) {
-      let bv = floor;
-      let bi = -1;
-      const lo = i - r < 0 ? 0 : i - r;
       const hi = i + r >= nx ? nx - 1 : i + r;
-      for (let ii = lo; ii <= hi; ii++) {
-        const v = src[row + ii] * sign;
-        if (v > bv) { bv = v; bi = row + ii; }
+      for (; next <= hi; next++) {
+        const v = src[row + next] * sign;
+        if (!(v > floor)) continue;
+        while (tail > head && src[row + q[tail - 1]] * sign < v) tail--;
+        q[tail++] = next;
       }
-      tmpV[row + i] = bv;
-      tmpI[row + i] = bi;
+      while (head < tail && q[head] < i - r) head++;
+      tmpV[row + i] = head < tail ? src[row + q[head]] * sign : floor;
+      tmpI[row + i] = head < tail ? row + q[head] : -1;
     }
   }
-  for (let j = 0; j < nz; j++) {
-    const lo = j - r < 0 ? 0 : j - r;
-    const hi = j + r >= nz ? nz - 1 : j + r;
-    for (let i = 0; i < nx; i++) {
-      let bv = floor;
-      let bi = -1;
-      for (let jj = lo; jj <= hi; jj++) {
-        const v = tmpV[jj * nx + i];
-        if (v > bv) { bv = v; bi = tmpI[jj * nx + i]; }
+  for (let i = 0; i < nx; i++) {
+    let head = 0;
+    let tail = 0;
+    let next = 0;
+    for (let j = 0; j < nz; j++) {
+      const hi = j + r >= nz ? nz - 1 : j + r;
+      for (; next <= hi; next++) {
+        const v = tmpV[next * nx + i];
+        if (!(v > floor)) continue;
+        while (tail > head && tmpV[q[tail - 1] * nx + i] < v) tail--;
+        q[tail++] = next;
       }
-      out[j * nx + i] = bi < 0 ? floor * sign : bv * sign;
-      idx[j * nx + i] = bi;
+      while (head < tail && q[head] < j - r) head++;
+      const k = j * nx + i;
+      const from = head < tail ? q[head] * nx + i : -1;
+      out[k] = from < 0 ? floor * sign : tmpV[from] * sign;
+      idx[k] = from < 0 ? -1 : tmpI[from];
     }
   }
 }
 let winV = new Float32Array(0);
 let winI = new Int32Array(0);
+let winQ = new Int32Array(0);
 
 /** Nearest cell to `k` within `r` cells for which `ok`, else -1 (rings outward; the cell itself first). */
 export function nearCell(g: StaticGrid, k: number, r: number, ok: (q: number) => boolean): number {
@@ -628,6 +648,9 @@ export function buildField(world: World, subject: number, viewer: number = subje
   const hqSoft = hqCell >= 0 ? nearCell(g, hqCell, 4, (k) => soft[k] >= 0 && comp[k] === home) : -1;
   const homeSoft = hqSoft >= 0 ? soft[hqSoft] : -2;
 
+  // Ground with no way home by land that a port with an open sea lane feeds (naval/seaLink.ts): short of supply, not cut off, and not closed.
+  const bySea = fedBySea(world, subject, viewer, home, (p) => { const k = nearCell(g, cellOf(g, p), 3, (q) => comp[q] >= 0); return k >= 0 ? comp[k] : -1; });
+
   if (PROFILE.on) { PROF.label += now() - tp; tp = now(); }
   // ---- widest way from the capital (maximin over the clearance levels; buckets from the widest down)
   const best = new Int8Array(n).fill(-1);
@@ -739,7 +762,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
   for (const [s, us] of members) {
     const cells = softCells.get(s) ?? [];
     if (cells.length === 0) continue;
-    const sealed = comp[cells[0]] !== home;
+    const sealed = comp[cells[0]] !== home && !bySea.has(comp[cells[0]]);
     // The pocket's SHELL: the ground under fire round it that nobody of the subject holds, as far as it goes. The
     // pocket and its shell end at denied ground, at ground no man can walk (shut) or at free ground beyond (a way out).
     const inUnion = new Set<number>(cells);
@@ -853,7 +876,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
   const openLvl = SUPPLY_NET.openNeckM / 2 / LEVEL_M;
   for (let k = 0; k < n; k++) {
     if (comp[k] < 0) continue;
-    if (comp[k] !== home) { trace[k] = 2; continue; }
+    if (comp[k] !== home) { trace[k] = bySea.has(comp[k]) ? 1 : 2; continue; }
     trace[k] = neckLvl[k] < openLvl || truckGrade[k] !== 0 || pocketId[k] !== 0 ? 1 : 0;
   }
 
@@ -1015,10 +1038,4 @@ export function pocketOf(world: World, u: Unit): Pocket | null {
 export function enemyPocketsOf(world: World, f: number, enemy: number): readonly Pocket[] {
   const fd = enemyField(world, f, enemy);
   return fd ? fd.pockets.filter((p) => p.units.length >= SUPPLY_NET.pocketMinUnits) : [];
-}
-
-/** Is `k` own holdings of `f` (sectorLine.placeMap: nearer a place of its own than any other side's)? */
-export function ownHoldings(world: World, f: number, p: V2): boolean {
-  const m = placeMap(world);
-  return m.owner[Math.min(m.nz - 1, Math.max(0, Math.floor(p.z / m.cell))) * m.nx + Math.min(m.nx - 1, Math.max(0, Math.floor(p.x / m.cell)))] === f;
 }

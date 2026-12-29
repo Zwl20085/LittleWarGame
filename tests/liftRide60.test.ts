@@ -3,7 +3,7 @@ import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { type Area, type BattleGroup, type UnitTask } from '../src/sim/groups/contracts';
-import { GROUP_LIFT_AB, LIFT, liftCapacity, liftSecond, liftTrucksFree, MOVE_LIFT, MOVE_LIFT_AB, offerLift } from '../src/sim/liftRide';
+import { LIFT, liftCapacity, liftSecond, liftTrucksFree, MOVE_LIFT, MOVE_LIFT_AB, offerLift } from '../src/sim/liftRide';
 import { step, type Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -25,7 +25,7 @@ beforeEach(() => {
   match = emptyMatch(data, map, places, SCALE, 900, 1);
   w = match.world;
 });
-afterEach(() => { MOVE_LIFT_AB.on = true; GROUP_LIFT_AB.on = false; });
+afterEach(() => { MOVE_LIFT_AB.on = true; });
 
 describe('6.0 lift trucks', () => {
   it('a fresh squad rides when the ground its group gives it is far, wherever the middle of the group is; not when it is near', () => {
@@ -71,13 +71,10 @@ describe('6.0 lift trucks', () => {
     };
     const cap = liftCapacity(w);
     expect(run(8, 2000)).toBe(8);
-    expect(run(8, MOVE_LIFT.minTripM - 200)).toBe(0);
+    expect(run(8, MOVE_LIFT.minTripM - 100)).toBe(0);
     expect(run(8, 2000, true)).toBe(0);
-    // (the plan's own marches: on foot until riding pays, GROUP_LIFT_AB)
-    expect(run(8, 2000, false, false)).toBe(0);
-    GROUP_LIFT_AB.on = true;
+    // (the plan's own marches ride too)
     expect(run(8, 2000, false, false)).toBe(8);
-    GROUP_LIFT_AB.on = false;
     expect(cap).toBeGreaterThanOrEqual(8);
   });
 

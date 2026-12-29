@@ -4,12 +4,10 @@ import { selectTarget } from './combat';
 import { addSuppression, applyDamage } from './damage';
 import { moveTo, stop } from './movement';
 import { garrisonCover } from './structures';
-import { trenchProtection } from './trenchSlots';
 import type { Building } from './terrain';
 import { threatCentre } from './terrainai';
 import { noteBurst } from './tacticsFire';
 import { claimSpot, spotTaken } from './tacticsCover';
-import { TACTICS_AB } from './tacticsTable';
 import type { Unit, V3 } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -58,9 +56,6 @@ export const SHELTER = {
   /** Indirect fire target score penalty for squads inside intact buildings (prefer exposed targets). */
   artyInsidePenalty: 0.35,
 } as const;
-
-/** A/B switch for headless comparisons (scripts only). */
-export const SHELTER_AB = { enabled: true };
 
 /** Squads that take cover (guns and their crews stay with the gun). */
 const SHELTERS = new Set(['infantry', 'recon', 'mg', 'engineer', 'motor_inf', 'commander']);
@@ -117,7 +112,7 @@ export function noteShellBurst(world: World, at: V2): void {
   noteBurst(world, at);
   const st = state(world);
   for (const u of world.spatial.query(at.x, at.z, SHELTER.rangingR, SC)) {
-    if (u.hp <= 0 || u.fixed || !SHELTERS.has(u.def.id)) continue;
+    if (u.hp <= 0 || u.fixed || !SHELTERS.has(u.def.arm)) continue;
     const d = Math.hypot(u.pos.x - at.x, u.pos.z - at.z);
     if (d > SHELTER.rangingR) continue;
     let m = st.marks.get(u.id);
@@ -143,7 +138,7 @@ export function noteShellBurst(world: World, at: V2): void {
  * order, when a building with room lies within maxM; keeps the mark of a squad already sheltering alive.
  */
 export function markShot(world: World, u: Unit, from: V2, maxM: number, keepIn: Circle | null = null): boolean {
-  if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed || u.manual) return false;
+  if (!SHELTERS.has(u.def.arm) || u.mounted || u.fixed || u.manual) return false;
   const st = state(world);
   const m = st.marks.get(u.id);
   if (m && m.k >= 0 && counts(world, u.id, m)) {
@@ -164,7 +159,7 @@ export function markShot(world: World, u: Unit, from: V2, maxM: number, keepIn: 
  * `ok` allows, and stands at the windows toward `facing`. Where to; null: no such house. Call it until the squad is in.
  */
 export function occupyHouse(world: World, u: Unit, facing: number, maxM: number, ok: (p: V2) => boolean): V2 | null {
-  if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed) return null;
+  if (!SHELTERS.has(u.def.arm) || u.mounted || u.fixed) return null;
   const st = state(world);
   const m = st.marks.get(u.id);
   if (m && m.k >= 0 && m.spot && m.held && !isCollapsed(world, m.k) && ok(m.spot)) {
@@ -328,7 +323,7 @@ export function shelterSpot(world: World, u: Unit, from: V2, keepIn: Circle | nu
       if (d > SHELTER.searchR && !t.wallFree(u.pos, c.p)) continue;
       if (!openAround(world, u, b, c.p)) continue;
       // 5.1 (TACTICS): not at a wall spot a friend stands at or chose (cover gap; half on town ground).
-      if (TACTICS_AB.on && spotTaken(world, u, c.p)) continue;
+      if (spotTaken(world, u, c.p)) continue;
       if (!ok && !hasRoom(world, st, k, u.id)) break;
       ok = true;
       bd = d;
@@ -353,19 +348,26 @@ export function forgetShelling(world: World, u: Unit): void {
   st.marks.delete(u.id);
 }
 
-/** On an assault it goes in later and comes out sooner. */
+/** Shelled a moment ago, and in a pillbox: that is its shelter. */
+export function sitsOut(world: World, u: Unit): boolean {
+  const m = states.get(world)?.marks.get(u.id);
+  return !!m && world.time - m.at <= (attacks(u) ? SHELTER.attackHoldS : SHELTER.holdS) && protectedHere(u);
+}
+const protectedHere = (u: Unit): boolean => u.fortId !== null || garrisonCover(u) !== null;
+
+/** On an assault, or on its way, it goes in later and comes out sooner. */
 function attacks(u: Unit): boolean {
   // (a squad of the line sent to stand on an undefended place assaults nobody: it takes cover like any other)
-  return u.order6?.purpose === 'take' && (u.order6.role === 'assault' || u.order6.role === 'reserve');
+  return u.order6?.purpose === 'move' || (u.order6?.purpose === 'take' && (u.order6.role === 'assault' || u.order6.role === 'reserve'));
 }
 
 /**
- * Behaviour hook (behavior.thinkUnit): a shelled foot squad with no works / bunker of its own
+ * Behaviour hook (behavior.thinkUnit): a shelled foot squad with no pillbox of its own
  * goes into a building and fights from there. Returns false (normal task) when the squad is not
  * shelled, already protected, or has no building with room nearby (5.2: inside `keepIn`, a capture circle).
  */
 export function takeShelter(world: World, u: Unit, keepIn: Circle | null = null): boolean {
-  if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed || u.manual) return false;
+  if (!SHELTERS.has(u.def.arm) || u.mounted || u.fixed || u.manual) return false;
   const st = states.get(world);
   const m = st?.marks.get(u.id);
   if (!st || !m) return false;
@@ -377,8 +379,8 @@ export function takeShelter(world: World, u: Unit, keepIn: Circle | null = null)
     return false;
   }
   if (attack ? m.close < SHELTER.attackBursts : m.close < 1 && m.ranging < SHELTER.rangingBursts) return false;
-  // Works, a fort slot or a pillbox / bunker already protect it (their own duty keeps it there).
-  if (u.fortId !== null || u.worksFacing !== null || garrisonCover(u) !== null || trenchProtection(u) !== null) return false;
+  // A pillbox already protects it (their own duty keeps it there).
+  if (protectedHere(u)) return false;
   if (m.spot && !inCircle(keepIn, m.spot)) release(st, u.id, m);
   if (!m.spot || world.time - m.checkedAt > SHELTER.recheckS) {
     // Enter on the side away from the enemy (guns and spotters), else away from the bursts.

@@ -3,6 +3,7 @@ import { loadGameData } from '../src/data';
 import type { GameData } from '../src/data/types';
 import { capitalGates } from '../src/sim/capitalGates';
 import { musterRules } from '../src/sim/muster';
+import { capitalSecond } from '../src/sim/capitalState';
 import { advanceProduction } from '../src/sim/production';
 import { createMatch } from '../src/sim/sim';
 import type { ProductionOrder, Unit } from '../src/sim/types';
@@ -13,7 +14,7 @@ import type { World } from '../src/sim/world';
 
 const data = loadGameData();
 
-function makeWorld(factions: number, d: GameData = data, seed = 21): World {
+function makeWorld(factions: number, d: GameData = data, seed = 24): World {
   const m = createMatch(d, { mapId: 'generated', factions, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate: true });
   m.world.spatial.rebuild(m.world.aliveUnits);
   return m.world;
@@ -51,6 +52,7 @@ function spawnArmy(w: World, owner: number, id: string, n: number, at: { x: numb
 
 function rolledOut(w: World): number {
   const before = new Set(w.units.keys());
+  capitalSecond(w, () => true);
   advanceProduction(w, w.factions[0], 1);
   return [...w.units.keys()].filter((id) => !before.has(id)).length;
 }

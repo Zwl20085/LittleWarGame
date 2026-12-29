@@ -20,11 +20,8 @@ export const COVER_ROWS: Readonly<Record<CoverKind, CoverRow>> = {
   none: { closeM: 34, midM: 15, depthM: 5 },
   wood: { closeM: 32, midM: 15, depthM: 6 },
   crest: { closeM: 34, midM: 16, depthM: 1.6 },
-  pit: { closeM: 20, midM: 14, depthM: 3 },
   wall: { closeM: 22, midM: 15, depthM: 1 },
   house: { closeM: 22, midM: 15, depthM: 1 },
-  work: { closeM: 26, midM: 16, depthM: 0.6 },
-  trench: { closeM: 26, midM: 16, depthM: 0.6 },
 };
 /** Least distance between two men close in and at the mid zoom (m; the ranks of squadTight.TIGHT.line stood 2.4 m apart). */
 export const MAN_GAP = { close: 3.6, mid: 2.5 } as const;
@@ -60,11 +57,36 @@ export function coverSlots(kind: CoverKind, n: number, seed: number, mid: boolea
   }
 }
 
+/**
+ * THE PLACE A SQUAD HAS TAKEN: where it lies, along what, and which way. It is taken when the squad halts in a fight and kept until it
+ * leaves, so that the men get down once and stay down. (The line was laid anew with every change of target, of cover object and of
+ * combat state: men in the open got up, ran a few metres and lay down again five times a minute.)
+ */
+export interface SquadLay { readonly x: number; readonly z: number; readonly kind: CoverKind; /** The way the line faces; each man turns to his enemy where he lies. */ readonly face: number; readonly frontageM: number; readonly n: number }
+export const LAY = {
+  /** The squad has left its place this far from it (m): nobody gets up for less. */
+  leaveM: 6,
+  /** Laid anew when the enemy is off the line's front by more than this (rad). */
+  turn: Math.PI / 3,
+} as const;
+/** On the run: no place is kept in these states. */
+const LEAVES: ReadonlySet<CombatState> = new Set<CombatState>(['withdraw', 'broken']);
+
+/** The place a squad at (x, z) keeps or takes; null: none. `halted`: it stands; `face`: toward its enemy. */
+export function takePlace(lay: SquadLay | null, state: CombatState, halted: boolean, x: number, z: number, kind: CoverKind, face: number, frontageM: number, n: number): SquadLay | null {
+  // (a squad that deploys over its frontage lies down once more, along the whole of it)
+  if (lay && !LEAVES.has(state) && (lay.frontageM > 0 || frontageM === 0) && Math.hypot(x - lay.x, z - lay.z) <= LAY.leaveM) {
+    const off = Math.abs(Math.atan2(Math.sin(face - lay.face), Math.cos(face - lay.face)));
+    if (off <= LAY.turn || !halted) return lay;
+  }
+  return halted && FIGHTS.has(state) ? { x, z, kind, face, frontageM, n } : null;
+}
+
 /** What a man who stands still does: posture from the squad's state and cover. k 0 leads, k 1 has the light machine gun. */
 export function fightPosture(state: CombatState, kind: CoverKind, k: number, gunner: boolean): PoseInput['posture'] {
   if (state === 'pinned') return 'prone';
-  if (state !== 'fire') return 'kneel'; // between two bounds, or throwing
-  const high = kind === 'wall' || kind === 'house' || kind === 'work' || kind === 'trench';
+  if (state === 'assault') return 'kneel'; // throwing
+  const high = kind === 'wall' || kind === 'house';
   if (high) return 'kneel';
   if (k === 1 && gunner) return 'prone';
   return k === 0 && kind !== 'none' ? 'kneel' : 'prone';

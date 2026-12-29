@@ -5,7 +5,7 @@ import { ROCKET } from '../../../src/sim/rocketTeam';
 import type { Area } from '../../../src/sim/groups/contracts';
 import { dist, type V2 } from '../../../src/sim/vec';
 import type { Unit } from '../../../src/sim/types';
-import { at, squad, tick, work, type Field } from '../../../tests/fixtures/firefight';
+import { at, squad, tick, grove, type Field } from '../../../tests/fixtures/firefight';
 import { FiresMeter, type Fires } from '../core/fires';
 import type { WarRecord } from '../record/record';
 import { WarRecorder } from '../record/recorder';
@@ -39,7 +39,7 @@ export interface FightResult {
 }
 
 /** When a unit or a fight is out: strength share, seconds without a shot, seconds between front-info refreshes, placement scatter (m). */
-export const FIGHT = { brokenHp: 0.2, quietS: 60, infoEveryS: 2, jitterM: 3, rowBackM: 25, maxHalfWidthM: 240, mortarBackM: 90, settleS: 2, trenchM: 12, groundAtSuppression: 15, areaM: 60 } as const;
+export const FIGHT = { brokenHp: 0.2, quietS: 60, infoEveryS: 2, jitterM: 3, rowBackM: 25, maxHalfWidthM: 240, mortarBackM: 90, settleS: 2, woodM: 12, groundAtSuppression: 15, areaM: 60 } as const;
 const GUNS: ReadonlySet<string> = new Set(['howitzer', 'mortar']);
 const isGun = (id: string): boolean => GUNS.has(id);
 
@@ -91,13 +91,13 @@ function placeSide(f: Field, sc: Scenario, owner: 0 | 1, data: GameData): Placed
     const pos = flanker
       ? at(f, -lineX + dir * (-Math.cos(th) * (sc.range + p.back) - Math.sin(th) * p.z), Math.sin(th) * (sc.range + p.back) - Math.cos(th) * p.z)
       : at(f, x + jitter(), p.z + jitter());
-    if (s.cover !== 'open' && data.units.get(id)!.kind !== 'vehicle') work(f, owner, s.cover, pos, facing, FIGHT.trenchM).tier = s.level;
+    if (s.cover !== 'open' && data.units.get(id)!.kind !== 'vehicle') grove(f, pos, FIGHT.woodM);
     return squad(f, owner, id, pos, attack ? at(f, goalX, p.z) : pos);
   });
   const crews = guns.map((id, i) => squad(f, owner, id, at(f, lineX - dir * Math.min(sc.gunsBack, id === 'mortar' ? FIGHT.mortarBackM : Infinity), linePlace(guns.length, i).z)));
   const units = [...men, ...crews, ...housed];
   for (const u of units) u.ammo = s.ammo;
-  const rifles = units.filter((u) => ROCKET.types.includes(u.def.id));
+  const rifles = units.filter((u) => ROCKET.arms.includes(u.def.arm));
   // (every third squad of the line, from the second on: spread over it)
   const wanted = s.launchers < 0 ? Math.round(rifles.length * ROCKET.share) : Math.min(s.launchers, rifles.length);
   for (let i = 0; i < wanted; i++) rifles[Math.floor(((i + 0.5) * rifles.length) / wanted)].launcher = true;

@@ -15,8 +15,8 @@ const map = labMap({ id: 'lab_value61', width: 3000, depth: 1600, capitals: [{ x
 
 describe('one value, one kind', () => {
   it('every unit type that fights has a slot in an establishment, and an unknown one is an error', () => {
-    for (const d of data.units.values()) if (d.role === 'combat') expect(() => kindOfSlot(slotOfType(d.id))).not.toThrow();
-    expect(() => kindOfSlot(slotOfType('battleship'))).toThrow(/battleship/);
+    for (const d of data.units.values()) if (d.role === 'combat') expect(() => kindOfSlot(slotOfType(d))).not.toThrow();
+    expect(() => kindOfSlot(slotOfType(data.units.get('battleship')!))).toThrow(/battleship/);
   });
   it('every weapon that fires indirectly has its row, and an unknown one is an error', () => {
     for (const w of data.weapons.values()) if (w.fireMode === 'ballistic') expect(() => indirectRow(w.id)).not.toThrow();

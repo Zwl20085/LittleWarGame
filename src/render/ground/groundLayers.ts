@@ -34,7 +34,7 @@ export const GROUND_LAYERS: readonly GroundLayer[] = [
   { name: 'grass', tile: 6, tint: null, bump: 1, roughness: 0.95, contrast: 0.8, directional: false },
   { name: 'stubble', tile: 6, tint: '#b8a56c', bump: 1, roughness: 0.95, contrast: 0.7, directional: true },
   { name: 'plough', tile: 8, tint: '#7d644a', bump: 1.2, roughness: 0.97, contrast: 0.75, directional: true },
-  { name: 'road', tile: 6, tint: '#a8916c', bump: 1, roughness: 0.92, contrast: 0.8, directional: false },
+  { name: 'road', tile: 6, tint: '#ab9d80', bump: 1, roughness: 0.92, contrast: 0.8, directional: false },
   { name: 'forest', tile: 6, tint: '#7d6a4b', bump: 0.8, roughness: 0.97, contrast: 0.4, directional: false },
   { name: 'gravel', tile: 4, tint: '#a39a82', bump: 1, roughness: 0.9, contrast: 0.8, directional: false },
   { name: 'mud', tile: 6, tint: '#6e5d44', bump: 1, roughness: 0.75, contrast: 0.7, directional: false },

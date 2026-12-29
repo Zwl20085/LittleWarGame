@@ -56,7 +56,7 @@ interface Fall {
 }
 
 /** What the collapse asks of the effect system (renderer.ts wires FxRouter.fire in). */
-export type SpanFx = (recipe: 'impact.water' | 'impact.ground', x: number, y: number, z: number, scale: number, seed: number) => void;
+export type SpanFx = (recipe: 'blast.splash' | 'blast.charge', x: number, y: number, z: number, scale: number, seed: number) => void;
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 
@@ -178,7 +178,7 @@ export class BridgeCollapse {
           sl.landed = true;
           sl.landedAt = f.t;
           // Where it hits the river: a splash; on the low tier only every other slab's.
-          if (this.fx && (!low || j % 2 === 0)) this.fx('impact.water', x, f.surf, z, Math.min(1.6, 0.7 + sl.len / 20), (s.id * 131 + j * 17) | 0);
+          if (this.fx && (!low || j % 2 === 0)) this.fx('blast.splash', x, f.surf, z, Math.min(1.6, 0.7 + sl.len / 20), (s.id * 131 + j * 17) | 0);
         }
         if (pose.drop < fallM + COLLAPSE.sinkM - 0.01) done = false;
         if (n >= COLLAPSE.maxSlabs) continue;
@@ -202,7 +202,7 @@ export class BridgeCollapse {
         }
       }
       if (f.t - dt <= 0 && this.fx && !low) {
-        for (const [j, p] of chargePoints(s).entries()) this.fx('impact.ground', p.x, s.deckY, p.z, 0.7, (s.id * 977 + j * 53) | 0);
+        for (const [j, p] of chargePoints(s).entries()) this.fx('blast.charge', p.x, s.deckY, p.z, 0.7, (s.id * 977 + j * 53) | 0);
       }
       if (done) this.falls.splice(k, 1);
     }

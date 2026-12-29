@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { plainArena } from '../scripts/lab/core/plain';
 import { loadGameData } from '../src/data';
-import { CREW_HOLD_AB } from '../src/sim/crewHold';
 import { captorOf, letsRun, restS, ROUT, ROUT_AB, runAway, scatterMul, yields } from '../src/sim/routTactics';
 import { caughtBroken } from '../src/sim/squadMorale';
 import { noteBurst } from '../src/sim/tacticsFire';
@@ -27,8 +26,7 @@ function scene(d = 90): { w: World; u: Unit; foe: Unit; hq: { x: number; z: numb
 }
 const block = (w: World, sees: (bx: number, bz: number) => boolean): void => { w.terrain.los = (_ax, _ay, _az, bx, _by, bz) => sees(bx, bz); };
 const saved = { ...ROUT_AB };
-const crews = { ...CREW_HOLD_AB };
-afterEach(() => { Object.assign(ROUT_AB, saved); Object.assign(CREW_HOLD_AB, crews); });
+afterEach(() => { Object.assign(ROUT_AB, saved); });
 
 describe('a broken squad gets away (routTactics.ts)', () => {
   it('in the open it runs for the near place that hides it, not nearer to the enemy', () => {

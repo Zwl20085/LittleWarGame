@@ -15,7 +15,7 @@ import type { V2 } from '../src/sim/vec';
 const data = loadGameData();
 
 describe('houses in the fight (6.1)', () => {
-  const w = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, armyScale: 1 }).world;
+  const w = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, armyScale: 1 }).world;
   const t = w.terrain;
   // A lone farm house: nothing else within 60 m.
   const k = t.buildings.findIndex((b, i) => b.kind === 'house' && t.buildings.every((o, j) => i === j || Math.hypot(o.x - b.x, o.z - b.z) > 30)

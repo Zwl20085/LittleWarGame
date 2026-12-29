@@ -43,7 +43,8 @@ export const faction = (ctx: StrategyCtx): Faction => ctx.world.factions[ctx.me]
 /** Per-AI-faction defence metrics. */
 export interface AiDefence {
   readonly id: number;
-  readonly personality: string;
+  /** Configuration of the tactical template. */
+  readonly template: number;
   readonly capitalDistM: number;
   firstAlarmS: number;
   firstAlarmAfterAttackS: number;
@@ -67,10 +68,10 @@ export interface AiDefence {
   lostS: number;
   lostTo: number;
   unitsLost: number;
-  /** Share of its alive seconds with homeThreat.active, and alarm onsets. */
+  /** Share of its alive seconds with homeThreat.alert, and alarm onsets. */
   alarmShare: number;
   alarmOnsets: number;
-  /** Round 7 `homeThreat.alert` (an attack actually coming): share of time, first time after the attack (-1 = never / field absent). */
+  /** `homeThreat.alert` (an attack actually coming): share of time, first time after the attack (-1 = never / field absent). */
   alertShare: number;
   firstAlertAfterAttackS: number;
   /** Peak challenger value within 600 m of its capital after the attack (and when), max / seconds of challenger capture progress. */

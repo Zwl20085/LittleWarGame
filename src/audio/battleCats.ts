@@ -4,13 +4,13 @@
  * BattleListener queues every shot per category and starts the best ones (in view first) no
  * closer together than the spacing, so 1,300 units firing never overrun the voice budget.
  */
-import type { SoundId } from './recipes';
+import type { SoundId } from './sounds';
 import { PRIO } from './voices';
 
 export const C = {
   Rifle: 0, MgFast: 1, MgSlow: 2, CannonL: 3, CannonM: 4, CannonH: 5, At: 6, Mortar: 7, How: 8,
   ExpMortar: 9, ExpS: 10, ExpM: 11, ExpH: 12, Armour: 13, Rico: 14, BrewUp: 15, Whistle: 16,
-  Arrival: 17, Collapse: 18, BldHit: 19, Bridge: 20, BulletHit: 21, Salvo: 22, Count: 23,
+  Arrival: 17, Collapse: 18, BldHit: 19, Bridge: 20, BulletHit: 21, Salvo: 22, Rail: 23, Count: 24,
 } as const;
 
 export interface CatDef {
@@ -68,6 +68,8 @@ export const CATS: readonly CatDef[] = [
   { name: 'bulletHit', close: 'bulletHit', mid: 'bulletHit', far: null, cd: [0.15, 0.4], max: 3, base: 0.26, prio: near, energy: 0, bed: null, power: 0.7, body: 0.4 },
   // (a volley is a chain of overlapping howls, not a voice for every rocket)
   { name: 'salvo', close: 'salvoLaunch', mid: 'salvoLaunch', far: 'salvoLaunch', cd: [0.38, 0.62], max: 5, base: 1, prio: own, energy: 0.05, bed: 'heavy', power: 4, body: 1.5 },
+  // A railway gun: the howitzer's report, far lower and heard over half the map.
+  { name: 'railGun', close: 'howReport', mid: 'howReport', far: 'howFar', cd: [0.3, 0.6], max: 3, base: 1.4, prio: own, energy: 0.14, bed: 'heavy', power: 8, body: 1.6, pitch: 0.62 },
 ];
 
 /** Category of a firing weapon (weapon ids from docs/data/weapons.csv). */
@@ -83,7 +85,12 @@ export function weaponCategory(weapon: string, big: boolean): number {
     case 'aa_cannon': return C.CannonL;
     case 'rocket_launcher': return C.Mortar; // a tube's thump, not a gun's crack
     case 'mortar_shell': return C.Mortar;
-    case 'howitzer_shell': return C.How;
+    case 'howitzer_shell':
+    case 'battleship_gun':
+    case 'coastal_gun': case 'home_gun': return C.How;
+    case 'destroyer_gun': return C.CannonH;
+    case 'rail_light': case 'rail_heavy': case 'rail_super': return C.Rail;
+    case 'missile': case 'tactical_missile':
     case 'salvo_rocket': return C.Salvo;
     default:
       if (weapon.includes('rifle') || weapon.includes('pistol')) return C.Rifle;
@@ -95,10 +102,13 @@ export function weaponCategory(weapon: string, big: boolean): number {
 
 /** Category of a shell burst by blast radius (mortar 12 m, howitzer 18 m in the data). */
 export function shellCategory(radius: number): number {
+  if (radius >= 36) return C.Bridge; // (a missile: the longest and heaviest blast there is)
   return radius >= 15 ? C.ExpH : radius >= 10 ? C.ExpMortar : radius >= 6 ? C.ExpM : C.ExpS;
 }
 
 /** Category of an 'he' event (destruction): buildings and works collapse, mines and kits burst. */
-export function heCategory(radius: number): number {
+export function heCategory(radius: number, weapon?: string): number {
+  if (weapon === 'plane_hit') return C.ExpM;
+  if (weapon === 'plane_crash') return C.BrewUp;
   return radius >= 6 ? C.Collapse : radius >= 4 ? C.ExpM : C.ExpS;
 }

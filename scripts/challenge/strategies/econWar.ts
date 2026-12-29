@@ -1,4 +1,4 @@
-// econ_war: raid every enemy economic building (workshops / zones) and supply convoy with motorised
+// econ_war: raid every enemy economic building (factories, offices, depots) and supply convoy with motorised
 // groups; the rest of the army defends. Every 30 s each raiding group of ~6 gets the nearest unclaimed
 // target (greedy), attack-moves onto it and is re-tasked once the target is ruined / dead.
 import type { V2 } from '../../../src/sim/vec';

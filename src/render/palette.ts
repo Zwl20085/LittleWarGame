@@ -5,8 +5,8 @@ export const PAL = {
   grassA: new THREE.Color('#9aa36a'),
   grassB: new THREE.Color('#a9b06c'),
   dirt: new THREE.Color('#b59c6e'),
-  road: new THREE.Color('#c9b48a'),
-  roadEdge: new THREE.Color('#a8936b'),
+  road: new THREE.Color('#c3b594'),
+  roadEdge: new THREE.Color('#9c9272'),
   forestFloor: new THREE.Color('#6f7a4b'),
   town: new THREE.Color('#b8ad93'),
   mud: new THREE.Color('#7d6a4c'),
@@ -55,7 +55,7 @@ export function factionUniform(hex: string): THREE.Color {
  * squad reads as lit cloth instead of a dark mass of the raw faction colour. The full faction
  * colour sits on the helmet (the atlas mask's 0.25 level): `helmet` is its gain.
  */
-export const SOLDIER_CLOTH = { base: '#989273', mix: 0.55, gain: 1.2, helmet: 1.2 } as const;
+export const SOLDIER_CLOTH = { base: '#989273', mix: 0.68, gain: 1.2, helmet: 1.2 } as const;
 
 /** CPU reference of the shader's cloth and helmet colours (linear working space, before shading). */
 export function soldierCloth(hex: string): THREE.Color {

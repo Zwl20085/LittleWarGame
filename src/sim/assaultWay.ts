@@ -1,4 +1,3 @@
-import { workOf } from './beltTactics';
 import { garrisonBlind } from './structures';
 import { hostileMask } from './spatial';
 import { footFacing } from './protection';
@@ -54,7 +53,7 @@ export function planWay(world: World, u: Unit, t: Unit, rank: number): Way {
   const facing = footFacing(world, t);
   let best: Way = { via: null, stand: at(t.pos, back, APPROACH.standM), angle: 0 };
   let bc = Infinity;
-  for (const deg of workOf(world, t) ? [...APPROACH.angles, ...APPROACH.workAngles] : APPROACH.angles) {
+  for (const deg of APPROACH.angles) {
     const a = back + deg * DEG;
     const stand = standPoint(world, u, at(at(t.pos, a, APPROACH.standM), a + Math.PI / 2, side));
     if (stand.verdict === 'unreachable') continue;
@@ -82,6 +81,3 @@ export function wayPoint(world: World, u: Unit, t: Unit, rank: number): V2 {
   if (k.way.via && !k.turned) return k.way.via;
   return dist(u.pos, k.way.stand) < 6 ? t.pos : k.way.stand;
 }
-
-/** Bearing (deg off straight) of the way `u` is on, null: none. */
-export const wayAngle = (u: Unit): number | null => kept.get(u)?.way.angle ?? null;

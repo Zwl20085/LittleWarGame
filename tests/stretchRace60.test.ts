@@ -95,10 +95,10 @@ describe('the races read from the world', () => {
   // two stretches of 400 m on z = 0, side by side, facing +z; everybody reaches 100 m and walks 4 m/s
   const areas = [0, 500].map((x) => ({ a: { x, z: 0 }, b: { x: x + 400, z: 0 }, depthM: 250 }));
   const off = (p: { x: number; z: number }, i: number): number => Math.hypot(Math.max(areas[i].a.x - p.x, 0, p.x - areas[i].b.x), p.z);
-  const man = (id: number, x: number, z: number, o: object = {}): object => ({ id, hp: 1, owner: 1, pos: { x, z }, heading: -Math.PI / 2, moving: true, primary: { range: 100 }, def: { id: 'infantry', kind: 'infantry', speed: 4, costP: 100, costM: 0 }, ...o });
+  const man = (id: number, x: number, z: number, o: object = {}): object => ({ id, hp: 1, owner: 1, pos: { x, z }, heading: -Math.PI / 2, moving: true, primary: { range: 100 }, def: { id: 'infantry', arm: 'infantry', kind: 'infantry', speed: 4, costP: 100, costM: 0 }, ...o });
   const look = (men: object[], was = {}, groups: object[] = [], o: { hidden?: number[]; given?: Record<number, string> } = {}): ReturnType<typeof stretchRaces> => {
     const units = new Map(men.map((u) => [(u as { id: number }).id, u]));
-    const world = { units, isHostile: (a: number, b: number) => a !== b, knows: (_: number, u: { id: number }) => !o.hidden?.includes(u.id) } as unknown as World;
+    const world = { units, aliveUnits: [...units.values()], isHostile: (a: number, b: number) => a !== b, knows: (_: number, u: { id: number }) => !o.hidden?.includes(u.id) } as unknown as World;
     return stretchRaces(world, 0, was, {
       ids: [10, 11], areas, off, groups: groups as BattleGroup[], given: o.given ?? {}, worth: () => 1000, arrive: (g, to) => Math.hypot(g.centre.x - to.x, g.centre.z - to.z) / 4,
       known: Object.fromEntries(men.map((u) => { const v = u as { id: number; pos: { x: number; z: number } }; return [v.id, { x: v.pos.x, z: v.pos.z }]; })) as unknown as Readonly<Record<number, KnownFoe>>,

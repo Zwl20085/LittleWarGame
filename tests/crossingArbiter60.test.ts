@@ -10,6 +10,7 @@ import { STORM } from '../src/sim/stormGate';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
+import { openBridge } from './fixtures/decks';
 import { makeArena } from '../scripts/lab/movement/arena';
 import { parseScenario } from '../scripts/lab/movement/scenario';
 import { squad, type Field } from './fixtures/firefight';
@@ -239,12 +240,12 @@ describe('spacing on a long deck', () => {
  */
 interface Run { crowd: number; last: number; firstAcross: number; lastAcross: number; across: number; staged: number; minStagedGap: number }
 
-/** `n` squads of faction 0, storming a capital, in a block 260-400 m before the deck nearest `at`, ordered to a line 300 m beyond it. */
-function storm(on: boolean, n: number, at: V2): Run {
-  const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: SCALE });
+/** `n` squads of faction 0, storming a capital, in a block 260-400 m before an open deck far from the others, ordered to a line 300 m beyond it. */
+function storm(on: boolean, n: number): Run {
+  const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 8, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: SCALE });
   const world = match.world;
   const nav = world.nav(false, 35);
-  const br = world.terrain.bridges.reduce((a, b) => (dist(b, at) < dist(a, at) ? b : a));
+  const br = openBridge(world, { apartM: 150, capM: 600 });
   for (const o of world.aliveUnits) if (dist(o.pos, br) < 700) o.hp = 0;
   world.removeDead();
   const ca = Math.cos(br.angle);
@@ -295,11 +296,10 @@ describe('the storm\'s row', () => {
   afterEach(() => { STORM.of = null; });
 
   it('60 squads of a storm staged spread, fewer at the deck, no slower', () => {
-    // (A deck of 69 m far from every capital. The row does not pay at every deck: squads whose places lie across broken ground come in from the side.
-    // Here 12 squads stand at the deck without it, 10 with it, and the last is across after 122 s against 190 s.)
-    const at = { x: 2188, z: 1094 };
-    const off = storm(false, 60, at);
-    const on = storm(true, 60, at);
+    // (The row does not pay at every deck: squads whose places lie across broken ground come in from the side. 6.3, seed 8: 26 squads stand
+    // at the deck without it, 10 with it, and the last is across after 133 s against 142 s; of the open decks of 9 seeds it pays so at 4.)
+    const off = storm(false, 60);
+    const on = storm(true, 60);
     process.stdout.write(`STORM GATE 60: off crowd ${off.crowd}, last across ${off.lastAcross.toFixed(0)} s | on crowd ${on.crowd}, last across ${on.lastAcross.toFixed(0)} s, staged max ${on.staged}, closest ${on.minStagedGap.toFixed(1)} m\n`);
     expect(on.across).toBe(60);
     expect(off.staged).toBe(0);

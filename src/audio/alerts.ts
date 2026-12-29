@@ -1,7 +1,7 @@
 import type { LogEntry } from '../sim/types';
 import type { World } from '../sim/world';
 import { newReq, PRIO, type Mixer } from './mixer';
-import type { SoundId } from './recipes';
+import type { SoundId } from './sounds';
 
 const CAT_ALERT = 16;
 const CAT_AMBIENT = 17;
@@ -45,13 +45,12 @@ export class AlertWatcher {
   /** Count of "HQ under attack" cues played (read by the score's homeThreatened hook). */
   threats = 0;
 
-  constructor(private readonly mix: Mixer, private readonly playerId: number, private readonly spectator: boolean, private readonly enabled: boolean, w: World) {
+  constructor(private readonly mix: Mixer, private readonly playerId: number, private readonly spectator: boolean, w: World) {
     // Do not replay history that existed before this session started.
     this.last = w.log.length ? w.log[w.log.length - 1] : null;
   }
 
   private relevant(l: LogEntry): boolean {
-    if (!this.enabled) return false;
     return this.spectator ? l.severity === 'alert' : l.faction === this.playerId;
   }
 
@@ -68,7 +67,7 @@ export class AlertWatcher {
       this.last = log[log.length - 1];
     }
     // Faint operations-room ambience: an occasional distant teleprinter or radio burst.
-    if (this.enabled && !paused) {
+    if (!paused) {
       this.ambientIn -= dt;
       if (this.ambientIn <= 0) {
         this.ambientIn = 25 + Math.random() * 35;

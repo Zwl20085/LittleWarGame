@@ -33,11 +33,17 @@ export const PAL = {
   burstGrey: lin('#8f877b'),
   burstBrown: lin('#857560'),
   lingerGrey: lin('#9c958a'),
+  // (neutral: no beige in smoke that stays)
+  smokeLight: lin('#a7a6a3'),
+  smokeGrey: lin('#8a8987'),
+  smokeDark: lin('#5e5d5b'),
   soot: lin('#2a2723'),
   oilBlack: lin('#1a1816'),
   oilGrey: lin('#3e3a35'),
   dustPale: lin('#c2b496'),
   dust: lin('#b0a07f'),
+  snow: lin('#dfe3e8'),
+  snowDirty: lin('#b3afa8'),
   // Buildings.
   plaster: lin('#d0c7b6'),
   masonry: lin('#a99f8f'),

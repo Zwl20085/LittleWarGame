@@ -4,6 +4,7 @@ import { armies } from '../src/sim/armyWorth';
 import { CommandBus, type Command } from '../src/sim/commands';
 import { knownEnemyMix } from '../src/sim/cityai';
 import { groundSeenBy } from '../src/sim/frontline';
+import { fordableStretches } from '../src/sim/riverProfile';
 import { thinkInvestment } from '../src/sim/econai';
 import { thinkCommanders } from '../src/sim/groups/groupCommanders';
 import { groupsOf } from '../src/sim/groups/battleGroups';
@@ -90,16 +91,9 @@ describe('a unit he sent back to be mended', () => {
     expect(u.act6?.sentBack).toBe(true);
     return { m, u };
   };
-  it('obeys the newer order that names it: a line for the engineer, an arrow for the squad', () => {
+  it('obeys the newer order that names it: an arrow for the squad', () => {
     const h = (m: Match) => m.world.hqPos(0);
     const mid = (m: Match, k: number) => { const a = h(m); const b = m.world.hqPos(1); return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }; };
-    const e = back('engineer');
-    const p = mid(e.m, 0.2);
-    issue(e.m, { type: 'drawDefenceLine', points: [{ x: p.x - 60, z: p.z + 60 }, { x: p.x + 60, z: p.z - 60 }], template: 'trench1', unitIds: [e.u.id] });
-    expect(e.m.world.factions[0].drawn?.lines).toHaveLength(1);
-    expect(e.u.act6?.sentBack ?? false).toBe(false);
-    run(e.m, 2);
-    expect(e.u.behavior).toBe('advance');
     const s = back('infantry');
     issue(s.m, { type: 'drawAttackArrow', points: [mid(s.m, 0.1), mid(s.m, 0.4)], unitIds: [s.u.id] });
     expect(s.u.act6?.sentBack ?? false).toBe(false);
@@ -144,7 +138,7 @@ describe('in fog', () => {
     expect(knownEnemyMix(w, 0)).toEqual({ armor: 1, total: 1 });
   });
 
-  it('what the player draws and builds is judged by the ground as he sees it', () => {
+  it('what the player builds is judged by the ground as he sees it', () => {
     const m = make('fog');
     expect(groundSeenBy(m, 0)).toBe(m.frontView);
     expect(groundSeenBy(m, 1)).toBe(m.front);
@@ -154,10 +148,8 @@ describe('in fog', () => {
     const own = m.frontView!.ownerAt.bind(m.frontView);
     m.frontView!.ownerAt = (p) => { judged++; return own(p); };
     m.front.ownerAt = () => { throw new Error('the true field'); };
-    const h = w.hqPos(0);
-    issue(m, { type: 'buildZone', pos: { x: h.x + 200, z: h.z } }, { type: 'layMines', pos: { x: h.x + 200, z: h.z }, facing: 0 },
-      { type: 'drawDefenceLine', points: [{ x: h.x + 150, z: h.z - 100 }, { x: h.x + 150, z: h.z + 100 }], template: 'trench1' });
-    expect(judged).toBeGreaterThan(2);
+    for (const s of fordableStretches(w.map)) { if (judged > 1) break; issue(m, { type: 'buildPontoon', pos: s.mid }); }
+    expect(judged).toBeGreaterThan(1);
   });
 });
 
@@ -213,9 +205,9 @@ describe('the purse', () => {
     const { cap_p, cap_m } = w.data.rules.economy;
     w.objectives.find((o) => o.kind === 'town')!.owner = f.id; // (whether a town is his from the start depends on the map)
     f.p = cap_p - 30; f.m = cap_m;
-    f.upgrades.fundP = 100; f.upgrades.fundM = 50;
+    f.upgrades.fund.p = 100; f.upgrades.fund.m = 50;
     stopAutoResearch(w, f);
-    expect([f.p, f.upgrades.fundP, f.m, f.upgrades.fundM]).toEqual([cap_p, 70, cap_m, 50]);
+    expect([f.p, f.upgrades.fund.p, f.m, f.upgrades.fund.m]).toEqual([cap_p, 70, cap_m, 50]);
     f.p = cap_p; f.m = cap_m;
     f.econFund = { p: 3000, m: 3000, active: true };
     const before = f.econInvested;

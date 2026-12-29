@@ -1,7 +1,7 @@
 import { endSentBack } from '../groups/unitContext';
 import { groundSeenBy } from '../frontline';
 import type { World } from '../world';
-import { playerTakes } from '../worksHold';
+import { clearDuty } from '../engineerDuty';
 import type { Command, CommandFail, CommandOutcome } from '../commands';
 import { blowBridge, cancelDemolition, prepareDemolition, type DemolitionFail } from '../demolition';
 import { cancelPontoon, openPontoon, type PontoonFail } from '../pontoon';
@@ -9,9 +9,9 @@ import type { Match } from '../sim';
 import type { Faction } from '../types';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
 
-/** The engineers the player named for an errand are the player's from now: their mission or works job is told at once (unitIntent.playerTakes). */
+/** The engineers the player named for an errand are the player's from now: what they were on is told at once. */
 function named(w: World, owner: number, ids: readonly number[] | undefined): void {
-  for (const id of ids ?? []) { const u = w.unitAlive(id); if (u && u.owner === owner && u.def.id === 'engineer') { playerTakes(u); endSentBack(u); } }
+  for (const id of ids ?? []) { const u = w.unitAlive(id); if (u && u.owner === owner && u.def.arm === 'engineer') { clearDuty(u); endSentBack(u); } }
 }
 
 type EngineerCommand = Extract<Command, { type: 'prepareDemolition' | 'blowBridge' | 'cancelDemolition' | 'buildPontoon' | 'cancelPontoon' }>;

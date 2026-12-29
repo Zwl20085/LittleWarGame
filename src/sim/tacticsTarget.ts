@@ -1,9 +1,8 @@
 import { indirectRow } from './indirectTable';
 import type { WeaponDef } from '../data/types';
-import { coveredPenalty, SOFT_TARGET_AB } from './infantryFire';
-import { casemateBias } from './beltTactics';
+import { coveredPenalty } from './infantryFire';
 import { groupBias } from './fireGroups';
-import { hostileMask } from './spatial';
+import { friendWithin } from './shellFire';
 import { armoured, flankShot } from './tacticsSense';
 import { sidePrefOn, sideShotBias } from './armourFacing';
 import { maskedLong, maskedPenalty } from './lineOfFire';
@@ -47,7 +46,7 @@ export function expectedDps(w: WeaponDef, t: Unit): number {
 }
 
 /** The global damage tempo (damage.ts applies it): the tally left it out and took 1.8 times too long a kill for granted. */
-const tempoOf = (world: World): number => (SOFT_TARGET_AB.on ? world.data.rules.proposed_defaults.tempo_damage_multiplier ?? 1 : 1);
+const tempoOf = (world: World): number => world.data.rules.proposed_defaults.tempo_damage_multiplier ?? 1;
 
 /** Unit executor: record the fire `u` commits to its current target in this window. */
 export function commitFire(world: World, u: Unit): void {
@@ -63,15 +62,10 @@ export function committedOn(world: World, t: Unit): number {
   return ledger(world).prev.get(t.id) ?? 0;
 }
 
-function friendNear(world: World, u: Unit, t: Unit, r: number): boolean {
-  const mask = ((1 << world.factions.length) - 1) & ~hostileMask(world, u.owner);
-  return world.spatial.findOwner(t.pos.x, t.pos.z, r, mask, (o) => o.hp > 0 && o.rail?.stage !== 'aboard') !== null;
-}
-
 /** Do our own stand too near `t` for a shell of `w`? 5.1: the distance kept grows by what the splash scale adds to the burst (data/artySplash.ts). */
 export function shellTooNear(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
   const wider = w.blastRadius * (1 - 1 / (world.data.artySplash ?? 1));
-  return friendNear(world, u, t, indirectRow(w.id).safeM + wider);
+  return friendWithin(world, u.owner, t.pos, indirectRow(w.id).safeM + wider) !== null;
 }
 
 /** Score bias for `u` (weapon `w`) engaging `t` (combat.selectTarget hook); VETO = never. */
@@ -87,7 +81,6 @@ export function targetBias(world: World, u: Unit, w: WeaponDef, t: Unit): number
   if (w.blastRadius > 0 && t.def.kind === 'crew' && t.setup === 'set' && world.time - t.lastFiredAt < TACTICS.revealedS) b += TACTICS.revealedBonus;
   if (w.fireMode === 'direct_projectile' && u.manual?.type !== 'focus' && maskedLong(world, u, t)) return VETO; // stage E: given up behind a friendly hull
   b -= coveredPenalty(w.id, t) + maskedPenalty(world, u, t);
-  b += casemateBias(world, u, t);
   b += groupBias(world, u, w, t); // 5.2 fire groups: concentrate, and support a blocked group
   if (t.id !== u.targetId && committedOn(world, t) >= t.hp / TACTICS.overkillTtkS) b -= TACTICS.overkillPenalty;
   return b;

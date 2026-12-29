@@ -66,7 +66,7 @@ describe('unit asset manifest', () => {
   it('every unit type that takes the field has a shipped model (6.1: the anti-aircraft gun was drawn as a crew without a gun)', () => {
     const read = (f: string): unknown => JSON.parse(readFileSync(`public/assets/units/${f}.json`, 'utf8'));
     const m = assetsByUnit(parseIndex(read('manifest')).assets.map((id) => parseAsset(read(id))));
-    for (const id of [...loadGameData().units.keys()]) if (id !== 'train') expect(m.has(id), id).toBe(true); // (trains: assets/trains)
+    for (const d of loadGameData().units.values()) if (d.id !== 'train' && d.role !== 'ship' && d.role !== 'rail') expect(m.has(d.id), d.id).toBe(true); // (trains: assets/trains; ships: render/ships/shipModels.ts; railway guns: render/railGunModels.ts)
   });
 
   it('honours ?units=old', () => {
@@ -177,6 +177,22 @@ describe('wreck burn variety (stage 4)', () => {
 });
 
 describe('motorised column layout (split from unitViews)', () => {
+  it('getting on: the trucks come up first, then the men climb in one after another; getting off: all down, the trucks back away', async () => {
+    const { menOut, rideBackM, stepRide, RIDE_VIEW_S } = await import('../src/render/units/convoy');
+    const v = { ride: 0 } as Parameters<typeof stepRide>[0];
+    const seen: [number, number][] = [];
+    for (let t = 0; t < RIDE_VIEW_S; t += 0.25) { seen.push([Math.round(rideBackM(v.ride)), menOut(v.ride, 8)]); stepRide(v, true, 0.25); }
+    expect(seen[0][0]).toBeGreaterThan(20);
+    expect(seen[0][1]).toBe(8);
+    expect(seen.find(([back]) => back === 0)![1]).toBeGreaterThanOrEqual(7);
+    expect(new Set(seen.map(([, n]) => n)).size).toBeGreaterThan(5);
+    expect(v.ride).toBe(1);
+    expect(menOut(v.ride, 8)).toBe(0);
+    stepRide(v, false, 0.25);
+    expect(rideBackM(v.ride)).toBeLessThan(1);
+    stepRide(v, false, RIDE_VIEW_S);
+    expect(v.ride).toBe(0);
+  });
   it('forms the trailing truck one gap behind the lead and keeps it there through a turn', async () => {
     const { CONVOY_GAP, CONVOY_LEAD, restOnGround, stepConvoy } = await import('../src/render/units/convoy');
     const v = { x: 0, z: 0, heading: 0, mounted: false, convoy: null } as unknown as Parameters<typeof stepConvoy>[0];

@@ -16,7 +16,7 @@ export function artilleryObserves(world: World, f: number, t: Unit): boolean {
   const v = visionRules(world.data.rules);
   if (v.artillery.units.length === 0) return false;
   for (const o of world.unitsOf(f)) {
-    if (o.hp <= 0 || o.routing || o.moraleState !== 'normal' || !v.artillery.units.includes(o.def.id)) continue;
+    if (o.hp <= 0 || o.routing || o.moraleState !== 'normal' || !v.artillery.units.includes(o.def.arm)) continue;
     const s = unitSight(world, o);
     if (s.opticsR <= 0) continue;
     const dx = t.pos.x - o.pos.x;

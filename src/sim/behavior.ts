@@ -13,7 +13,7 @@ import type { World } from './world';
 import { plated } from './armourFacing';
 import { rocketReady } from './rounds';
 import { maskedLong } from './lineOfFire';
-import { retreatHpOf } from './doctrines';
+import { steering } from './template';
 import { goalState } from './goalState';
 import { goalLost, spread } from './behaviorUtil';
 import { regroup, startRegroup } from './tacticsFallback';
@@ -32,9 +32,7 @@ export function nearRepairPoint(world: World, u: Unit): boolean {
 
 export function needsRetreat(world: World, u: Unit): boolean {
   if (isSupplyTruck(u.def)) return u.hp <= u.def.maxHp * 0.3;
-  // 3.0: attrition preserves its force (doctrines.retreatHp); others, and every capital guard, the rules default.
-  if (u.hp <= u.def.maxHp * retreatHpOf(world, u)) return true;
-  return false;
+  return u.hp <= u.def.maxHp * steering(world, world.factions[u.owner]).retreat_hp;
 }
 
 export function readyToReturn(world: World, u: Unit): boolean {
@@ -47,6 +45,7 @@ export function readyToReturn(world: World, u: Unit): boolean {
  * by its supply mission.
  */
 export function thinkUnit(world: World, u: Unit): void {
+  if (u.railGun) return; // (railGuns.ts)
   if (!isSupplyTruck(u.def)) return thinkUnit6(world, u);
   thinkTruck(world, u);
 }
@@ -116,11 +115,11 @@ export function runManual(world: World, u: Unit): boolean {
     case 'move': {
       moveTo(world, u, m.dest);
       if (u.pathFailed || goalLost(u, m.dest)) {
-        world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
+        if (!m.home) world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
         return finishManual(world, u);
       }
       selectTarget(world, u, null);
-      u.status = 'status.manualMove';
+      u.status = m.home ? 'status.pactHome' : 'status.manualMove';
       if (dist(u.pos, m.dest) <= mc.move_completion_radius_m || restsAt(u, m.dest)) {
         if (m.arrivedAt === null) m.arrivedAt = world.time;
         if (!m.hold && world.time - m.arrivedAt >= mc.move_completion_hold_seconds) return finishManual(world, u);
@@ -159,7 +158,7 @@ export function runManual(world: World, u: Unit): boolean {
         if (d > u.primary!.range * 0.95) moveTo(world, u, t.pos);
         else {
           stop(u);
-          if (salvoAt(world, u, t.pos) === 'OUT_OF_RANGE') { // (too near, or a crest between them: waiting does not help)
+          if (salvoAt(world, u, t.pos, t) === 'OUT_OF_RANGE') { // (too near, or a crest between them: waiting does not help)
             world.note(u.owner, 'log.barrageDropped', { fail: 'OUT_OF_RANGE', x: Math.round(t.pos.x), z: Math.round(t.pos.z) }, 'warn');
             return finishManual(world, u);
           }
@@ -200,10 +199,11 @@ export function runManual(world: World, u: Unit): boolean {
 }
 
 function finishManual(world: World, u: Unit): boolean {
+  const home = u.manual?.type === 'move' && !!u.manual.home;
   u.manual = u.queue.shift() ?? null;
   if (!u.manual) {
     u.behavior = 'advance';
-    world.note(u.owner, 'log.resumeAuto', { unit: u.def.id }, 'info');
+    if (!home) world.note(u.owner, 'log.resumeAuto', { unit: u.def.id }, 'info');
   }
   return false;
 }

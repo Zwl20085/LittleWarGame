@@ -4,7 +4,7 @@ import { bakeDecals, bakeFire, bakeSmokeSixWay } from './proceduralAtlas';
 
 /**
  * Effect textures: procedural stand-ins baked at startup, replaced in place by the
- * Blender-rendered atlases in `public/assets/fx/` once they load (the uniforms hold the same
+ * rendered atlases in `public/assets/fx/` once they load (the uniforms hold the same
  * texture objects, so materials pick the new images up without recompiling). A missing file
  * leaves the stand-in: the game never waits on an effect texture.
  */
@@ -19,7 +19,7 @@ export const FX_FILES = {
 } as const;
 
 /** Sizes of the procedural stand-ins (px). */
-const PROC_SIZE = { smoke: 512, fire: 512, decal: 512 } as const;
+const PROC_SIZE = { smoke: 1024, fire: 512, decal: 512 } as const;
 
 export interface FxTextures {
   readonly smokeP: THREE.Texture;
@@ -28,8 +28,8 @@ export interface FxTextures {
   readonly decal: THREE.Texture;
 }
 
-function dataTexture(data: Uint8Array, size: number): THREE.DataTexture {
-  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+function dataTexture(data: Uint8Array, size: number, height = size): THREE.DataTexture {
+  const t = new THREE.DataTexture(data, size, height, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.NoColorSpace;
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -45,8 +45,8 @@ function dataTexture(data: Uint8Array, size: number): THREE.DataTexture {
 export function proceduralFxTextures(): FxTextures {
   const smoke = bakeSmokeSixWay(PROC_SIZE.smoke);
   return {
-    smokeP: dataTexture(smoke.p, PROC_SIZE.smoke),
-    smokeN: dataTexture(smoke.n, PROC_SIZE.smoke),
+    smokeP: dataTexture(smoke.p, PROC_SIZE.smoke, smoke.height),
+    smokeN: dataTexture(smoke.n, PROC_SIZE.smoke, smoke.height),
     fire: dataTexture(bakeFire(PROC_SIZE.fire), PROC_SIZE.fire),
     decal: dataTexture(bakeDecals(PROC_SIZE.decal), PROC_SIZE.decal),
   };

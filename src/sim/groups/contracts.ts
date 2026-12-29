@@ -16,8 +16,9 @@ import type { V2 } from '../vec';
 export interface Area { a: V2; b: V2; depthM: number }
 
 /** `raiders`: the side's raiding groups (raiders.ts): in no other count of the force plan. */
-/** `salvo`: a rocket battery (salvoPlan.ts), in none of the plan's counts either. */
-export type GroupKind = 'infantry' | 'armour' | 'raiders' | 'artillery' | 'salvo' | 'guard';
+/** `salvo`, `tactical`, `missile`: a rocket battery, a missile truck (salvoPlan.ts), in none of the plan's counts either. */
+export type GroupKind = 'infantry' | 'armour' | 'raiders' | 'artillery' | 'salvo' | 'tactical' | 'missile' | 'guard';
+export const batteryKind = (k: GroupKind): boolean => k === 'salvo' || k === 'tactical' || k === 'missile';
 /**
  * No kind for small jobs: a group that holds or stands in reserve answers for ALL of its area. It mans the works and towns
  * inside it, digs in, and hunts what has slipped through, with detachments of its own members (UnitTask). A siege is an
@@ -40,7 +41,7 @@ export interface GroupTask {
    * The first echelon (echelon 0 or none) of attack / exploit / breakout goes THROUGH along it: ground on the way is not
    * emptied, and it is `done` when its foremost lanes are through the depth of `area` (its far edge), enemies alive beside
    * them or not. An attack with echelon > 0 clears: `done` when `area` is empty. A group attacks as wide as it fills
-   * (groupExec.frontageOf: lanes two squads deep), never as wide as `area` merely because it is.
+   * (forcePlanInput `frontage`: lanes two squads deep), never as wide as `area` merely because it is.
    * A point of the way is taken by the foremost squads of the lanes, tanks and rifles alike; a group of armour alone is not
    * tied to the infantry on its strip.
    */
@@ -79,6 +80,30 @@ export interface GroupTask {
 /** `spent` and `blocked`: the executor itself goes over to holding the ground it has, and the force plan gives the next task. */
 export type GroupState = 'gathering' | 'moving' | 'ready' | 'engaged' | 'done' | 'blocked' | 'spent' | 'cut';
 
+/**
+ * A GROUP THAT GOES OVER THE SEA (landing.ts opens and ends it, naval/seaLift.ts carries it out): while it lasts the group belongs to its landing
+ * and to no row of the force plan. The fleet reads it: where to clear the way and what to shell. One ship carries one group.
+ */
+export interface SeaDuty {
+  /** `port`: it lies by the quay, fills up and waits for a goal (none yet, nor a ship); `gather`: it comes to the quay and boards; `sail`; `assault`: the craft are in the water; `ashore`: it fights for `goal`, and holds it until it is joined to the rest by land. */
+  stage: 'port' | 'gather' | 'sail' | 'assault' | 'ashore';
+  since: number;
+  ship: number;
+  /** The port it boards in and its quay. */
+  from: string;
+  quay: V2;
+  /** Where the craft run ashore, and where the ship lies off it. */
+  beach: V2;
+  off: V2;
+  /** Into a port of its own (no craft: the ship goes to the quay). */
+  port: boolean;
+  /** The place it is after (Place.id), where that is, and whether it is the side's now. */
+  goal: string;
+  to: V2;
+  held: boolean;
+  byPlayer: boolean;
+}
+
 export interface BattleGroup {
   id: number;
   owner: number;
@@ -104,6 +129,8 @@ export interface BattleGroup {
   facts?: import('./groupFacts').GroupFacts;
   /** The known tanks that reach its foot, and who deals with each (groups/tankDeal.ts). */
   tanks?: import('./tankDeal').TankDeal[];
+  /** It goes over the sea, or fights where it landed. */
+  sea?: SeaDuty;
   /** It took over these groups since the force plan last looked; the plan empties the list. */
   merged: number[];
   /** The executor's own plan (groupExec.ts), plain data for the save game; nobody else reads it. */

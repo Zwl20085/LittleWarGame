@@ -2,7 +2,7 @@
 // so every experiment goes through the same loader/validation as the shipped game.
 //
 //   rules (default)   economy.cap_p=900            territory.income_m_per_min.town=20
-//                     rules.morale.auto_retreat_hp_ratio=0.15   economy.allocation_default=[0.4,0.4,0.2]
+//                     rules.morale.city_morale_regen_per_second=2   economy.allocation_default=[0.4,0.4,0.2]
 //                     territory.income_p_per_min.**=0.6  (`*` = every key; here `.*` + `*=`)
 //   units.csv         unit.infantry.cost_p=90      unit.*.build_seconds*=0.7   (`*` = every row)
 //   weapons.csv       weapon.rifle.damage=40       weapon.*.damage*=1.2

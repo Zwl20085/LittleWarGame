@@ -1,9 +1,8 @@
-import { backToStock, freeM, freeP, setAside } from './purse';
+import { freeM, freeP, giveBack, payWithStock, saveUp, setAside } from './purse';
 import { supplyReserveM } from './supplyBudget';
 import type { UpgradeRules } from '../data/upgradeRules';
-import { doctrinesOn, profileOf } from './doctrines';
 import { refund, trySpend } from './economy';
-import type { Faction, Personality, UpgradeState } from './types';
+import type { Faction, UpgradeState } from './types';
 import { refitNow, UPG, upgradeBit, upgradeRules, UPGRADE_IDS, type UpgradeId } from './upgradestats';
 import type { World } from './world';
 
@@ -12,12 +11,12 @@ import type { World } from './world';
  * The supreme HQ pays P/M up front; the item is researched at the capital (one at a time) and then
  * applies through the stat layer (upgradestats.ts). Prices rise: every owned item makes the next one
  * `escalation` dearer, and tiers I–III are priced up in rules.json. The AI buys from a priority
- * table (`upgradePriority`) when its stock is above a reserve and its income is not falling.
+ * table (the order in its template) when its stock is above a reserve and its income is not falling.
  */
 
 export { UPGRADE_IDS, type UpgradeId } from './upgradestats';
 
-export const newUpgradeState = (): UpgradeState => ({ owned: 0, research: null, aiAt: 0, incomeSamples: [], want: null, fundP: 0, fundM: 0 });
+export const newUpgradeState = (): UpgradeState => ({ owned: 0, research: null, aiAt: 0, incomeSamples: [], want: null, fund: { p: 0, m: 0 } });
 
 /** Cost scale: rules prices are per army_scale × army_scale_income_factor = 1 (like income). */
 function costScale(world: World): number {
@@ -112,55 +111,18 @@ export function upgradeSecond(world: World, f: Faction): void {
   }
   // 3.0.1: the player's HQ staff buy too while Auto-research is on (a manual purchase leaves it on).
   if (!f.isPlayer || f.autoResearch) aiBuy(world, f, r);
-  else releaseUpgradeFund(world, f); // (what had no room in the stock when he switched it off)
+  else giveBack(f, f.upgrades.fund, world.data.rules); // (what had no room in the stock when he switched it off)
 }
 
 // ------------------------------------------------------------------ AI
 
-/**
- * Purchase order by doctrine (WP-A fills doctrine-specific rows; unknown ids fall back to the
- * personality row, then `default`). Items missing from a row are never bought by the AI.
- */
-export const UPGRADE_PRIORITY: Record<string, readonly UpgradeId[]> = {
-  default: ['staff', 'ap_grenades', 'gun_1', 'armour_1', 'truck_capacity', 'arty_range', 'eng_speed', 'motorization', 'gun_2', 'armour_2', 'gun_3', 'armour_3'],
-  armor: ['gun_1', 'armour_1', 'gun_2', 'armour_2', 'staff', 'truck_capacity', 'gun_3', 'armour_3', 'ap_grenades', 'motorization', 'arty_range', 'eng_speed'],
-  infantry: ['ap_grenades', 'staff', 'eng_speed', 'truck_capacity', 'motorization', 'arty_range', 'gun_1', 'armour_1', 'gun_2', 'armour_2', 'gun_3', 'armour_3'],
-  mechanized: ['motorization', 'truck_capacity', 'staff', 'gun_1', 'armour_1', 'ap_grenades', 'gun_2', 'armour_2', 'arty_range', 'eng_speed', 'gun_3', 'armour_3'],
-  artillery: ['arty_range', 'staff', 'truck_capacity', 'ap_grenades', 'eng_speed', 'gun_1', 'armour_1', 'motorization', 'gun_2', 'armour_2', 'gun_3', 'armour_3'],
-  // 3.0 doctrine rows (WP-Y) = rules.json doctrines.profiles.<id>.upgrades; used only while doctrines steer the AI.
-  builder: ['truck_capacity', 'eng_speed', 'staff', 'motorization', 'armour_1', 'ap_grenades', 'gun_1', 'arty_range', 'armour_2', 'gun_2', 'armour_3', 'gun_3'],
-  blitz: ['gun_1', 'armour_1', 'motorization', 'truck_capacity', 'gun_2', 'armour_2', 'staff', 'gun_3', 'armour_3', 'ap_grenades', 'arty_range', 'eng_speed'],
-  attrition: ['arty_range', 'ap_grenades', 'staff', 'eng_speed', 'truck_capacity', 'armour_1', 'gun_1', 'motorization', 'armour_2', 'gun_2', 'armour_3', 'gun_3'],
-  maneuver: ['motorization', 'gun_1', 'arty_range', 'truck_capacity', 'armour_1', 'staff', 'gun_2', 'armour_2', 'ap_grenades', 'gun_3', 'armour_3', 'eng_speed'],
-};
-
-/** Priority table for a doctrine (WP-A) or personality; the default order otherwise. */
-export function upgradePriority(doctrineId?: string, personality?: Personality): readonly UpgradeId[] {
-  return (doctrineId !== undefined ? UPGRADE_PRIORITY[doctrineId] : undefined)
-    ?? (personality !== undefined ? UPGRADE_PRIORITY[personality] : undefined)
-    ?? UPGRADE_PRIORITY.default;
-}
-
-/**
- * Next item the AI wants: first in its table not owned with its prerequisites met. With `world` the
- * doctrine row applies while doctrines steer this faction (doctrines.profileOf); else the personality row.
- */
-export function nextWanted(f: Faction, r: UpgradeRules, world?: World): UpgradeId | null {
-  // 3.0.1: the player's auto research follows its drawn / chosen doctrine too (doctrines on).
-  const key = world && (profileOf(world, f) || (f.isPlayer && doctrinesOn(world))) ? doctrineKey(f) : undefined;
-  for (const id of upgradePriority(key, f.personality)) {
+/** Next item the automatic wants: first in its template's order not owned with its prerequisites met. Items missing there are never bought by it. */
+export function nextWanted(f: Faction, r: UpgradeRules): UpgradeId | null {
+  for (const id of f.template.upgrades as readonly UpgradeId[]) {
     if (owns(f.upgrades, id) || !r.items[id]) continue;
     if ((r.items[id].requires ?? []).every((q) => owns(f.upgrades, q))) return id;
   }
   return null;
-}
-
-/** WP-A seam: `Faction.doctrine` as an id string or a profile with an `id`. */
-function doctrineKey(f: Faction): string | undefined {
-  const d = (f as { doctrine?: unknown }).doctrine;
-  if (typeof d === 'string') return d;
-  const id = (d as { id?: unknown } | undefined)?.id;
-  return typeof id === 'string' ? id : undefined;
 }
 
 /** Income not falling: the newest sample ≥ (1 − trend_drop) × the oldest in the window. */
@@ -168,14 +130,6 @@ export function incomeSteady(s: UpgradeState, dropShare: number): boolean {
   const xs = s.incomeSamples;
   if (xs.length < 2) return true;
   return xs[xs.length - 1] >= xs[0] * (1 - dropShare);
-}
-
-/** Return the AI's upgrade fund to the stock (threat, falling income, nothing left to buy). */
-function releaseUpgradeFund(world: World, f: Faction): void {
-  const s = f.upgrades;
-  const left = backToStock(f, s.fundP, s.fundM, world.data.rules);
-  s.fundP = left.p;
-  s.fundM = left.m;
 }
 
 /** Every think_seconds: income trend sample, eligibility and the item to save for. */
@@ -189,8 +143,8 @@ function aiThink(world: World, f: Faction, r: UpgradeRules): void {
   const k = costScale(world);
   const eligible = !s.research && world.time >= ai.start_s && !f.command.homeThreat.alert
     && f.incomeP + f.incomeM >= ai.income_floor_k * k && incomeSteady(s, ai.trend_drop);
-  s.want = eligible ? nextWanted(f, r, world) : null;
-  if (!s.want && !s.research) releaseUpgradeFund(world, f);
+  s.want = eligible ? nextWanted(f, r) : null;
+  if (!s.want && !s.research) giveBack(f, f.upgrades.fund, world.data.rules);
 }
 
 /**
@@ -205,34 +159,17 @@ function aiBuy(world: World, f: Faction, r: UpgradeRules): void {
   if (world.time >= s.aiAt) aiThink(world, f, r);
   if (!s.want || s.research) return;
   const c = upgradeCost(world, f, s.want as UpgradeId);
-  const put = setAside(world, f, 'research');
-  const dp = Math.min(Math.max(0, c.p - s.fundP), freeP(f), put.p);
-  const dm = Math.min(Math.max(0, c.m - s.fundM), freeM(f), put.m);
-  f.p -= dp;
-  f.m -= dm;
-  s.fundP += dp;
-  s.fundM += dm;
+  saveUp(f, s.fund, c, setAside(world, f, 'research'));
   const k = costScale(world);
-  const needP = Math.max(0, c.p - s.fundP);
-  const needM = Math.max(0, c.m - s.fundM);
+  const needP = Math.max(0, c.p - s.fund.p);
+  const needM = Math.max(0, c.m - s.fund.m);
   if ((needP > 0 && freeP(f) - needP < ai.reserve_p_k * k) || (needM > 0 && freeM(f) - needM < ai.reserve_m_k * k + supplyReserveM(f))) return;
   const id = s.want;
-  // (fund and stock pay together: the fund goes in for the atomic spend, whatever the stock's cap, and comes back out if nothing was started)
-  const { fundP, fundM } = s;
-  f.p += fundP;
-  f.m += fundM;
-  if (startResearch(world, f, id) === null) {
-    s.want = null;
-    s.fundP = 0;
-    s.fundM = 0;
-  } else {
-    f.p -= fundP;
-    f.m -= fundM;
-  }
+  if (payWithStock(f, s.fund, () => startResearch(world, f, id) === null)) s.want = null;
 }
 
 /** 3.0.1 Auto-research off: the fund set aside goes back to the stock and nothing more is saved for. */
 export function stopAutoResearch(world: World, f: Faction): void {
-  releaseUpgradeFund(world, f);
+  giveBack(f, f.upgrades.fund, world.data.rules);
   f.upgrades.want = null;
 }

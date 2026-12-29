@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { ModelSpec } from '../unitModels';
 import type { Trail } from '../soldierMotion';
+import type { SquadLay } from './squadCover';
 import type { Slot } from './slotRegion';
 
 /** Per-unit render state (no Three.js objects — everything is drawn through shared batches). */
@@ -30,6 +31,9 @@ export interface UnitView {
   tilted: boolean;
   /** Gun recoil 0..1 (kicked by a big muzzle flash, springs back). */
   recoil: number;
+  /** Missile truck: how far its missile stands up (0 lying .. 1 upright). */
+  raise: number;
+  raising: boolean;
   /** Not hidden by fog this frame. */
   visible: boolean;
   /** Inside the camera frustum this frame. */
@@ -54,8 +58,12 @@ export interface UnitView {
   spd: number;
   pattern: string;
   patternN: number;
+  /** Men the places were made for. */
+  patternMen: number;
   patternFace: number;
   settled: boolean;
+  /** The place a squad has taken in a fight (squadCover.takePlace); null: it has none. */
+  lay: SquadLay | null;
   /** Cached soldier matrices for static squads (and their ground heights, for the blobs). */
   readonly cache: Float32Array;
   readonly cacheGround: Float32Array;
@@ -67,8 +75,6 @@ export interface UnitView {
   cacheFace: number;
   /** 5.1: the tight-layout weight (squadTight.ts tightWeight) the cache was written with. */
   cacheSpread: number;
-  /** 5.1: the trench bay a halted squad stands in (units/trenchView.ts cachedBay record). */
-  readonly bay: Float64Array;
   /** Stage 12: the stamp this unit was last drawn with (null: never / stamps off). */
   stamp: Float64Array | null;
   /** Stage 12: everything of it is in kept slots and its stamp held: skippable. */
@@ -97,6 +103,8 @@ export interface UnitView {
   mounted: boolean;
   /** Trailing truck of the column: x, z, heading (allocated on first mount). */
   convoy: Float32Array | null;
+  /** Getting on its trucks: 0 on foot, 1 all aboard (convoy.stepRide). */
+  ride: number;
 }
 
 /**
@@ -109,9 +117,9 @@ export interface UnitView {
  * re-profile (CDP sampling, units' share) shows no gain without it.
  */
 export function markMutable(v: UnitView): void {
-  const { x, y, z, heading, hFrom, turretYaw, tFrom, turretRel, pitch, roll, recoil, still, spd } = v;
+  const { x, y, z, heading, hFrom, turretYaw, tFrom, turretRel, pitch, roll, recoil, raise, still, spd } = v;
   v.x = -1.5; v.y = -1.5; v.z = -1.5; v.heading = -1.5; v.hFrom = -1.5; v.turretYaw = -1.5; v.tFrom = -1.5;
-  v.turretRel = -1.5; v.pitch = -1.5; v.roll = -1.5; v.recoil = -1.5; v.still = -1.5; v.spd = -1.5;
+  v.turretRel = -1.5; v.pitch = -1.5; v.roll = -1.5; v.recoil = -1.5; v.raise = -1.5; v.still = -1.5; v.spd = -1.5;
   v.x = x; v.y = y; v.z = z; v.heading = heading; v.hFrom = hFrom; v.turretYaw = turretYaw; v.tFrom = tFrom;
-  v.turretRel = turretRel; v.pitch = pitch; v.roll = roll; v.recoil = recoil; v.still = still; v.spd = spd;
+  v.turretRel = turretRel; v.pitch = pitch; v.roll = roll; v.recoil = recoil; v.raise = raise; v.still = still; v.spd = spd;
 }

@@ -5,7 +5,7 @@ import { unitValue } from './strength';
 import { canSpot, observerOf } from './terrainrules';
 import type { Faction, Unit } from './types';
 import { visionBoundFor } from './vision';
-import { mannedObservationM } from './worksTiers';
+import { mannedObservationM } from './structures';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 
@@ -55,7 +55,7 @@ export function knownFoes(world: World, f: Faction, d: DefenceBoard): Readonly<R
   const dt = world.time - (d.knownAt ?? world.time);
   d.knownAt = world.time;
   const last = world.lastSeen[f.id];
-  for (const u of world.units.values()) {
+  for (const u of world.aliveUnits) {
     if (u.hp <= 0 || u.primary === null || !world.isHostile(f.id, u.owner)) continue;
     const r = k[u.id];
     const sees = world.knows(f.id, u);

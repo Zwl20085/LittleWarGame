@@ -5,6 +5,8 @@ import {
 } from '../src/sim/stats';
 import type { Unit } from '../src/sim/types';
 import { classRows, crossTable, short } from '../src/ui/battleReport';
+import { chartData, niceMax } from '../src/ui/reportCharts';
+import type { World } from '../src/sim/world';
 import { REPORT_EN, REPORT_ZH } from '../src/ui/i18n-report';
 
 /** The few unit fields the ledger reads. */
@@ -34,13 +36,11 @@ describe('battle report ledger (stats.ts)', () => {
     expect(causeOf('howitzer_shell')).toBe('howitzer');
     expect(causeOf('heavy_cannon')).toBe('tankGun');
     expect(causeOf('at_cannon')).toBe('atGun');
-    expect(causeOf('casemate_gun')).toBe('fortGun');
-    expect(causeOf('mine')).toBe('mine');
     expect(causeOf('collapse')).toBe('collapse');
     expect(causeOf('some_new_mg')).toBe('mg');
     expect(causeOf('laser')).toBe('other');
     expect(causeOf(undefined)).toBe('other');
-    for (const id of ['rifle', 'mg', 'grenade', 'mine', 'laser']) expect(REPORT_CAUSES).toContain(causeOf(id));
+    for (const id of ['rifle', 'mg', 'grenade', 'collapse', 'laser']) expect(REPORT_CAUSES).toContain(causeOf(id));
   });
 
   it('a kill by X of Y books the loss and the kill under the right arm, cause and side', () => {
@@ -66,15 +66,15 @@ describe('battle report ledger (stats.ts)', () => {
     expect(s.byType[0].mg.kills).toBe(1);
   });
 
-  it('mines and collapses have no killing arm; own fire is a loss without a kill', () => {
+  it('a collapse has no killing arm; own fire is a loss without a kill', () => {
     const s = createStats(2);
-    recordDamage(s, 0, '?', unit(1, 'medium_tank', 350), 10, true, 'mine', 5);
+    recordDamage(s, 0, '?', unit(1, 'medium_tank', 350), 10, true, 'collapse', 5);
     expect(s.report.f[0].killsByArm).toEqual({ other: 1 });
-    expect(s.report.f[0].killsByCause).toEqual({ mine: 1 });
-    expect(s.report.f[1].lostByCause).toEqual({ mine: 1 });
+    expect(s.report.f[0].killsByCause).toEqual({ collapse: 1 });
+    expect(s.report.f[1].lostByCause).toEqual({ collapse: 1 });
     recordDamage(s, 1, 'howitzer', unit(1, 'infantry'), 10, true, 'howitzer_shell', 6);
     expect(s.report.f[1].lostTotal).toBe(2);
-    expect(s.report.f[1].lostByCause).toEqual({ mine: 1, howitzer: 1 });
+    expect(s.report.f[1].lostByCause).toEqual({ collapse: 1, howitzer: 1 });
     expect(s.report.f[1].killsTotal).toBe(0);
     // An attacker outside the match (-1) books only the loss.
     recordDamage(s, -1, '?', unit(0, 'supply_truck'), 10, true, 'collapse', 7);
@@ -113,7 +113,7 @@ describe('battle report ledger (stats.ts)', () => {
   it('totals equal the sum of the parts over a mixed, seeded sequence', () => {
     const s = createStats(3);
     const arms = ['infantry', 'mg', 'mortar', 'howitzer', 'medium_tank', 'supply_truck', 'engineer'];
-    const weapons = ['rifle', 'mg', 'mortar_shell', 'howitzer_shell', 'medium_cannon', 'grenade', 'mine', 'collapse', 'at_cannon', 'unknown'];
+    const weapons = ['rifle', 'mg', 'mortar_shell', 'howitzer_shell', 'medium_cannon', 'grenade', 'collapse', 'at_cannon', 'unknown'];
     let seed = 12345;
     const rnd = (n: number): number => {
       seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
@@ -176,18 +176,18 @@ describe('battle report tables (ui/battleReport.ts)', () => {
   recordDamage(s, 0, 'mg', unit(1, 'infantry', 80), 100, true, 'mg', 6);
   recordDamage(s, 1, 'mortar', unit(0, 'mg', 125, true), 50, true, 'mortar_shell', 7);
   recordDamage(s, 1, 'mortar', unit(1, 'infantry', 80), 70, true, 'mortar_shell', 8); // its own shells
-  recordDamage(s, 0, '?', unit(1, 'light_tank', 200), 90, true, 'mine', 9);
+  recordDamage(s, 0, '?', unit(1, 'light_tank', 200), 90, true, 'collapse', 9);
   s.byType[0].mg.aliveSeconds = 200;
 
   it('a class: damage to the enemy, per second of a unit on the field, cost destroyed; only the sides shown', () => {
-    const [mg, mine] = classRows(s, [0]);
+    const [mg, fell] = classRows(s, [0]);
     expect(mg).toMatchObject({ id: 'mg', dmg: 400, perS: 2, value: 80, spent: 125 });
-    expect(mine.id).toBe('?');
-    expect(mg.share + mine.share).toBeCloseTo(1);
+    expect(fell.id).toBe('?');
+    expect(mg.share + fell.share).toBeCloseTo(1);
     expect(classRows(s, [1])).toMatchObject([{ id: 'mortar', dmg: 50, value: 125 }]);
   });
 
-  it('matrices: own fire and mines have rows of their own, empty rows and columns are left out', () => {
+  it('matrices: own fire and collapses have rows of their own, empty rows and columns are left out', () => {
     const k = crossTable(s.matrix, 'kills');
     expect(k.rows).toEqual(['mg', 'mortar', '?', 'ownFire']);
     expect(k.cols).toEqual(['infantry', 'light_tank', 'fixed']);
@@ -209,6 +209,32 @@ describe('battle report tables (ui/battleReport.ts)', () => {
     expect(e.byType[0].mg.lost).toBe(1);
     expect(e.byType[0].fixed.lost).toBe(1);
     expect(e.report.f[0]).toMatchObject({ lostTotal: 1, worksLost: 1 });
+  });
+});
+
+describe('the curves of the report (ui/reportCharts.ts)', () => {
+  const s = createStats(3);
+  const point = (v: number[]) => v.map((x) => ({ p: 0, m: 0, incP: x, incM: 1, units: x, pop: 0, popCap: 0, held: x, resolve: 0, lost: 0, value: 10 * x }));
+  s.timeline.push({ t: 30, f: point([5, 5, 5]) }, { t: 60, f: point([8, 7, 2]) }, { t: 90, f: point([9, 8, 0]) }, { t: 120, f: point([9, 9, 0]) });
+  recordDamage(s, 0, 'mg', unit(2, 'infantry', 80), 100, true, 'mg', 6);
+  recordDamage(s, 0, 'mg', unit(2, 'infantry', 80), 100, true, 'mg', 40);
+  const world = { stats: s, time: 120, factions: [0, 1, 2].map((id) => ({ id, eliminatedAt: id === 2 ? 80 : null })) } as unknown as World;
+
+  it('every side has one, and the curve of a side that is out ends', () => {
+    const d = chartData(world, 'held', 'cumulative');
+    expect(d.curves.map((c) => c.f)).toEqual([0, 1, 2]);
+    expect(d.curves.map((c) => c.end)).toEqual([3, 3, 2]);
+    expect(d.max).toBeGreaterThanOrEqual(9);
+    expect(chartData(world, 'income', 'cumulative').curves[0].v).toEqual([6, 9, 10, 10]);
+  });
+  it('losses and kills by stretch or added up, on the same clock', () => {
+    expect(chartData(world, 'lost', 'bucket').curves[2].v).toEqual([0, 1, 1, 0, 0]);
+    expect(chartData(world, 'lost', 'cumulative').curves[2].v).toEqual([0, 1, 2, 2, 2]);
+    expect(chartData(world, 'kills', 'cumulative')).toMatchObject({ t: [0, 30, 60, 90, 120] });
+    expect(chartData(world, 'kills', 'cumulative').curves[0].v).toEqual([0, 1, 2, 2, 2]);
+  });
+  it('the scale ends at a round number whose half is whole', () => {
+    for (const v of [0, 1, 3, 7, 11, 49, 51, 730, 36543]) { const m = niceMax(v); expect(m).toBeGreaterThanOrEqual(v); expect(Number.isInteger(m / 2)).toBe(true); expect(m).toBeLessThanOrEqual(Math.max(4, 2.5 * v)); }
   });
 });
 

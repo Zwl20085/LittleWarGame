@@ -33,13 +33,13 @@ import { moveScale } from './moveScale';
  */
 export const LIFT = {
   /** A fresh foot unit rides when its front line lies at least this far from it (m). */
-  minTripM: 700,
-  /** Trucks per faction per army_scale unit (48 at the default scale 36). */
-  trucksPerArmyScale: 48 / 36,
+  minTripM: 600,
+  /** Trucks per faction per army_scale unit (144 at the default scale 36: as many squads as are on a long march at once). */
+  trucksPerArmyScale: 144 / 36,
   /** A ticket never used (never mounted) within this long lapses; its truck is free at once (s). */
   boardS: 45,
-  /** An empty truck drives back to the capital at this speed (m/s): busy ride length / returnMps after the drop. */
-  returnMps: 4,
+  /** An empty truck drives back to the capital at this speed (m/s, at the pace of a loaded one: MOTOR.speed): busy ride length / returnMps after the drop. */
+  returnMps: 5.2,
   /** A truck lost with its squad aboard is replaced after this long (s). */
   lossReplaceS: 300,
   /**
@@ -137,18 +137,14 @@ function issue(world: World, u: Unit): boolean {
  * the same pool. Scanned every `scanS` (liftSecond), in unit order (deterministic).
  */
 export const MOVE_LIFT = {
-  minTripM: 1000,
+  minTripM: 600,
+  /** Who fills a breach rides from here on (m): below, the trucks take as long to load as the men to walk. */
+  breachM: 400,
   scanS: 5,
 } as const;
 
 /** A/B switch (scripts and tests): off = only fresh units leaving muster ride. */
 export const MOVE_LIFT_AB = { on: true };
-
-/**
- * 6.0: do the plan's groups ride on their own marches? Off until it pays (docs/CUTOVER_6.md, the row of liftRide): over
- * whole wars their side held no more places with it. A group on the player's order rides either way.
- */
-export const GROUP_LIFT_AB = { on: false };
 
 /** Give line squad `u` a ride for its strategic move (true when a ticket was issued). */
 export function offerMoveLift(world: World, u: Unit): boolean {
@@ -167,25 +163,41 @@ function marchLeft(g: BattleGroup | undefined): number {
   return m;
 }
 
-const rideLeft = (world: World, u: Unit): number => marchLeft(groupOf(world, u));
+/**
+ * THE BREACH IS FILLED ON WHEELS. An operation whose entry is taken: what is left of the way of an infantry group that goes on through it
+ * (its second echelon, who is fed in, the ring behind his line), on the march or in the assault (m); 0: it is no such group.
+ */
+function breachLeft(world: World, g: BattleGroup | undefined): number {
+  const t = g?.task;
+  const op = g && world.factions[g.owner]?.forcePlan?.op;
+  if (!g || !t || !op?.through || t.opId !== op.option.id || t.go === false || g.kind !== 'infantry' || (t.kind !== 'exploit' && t.kind !== 'attack' && t.kind !== 'block')) return 0;
+  const x = g.exec;
+  return x?.phase === 'march' ? marchLeft(g) : x?.phase === 'assault' ? dist(g.centre, { x: (t.area.a.x + t.area.b.x) / 2, z: (t.area.a.z + t.area.b.z) / 2 }) : 0;
+}
+
+const wayLeft = (world: World, g: BattleGroup | undefined): number => Math.max(marchLeft(g), breachLeft(world, g));
+const rideLeft = (world: World, u: Unit): number => wayLeft(world, groupOf(world, u));
 
 /**
  * 6.0 battle groups: a group marches as one body, in legs far shorter than a trip worth a truck, and waits at each for
  * the last of it. So it rides as a body or not at all: its foot units take trucks together when the way left is
- * a trip (MOVE_LIFT.minTripM), no known enemy can fire at the road of any of them, and there are trucks for all but its stragglers.
+ * a trip (MOVE_LIFT.minTripM; through a breach breachM), no known enemy can fire at the road of any of them, and there are trucks for them, its stragglers left aside.
  */
 function offerGroupLift(world: World, g: BattleGroup): void {
-  if ((!GROUP_LIFT_AB.on && !g.task?.byPlayer) || marchLeft(g) < MOVE_LIFT.minTripM) return;
+  // (EVERY LONG MARCH: only the player's and those into a breach rode, so four tenths of the army were on foot at any time, a kilometre from where they were
+  // wanted, and one in ten of them on a truck: attacks came one after the other, and nobody was there to follow them)
+  if (marchLeft(g) < MOVE_LIFT.minTripM && breachLeft(world, g) < MOVE_LIFT.breachM) return;
   const body = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !!g.exec!.with?.[u.id]);
-  if (body.some((u) => u.routing || rideUnsafe(world, u))) return;
-  const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && u.order6?.purpose === 'move');
+  const stay = body.filter((u) => u.routing || rideUnsafe(world, u));
+  if (stay.length > Math.floor(body.length / GROUP_EXEC.stragglerIn)) return;
+  const foot = body.filter((u) => !stay.includes(u) && !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && (u.order6?.purpose === 'move' || u.order6?.purpose === 'take'));
   if (foot.length === 0 || liftTrucksFree(world, g.owner) < foot.length - Math.floor(foot.length / GROUP_EXEC.stragglerIn)) return;
   for (const u of foot) if (!issue(world, u)) return;
 }
 
 /** 5.1 press: a pressing side (6.0: one whose plan is to end the war) with every truck out and a full stock buys one more each second (LIFT.extraTrucks). */
 export function buyTrucks(world: World, f: Faction): boolean {
-  if (!f.alive || f.command.finishTarget < 0) return false;
+  if (!f.alive || !f.forcePlan?.goal) return false;
   const trucks = trucksOf(world, f.id);
   if (trucks.length >= liftCapacity(world) + LIFT.extraTrucks || trucks.some((at) => at <= world.time)) return false;
   const def = world.data.units.get('supply_truck');
@@ -234,7 +246,7 @@ export function liftSecond(world: World): void {
     }
     if (world.time < u.mountUntil) continue;
     // (6.0: down at the end of a leg, its group marches on: the truck waits with it)
-    if (t.from && !u.routing && marchLeft(groupOf(world, u)) >= MOTOR.minTripM && !rideUnsafe(world, u)) continue;
+    if (t.from && !u.routing && rideLeft(world, u) >= MOTOR.minTripM && !rideUnsafe(world, u)) continue;
     if (t.from) endTicket(world, id, t, world.time + dist(t.from, u.pos) / (LIFT.returnMps * moveScale(world)));
     else if (world.time - t.grantedAt > LIFT.boardS) endTicket(world, id, t, world.time);
   }

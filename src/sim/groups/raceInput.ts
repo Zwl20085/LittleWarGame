@@ -26,7 +26,7 @@ export interface RaceLook {
   readonly units: number;
 }
 /** Rows that are no defence of the ground they stand on: they leave it, or are what the answer is made of. */
-const NOT_HOLDING = /^(attack|exploit|reduce|block|raid|escort|reserve|counter|relief|meet|refit|breakout)\b/;
+const NOT_HOLDING = /^(attack|exploit|reduce|block|raid|escort|reserve|counter|sally|relief|meet|refit|breakout)\b/;
 
 /** Lies that place on the ground of the task, between its two ends? (Beside an end it is the neighbour's ground.) */
 function onGround(p: V2, a: Area, depthM: number): boolean {
@@ -65,7 +65,7 @@ export function stretchRaces(world: World, side: number, was: Readonly<Record<nu
   const at = new Map(x.ids.map((id, i) => [id, i]));
   const now: RaceSight[][] = x.ids.map(() => []);
   const paceBy = new Map<Unit['def'], number>(); // (one reckoning per unit type)
-  for (const u of world.units.values()) {
+  for (const u of world.aliveUnits) {
     if (u.hp <= 0 || u.primary === null || isCommander(u.def) || !world.isHostile(side, u.owner) || isArtillery(u) || u.fixed) continue; // (a commander is no fighting strength: strength.unitValue)
     const before = at.get(ran.get(u.id) ?? NaN);
     const worth = fullValue(u.def);

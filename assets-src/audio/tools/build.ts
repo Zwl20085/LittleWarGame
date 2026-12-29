@@ -13,7 +13,7 @@ import { noiseFloorDb } from '../../../src/audio/samples/analysis/events';
 import { monoOf } from '../../../src/audio/samples/analysis/edit';
 import { features, outlierScores, reviewTake, REVIEW, type Nature, type TakeReview } from '../../../src/audio/samples/analysis/review';
 import { credits, validateManifest, type AudioManifest, type SoundEntry, type Source, type Take } from '../../../src/audio/samples/manifest';
-import { SOUND_IDS } from '../../../src/audio/recipes';
+import { SOUND_IDS } from '../../../src/audio/sounds';
 import { cleaned, composeBed, loopCut, oneShot, type Cut, type LoopSpec, type TakeSpec } from './cutTake';
 import { RAW, Tool, writeWav, type Pcm } from './lib';
 import { addSource, readFetched, writeSources } from './sources';

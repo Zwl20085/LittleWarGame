@@ -14,8 +14,9 @@ import type { BattleGroup } from './contracts';
 
 /** The register's rule for a new unit, asked beforehand. Null: no group has room (the unit founds a new one), or it is in no group (a truck). */
 export function groupInNeed(world: World, f: Faction, unitId: string, at: V2): BattleGroup | null {
-  if (world.data.units.get(unitId)?.role !== 'combat') return null;
-  const slot = slotOfType(unitId);
+  const def = world.data.units.get(unitId);
+  if (def?.role !== 'combat') return null;
+  const slot = slotOfType(def);
   const kind = kindOfSlot(slot);
   return groupFor(groupsOf(world, f.id), unitId, kind, slot, at);
 }

@@ -17,6 +17,8 @@ export const DECK_LANE = {
   reachM: 16,
   /** The two route points stand this far outside the water (m): a unit turns off up to 5 m before a waypoint, and across the other lane if that is still on the deck. */
   mouthM: 12,
+  /** In front of the deck's ends, up to the mouth, this far from the axis is the way of those who cross (m). */
+  wayM: 6,
   /** The second point on the near bank, this far outside the water (m). */
   edgeM: 1,
   /** Longest sideways correction of one sub-step (m): about a sub-step's walk at the 3.0 movement scale. */
@@ -41,13 +43,19 @@ export const deckPoint = (b: AnyDeck, along: number, across: number): V2 => ({
 export const overRiver = (b: AnyDeck, x: number, z: number): boolean =>
   Math.abs(alongOf(b, x, z)) <= spanOf(b) && Math.abs(acrossOf(b, x, z)) <= DECK_LANE.causewayM;
 
+/** On the deck of `b` or in front of its ends, where all who cross walk: whoever stands there is in their way. */
+export const onWay = (b: AnyDeck, x: number, z: number): boolean => {
+  const along = Math.abs(alongOf(b, x, z));
+  return Math.abs(acrossOf(b, x, z)) <= (along <= spanOf(b) ? DECK_LANE.causewayM : DECK_LANE.wayM) && along <= spanOf(b) + DECK_LANE.mouthM;
+};
+
 /** A route's crossing of a deck: points from..to-1 lie between the banks; `dir` +1 / -1 along the axis. */
 export interface Crossing { readonly from: number; readonly to: number; readonly dir: number; readonly enter: boolean }
 
 /**
  * Where the route start, pts... crosses deck `b`: the leg over the river's middle within `reachM` of the axis, widened to
  * the banks (`e` along the axis from the middle) whatever angle the legs beside it have; or, for a unit already on the
- * deck, the way it leaves. Null = none.
+ * deck, the way it leaves. Null = none, or it comes back to the bank it set out from.
  */
 export function crossingOf(b: AnyDeck, start: V2, pts: readonly V2[], e: number, reachM: number = DECK_LANE.reachM): Crossing | null {
   const along = (i: number): number => (i < 0 ? alongOf(b, start.x, start.z) : alongOf(b, pts[i].x, pts[i].z));
@@ -74,6 +82,21 @@ export function crossingOf(b: AnyDeck, start: V2, pts: readonly V2[], e: number,
   while (from > 0 && along(from - 1) * dir > -e) from--;
   let to = mid;
   while (to < pts.length && along(to) * dir < e) to++;
+  const last = pts.length - 1;
+  if (to > last && (along(last) * dir < -spanOf(b) || Math.abs(across(last)) > reachM)) {
+    // No point as far as the mouth, and its goal is not on the deck: it is over once off the water, or beside the deck on its way
+    // to a goal past the middle (a bank that bends in).
+    const past = along(last) * dir >= 0;
+    to = mid;
+    while (to <= last && along(to) * dir <= spanOf(b) && !(past && Math.abs(across(to)) > reachM)) to++;
+    // Else it turned back: a way round a bend of the near bank, no crossing. From the deck it leaves by the bank it came from.
+    if (to > last) {
+      if (!standing) return null;
+      to = mid;
+      while (to <= last && along(to) * dir >= -spanOf(b) && Math.abs(across(to)) <= reachM) to++;
+      return { from: 0, to, dir: -dir, enter: false };
+    }
+  }
   return { from, to, dir, enter: !(from === 0 && standing) };
 }
 

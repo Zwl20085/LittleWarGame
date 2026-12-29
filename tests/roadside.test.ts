@@ -28,11 +28,13 @@ describe('roadside buildings (2.2 §12)', () => {
   const def = generateMap({ seed: 23, factions: 2, size: 'medium' });
   const t = new Terrain(def);
   // The 2.2 roadside farms only (5.1 countryside buildings have their own test: countryside.test.ts).
-  const rs = t.buildings.filter((b) => isRoadside(def, b) && !ruralSite(b));
+  // (and the farmsteads round a capital's outer ring, capitalTown.ts, theirs: capitalRoads60)
+  const roadside = (b: Building): boolean => isRoadside(def, b) && !ruralSite(b) && def.cities.every((c) => !c.ring || dist(c.hq, b) >= c.ring.outerM + ROADSIDE.ringClearM);
+  const rs = t.buildings.filter(roadside);
 
   it('are generated deterministically from the map seed', () => {
     const again = freshMaps(() => new Terrain(generateMap({ seed: 23, factions: 2, size: 'medium' })));
-    expect(JSON.stringify(again.buildings.filter((b) => isRoadside(def, b) && !ruralSite(b)))).toBe(JSON.stringify(rs));
+    expect(JSON.stringify(again.buildings.filter(roadside))).toBe(JSON.stringify(rs));
     expect(rs.length).toBeGreaterThan(15);
     // Farmhouses / inns, barns / sheds and chapels (a chapel is 8 % of the sites: seed 23 has one on the 6.0 map, seed 21 had on 5.x).
     expect(new Set(rs.map((b) => b.kind)).size).toBe(3);
@@ -96,9 +98,14 @@ describe('shelled squads take cover in buildings', () => {
         if (!nav.passable(p) || t.coverAt(p.x, p.z) !== 0 || t.groundAt(p.x, p.z) === Ground.Water) continue;
         const sq = place(w.spawnUnit(0, 'infantry', p), p);
         sq.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: { ...p }, b: { ...p }, depthM: 60 }, facing: headingTo(p, from), revision: 1 }; // (it holds ground here; one that attacks goes in later: shelter.attackBursts)
-        const got = shelterSpot(w, sq, from);
-        tick(field); // into the spatial index
-        if (got && (!sq.dest || dist(sq.dest, got.p) >= 25)) pick = { p, from, sq, got };
+        if (!shelterSpot(w, sq, from)) { w.units.delete(sq.id); continue; }
+        // It takes its post first: what it does under fire is looked at from there.
+        tick(field);
+        for (let i = 0; i < 40 * w.tickHz && (sq.path.length > 0 || i < 2 * w.tickHz); i++) tick(field);
+        const at = { ...sq.pos };
+        const shell = { x: at.x + c * 35, z: at.z + s * 35 };
+        const got = shelterSpot(w, sq, shell);
+        if (got && dist(at, t.buildings[got.k]) > 25 && t.coverAt(at.x, at.z) === 0 && (!sq.dest || dist(sq.dest, got.p) >= 25)) pick = { p: at, from: shell, sq, got };
         else w.units.delete(sq.id);
       }
     }

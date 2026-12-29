@@ -1,7 +1,7 @@
 import { SeenMask, type Hotspot } from '../render/battleHeat';
 import { CAMERA_MODES, CameraModes, type CameraMode } from '../render/cameraModes';
 import type { GameContext } from './context';
-import { h } from './dom';
+import { h, setOn } from './dom';
 import { onLangChange, t } from './i18n';
 import { prefersReducedMotion } from './settings';
 
@@ -174,8 +174,7 @@ export class CameraControls {
   private sync(): void {
     const cur = this.modes.mode;
     for (const [m, b] of this.buttons) {
-      b.classList.toggle('on', m === cur);
-      b.setAttribute('aria-pressed', String(m === cur));
+      setOn(b, m === cur);
     }
     this.el.dataset.mode = cur;
   }

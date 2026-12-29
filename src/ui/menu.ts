@@ -1,11 +1,9 @@
 /**
- * 5.1 start screen. The background is the game itself (a live diorama on a fixed generated map,
- * still-first, see menu/backdrop.ts); the foreground is a title lock-up, a narrow menu column
+ * 5.1 start screen. The background is a looping film of the game itself (menu/backdrop.ts); the foreground is a title lock-up, a narrow menu column
  * and panels (skirmish setup, labs, settings) laid over the same background. Every 5.0 entry
  * is kept: quick battle (Start), custom battle (Skirmish setup), spectate, settings, language,
  * version and update notice; labs and Quit (desktop app) are new.
  */
-import type { GameData } from '../data/types';
 import type { MatchConfig } from '../sim/types';
 import { h, setText } from './dom';
 import { lang, onLangChange, setLang } from './i18n';
@@ -13,7 +11,6 @@ import { settingsFields } from './pause';
 import { prefersReducedMotion } from './settings';
 import { updateWidgets } from './update';
 import { shellBridge } from '../update/shell';
-import { ATTRACT } from './menu/attract';
 import { Backdrop } from './menu/backdrop';
 import { menuItems, type MenuItemId, type MenuPanelId } from './menu/items';
 import { labHref, labsPanel } from './menu/labs';
@@ -29,6 +26,8 @@ import './menu/menuPanels.css';
 
 /** The intro reveal runs once; later re-renders (language, panels) must not replay it. */
 const INTRO_MS = 1400;
+/** Sheet number in the kicker line over the title. */
+const SHEET = 256;
 
 interface MenuParts {
   readonly el: HTMLElement;
@@ -52,7 +51,6 @@ function buildShell(backdrop: Backdrop, nav: MenuNav, upd: ReturnType<typeof upd
       panel,
       upd.notice,
       h('footer', { class: 'mn-foot' },
-        h('span', { class: 'mn-live' }, h('span', { class: 'mn-rec' }), backdrop.caption),
         keys, upd.version, langBtn)));
   return { el, lockHost, panel, keys, langBtn };
 }
@@ -71,13 +69,12 @@ class StartScreen {
   private readonly timers: number[] = [];
   private readonly onKey = (e: KeyboardEvent): void => this.key(e);
 
-  constructor(root: HTMLElement, data: GameData, private readonly onStart: (cfg: MatchConfig) => void) {
-    this.backdrop = new Backdrop(data, (live) => this.parts.el.classList.toggle('live', live));
+  constructor(root: HTMLElement, private readonly onStart: (cfg: MatchConfig) => void) {
+    this.backdrop = new Backdrop();
     const items = menuItems({ desktop: shellBridge() !== null, dev: import.meta.env.DEV || new URLSearchParams(location.search).has('dev') });
     this.nav = new MenuNav(items, { act: (id) => this.act(id), hover: () => this.sound.hover() });
     this.parts = buildShell(this.backdrop, this.nav, this.upd, () => this.toggleLang());
     root.append(this.parts.el);
-    this.backdrop.mount();
     window.addEventListener('keydown', this.onKey);
     this.relabel();
     this.offLang = onLangChange(() => this.relabel());
@@ -112,7 +109,7 @@ class StartScreen {
       case 'spectate': this.start(spectateConfig(this.state)); return;
       case 'setup': case 'labs': case 'settings': this.openPanel(this.open === id ? null : id); return;
       case 'language': this.toggleLang(); return;
-      case 'quit': window.close(); return;
+      case 'quit': shellBridge()?.quit(); return;
     }
   }
 
@@ -120,7 +117,6 @@ class StartScreen {
     this.open = p;
     this.parts.el.dataset.panel = p ?? '';
     this.parts.el.classList.toggle('panel-open', p !== null);
-    this.backdrop.setCovered(p === 'setup' || p === 'settings');
     this.renderPanel();
     this.nav.render(this.open);
     if (p) (this.parts.panel.querySelector('.mn-panel-body button, .mn-panel-body input') as HTMLElement | null)?.focus({ preventScroll: true });
@@ -165,12 +161,11 @@ class StartScreen {
 
   private relabel(): void {
     const parts = this.parts;
-    parts.lockHost.replaceChildren(titleLockup(ATTRACT.seed));
+    parts.lockHost.replaceChildren(titleLockup(SHEET));
     setText(parts.keys, mt('mn.keys'));
     setText(parts.langBtn, lang() === 'zh' ? 'EN' : '中文');
     parts.langBtn.setAttribute('aria-label', mt('set.lang'));
     this.upd.relabel();
-    this.backdrop.relabel();
     this.nav.render(this.open);
     this.renderPanel();
   }
@@ -189,7 +184,7 @@ class StartScreen {
 }
 
 /** Shows the start screen; returns its close function (main.ts calls it before a match starts). */
-export function showTitle(root: HTMLElement, data: GameData, onStart: (cfg: MatchConfig) => void): () => void {
-  const screen = new StartScreen(root, data, onStart);
+export function showTitle(root: HTMLElement, onStart: (cfg: MatchConfig) => void): () => void {
+  const screen = new StartScreen(root, onStart);
   return () => screen.dispose();
 }

@@ -1,3 +1,4 @@
+// Part of the Rust core (scripts/quickwar/watched.ts): after a change run `npm run core:check` (docs/CORE.md).
 /**
  * What the war recorder keeps of one run (recorder.ts writes it, tables.ts reads it). Plain JSON: sparse tables of sums,
  * their keys joined with "|". A side is a faction number; -1 is nobody. A class is a unit type of units.csv, or WORKS for
@@ -12,8 +13,8 @@ export const BANDS: readonly number[] = [25, 50, 75, 100, 150, 200, 300, 400];
 export const bandOf = (d: number): number => { const i = BANDS.findIndex((b) => d < b); return i < 0 ? BANDS.length : i; };
 export const bandName = (i: number): string => (i < 0 ? '?' : i === BANDS.length ? `${BANDS[i - 1]}+` : `${i ? BANDS[i - 1] : 0}-${BANDS[i]}`);
 
-/** What shelters a unit (first match): inside a pillbox / bunker, in a house, in a trench or behind a work, in a gun pit, near a wall or in a wood, riding, nothing. */
-export const PLACES = ['pillbox', 'house', 'trench', 'pit', 'near', 'riding', 'open'] as const;
+/** What shelters a unit (first match): inside a pillbox / bunker, in a house, near a wall or in a wood, riding, nothing. */
+export const PLACES = ['pillbox', 'house', 'near', 'riding', 'open'] as const;
 export type PlaceOf = (typeof PLACES)[number];
 /** What it is doing (first match): broken and running; going back (order, reflex or hurt); any other movement; still, or gone to ground (`down`). */
 export const MOTIONS = ['fleeing', 'back', 'moving', 'standing', 'down'] as const;

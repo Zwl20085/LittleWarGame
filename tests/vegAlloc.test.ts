@@ -166,6 +166,42 @@ describe('billboard materials live across field rebuilds (perceptual: program re
     }
     expect(disposed).toBe(0);
   });
+
+  it('impostors in tiles: a hit or a cleared plant changes its own slot only, whatever its species and tile', () => {
+    const u = newVegUniforms(0);
+    const mat = new THREE.MeshBasicMaterial();
+    const mats: FieldMaterials = { meshFor: () => mat, depth: mat, solidDepth: mat, uniforms: u, thresholds: { tree: [11, 2.6], bush: [11, 2.6], fern: [6.5], debris: [6.5], rock: [9, 1] } };
+    const tex = new THREE.Texture();
+    const frame = { size: 10, centreY: 5, push: 3 };
+    const atlas = { albedo: tex, normal: tex, rows: 2, frames: [frame, frame], dispose: () => undefined };
+    const plants: { x: number; z: number; sp: string; scale: number; rot: number; tint: number }[] = [];
+    for (let i = 0; i < 300; i++) plants.push({ x: 20 + (i % 20) * 80, z: 20 + Math.floor(i / 20) * 100, sp: i % 3 ? 'oak' : 'fir', scale: 1, rot: 0, tint: 0 });
+    const f = new VegField(plants as never, ['oak', 'fir'].map((id, k) => ({ id, group: 'tree' as const, levels: [new THREE.BoxGeometry(), new THREE.BoxGeometry()], impostor: k, castBelow: 1 })), () => 0, 1700, 1600, mats);
+    f.attachBillboards(atlas as never);
+    const tiles = f.group.children.filter((o) => (o as THREE.Mesh).isMesh && !(o as THREE.InstancedMesh).isInstancedMesh) as THREE.Mesh[];
+    expect(tiles.length).toBeGreaterThan(4);
+    const read = (): Map<string, number[]> => {
+      const out = new Map<string, number[]>();
+      for (const m of tiles) {
+        const at = m.geometry.getAttribute('iPos') as THREE.BufferAttribute, bb = m.geometry.getAttribute('iBb') as THREE.BufferAttribute;
+        for (let i = 0; i < at.count; i++) {
+          out.set(`${Math.round(at.getX(i))},${Math.round(at.getZ(i))}`, [bb.getX(i), bb.getY(i), bb.getZ(i)]);
+          expect(m.geometry.boundingSphere!.containsPoint(new THREE.Vector3(at.getX(i), 10, at.getZ(i)))).toBe(true);
+        }
+      }
+      return out;
+    };
+    const before = read();
+    expect(before.size).toBe(300);
+    for (const p of plants) expect(before.get(`${p.x},${p.z}`)![1] % 32).toBe(p.sp === 'oak' ? 0 : 1);
+    const [gone, hit] = [plants[47], plants[251]];
+    expect(f.remove(gone.x, gone.z, 5)).toBe(1);
+    expect(f.damage(hit.x, hit.z, 6)).toBe(true);
+    const after = read();
+    const changed = [...after].filter(([k, v]) => String(v) !== String(before.get(k))).map(([k]) => k).sort();
+    expect(changed).toEqual([`${gone.x},${gone.z}`, `${hit.x},${hit.z}`].sort());
+    expect(after.get(`${gone.x},${gone.z}`)![0]).toBe(0);
+  });
 });
 
 describe('town trees cleared beside a ruin in place (buildings: a full rebuild per collapse)', () => {

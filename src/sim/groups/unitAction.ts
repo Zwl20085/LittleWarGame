@@ -12,18 +12,17 @@ import { TACTICS } from '../tacticsTable';
 import { commitFire } from '../tacticsTarget';
 import { faceThreat } from '../tacticsThreat';
 import type { Unit } from '../types';
-import { setOwnClock } from '../worksHold';
 import { dist } from '../vec';
 import type { World } from '../world';
 import { needsRetreat } from '../behavior';
-import { ROUT } from '../routTactics';
+import { ROUT, yields } from '../routTactics';
 import { ACTION_ORDER, type ActionEnd, type ActionKind, type Proposal } from './contracts';
 import { DUTY } from './proposeDuty';
 import { FIGHT6 } from './proposeFight';
-import { outOfReach, PLACES } from './proposePlace';
+import { keepsPlace, outOfReach, PLACES } from './proposePlace';
 import { WORK } from './proposeWork';
 import { stillDriven, SURVIVE } from './proposeSurvive';
-import { isTank, look, type Act6, type Ctx, type Proposer } from './unitContext';
+import { isVehicle, look, type Act6, type Ctx, type Proposer } from './unitContext';
 
 /**
  * 6.0 THE UNIT'S ACTION (docs/ARCHITECTURE_6.md 3.3-3.5, contracts.ts). In: Unit.order6, an area with a purpose. The
@@ -48,7 +47,7 @@ const BURST = { x: 0, z: 0 };
 
 function ask(p: Proposer, c: Ctx): Proposal | null {
   const w = p.propose(c);
-  return w && { kind: p.kind, by: p.by, to: w.to, targetId: w.targetId === undefined ? c.target?.id ?? null : w.targetId, worth: w.worth, endsOn: w.endsOn, status: w.status };
+  return w && { kind: p.kind, by: p.by, to: w.to, targetId: w.holdsFire ? null : w.targetId ?? c.target?.id ?? null, worth: w.worth, endsOn: w.endsOn, status: w.status };
 }
 
 function bestOf(kind: ActionKind, c: Ctx): Proposal | null {
@@ -109,7 +108,10 @@ function closeAction(c: Ctx, act: Act6, why: ActionEnd): void {
 function choose(c: Ctx, act: Act6): Proposal {
   const why = happened(c, act);
   if (why) closeAction(c, act, why);
-  const live = table().byName.get(act.p.by)?.live === true;
+  // (ON A DECK OR IN A FORD NOBODY CHANGES HIS MIND: what it was on its way to it goes on to, until it is there or as near as one can stand. Most proposals are not made there, and a unit at the
+  // mouth stepped on and off the crossing, with another goal on every step)
+  const goesOn = c.crossing && act.p.to !== null && !goalLost(c.u, act.p.to, 1) && !ended(c, act, 'arrived');
+  const live = !goesOn && table().byName.get(act.p.by)?.live === true;
   for (const kind of ACTION_ORDER) {
     if (!why && !live && kind === act.p.kind) return act.p;
     const p = bestOf(kind, c);
@@ -135,17 +137,20 @@ function combatOf(p: Proposal, near: boolean): CombatState | null {
 function carryOut(c: Ctx, act: Act6): void {
   const { world, u } = c;
   const p = act.p;
-  if (p.to) moveTo(world, u, p.to);
+  // (moveTo takes a goal a few metres from the one it has reached for the same order: a squad stopped in the open that far short of the house it was to go into)
+  if (p.to) moveTo(world, u, p.to, p.by === 'survive.shelter' && u.path.length === 0 && u.dest !== null && dist(u.pos, u.dest) < 3 && dist(u.dest, p.to) > 1);
   else if (u.dest) stop(u);
   u.targetId = p.kind === 'fight' || p.kind === 'orders' || p.targetId === null ? p.targetId : c.target?.id ?? null;
   if (u.behavior !== 'evacuate') u.behavior = u.routing ? 'routing' : p.by === 'survive.retire' ? (p.to ? 'retreat' : 'recover') : 'advance';
   u.status = p.status;
   u.fireHalt = false;
-  u.fireMove = c.crossing || (p.by === 'fight.assault' && c.order.target !== null && dist(u.pos, c.order.target.pos) <= ASSAULT.startM);
+  // (on its way for its group it fires as it walks: it does not halt for whom it passes, and half of the squads near an enemy went by him without a shot. So does
+  // whoever goes after a broken enemy)
+  u.fireMove = c.crossing || c.task?.purpose === 'move' || (c.target !== null && yields(c.target)) || (p.by === 'fight.assault' && c.order.target !== null && dist(u.pos, c.order.target.pos) <= ASSAULT.startM);
   if (c.target || c.sn.underFire) mindOf(u).lastContact = world.time; // (closeAssault.closeDefence)
   if (c.hit && u.def.kind !== 'vehicle') u.groundUntil = world.time + TACTICS.groundHoldS;
   if (!p.to && u.setup === 'set' && u.targetId === null && !u.fireOrder && u.def.kind === 'crew') u.turret = c.facing;
-  if (isTank(u) && !p.to) faceThreat(u, c.target, c.sn);
+  if (isVehicle(u) && !p.to) faceThreat(u, c.target, c.sn);
 }
 
 /** At its place on a line the squad deploys over the width its group gives it; it closes up to leave it. */
@@ -162,7 +167,6 @@ function deploy(c: Ctx, act: Act6): void {
 /** One think of a unit under the new command structure (called by behavior.thinkUnit). */
 export function thinkUnit6(world: World, u: Unit): void {
   if (u.hp <= 0) return;
-  setOwnClock(world.time);
   const c = look(world, u);
   if (u.fixed) return;
   if (u.behavior === 'evacuate') { undeploy(u); return stop(u); }
@@ -172,13 +176,17 @@ export function thinkUnit6(world: World, u: Unit): void {
     u.act6 = act;
   }
   const mine: Ctx = { ...c, act };
-  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; act.lookedAt = undefined; }
-  if (act.driven && !stillDriven(mine)) { act.driven = false; act.tankId = undefined; }
+  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2 && keepsPlace(mine)) act.postFor = c.task!.revision;
+  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; act.lookedAt = undefined; act.bound = undefined; act.gunFor = undefined; }
+  if (act.driven && !stillDriven(mine)) { act.driven = false; act.tankId = undefined; act.bound = undefined; }
   const next = choose(mine, act);
   if (next !== act.p) {
+    if (next.by === 'survive.tank' && next.to) {
+      if (act.p.kind !== 'survive') act.bound = act.p.to ?? undefined;
+      act.tankId = c.sn.tank?.id;
+    }
     if (!same(next, act.p)) { act.since = world.time; act.close = closeFoe(c); }
     act.p = next;
-    if (next.by === 'survive.tank' && next.to) act.tankId = c.sn.tank?.id;
   } else if (act.p.targetId !== null) act.p.targetId = c.target?.id ?? null;
   act.revision = c.task?.revision ?? -1;
   carryOut(mine, act);

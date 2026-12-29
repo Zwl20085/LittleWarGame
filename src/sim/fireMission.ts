@@ -2,19 +2,20 @@ import { planeSees } from './air';
 import { levelNum } from './orderPriority';
 import { steadyWorth } from './artilleryAim';
 import { hasIndirectSolution } from './combat';
+import { friendWithin } from './shellFire';
 import { sigmaAt } from './indirectTable';
 import { DISPERSION, TERRAIN_COMBAT } from './config';
 import { countFire, createFireBoard, aimPoints, FIRE, FIRE_AB, FIRE_COUNT, FIRE_LAB, missionLive, type Battery, type FireBoard, type FireFail, type FireKind, type FireMission, type FireOrder, type FireShape } from './fireTable';
 import { stepFixes } from './fireCounter';
 import { enemyDistance } from './frontai';
-import { eyesNeeded, knowledgeOf } from './observation';
+import { knowledgeOf } from './observation';
 import { hostileMask } from './spatial';
 import { traceGrade } from './supplyField';
 import { SUPPLY_ECON } from './supplyTable';
 import { TACTICS } from './tacticsTable';
 import { TOW } from './tow';
 import type { Faction, Unit } from './types';
-import { dist, headingTo, type V2 } from './vec';
+import { dist, headingTo, isPoint, type V2 } from './vec';
 import { groundVisionR } from './vision';
 import type { World } from './world';
 
@@ -45,7 +46,7 @@ const SC_SEE: Unit[] = [];
 /** Does an own unit see the ground at `p` (its sight from where it stands, a gun crew's optics on a height included: vision.ts; a clear line)? */
 export function placeSeen(world: World, f: number, p: V2): boolean {
   if (FIRE_LAB.eyes) return true;
-  if (planeSees(world, f, p)) return true; // 6.1: a recon aircraft over it
+  if (planeSees(world, f, p)) return true; // 6.1: an aircraft over it
   const y = world.terrain.heightAt(p.x, p.z) + 1;
   for (const o of world.spatial.query(p.x, p.z, TERRAIN_COMBAT.highObserverRange, SC_SEE)) {
     if (o.hp > 0 && o.owner === f && !o.routing && dist(o.pos, p) <= groundVisionR(world, o) && world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, p.x, y, p.z)) return true;
@@ -55,7 +56,7 @@ export function placeSeen(world: World, f: number, p: V2): boolean {
 function placeSpotted(world: World, f: number, p: V2): boolean {
   const y = world.terrain.heightAt(p.x, p.z) + 1;
   for (const o of world.spatial.query(p.x, p.z, DISPERSION.reconRange, SC_SEE)) {
-    if (o.hp > 0 && o.owner === f && (o.def.id === 'commander' || o.def.id === 'recon') && o.moraleState === 'normal' && !o.routing && world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, p.x, y, p.z)) return true;
+    if (o.hp > 0 && o.owner === f && (o.def.arm === 'commander' || o.def.arm === 'recon') && o.moraleState === 'normal' && !o.routing && world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, p.x, y, p.z)) return true;
   }
   return false;
 }
@@ -82,9 +83,6 @@ export function worthNear(world: World, f: number, p: V2, r: number): number {
 
 /** Metres to be kept from own troops (howitzerSafeM + the 95 % ring of the scatter). */
 export const safeM = (sigma: number): number => TACTICS.howitzerSafeM + DISPERSION.ninetyFiveFactor * sigma;
-const friendMask = (world: World, f: number): number => ((1 << world.factions.length) - 1) & ~hostileMask(world, f);
-const counts = (o: Unit): boolean => o.hp > 0 && o.rail?.stage !== 'aboard';
-export const friendWithin = (world: World, f: number, p: V2, r: number): Unit | null => world.spatial.findOwner(p.x, p.z, r, friendMask(world, f), counts);
 
 /** Move the shape away from own troops until every aim point is safe; null: not within FIRE.shiftM. */
 export function clearOfOwn(world: World, f: number, s: FireShape, r: number): FireShape | null {
@@ -113,7 +111,7 @@ export function clearOfOwn(world: World, f: number, s: FireShape, r: number): Fi
 // ---------------------------------------------------------------- the group
 
 /** A howitzer the group may have. */
-const eligible = (u: Unit): boolean => u.def.id === 'howitzer' && u.hp > 0 && !u.fixed && !u.routing && !u.manual && u.fortId === null && !u.rail && u.behavior !== 'evacuate';
+const eligible = (u: Unit): boolean => u.def.arm === 'howitzer' && u.hp > 0 && !u.fixed && !u.routing && !u.manual && u.fortId === null && !u.rail && u.behavior !== 'evacuate';
 
 const playersNow = (world: World, b: FireBoard): boolean => world.time < b.playerUntil || b.missions.some((m) => m.kind === 'player' && missionLive(m));
 /** May the HQ open missions of its own now? */
@@ -132,9 +130,7 @@ const middle = (us: readonly Unit[]): V2 => ({ x: us.reduce((a, u) => a + u.pos.
 
 // ---------------------------------------------------------------- missions
 
-export interface MissionSpec { readonly kind: FireKind; readonly shape: FireShape; readonly spots?: V2[]; readonly rounds?: number; readonly ref?: number; readonly maxS?: number; readonly forGroup?: number }
-
-const finite = (p: V2 | undefined): boolean => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
+export interface MissionSpec { readonly kind: FireKind; readonly shape: FireShape; readonly spots?: V2[]; readonly rounds?: number; readonly ref?: number; readonly maxS?: number; readonly forGroup?: number; readonly battery?: number }
 
 /** Every aim point of a mission. */
 const pointsOf = (m: Pick<FireMission, 'shape' | 'spots'>): V2[] => m.spots ?? aimPoints(m.shape);
@@ -157,18 +153,18 @@ export function openMission(world: World, f: Faction, spec: MissionSpec): { ok: 
   const row = FIRE.kinds[spec.kind];
   const { a, b: e, halfW } = spec.shape;
   const per = spec.rounds ?? row.rounds;
-  if (!finite(a) || !finite(e) || !Number.isFinite(halfW) || halfW < 0 || halfW > FIRE.maxHalfM || dist(a, e) > FIRE.maxLineM || !Number.isInteger(per) || per < 1 || per > FIRE.maxRounds) return no('BAD_VALUE');
+  if (!isPoint(a) || !isPoint(e) || !Number.isFinite(halfW) || halfW < 0 || halfW > FIRE.maxHalfM || dist(a, e) > FIRE.maxLineM || !Number.isInteger(per) || per < 1 || per > FIRE.maxRounds) return no('BAD_VALUE');
   if (!world.terrain.inBounds(a.x, a.z) || !world.terrain.inBounds(e.x, e.z)) return no('OUT_OF_BOUNDS');
   const b = fireBoard(f);
   const player = spec.kind === 'player';
   const c = spec.spots?.[0] ?? centreOf(spec.shape);
-  let guns = b.batteries.filter((t) => spec.forGroup === undefined || t.supports === spec.forGroup).flatMap((t) => alive(world, t.guns));
+  let guns = b.batteries.filter((t) => (spec.forGroup === undefined || t.supports === spec.forGroup) && (spec.battery === undefined || t.id === spec.battery)).flatMap((t) => alive(world, t.guns));
   if (guns.length === 0 && player) guns = world.unitsOf(f.id).filter((u) => eligible(u));
   if (guns.length === 0) return no('NO_GUNS');
   if (!guns.some((u) => shellsOf(u) > 0)) return no('NO_AMMO');
   const seen = placeSeen(world, f.id, c);
   const near = guns.reduce((d, u) => Math.min(d, dist(u.pos, c)), Infinity);
-  if (!player && !seen && eyesNeeded()) return no('UNSEEN');
+  if (!player && !seen) return no('UNSEEN');
   let shape = spec.shape;
   if (!spec.spots) {
     const clear = clearOfOwn(world, f.id, shape, safeM(placeSigma(Math.min(near, guns[0].primary!.range), seen, false, 0)));
@@ -179,7 +175,7 @@ export function openMission(world: World, f: Faction, spec: MissionSpec): { ok: 
   if (!inReach && (!player || !postFor(world, f, c, middle(guns), guns[0].primary!.range))) return no('OUT_OF_RANGE');
   const m: FireMission = {
     id: b.seq++, kind: spec.kind, shape: { a: { ...shape.a }, b: { ...shape.b }, halfW }, spots: spec.spots, perGun: per, rounds: 0, fired: 0, openedAt: world.time, notBefore: world.time,
-    until: world.time + (spec.maxS ?? row.maxS), state: 'waiting', reason: '', guns: [], observed: seen, lastShotAt: -1e9, endedAt: 0, unsafeSince: 0, ref: spec.ref, forGroup: spec.forGroup,
+    until: world.time + (spec.maxS ?? row.maxS), state: 'waiting', reason: '', guns: [], observed: seen, lastShotAt: -1e9, endedAt: 0, unsafeSince: 0, ref: spec.ref, forGroup: spec.forGroup, battery: spec.battery,
   };
   b.missions.push(m);
   countFire(FIRE_COUNT.opened, m.kind);
@@ -238,7 +234,7 @@ function deal(world: World, f: Faction, b: FireBoard): void {
     let best: { t: Battery; us: Unit[] } | null = null;
     let bs = -Infinity;
     for (const t of b.batteries) {
-      if (m.forGroup !== undefined && t.supports !== m.forGroup) continue;
+      if ((m.forGroup !== undefined && t.supports !== m.forGroup) || (m.battery !== undefined && t.id !== m.battery)) continue;
       const cur = missionOf(b, t.mission);
       if (cur && missionLive(cur)) {
         if (!mayTake(f, m.kind, cur)) continue;
@@ -291,7 +287,7 @@ function orderFor(world: World, f: Faction, m: FireMission, u: Unit, i: number, 
     if (d > w.range || d < w.minRange || (m.kind !== 'player' && bridgeOnOwnRoute(world, f, p))) continue;
     if (m.kind === 'defensive' && worthNear(world, f.id, p, FIRE.pointM) < FIRE.pointWorth) continue;
     const seen = seenAt(p);
-    if (!seen && m.kind !== 'player' && eyesNeeded()) continue; // (nobody sees it now: no round)
+    if (!seen && m.kind !== 'player') continue; // (nobody sees it now: no round)
     const high = seen && placeHigh(world, f.id, p);
     const sigma = placeSigma(d, seen, seen && spotted, m.kind === 'rolling' ? 0 : shots.n) * (high ? TERRAIN_COMBAT.highObserverSigmaMul : 1);
     if (friendWithin(world, f.id, p, safeM(sigma)) || !hasIndirectSolution(world, u, w, p)) continue;
@@ -367,7 +363,7 @@ function stepMissions(world: World, f: Faction, b: FireBoard): void {
     });
     if (safe || any) m.unsafeSince = 0;
     else if (m.unsafeSince === 0) m.unsafeSince = now;
-    else if (now - m.unsafeSince >= FIRE.liftS) endMission(world, m, m.fired > 0 ? 'done' : 'cancelled', m.kind !== 'player' && eyesNeeded() && !pts.some(seenAt) ? 'UNSEEN' : 'TOO_CLOSE');
+    else if (now - m.unsafeSince >= FIRE.liftS) endMission(world, m, m.fired > 0 ? 'done' : 'cancelled', m.kind !== 'player' && !pts.some(seenAt) ? 'UNSEEN' : 'TOO_CLOSE');
   }
   for (const t of b.batteries) {
     const m = missionOf(b, t.mission);
@@ -381,7 +377,8 @@ function stepMissions(world: World, f: Faction, b: FireBoard): void {
 export function stepFire(world: World, f: Faction, form: (world: World, f: Faction, b: FireBoard) => void): FireBoard {
   const b = fireBoard(f);
   if (hqSide(b)) stepFixes(world, f, b);
-  b.sp = Math.min(FIRE.spPerMin, b.sp + (FIRE.spPerMin / 60) * FIRE.stepS);
+  const spend = FIRE.spPerMin * Math.max(1, b.batteries.length);
+  b.sp = Math.min(spend, b.sp + (spend / 60) * FIRE.stepS);
   if (world.time >= b.groupAt) {
     b.groupAt = world.time + FIRE.groupS;
     form(world, f, b);
@@ -411,7 +408,7 @@ export function noteMissionShot(world: World, u: Unit): void {
 /** Shapes of hostile missions that beat the ground of `subject` now (supplyField.buildField: dear to his trucks, not shut). */
 export function beatenGround(world: World, subject: number): { p: V2; r: number }[] {
   const out: { p: V2; r: number }[] = [];
-  if (!FIRE_AB.on || !FIRE_AB.beaten) return out;
+  if (!FIRE_AB.on) return out;
   for (const f of world.factions) {
     if (!f.alive || !f.command.fire || !world.isHostile(subject, f.id)) continue;
     for (const m of f.command.fire.missions) if (m.fired > 0 && world.time - m.lastShotAt < FIRE.beatenS) for (const p of pointsOf(m)) out.push({ p, r: FIRE.aimStepM });

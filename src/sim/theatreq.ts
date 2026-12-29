@@ -8,7 +8,7 @@ import type { World } from './world';
  */
 
 /** Known hostile value within `r` of `at` (fixed weapons count at a flat 1400 hp scale). */
-export function enemyNear(world: World, f: number, at: V2, r: number): number {
+export function enemyWorthNear(world: World, f: number, at: V2, r: number): number {
   let v = 0;
   for (const u of world.spatial.queryOwners(at.x, at.z, r, hostileMask(world, f))) {
     if (u.hp > 0 && world.knows(f, u)) v += unitValue(u);

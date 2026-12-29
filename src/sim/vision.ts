@@ -62,12 +62,6 @@ export function heightMulFor(h: VisionHeightRules, adv: number): number {
   return 1;
 }
 
-/** Vision multiplier an ordinary observer standing at (x,z) gets from the ground. */
-export function heightVisionMul(world: World, x: number, z: number, lookM?: number): number {
-  const h = visionRules(world.data.rules).height;
-  return heightMulFor(h, advantage(world, h, x, z, lookM ?? h.default_look_m));
-}
-
 /** Optics factor for advantage `adv` from the graded curve (0 below its first point or below min_advantage_m). */
 export function opticsFactor(v: VisionRules, adv: number): number {
   const c = v.artillery.optics_curve;
@@ -79,8 +73,8 @@ export function opticsFactor(v: VisionRules, adv: number): number {
 }
 
 /** Optics radius (m) of an artillery crew with advantage `adv` over its optics ring (0 = no optics here). */
-export function artilleryOpticsR(v: VisionRules, id: string, adv: number): number {
-  return (v.artillery.optics_m[id] ?? 0) * opticsFactor(v, adv);
+export function artilleryOpticsR(v: VisionRules, arm: string, adv: number): number {
+  return (v.artillery.optics_m[arm] ?? 0) * opticsFactor(v, adv);
 }
 
 /** Per-unit cached sight factors (overwritten in place; read before the unit moves again). */
@@ -105,10 +99,10 @@ function refresh(world: World, u: Unit, s: UnitSight): void {
   s.def = u.def;
   s.adv = advantage(world, v.height, u.pos.x, u.pos.z, u.def.vision);
   s.mul = heightMulFor(v.height, s.adv);
-  const optics = v.artillery.optics_m[u.def.id] ?? 0;
-  const isArt = optics > 0 && v.artillery.units.includes(u.def.id);
+  const optics = v.artillery.optics_m[u.def.arm] ?? 0;
+  const isArt = optics > 0 && v.artillery.units.includes(u.def.arm);
   s.artAdv = isArt ? advantage(world, v.height, u.pos.x, u.pos.z, optics) : 0;
-  s.opticsR = isArt ? artilleryOpticsR(v, u.def.id, s.artAdv) : 0;
+  s.opticsR = isArt ? artilleryOpticsR(v, u.def.arm, s.artAdv) : 0;
 }
 
 /** The unit's sight factors, recomputed only after it moved recompute_move_m or changed type. */
@@ -136,7 +130,7 @@ export function groundVisionR(world: World, u: Unit): number {
 /** Upper bound of any observer radius a unit of this type can reach before perches / works (cheap pre-filter). */
 export function visionBoundFor(world: World, def: UnitDef): number {
   const v = visionRules(world.data.rules);
-  const optics = v.artillery.optics_m[def.id] ?? 0;
+  const optics = v.artillery.optics_m[def.arm] ?? 0;
   let k = 0;
   for (const p of v.artillery.optics_curve) k = Math.max(k, p[1]);
   return Math.max(def.vision * v.height.max_mul, optics * k);

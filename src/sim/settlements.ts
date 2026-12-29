@@ -1,8 +1,10 @@
+import { townStrip, type Strip } from './airstrip';
+import { capitalField } from './econ';
 import { loseHeavy } from './heavyAmmo';
 import { isSalvo } from './indirectTable';
 import { homeGrowM } from './capitalSize';
 import { sameGround } from './supplyState';
-import { capitalRefillShare } from './capitalCutOff';
+import { capitalRefill } from './capitalState';
 import { econLots } from './econLots';
 import type { LogisticsRules } from '../data/types';
 import { allocateSupply } from './supply';
@@ -51,7 +53,7 @@ export const armyScale = (world: World): number => world.data.rules.proposed_def
 
 /** 3.0.2: share of a full load `u` may take per second (tanks rearm at tank_rearm_multiplier × the rate). */
 export function rearmRate(l: LogisticsRules, u: Unit): number {
-  const tank = u.def.id.endsWith('_tank') ? (l.tank_rearm_multiplier ?? 1) : 1;
+  const tank = u.def.arm === 'tank' ? (l.tank_rearm_multiplier ?? 1) : 1;
   return l.rearm_per_second * tank;
 }
 
@@ -64,10 +66,13 @@ export function crowdEfficiency(l: LogisticsRules, n: number): number {
 export function initPlaces(world: World): void {
   world.places.length = 0;
   for (const f of world.factions) {
-    world.places.push({ id: `cap:${f.id}`, kind: 'capital', pos: { ...world.cityOf(f.id).exit }, objIdx: -1, capitalOf: f.id, slotPos: [], stock: 0, lastOwner: f.id, contestedSince: -1 });
+    if (!world.econ.some((b) => b.placeId === `cap:${f.id}`)) world.econ.push(capitalField(world, f.id));
+    world.places.push({ id: `cap:${f.id}`, kind: 'capital', pos: { ...world.cityOf(f.id).exit }, objIdx: -1, capitalOf: f.id, slotPos: [], strip: world.cityOf(f.id).strip ?? { ...world.cityOf(f.id).exit, heading: 0 }, stock: 0, lastOwner: f.id, contestedSince: -1 });
   }
   const slots = world.data.rules.econ?.slots ?? {};
   const nav = world.nav(false, 35);
+  const ways = [...world.map.roads, ...(world.map.rails ?? []).map((l) => l.pts)];
+  const strips: Strip[] = world.map.cities.flatMap((c) => (c.strip ? [c.strip] : []));
   world.objectives.forEach((o, i) => {
     if (o.kind !== 'town' && o.kind !== 'city') return;
     const n = slots[o.kind] ?? 0;
@@ -90,7 +95,9 @@ export function initPlaces(world: World): void {
       return q !== null && Math.hypot(q.x - p.x, q.z - p.z) < 4.5;
     };
     const slotPos = econLots(world.terrain, o.pos, townR, n, a0, passable, ring);
-    world.places.push({ id: o.id, kind: o.kind, pos: { ...o.pos }, objIdx: i, capitalOf: -1, slotPos, stock: 0, lastOwner: o.owner, contestedSince: -1 });
+    const strip = townStrip(world.terrain, o.pos, townR, slotPos, strips, ways);
+    if (strip) strips.push(strip);
+    world.places.push({ id: o.id, kind: o.kind, pos: { ...o.pos }, objIdx: i, capitalOf: -1, slotPos, strip, stock: 0, lastOwner: o.owner, contestedSince: -1 });
   });
 }
 
@@ -123,10 +130,14 @@ export function placeUsable(world: World, p: Place, f: number): boolean {
   return placeOwner(world, p) === f && !placeContested(world, p);
 }
 
+/** What the stock of a port holds more than that of another town (for each 1 of army scale): a ship is loaded from it. */
+const PORT_STOCK_K = 8;
+
 /** Stock cap: by kind × army scale, plus every working depot building on the place (econ.ts). */
 export function stockCap(world: World, p: Place): number {
   const k = armyScale(world);
   let cap = logisticsRules(world).stock_cap_k[p.kind] * k;
+  if (p.battery) cap += PORT_STOCK_K * k; // (a port has its warehouses at the quay)
   const depot = world.data.rules.econ?.buildings.depot;
   if (depot?.stock_cap_k) {
     for (const b of world.econ) if (b.placeId === p.id && b.kind === 'depot' && !b.ruined && b.progress >= 1) cap += depot.stock_cap_k * k * (b.hp / b.maxHp);
@@ -199,8 +210,8 @@ export function stockSecond(world: World, connected: (f: number, p: V2) => boole
     const paidFlow = paying ? Math.min(Math.max(0, f.logistics - base) / 60, budgetM / SUPPLY_ECON.mPerSp) : 0;
     const alloc = allocateSupply(need, pri, freeFlow + paidFlow);
     let entered = 0;
-    // 5.1 tempo (capitalCutOff.ts, logistics.capital_cut_off): an encircled capital refills at a share only.
-    const capShare = mine.some((p) => p.capitalOf >= 0) ? capitalRefillShare(world, f.id, connected) : 1;
+    // 5.1 tempo (capitalState.ts): an encircled capital refills at a share only.
+    const capShare = capitalRefill(world, f);
     mine.forEach((p, i) => {
       const share = p.capitalOf >= 0 ? capShare : 1;
       const was = p.stock;
@@ -243,7 +254,7 @@ export function logisticsDemand(world: World, f: Faction): number {
 
 /** Can this unit take ammunition from stocks / trucks (armed, mobile, not a truck; not a rocket launcher: heavyAmmo.ts)? */
 export function drawsAmmo(u: Unit): boolean {
-  return u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def) && !isSalvo(u);
+  return u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def) && !isSalvo(u) && !u.railGun;
 }
 
 const SC_DRAW: Unit[] = [];
@@ -403,7 +414,7 @@ function stranded(world: World, u: Unit): boolean {
   if (!u.order6 || u.primary === null || u.ammo + 1e-9 >= weaponOf(u)!.ammoCost || inContact(world, u)) return false;
   const r = SUPPLY_FEED.carryM;
   if (dumpNear(world, u.owner, u.pos, r) !== null || nearestStock(world, u.owner, u.pos, 1, r) !== null) return false;
-  // (a truck unloading near hands over; and one squad of a group at a time: a trench is never emptied at once)
+  // (a truck unloading near hands over; and one squad of a group at a time: a line is never emptied at once)
   const g = u.order6.groupId;
   return world.spatial.findOwner(u.pos.x, u.pos.z, r, 1 << u.owner, (t) => t.hp > 0 && ((isSupplyTruck(t.def) && t.cargo >= 2 && t.truckState === 'unload') || (t !== u && t.rearming && t.order6?.groupId === g))) === null;
 }
@@ -411,7 +422,7 @@ function stranded(world: World, u: Unit): boolean {
 export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: V2) => void, stop: (u: Unit) => void, commander: boolean): boolean {
   // (units in works draw where they stand. 6.0, a member of a battle group (order6): unless it cannot fire one round
   // and nothing hands over where it stands: then it goes to rearm like any other and its place sends it back. A squad
-  // in a trench at the far edge of an objective stood at 0 % for good, the nearest truck 289 m off: lab supply-arm-advance.)
+  // in a work at the far edge of an objective stood at 0 % for good, the nearest truck 289 m off: lab supply-arm-advance.)
   if (!drawsAmmo(u) || commander || (u.fortId !== null && !stranded(world, u))) {
     u.rearming = false;
     return false;

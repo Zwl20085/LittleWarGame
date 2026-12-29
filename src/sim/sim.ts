@@ -5,8 +5,7 @@ import { isArtillery } from './indirectTable';
 import { homeGrowM, startPlacesM } from './capitalSize';
 import { tallyDead, tallySecond } from './armyWorth';
 import { initPacts, pactSecond } from './pacts';
-import { COMMAND_TICKS, commandPart, commandWait, lookCommand, orderCommand } from './groups/command6';
-import { setOwnClock } from './worksHold';
+import { COMMAND_TICKS, commandPart, commandWaits, lookCommand, orderCommand } from './groups/command6';
 import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
 import { engineerSecond } from './engineerJobs';
@@ -15,33 +14,33 @@ import { serviceRoutes } from './routeQueue';
 import type { GameData } from '../data/types';
 import { thinkUnit } from './behavior';
 import { majorityBleed, hqCaptured, updateHq, updateObjective } from './capture';
-import { personalityWeights, thinkCity } from './cityai';
-import { assignDoctrines, doctrineCaps, doctrinesOn } from './doctrines';
+import { thinkCity } from './cityai';
+import { drawTemplates, startCaps, templateWeights } from './template';
 import { updateProjectiles, updateWeapons } from './combat';
 import { AI } from './config';
-import { applyIncome, economyRates, nodeBonus, splitMul, stewardStep } from './economy';
+import { applyIncome, economyRates, splitMul, stewardStep } from './economy';
 import { FrontlineField } from './frontline';
 import { updateMorale } from './morale';
 import { updateHeight, updateMovement } from './movement';
 import { advanceProduction, forecastNeeds, populationCap, populationOf, scheduleProduction } from './production';
 import { supplyTick, type SupplyNode } from './supply';
 import { convoySecond, supplyFlowsOf } from './convoy';
+import { initNavy, seaDead, seaGuns, seaSight, seaTick } from './naval/navy';
+import { sellGoods, tradeIncome } from './naval/seaTrade';
 import { drawSecond, initPlaces, logisticsDemand, seedStocks, stockSecond } from './settlements';
 import { musterSecond } from './muster';
 import { liftSecond } from './liftRide';
 import { econIncome, econSecond } from './econ';
 import { fundSecond } from './econai';
-import { econZonesSecond, zoneIncome } from './econZones';
-import { minefieldSecond } from './minefields';
-import { beltSecond } from './beltWorks';
+import { capitalOutput, capitalSecond } from './capitalState';
 import { capitalDefenceSecond, initCapitalDefence } from './capitalDefence';
 import { deployOpening, spawnStartingUnits } from './opening';
-import { syncTrenchNav } from './navWorks';
 import { observeSettlements } from './visionSettlements';
 import { createHighCommand } from './command';
 import { initialDirective } from './directive';
 import { buildFrontInfoFor } from './frontai';
 import { updateInfiltration } from './infiltration';
+import type { MapDef } from './mapdef';
 import type { Faction, MatchConfig, Unit } from './types';
 import { hostileMask } from './spatial';
 import { DEG, dist } from './vec';
@@ -53,6 +52,7 @@ import { sampleStats, STATS_SAMPLE_SECONDS } from './stats';
 import { battleSecond } from './events';
 import { aboard, initTransport, railSecond, railTick } from './rail';
 import { tankDesantTick } from './tankDesant';
+import { railGunSecond } from './railGuns';
 import { transportSecond } from './transportjobs';
 import { canSpot, observerOf } from './terrainrules';
 import { newUpgradeState, upgradeSecond } from './upgrades';
@@ -77,30 +77,28 @@ export interface Match {
 
 function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
   const e = world.data.rules.economy;
-  const personalities = world.config.personalities;
-  // 3.0: every slot gets a doctrine (seeded, all different in a 4-FFA); an AI's production flavour follows it.
-  const doctrine = assignDoctrines(world.config.seed, world.hostile.length, world.config.doctrines)[id];
-  const flavour = !isPlayer && doctrinesOn(world) ? world.data.rules.doctrines?.profiles[doctrine]?.personality : undefined;
-  const personality = personalities?.[id] ?? flavour ?? (['balanced', 'armor', 'infantry', 'mechanized', 'artillery'] as const)[id % 5];
-  // The player's chosen doctrine sets the starting production mix too (balanced = spec defaults).
-  const weights = isPlayer && !personalities?.[id] ? { ...world.data.rules.proposed_defaults.production_unit_weights } : personalityWeights(world, personality);
+  const choice = world.config.templates?.[id];
+  const template = drawTemplates(world.data.rules.templates, world.config.seed, world.hostile.length, world.config.templates)[id];
+  // (the player's army is the plain one unless he chose a configuration)
+  const weights = isPlayer && typeof choice !== 'number' ? { ...world.data.rules.proposed_defaults.production_unit_weights } : templateWeights(world, template);
   return {
-    id, color: FACTION_COLORS[id], roman: ROMAN[id], isPlayer, cityIdx: id, personality, doctrine, contactAt: world.hostile.map(() => -1), difficulty: world.config.difficulty,
+    id, color: FACTION_COLORS[id], roman: ROMAN[id], isPlayer, cityIdx: id, template, difficulty: world.config.difficulty,
     alive: true, eliminatedAt: null, p: e.starting_p, m: e.starting_m,
     alloc: [...e.allocation_default] as [number, number, number], locks: [false, false, false], autoEconomy: true, autoInvest: true, autoResearch: true, autoEngineering: true, autoCommand: true, autoEngReason: '',
     stewardHoldUntil: 0, stewardLastDir: -1, stewardReason: 'steward.default', stewardParams: {},
     resolve: world.data.rules.victory.initial_resolve, popPresent: 0, popReserved: 0, logistics: 0, supplyDemand: 0,
-    weights, startWeights: { ...weights }, caps: doctrineCaps(world, { isPlayer, doctrine }, world.data.rules.proposed_defaults.production_unit_caps), paused: {},
-    command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer), zones: [], zoneSeq: 0,
+    weights, startWeights: { ...weights }, caps: startCaps(world, { isPlayer, template }), paused: {},
+    command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer),
     incomeP: 0, incomeM: 0, overflowWarnAt: -1e9, hqProgress: {}, lostUnits: 0, producedUnits: 0,
-    spentTotalP: 0, spentTotalM: 0, air: newAirOrders(), aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
+    spentTotalP: 0, spentTotalM: 0, air: newAirOrders(), airFund: { p: 0, m: 0, want: false }, airTally: { sorties: 0, downed: 0, lost: 0 }, railFund: { p: 0, m: 0, want: null }, aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
   };
 }
 
 /** Create a match: factions, free initial units and fixed strongpoints (§3.3, §5.2). */
-export function createMatch(baseData: GameData, config: MatchConfig): Match {
+/** `map`: as makeMap gives it, where it has been made already; the match keeps it and builds on it. */
+export function createMatch(baseData: GameData, config: MatchConfig, map?: MapDef): Match {
   const data = matchData(baseData, config);
-  const world = new World(data, config);
+  const world = new World(data, config, map && { map });
   const n = world.hostile.length;
   for (let i = 0; i < n; i++) world.factions.push(makeFaction(world, i, !config.spectate && i === config.playerSlot));
   for (const f of world.factions) {
@@ -131,8 +129,14 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
     }
     if (best >= 0 && bd < startPlacesM(world, best, initR)) o.owner = best;
   }
+  // Each side begins with its own port, however far along the coast it lies (naval/).
+  for (const f of world.factions) {
+    const own = (world.map.sea?.harbours ?? []).map((h) => ({ o: world.objectives.find((q) => q.id === h.place)!, d: dist(world.hqPos(f.id), h.quay) })).sort((a, b) => a.d - b.d)[0];
+    if (own && own.o.owner < 0) own.o.owner = f.id;
+  }
   // 2.2: production / supply places and their starting stocks (settlements.ts).
   initPlaces(world);
+  initNavy(world);
   seedStocks(world);
   // 3.0 road graph, rail lines and stations (rail.ts).
   initTransport(world);
@@ -206,6 +210,7 @@ export function updateVisibility(world: World): void {
         zoneXZR[z + 2] = qr;
       }
     }
+    seaSight(world, f.id, vis);
     // Owned observation points add an observer with 180 m radius.
     // 5.1: the capital watch ring and every held settlement's watch, open and fog mode (visionSettlements.ts).
     observeSettlements(world, f.id, vis);
@@ -262,18 +267,11 @@ export function updateVisibility(world: World): void {
 function economySecond(match: Match): void {
   const world = match.world;
   const rules = world.data.rules;
+  capitalSecond(world, (fi, p) => inSupply(match, fi, p));
   for (const f of world.factions) {
     if (!f.alive) continue;
-    let man = 0;
-    let ind = 0;
-    for (const o of world.objectives) {
-      if (o.owner !== f.id || o.contested || world.time < o.activeAt) continue;
-      if (!inSupply(match, f.id, o.pos)) continue;
-      if (o.type === 'manpower') man++;
-      else if (o.type === 'industry') ind++;
-    }
     const terr = rules.territory;
-    let bonus = nodeBonus(man, ind, rules);
+    let bonus = { p: 0, m: 0 };
     let cityShare = 1;
     if (terr && world.map.objectives.some((o) => o.kind)) {
       // Territory economy: every held, uncontested, connected settlement adds income.
@@ -291,21 +289,16 @@ function economySecond(match: Match): void {
       p *= splitMul(f.alloc[0], def[0]);
       m *= splitMul(f.alloc[1], def[1]);
       bonus = { p, m };
-      cityShare = terr.capital_income_share;
-      // Late-war encirclement starvation: after 15 min, a pocketed capital holding zero towns/cities
-      // outside its perimeter suffers reduced base capital output (0.65×) so sieges can conclude.
-      if (world.time >= 900 && !world.objectives.some((o) => o.owner === f.id && !o.contested && (o.kind === 'town' || o.kind === 'city'))) {
-        cityShare *= 0.65;
-      }
+      cityShare = terr.capital_income_share * capitalOutput(world, f); // (cut off: a part of it)
     }
     // 2.2 economic buildings (econ.ts) add to the territory output.
     const econ = econIncome(world, f.id, (fi, p) => inSupply(match, fi, p));
-    const zinc = zoneIncome(world, f.id);
-    econ.p += zinc.p;
-    econ.m += zinc.m;
+    // Trade by sea (naval/seaTrade.ts).
+    const sea = tradeIncome(f);
     f.econP = econ.p;
     f.econM = econ.m;
-    const rates = economyRates(f.alloc, rules, bonus.p + econ.p, bonus.m + econ.m, cityShare);
+    const rates = economyRates(f.alloc, rules, bonus.p + econ.p + sea.p, bonus.m + econ.m + sea.m, cityShare);
+    sellGoods(f);
     f.incomeP = rates.pPerMin;
     f.incomeM = rates.mPerMin;
     f.logistics = rates.logistics;
@@ -344,12 +337,8 @@ function economySecond(match: Match): void {
   musterSecond(world); // 5.1: fresh units draw at their capital gate's muster field (muster.ts)
   liftSecond(world); // 5.1: reinforcement lift tickets and trucks (liftRide.ts)
   econSecond(world);
-  // 3.0: economic zones, minefields, the capital perimeter crews.
-  econZonesSecond(world, (p) => match.front.ownerAt(p));
-  minefieldSecond(world);
+  // 3.0: the capital perimeter: its crews and its repair.
   capitalDefenceSecond(world);
-  beltSecond(world, (fi, p) => inSupply(match, fi, p)); // 5.2: built-in works of levelled trench lines (beltWorks.ts)
-  syncTrenchNav(world); // 5.1: finished trench bays cost trucks / tanks on the nav grids (navWorks.ts)
   for (const u of world.aliveUnits) {
     if (u.hp <= 0) continue;
     supplyTick(world, u, 1);
@@ -368,15 +357,15 @@ function economySecond(match: Match): void {
 }
 
 /**
- * A node pays, a stock takes intake, a belt is supplied only when it is connected. Stage D (docs/SUPPLY_DESIGN.md 5.2):
+ * A settlement pays, a stock takes intake, a belt is supplied only when it is connected. Stage D (docs/SUPPLY_DESIGN.md 5.2):
  * connected = the supply trace reaches it: a way from the capital over ground the enemy is not known to deny
  * (supplyField.linkedAt). The capital's cut-off ring (capitalCutOff.ts) asks the same question of its exits, so an
- * encircled capital is a case of the trace. With `SUPPLY_AB.inSupply` off: the 5.x test of the one cell of the
+ * encircled capital is a case of the trace. With `SUPPLY_AB.field` off: the 5.x test of the one cell of the
  * ground-control field.
  */
 function inSupply(match: Match, f: number, p: { x: number; z: number }): boolean {
   if (dist(p, match.world.hqPos(f)) <= match.world.data.rules.supply.city_local_radius_m + homeGrowM(match.world, f)) return true;
-  if (SUPPLY_AB.field && SUPPLY_AB.inSupply) return linkedAt(match.world, f, p);
+  if (SUPPLY_AB.field) return linkedAt(match.world, f, p);
   return match.front.ownerAt(p) === f;
 }
 
@@ -431,14 +420,13 @@ function checkElimination(match: Match): void {
  * ordinary ticks: the war is the same as without it. It stops early where a tick waits for the staff's thread (the worker waits and goes on).
  */
 export function openMatch(match: Match): void {
-  while (match.world.tick < match.world.tickHz && !match.world.result && !commandWait(match.world)) step(match);
+  while (match.world.tick < match.world.tickHz && !match.world.result && !commandWaits(match.world)) step(match);
 }
 
 /** One fixed simulation tick (AGENT_HANDOFF §5 order). */
 export function step(match: Match): void {
   const world = match.world;
   if (world.result) return;
-  setOwnClock(world.time); // (unitIntent's works clock: one writer per step, so no path of the step reads a stale one)
   const hz = world.tickHz;
   const units = world.aliveUnits;
   world.spatial.rebuild(units);
@@ -480,6 +468,7 @@ export function step(match: Match): void {
     updateHeight(world, u);
   }
   tankDesantTick(world);
+  seaTick(world); // the fleets: yards, lanes, tasks, motion (naval/navy.ts)
   railTick(world);
   bridgeTick(world);
   serviceRoutes(world);
@@ -500,18 +489,21 @@ export function step(match: Match): void {
     match.supplyViews = world.factions.map((f) => (looks(f.id) ? supplyViewOf(world, f.id, match.supplyViews[f.id], Math.floor(pair / nf) === f.id ? pair % nf : -1) : EMPTY_SUPPLY_VIEW));
   }
   for (let i = 0; i < units.length; i++) updateWeapons(world, units[i]);
+  seaGuns(world);
   for (const apply of world.deferred) apply();
   world.deferred.length = 0;
   updateProjectiles(world);
   airTick(world); // 6.1 aircraft: flight and bombs (air.ts)
   tallyDead(world);
+  seaDead(world);
   world.removeDead();
   if (world.tick % hz === 0) {
     economySecond(match);
     airSecond(world); // 6.1: anti-aircraft fire, refitting, where the staff sends them
     railSecond(world, match.front);
+    railGunSecond(world); // where they stand and what they fire at (railGuns.ts)
     bridgeSecond(world, (p) => match.front.ownerAt(p));
-    engineerSecond(world, (p) => match.front.ownerAt(p)); // 6.0 stage C: wire, pontoons, charges, breaches, the job list
+    engineerSecond(world, (p) => match.front.ownerAt(p)); // 6.0 stage C: pontoons, charges, who works where, the job list
     transportSecond(world);
     battleSecond(world);
   }
@@ -535,12 +527,11 @@ export function step(match: Match): void {
   if (world.tick % (10 * hz) === 0) {
     for (let i = world.forts.length - 1; i >= 0; i--) {
       const f = world.forts[i];
-      if (f.hp <= 0 && f.kind !== 'pontoon' && !f.permanent && f.bayId === undefined) world.forts.splice(i, 1);
+      if (f.hp <= 0 && f.kind !== 'pontoon' && !f.permanent) world.forts.splice(i, 1);
       else if (f.occupant !== null && !world.unitAlive(f.occupant)) f.occupant = null;
       if (f.occupants && f.occupants.some((id) => !world.unitAlive(id))) f.occupants = f.occupants.filter((id) => world.unitAlive(id));
     }
   }
   checkElimination(match);
   world.tick++;
-  setOwnClock(world.time); // (commands applied between two steps — a player's order — read the time of the step to come)
 }

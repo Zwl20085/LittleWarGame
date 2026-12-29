@@ -18,7 +18,7 @@ function scene(force: Record<string, number>, at: V2 = { x: 0, z: 0 }): Scene {
   let id = 1;
   const n = Object.values(force).reduce((s, k) => s + k, 0);
   let i = 0;
-  for (const [cls, k] of Object.entries(force)) for (let j = 0; j < k; j++, i++) ms.set(id, { id: id++, pos: { x: at.x - 20 * (i % 3), z: at.z + (i - n / 2) * 25 }, cls, rangeM: RANGE[cls] ?? 0, fit: true, stuck: false, value: 100 });
+  for (const [cls, k] of Object.entries(force)) for (let j = 0; j < k; j++, i++) ms.set(id, { id: id++, pos: { x: at.x - 20 * (i % 3), z: at.z + (i - n / 2) * 25 }, cls: cls === 'light_tank' ? 'tank' : cls, raids: cls === 'light_tank', rangeM: RANGE[cls] ?? 0, fit: true, stuck: false, value: 100 });
   const enemy: Scene['enemy'] = [];
   const now = { t: 0 };
   const orders = new Map<number, UnitTask>();
@@ -320,7 +320,7 @@ describe('6.0 groupExec: an attacking group', () => {
     // all squads in lanes but the assault's own reserve; the base of fire is weapons only, the tanks watch over
     expect(count(inf, 'assault/take')).toBe(8);
     expect(count(inf, 'reserve/standBy')).toBe(1);
-    expect(roles(s, 'light_tank')).toEqual(['base/fireSupport', 'base/fireSupport']);
+    expect(roles(s, 'tank')).toEqual(['base/fireSupport', 'base/fireSupport']);
     expect(roles(s, 'mg')).toEqual(['base/denyFoot', 'base/denyFoot']);
     // the base stands short of the objective, within its shortest weapon's range of it; the assault's areas are on it
     const base = [...tasks(s).values()].find((t) => t.role === 'base')!;
@@ -348,7 +348,7 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(s.g.reason).toBe('reason.group.taken');
     expect(count(roles(s, 'infantry'), 'line/hold')).toBe(9); // (the assault's reserve takes the ground that was won with the rest)
     expect(roles(s, 'mg')).toEqual(['support/denyFoot', 'support/denyFoot']);
-    expect(roles(s, 'light_tank')).toEqual(['reserve/standBy', 'reserve/standBy']);
+    expect(roles(s, 'tank')).toEqual(['reserve/standBy', 'reserve/standBy']);
   });
 
   it('with go false it waits for go, however long; a second echelon says what it waits for', () => {
@@ -893,7 +893,7 @@ describe('6.0 groupExec: an attacking group', () => {
     s.enemy.push({ at: { x: 10, z: 10 }, value: 200 });
     look(s);
     expect(inside()).toEqual([]); // (still 700 m off: the body goes there anyway)
-    for (const m of s.ms.values()) { m.pos = { x: m.pos.x + 550, z: m.pos.z }; m.contact = true; }
+    for (const m of s.ms.values()) { m.pos = { x: m.pos.x + 350, z: m.pos.z }; m.contact = true; }
     look(s);
     expect(groupPhase(s.g)).toBe('march');
     const who = inside();
@@ -1221,6 +1221,23 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(groupPhase(q.g)).toBe('assault');
   });
 
+  it('an assault that stands on its ground takes the place itself while enemies are known elsewhere on that ground, not while one stands at the place', () => {
+    const s = scene({ infantry: 6 }, { x: 0, z: 0 });
+    s.view = { ...s.view, time: 0, member: s.view.member, prize: () => ({ pos: { x: 400, z: 0 }, r: 40 }) };
+    s.g.task = { ...task('attack', { a: { x: 400, z: -50 }, b: { x: 400, z: 50 }, depthM: 250 }), go: true };
+    s.enemy.push({ at: { x: 620, z: 0 }, value: 100 });
+    look(s);
+    // (they stand about the place, short of the far edge of the ground, which is where they go)
+    for (const m of s.ms.values()) m.pos = { x: 440, z: m.pos.z };
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    const takers = (): number => [...tasks(s).values()].filter((t) => t.purpose === 'take' && t.area.depthM === 40 && Math.abs(t.area.a.x - 400) < 1).length;
+    expect(takers()).toBeGreaterThanOrEqual(2);
+    s.enemy.push({ at: { x: 410, z: 0 }, value: 100 });
+    look(s);
+    expect(takers()).toBe(0);
+  });
+
   it('engineers of a take stay where the group set out until the place is ours, then follow; those of a pin stay behind the row of fire', () => {
     const s = scene({ infantry: 4, engineer: 1 }, { x: 0, z: 0 });
     let ours = false;
@@ -1304,7 +1321,7 @@ describe('6.0 groupExec: an attacking group', () => {
     s.g.task.go = true;
     look(s);
     expect(groupPhase(s.g)).toBe('assault');
-    expect(roles(s, 'light_tank')).toEqual(['assault/take', 'assault/take']);
+    expect(roles(s, 'tank')).toEqual(['assault/take', 'assault/take']);
   });
 
   it('second echelon: gathers behind the first, passes up the axis as one body, opens into lanes only beyond', () => {
@@ -1356,6 +1373,26 @@ describe('6.0 groupExec: an attacking group', () => {
     s.g.task = task('exploit', line(400, 100));
     look(s);
     expect(count(roles(s, 'infantry'), 'assault/take')).toBe(6);
+  });
+
+  it('once in, an attack stops as the weaker only below its side\'s `stay`; a breakout never', () => {
+    const run = (kind: 'attack' | 'breakout', stay: number): string => {
+      const s = scene({ infantry: 6 }, { x: 0, z: 0 });
+      let foe = 1;
+      const v = s.view as ExecView & { strength: ExecView['strength']; stay: ExecView['stay'] };
+      v.strength = () => ({ own: 1000, foe });
+      v.stay = () => stay;
+      s.g.task = { ...task(kind, line(400, 100)), go: true };
+      for (let i = 0; i < 12 && groupPhase(s.g) !== 'assault'; i++) { arrive(s); look(s); }
+      expect(groupPhase(s.g)).toBe('assault');
+      look(s);
+      foe = 1300;
+      look(s); look(s);
+      return groupPhase(s.g)!;
+    };
+    expect(run('attack', 1)).toBe('held');
+    expect(run('attack', 0.65)).toBe('assault');
+    expect(run('breakout', 1)).toBe('assault');
   });
 });
 
@@ -1421,7 +1458,7 @@ describe('6.0 groupExec: marching and withdrawing', () => {
   });
 
   it('a group with a task is a party at a crossing; cut and broken go up as states', () => {
-    const u = { id: 5, manual: null, routing: false, behavior: 'advance', def: { id: 'infantry', kind: 'infantry' } } as unknown as Unit;
+    const u = { id: 5, manual: null, routing: false, behavior: 'advance', def: { id: 'infantry', arm: 'infantry', kind: 'infantry' } } as unknown as Unit;
     expect(rowOf(u)).toBe('other');
     GROUP_PARTY.of = (x) => (x.id === 5 ? 7 : null);
     expect(rowOf(u)).toBe('party');

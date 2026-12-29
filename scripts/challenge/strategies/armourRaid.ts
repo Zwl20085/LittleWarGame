@@ -65,7 +65,7 @@ export const armourRaid: Strategy = {
 
 function save(ctx: StrategyCtx, p: Plan): void {
   const w = ctx.world;
-  holdRing(ctx, 'defend', 350);
+  holdRing(ctx, 350);
   if (w.time < p.atS || w.time < ((ctx.state.retryAt as number | undefined) ?? 0)) return;
   const home = w.hqPos(ctx.me);
   const tanks = pick(ctx, TANKS, home);

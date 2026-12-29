@@ -1,17 +1,19 @@
 import { nextLevel } from '../sim/orderPriority';
 import { bridgeView } from '../sim/bridgeDamage';
 import { bridgeSites } from '../sim/bridgeSites';
-import { DEMOLITION, ENGINEER_AB, PONTOON_ORDER } from '../sim/engineerTable';
+import { DEMOLITION, PONTOON_ORDER } from '../sim/engineerTable';
 import { PONTOON } from '../sim/engineering';
 import type { EngineerJobView } from '../sim/engineerJobs';
 import { stationOwner } from '../sim/rail';
+import { RAILHEAD } from '../sim/transportstate';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
-import { h, PressGuard } from './dom';
+import { h, PressGuard, toggle } from './dom';
 import { lang, t } from './i18n';
 
 /** Station label: its settlement's name, or its capital's. */
 export function stationName(w: World, placeIdx: number): string {
+  if (placeIdx === RAILHEAD) return t('eng.railhead');
   if (placeIdx >= 0) return w.objectives[placeIdx]?.name[lang()] ?? '?';
   return w.map.cities[-1 - placeIdx]?.name[lang()] ?? '?';
 }
@@ -23,13 +25,13 @@ const jobsOf = (w: World): readonly { kind: string; lineId: number; owner: numbe
 function freeEngineers(w: World, owner: number): number {
   const busy = new Set(jobsOf(w).filter((j) => j.owner === owner).map((j) => j.worker));
   let n = 0;
-  for (const u of w.aliveUnits) if (u.owner === owner && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && !busy.has(u.id)) n++;
+  for (const u of w.aliveUnits) if (u.owner === owner && u.hp > 0 && u.def.arm === 'engineer' && !u.manual && !u.rail && !busy.has(u.id)) n++;
   return n;
 }
 
 /**
  * 3.0 Engineering popover (V30_SPEC section 10): build a road (two map points), rebuild a cut own
- * rail line (list), extend the rail from a station to a town (two clicks). The map clicks are
+ * rail line (list), extend the rail from a station to a town or to open ground (two clicks). The map clicks are
  * handled by the input controller through `ctx.mode = { kind: 'engineer', ... }`.
  */
 export class EngineeringPanel {
@@ -127,16 +129,15 @@ export class EngineeringPanel {
       h('div', { class: 'title' }, t('eng.title'), h('button', { class: 'btn icon close', onclick: () => this.toggle() }, '×')),
       // 3.0.1: the engineers work on their own unless the player takes them over.
       ...(me ? [h('div', { class: 'row' },
-        h('button', { class: `btn ${me.autoEngineering ? 'on' : ''}`, title: t('auto.engTip'), 'aria-pressed': String(me.autoEngineering), onclick: () => this.ctx.issue({ type: 'setAutoEngineering', on: !me.autoEngineering }) },
-          t(me.autoEngineering ? 'auto.engOn' : 'auto.engOff')),
+        toggle(me.autoEngineering, t(me.autoEngineering ? 'auto.engOn' : 'auto.engOff'), () => this.ctx.issue({ type: 'setAutoEngineering', on: !me.autoEngineering }), { title: t('auto.engTip') }),
         me.autoEngineering && me.autoEngReason ? h('span', { class: 'small' }, t(me.autoEngReason)) : null)] : []),
       ...(w.transport ? [h('div', { class: 'row' },
-        h('button', { class: `btn ${tool === 'road' ? 'on' : ''}`, onclick: () => pick(tool === 'road' ? { kind: 'normal' } : { kind: 'engineer', tool: 'road', a: null }) }, t('eng.road')),
-        h('button', { class: `btn ${tool === 'extend' ? 'on' : ''}`, onclick: () => pick(tool === 'extend' ? { kind: 'normal' } : { kind: 'engineer', tool: 'extend', station: null }) }, t('eng.extend')))] : []),
+        toggle(tool === 'road', t('eng.road'), () => pick(tool === 'road' ? { kind: 'normal' } : { kind: 'engineer', tool: 'road', a: null })),
+        toggle(tool === 'extend', t('eng.extend'), () => pick(tool === 'extend' ? { kind: 'normal' } : { kind: 'engineer', tool: 'extend', station: null })))] : []),
       // 6.0 stage C: pontoons and bridge demolition.
       h('div', { class: 'row' },
-        ...(ENGINEER_AB.pontoon ? [h('button', { class: `btn ${tool === 'pontoon' ? 'on' : ''}`, title: t('eng.pontoonTip'), onclick: () => pick(tool === 'pontoon' ? { kind: 'normal' } : { kind: 'engineer', tool: 'pontoon' }) }, t('eng.pontoon'))] : []),
-        ...(ENGINEER_AB.demolition ? [h('button', { class: `btn ${tool === 'demolish' ? 'on' : ''}`, title: t('eng.demolishTip'), onclick: () => pick(tool === 'demolish' ? { kind: 'normal' } : { kind: 'engineer', tool: 'demolish' }) }, t('eng.demolish'))] : [])),
+        toggle(tool === 'pontoon', t('eng.pontoon'), () => pick(tool === 'pontoon' ? { kind: 'normal' } : { kind: 'engineer', tool: 'pontoon' }), { title: t('eng.pontoonTip') }),
+        toggle(tool === 'demolish', t('eng.demolish'), () => pick(tool === 'demolish' ? { kind: 'normal' } : { kind: 'engineer', tool: 'demolish' }), { title: t('eng.demolishTip') })),
       h('div', { class: 'small' }, t('eng.engineers', { n: eng })),
       ...(eng === 0 ? [h('div', { class: 'small' }, t('eng.noEngineer'))] : []),
       ...(charges.length > 0 ? [h('div', { class: 'title small' }, t('eng.charges'))] : []),
@@ -149,8 +150,8 @@ export class EngineeringPanel {
       ...jobs.map((j) => h('div', { class: 'row' },
         h('span', { class: 'small', style: 'cursor:pointer', title: t('eng.jobGo'), onclick: () => this.ctx.renderer.orderMarker({ x: j.x, z: j.z }, '#d9c27a') },
           t('eng.jobRow', { kind: t(`eng.job.${j.kind}`), p: pct(j.progress), n: j.workers })),
-        // (command priority: the job's level, one click to the next; a drawn line's is set in the drawing panel)
-        ...(j.kind === 'drawn' ? [] : [h('button', { class: `btn dr-level lv-${j.level ?? 'normal'}`, title: t('prio.tip'), onclick: () => { this.ctx.issue({ type: 'setPriority', target: 'job', kind: j.kind, id: j.id, level: nextLevel(j.level) }); this.sig = ''; } }, t(`prio.${j.level ?? 'normal'}`))]))),
+        // (command priority: the job's level, one click to the next)
+        h('button', { class: `btn dr-level lv-${j.level ?? 'normal'}`, title: t('prio.tip'), onclick: () => { this.ctx.issue({ type: 'setPriority', target: 'job', kind: j.kind, id: j.id, level: nextLevel(j.level) }); this.sig = ''; } }, t(`prio.${j.level ?? 'normal'}`)))),
       h('div', { class: 'small' }, t('eng.idle')),
       ...(w.transport ? [h('div', { class: 'title small' }, t('eng.repair'))] : []),
       ...(w.transport && cuts.length === 0 ? [h('div', { class: 'small' }, t('eng.noCut'))] : []),

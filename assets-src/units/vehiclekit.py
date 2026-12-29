@@ -134,6 +134,13 @@ def throw(objs, dx=-0.9, dy=0.85):
     K.transform_objs(objs, m)
 
 
+def riders(objs, level):
+    """Mark parts as people on the vehicle; `level` = the coarsest level that still has the part."""
+    for o in objs:
+        o.data.attributes.new('_rider', 'FLOAT', 'POINT').data.foreach_set('value', [level + 1.0] * len(o.data.vertices))
+    return objs
+
+
 def displace(objs, matrix):
     K.transform_objs(objs, matrix)
 
@@ -192,6 +199,7 @@ class Baker:
         high = K.join([K.duplicate(body, 'high')] + details, 'high') if details else K.duplicate(body, 'high')
         img = bpy.data.images.new('normal', self.tex, self.tex, alpha=False, float_buffer=True)
         img.colorspace_settings.name = 'Non-Color'
+        img.pixels.foreach_set(np.tile(np.array([0.5, 0.5, 1, 1], np.float32), self.tex * self.tex))
         for slot in body.material_slots:
             nt = slot.material.node_tree
             node = next((n for n in nt.nodes if n.name == 'bake_target'), None) or nt.nodes.new('ShaderNodeTexImage')
@@ -201,12 +209,24 @@ class Baker:
         for o in bpy.context.scene.objects:
             o.select_set(o in (body, high))
         bpy.context.view_layer.objects.active = body
-        bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT', use_selected_to_active=True, cage_extrusion=0.03, max_ray_distance=0.08)
+        bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT', use_selected_to_active=True, cage_extrusion=0.03, max_ray_distance=0.08, use_clear=False)
         px = np.array(img.pixels[:], dtype=np.float32).reshape(self.tex, self.tex, 4)
         bpy.data.objects.remove(high)
         return px[..., :3]
 
-    def bake(self, body_objs, name, ratios, details, wreck, ground=14, ao_dist=0.6):
+    def level(self, body, i, ratio, rider_ratio, name):
+        """Level i of the body. People are decimated apart from the vehicle: one collapse over both would spend the
+        budget on their small round parts and tear the vehicle's flat panels."""
+        if not body.data.attributes.get('_rider'):
+            return K.decimate(body, ratio, name)
+        hull, men = K.part_of(body, '_rider', lambda v: v == 0), K.part_of(body, '_rider', lambda v: v > i)
+        o = K.join([K.decimate(hull, ratio, name), K.decimate(men, rider_ratio, name + '_men')], name)
+        for part in (hull, men):
+            bpy.data.objects.remove(part)
+        o.data.attributes.remove(o.data.attributes['_rider'])
+        return o
+
+    def bake(self, body_objs, name, ratios, details, wreck, ground=14, ao_dist=0.6, rider_ratios=(1.0, 1.0, 1.0)):
         """Join, unwrap, bake the three maps, return the decimated levels of the body."""
         body = K.join(body_objs, f'{name}_body')
         K.unwrap(body)
@@ -215,12 +235,18 @@ class Baker:
         rgb = K.bake_albedo_ao(body, self.tex, ao_floor=0.22, ao_dist=ao_dist)
         bpy.data.objects.remove(g)
         rough = K._bake(body, 'ROUGHNESS', self.tex)[..., :1]
-        nrm = self.normals(body, details)
+        if body.data.attributes.get('_rider'):
+            # The detail rays reach a few centimetres: from a man's lap they would hit his own arms. People stay flat.
+            hull = K.part_of(body, '_rider', lambda v: v == 0)
+            nrm = self.normals(hull, details)
+            bpy.data.objects.remove(hull)
+        else:
+            nrm = self.normals(body, details)
         K.save_image(rgb, os.path.join(self.out, f'{name}.webp'))
         self.save_linear(nrm, os.path.join(self.out, f'{name}_n.png'))
         metal = np.full_like(rough, 0.15 if not wreck else 0.02)
         self.save_linear(np.concatenate([np.ones_like(rough), rough, metal], axis=2), os.path.join(self.out, f'{name}_orm.png'))
-        lods = [K.decimate(body, r, f'{name}_b{i}') for i, r in enumerate(ratios)]
+        lods = [self.level(body, i, r, rider_ratios[i], f'{name}_b{i}') for i, r in enumerate(ratios)]
         bpy.data.objects.remove(body)
         return lods
 

@@ -56,7 +56,7 @@ export function longRouteSlopeDeg(world: World): number {
   let d = trackedSlope.get(world.data);
   if (d === undefined) {
     d = Infinity;
-    for (const def of world.data.units.values()) if (def.kind === 'vehicle' && def.id !== 'train' && !wheeledNav(world.data.rules, def) && def.maxSlopeDeg > 0) d = Math.min(d, def.maxSlopeDeg); // (rail stock runs on the rails, not on a grid)
+    for (const def of world.data.units.values()) if (def.kind === 'vehicle' && def.arm !== 'train' && !wheeledNav(world.data.rules, def) && def.maxSlopeDeg > 0) d = Math.min(d, def.maxSlopeDeg); // (rail stock runs on the rails, not on a grid)
     if (!Number.isFinite(d)) d = 15;
     trackedSlope.set(world.data, d);
   }

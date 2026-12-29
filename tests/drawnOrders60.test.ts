@@ -1,21 +1,17 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
-import { layoutDefenceLine, openDefenceLine, planDrawnLines } from '../src/sim/drawnLines';
-import { DEFENCE_TEMPLATES, DRAWN, TEMPLATE_RULES, type DefenceTemplate } from '../src/sim/drawnOrders';
-import { bayCostP } from '../src/sim/fieldworks';
-import { thinkGroups } from '../src/sim/groups/battleGroups';
-import { dealEngineers } from '../src/sim/groups/groupWorks';
-import { tierRules } from '../src/sim/minefields';
-import { wireCost } from '../src/sim/wire';
+import { DRAWN, sideNormal } from '../src/sim/drawnOrders';
+import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
+import { thinkPlayerOrders } from '../src/sim/groups/playerOrders';
 import { createMatch, step, type Match } from '../src/sim/sim';
-import { jobOf, structureDef, structureSiteOk } from '../src/sim/structures';
+import { structureSiteOk } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
-import type { Faction, Unit } from '../src/sim/types';
+import type { Unit } from '../src/sim/types';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
-/** 6.0 stage B: drawn defence lines and attack arrows (src/sim/drawnOrders.ts, drawnLines.ts, drawnAxis.ts). */
+/** 6.0 stage B: drawn defence lines and attack arrows (src/sim/drawnOrders.ts, drawnAxis.ts, groups/playerOrders.ts). */
 const data = loadGameData();
 let match: Match;
 let w: World;
@@ -62,9 +58,6 @@ const at = (along: number, ahead = 0): V2 => ({
 });
 const line = (half = 80): V2[] => [at(-half), at(0), at(half)];
 
-/** One look of the HQ at the drawn lines and of the groups' works at the open sites (command6: thinkGroupWorks). */
-const works = (f: Faction): void => { thinkGroups(w, f); planDrawnLines(w, f); dealEngineers(w, f); planDrawnLines(w, f); };
-
 function spawn(id: string, p: V2): Unit {
   return w.spawnUnit(0, id, p);
 }
@@ -89,231 +82,92 @@ beforeEach(() => {
 
 // First in the file: the match is young (later the emptied capital's home guard calls every unit in).
 describe('drawn orders in the running sim', () => {
-  it('in the running sim the engineers walk to the sites and build; an arrow force marches', () => {
+  it('an arrow force marches; the group beside a drawn line goes and holds it', () => {
     const f = w.factions[0];
-    const engs = [spawn('engineer', at(30, -25)), spawn('engineer', at(40, -25))];
     const squad = spawn('infantry', at(-40, -30));
+    const line2 = [0, 1, 2].map((i) => spawn('infantry', at(i * 15, -110)));
     thinkGroups(w, f);
-    expect(run({ type: 'drawDefenceLine', points: line(), template: 'gunLine', unitIds: engs.map((u) => u.id) })).toEqual({ ok: true });
     expect(run({ type: 'drawAttackArrow', points: [at(-40, 0), at(-40, 200)], unitIds: [squad.id] })).toEqual({ ok: true });
+    expect(run({ type: 'drawDefenceLine', points: line() })).toEqual({ ok: true });
     const from = { ...squad.pos };
-    let worked = 0;
     for (let i = 0; i < w.tickHz * 60 && !w.result; i++) {
       step(match);
-      worked = Math.max(worked, engs.filter((u) => u.status.startsWith('status.building')).length);
-      if (worked > 0 && Math.hypot(squad.pos.x - from.x, squad.pos.z - from.z) > 20) break;
+      if (Math.hypot(squad.pos.x - from.x, squad.pos.z - from.z) > 20) break;
     }
-    expect(worked).toBeGreaterThan(0);
-    expect(f.drawn!.lines[0].state).toBe('building');
+    expect(line2.every((u) => u.hp > 0)).toBe(true);
+    expect(f.drawn!.lines).toHaveLength(1);
     expect(Math.hypot(squad.pos.x - from.x, squad.pos.z - from.z)).toBeGreaterThan(20);
     expect(['forming', 'active']).toContain(f.command.tasks.list[0].state);
   });
 });
 
 describe('drawn defence line: validation', () => {
-  it('refuses malformed, short, long, off-map and unaffordable lines with the reason', () => {
-    fails({ type: 'drawDefenceLine', points: 'x', template: 'trench1' }, 'BAD_VALUE');
-    fails({ type: 'drawDefenceLine', points: [at(0)], template: 'trench1' }, 'BAD_VALUE');
-    fails({ type: 'drawDefenceLine', points: [at(0), { x: NaN, z: 0 }], template: 'trench1' }, 'BAD_VALUE');
-    fails({ type: 'drawDefenceLine', points: line(), template: 'moat' }, 'BAD_VALUE');
-    fails({ type: 'drawDefenceLine', points: line(), template: 'trench1', flip: 1 }, 'BAD_VALUE');
-    fails({ type: 'drawDefenceLine', points: Array.from({ length: DRAWN.maxPoints + 1 }, (_, i) => at(i * 5)), template: 'trench1' }, 'BAD_VALUE');
-    fails({ type: 'drawDefenceLine', points: [at(0), at(DRAWN.minLineM - 10)], template: 'trench1' }, 'LINE_SHORT');
-    fails({ type: 'drawDefenceLine', points: [at(0), { x: -50, z: at(0).z }], template: 'trench1' }, 'OUT_OF_BOUNDS');
+  it('refuses malformed, short, long and off-map lines with the reason', () => {
+    fails({ type: 'drawDefenceLine', points: 'x' }, 'BAD_VALUE');
+    fails({ type: 'drawDefenceLine', points: [at(0)] }, 'BAD_VALUE');
+    fails({ type: 'drawDefenceLine', points: [at(0), { x: NaN, z: 0 }] }, 'BAD_VALUE');
+    fails({ type: 'drawDefenceLine', points: line(), flip: 1 }, 'BAD_VALUE');
+    fails({ type: 'drawDefenceLine', points: Array.from({ length: DRAWN.maxPoints + 1 }, (_, i) => at(i * 5)) }, 'BAD_VALUE');
+    fails({ type: 'drawDefenceLine', points: [at(0), at(DRAWN.minLineM - 10)] }, 'LINE_SHORT');
+    fails({ type: 'drawDefenceLine', points: [at(0), { x: -50, z: at(0).z }] }, 'OUT_OF_BOUNDS');
     const far = { x: w.terrain.width - 10, z: w.terrain.depth - 10 };
-    fails({ type: 'drawDefenceLine', points: [{ x: 10, z: 10 }, far, { x: 10, z: w.terrain.depth - 10 }], template: 'trench1' }, 'LINE_LONG');
-    const f = w.factions[0];
-    f.p = 1;
-    fails({ type: 'drawDefenceLine', points: line(), template: 'trench1' }, 'INSUFFICIENT_P');
-    f.p = BANK;
-    f.m = 1;
-    fails({ type: 'drawDefenceLine', points: line(), template: 'gunLine' }, 'INSUFFICIENT_M');
-    expect(f.drawn?.lines ?? []).toHaveLength(0);
-    expect(f.p).toBe(BANK);
-  });
-
-  it('refuses a line with no buildable site and marks bad segments in the layout', () => {
-    let water: V2 | null = null;
-    const t = w.terrain;
-    for (let x = 20; x < t.width - 120 && !water; x += 20) for (let z = 20; z < t.depth - 20 && !water; z += 20) {
-      let all = true;
-      for (let d = 0; d <= 80 && all; d += 10) all = t.groundAt(x + d, z) === Ground.Water;
-      if (all) water = { x, z };
-    }
-    if (!water) return; // the map has no 80 m of open water in a row
-    const pts = [water, { x: water.x + 80, z: water.z }];
-    const lay = layoutDefenceLine(w, 0, pts, 'gunLine');
-    expect(lay.okSites).toBe(0);
-    expect(lay.segments[0]).toMatchObject({ ok: false, reason: 'BAD_TERRAIN' });
-    fails({ type: 'drawDefenceLine', points: pts, template: 'gunLine' }, 'BAD_SITE');
-  });
-
-  it('marks a segment on hostile ground', () => {
-    const lay = layoutDefenceLine(w, 0, line(), 'trench1', { ownerAt: () => 1 });
-    expect(lay.segments.every((s) => !s.ok && s.reason === 'ENEMY_GROUND')).toBe(true);
-    expect(lay.okSites).toBe(0);
+    fails({ type: 'drawDefenceLine', points: [{ x: 10, z: 10 }, far, { x: 10, z: w.terrain.depth - 10 }] }, 'LINE_LONG');
+    expect(w.factions[0].drawn?.lines ?? []).toHaveLength(0);
   });
 });
 
-describe('drawn defence line: templates', () => {
-  const count = (t: DefenceTemplate, kind: string): number => layoutDefenceLine(w, 0, line(), t).sites.filter((s) => s.ok && s.kind === kind).length;
-
-  it('every template lays out the works its table row names, priced from the works tables', () => {
-    for (const t of DEFENCE_TEMPLATES) {
-      const lay = layoutDefenceLine(w, 0, line(), t);
-      const rule = TEMPLATE_RULES[t];
-      expect(lay.lengthM).toBeCloseTo(160, 3);
-      expect(lay.segments.every((s) => s.ok)).toBe(true);
-      expect(lay.okSites, t).toBeGreaterThan(0);
-      const kinds = new Set(lay.sites.map((s) => s.kind));
-      expect(kinds.has('trench'), t).toBe(rule.trench > 0);
-      expect(kinds.has('minefield'), t).toBe(rule.minesAheadM !== null);
-      for (const e of [...rule.every, ...rule.ends]) expect(kinds.has(e.kind), `${t} ${e.kind}`).toBe(true);
-      // Price = the sum of the sites' table prices.
-      let p = 0;
-      let m = 0;
-      for (const s of lay.sites) {
-        if (!s.ok) continue;
-        if (s.kind === 'trench') p += bayCostP(w, s.start!, s.end!);
-        else if (s.kind === 'minefield') { p += tierRules(w)!.minefield.cost_p; m += tierRules(w)!.minefield.cost_m; }
-        else if (s.kind === 'wire') { const c = wireCost(w, Math.hypot(s.end!.x - s.start!.x, s.end!.z - s.start!.z)); p += c.p; m += c.m; }
-        else { p += structureDef(w, s.kind).cost_p; m += structureDef(w, s.kind).cost_m; }
-      }
-      expect(lay.costP).toBeCloseTo(p, 6);
-      expect(lay.costM).toBeCloseTo(m, 6);
-      expect(lay.laterM > 0, t).toBe(rule.trench > 1);
-    }
-  });
-
-  it('counts: bays cover the line, works stand at their intervals, strongpoints at both ends', () => {
-    const bays = layoutDefenceLine(w, 0, line(), 'trench1').sites;
-    const dug = bays.reduce((s, b) => s + Math.hypot(b.end!.x - b.start!.x, b.end!.z - b.start!.z), 0);
-    expect(dug).toBeGreaterThan(130);
-    expect(dug).toBeLessThan(210);
-    expect(bays.every((b) => b.level === 1)).toBe(true);
-    expect(layoutDefenceLine(w, 0, line(), 'trench3').sites.every((b) => b.level === 3)).toBe(true);
-    expect(count('trenchMg', 'pillbox')).toBe(2); // 160 m: at 45 and 135
-    expect(count('obstacle', 'minefield')).toBe(2); // two 80 m segments, 48 m fields
-    expect(count('gunLine', 'pillbox')).toBe(2); // at 35 and 105
-    expect(count('gunLine', 'at_emplacement')).toBe(1); // at 140
-    expect(count('strongpoint', 'bunker')).toBe(2);
-    expect(count('strongpoint', 'pillbox')).toBe(4);
-    expect(count('strongpoint', 'at_emplacement')).toBe(2);
-    // Works face the enemy side: away from the capital, and the other way when flipped.
-    const a = layoutDefenceLine(w, 0, line(), 'gunLine');
-    const b = layoutDefenceLine(w, 0, line(), 'gunLine', { flip: true });
+describe('drawn defence line: the order', () => {
+  it('costs nothing, faces away from the capital (the other way when flipped), and is cancelled by its number', () => {
+    const f = w.factions[0];
+    expect(run({ type: 'drawDefenceLine', points: line() })).toEqual({ ok: true });
+    expect(run({ type: 'drawDefenceLine', points: line(), flip: true })).toEqual({ ok: true });
+    const [a, b] = f.drawn!.lines;
     expect(a.side).toBe(-b.side);
     const hq = w.hqPos(0);
-    const s0 = a.sites[0];
-    expect(Math.cos(s0.facing) * (s0.pos.x - hq.x) + Math.sin(s0.facing) * (s0.pos.z - hq.z)).toBeGreaterThan(0);
-  });
-});
-
-describe('drawn defence line: the works order', () => {
-  it('charges the price, starts sites, gives engineers jobs, reports progress and done', () => {
-    const f = w.factions[0];
-    const engs = [spawn('engineer', at(0, -30)), spawn('engineer', at(20, -30)), spawn('engineer', at(-20, -30))];
-    const lay = layoutDefenceLine(w, 0, line(), 'trenchMg');
-    expect(run({ type: 'drawDefenceLine', points: line(), template: 'trenchMg' })).toEqual({ ok: true });
-    const l = f.drawn!.lines[0];
-    expect(f.p).toBeCloseTo(BANK - lay.costP, 6);
-    expect(f.m).toBeCloseTo(BANK - lay.costM, 6);
-    expect(l).toMatchObject({ template: 'trenchMg', state: 'planned', sites: lay.okSites, built: 0, manual: true });
-    expect(l.escrowP).toBeCloseTo(lay.costP, 6);
-    // HQ thinks: sites start out of the escrow (no second charge), nearest free engineers take them.
-    const p0 = f.p;
-    for (let i = 0; i < 6; i++) { w.tick += w.tickHz * 5; works(f); }
-    expect(f.p).toBe(p0);
-    const forts = w.forts.filter((x) => x.owner === 0);
-    expect(forts.some((x) => x.kind === 'pillbox')).toBe(true);
-    expect(forts.some((x) => x.kind === 'trench')).toBe(true);
-    expect(l.state).toBe('building');
-    expect(engs.filter((u) => jobOf(u) !== null).length).toBeGreaterThan(0);
-    expect(l.escrowP).toBeLessThan(lay.costP);
-    // The works get built: the order follows and ends done.
-    for (let i = 0; i < 40 && l.state !== 'done'; i++) {
-      for (const x of w.forts) x.progress = 1;
-      w.tick += w.tickHz * 5;
-      works(f);
-    }
-    expect(l.state).toBe('done');
-    expect(l.built).toBe(l.sites);
-    expect(l.escrowP).toBeCloseTo(0, 6);
-    expect(l.escrowM).toBeCloseTo(0, 6);
-    expect(w.forts.filter((x) => x.kind === 'pillbox').length).toBe(2);
-  });
-
-  it('a levelled trench template orders its bays to that level (beltPlan raises them)', () => {
-    const f = w.factions[0];
-    expect(openDefenceLine(w, f, { points: line(), template: 'trench3', manual: false }).ok).toBe(true);
-    for (let i = 0; i < 10; i++) { w.tick += w.tickHz * 5; planDrawnLines(w, f); for (const x of w.forts) x.progress = 1; }
-    const bays = w.forts.filter((x) => x.kind === 'trench');
-    expect(bays.length).toBeGreaterThan(5);
-    expect(bays.every((b) => b.goal === 2)).toBe(true);
-    // Dug, but not yet at level 3: the order is not done.
-    expect(f.drawn!.lines[0].state).not.toBe('done');
-    for (const b of bays) b.tier = 2;
-    w.tick += w.tickHz * 5;
-    planDrawnLines(w, f);
-    expect(f.drawn!.lines[0].state).toBe('done');
-  });
-
-  it('the player may put selected engineers on a line', () => {
-    const f = w.factions[0];
-    const far = spawn('engineer', at(0, -200));
-    const rifle = spawn('infantry', at(0, -40));
-    far.manual = { type: 'hold', pos: { ...far.pos } };
-    expect(run({ type: 'drawDefenceLine', points: line(), template: 'gunLine', unitIds: [far.id, rifle.id] })).toEqual({ ok: true });
-    const l = f.drawn!.lines[0];
-    expect(l.engineers).toEqual([far.id]);
-    expect(far.manual).toBeNull();
-    fails({ type: 'assignLineEngineers', lineId: l.id, unitIds: [rifle.id] }, 'NO_ENGINEER');
-    fails({ type: 'assignLineEngineers', lineId: 99, unitIds: [far.id] }, 'NO_ORDER');
-    fails({ type: 'assignLineEngineers', lineId: l.id, unitIds: 'all' }, 'BAD_VALUE');
-    w.tick += w.tickHz * 5;
-    works(f);
-    expect(jobOf(far)).not.toBeNull();
-  });
-
-  it('without engineers the order says so', () => {
-    const f = w.factions[0];
-    // Away from the capital's labour detachments.
-    openDefenceLine(w, f, { points: line(), template: 'gunLine', manual: true });
-    w.tick += w.tickHz * 5;
-    planDrawnLines(w, f);
-    const l = f.drawn!.lines[0];
-    if (l.state === 'blocked') expect(l.reason).toBe('noEngineer');
-    else expect(l.state).toBe('building'); // the rear's labour took it
-  });
-
-  it('cancel refunds everything not begun; begun works stay and are not refunded', () => {
-    const f = w.factions[0];
-    // Before the HQ looked at it: the whole price comes back.
-    run({ type: 'drawDefenceLine', points: line(), template: 'gunLine' });
-    expect(f.m).toBeLessThan(BANK);
-    expect(run({ type: 'cancelDefenceLine', lineId: f.drawn!.lines[0].id })).toEqual({ ok: true });
-    expect(f.p).toBeCloseTo(BANK, 6);
-    expect(f.m).toBeCloseTo(BANK, 6);
-    expect(f.drawn!.lines).toHaveLength(0);
-    fails({ type: 'cancelDefenceLine', lineId: 1 }, 'NO_ORDER');
+    const n = sideNormal(a.points[0], a.points[2], a.side);
+    expect(n.x * (ground.mid.x - hq.x) + n.z * (ground.mid.z - hq.z)).toBeGreaterThan(0);
+    expect([f.p, f.m]).toEqual([BANK, BANK]);
+    expect(run({ type: 'cancelDefenceLine', lineId: a.id })).toEqual({ ok: true });
+    expect(f.drawn!.lines).toEqual([b]);
+    fails({ type: 'cancelDefenceLine', lineId: a.id }, 'NO_ORDER');
     fails({ type: 'cancelDefenceLine', lineId: 1.5 }, 'BAD_VALUE');
-    // Sites started but untouched are withdrawn and refunded too.
-    run({ type: 'drawDefenceLine', points: line(), template: 'gunLine' });
-    const l = f.drawn!.lines[0];
-    w.tick += w.tickHz * 5;
-    planDrawnLines(w, f);
-    const started = w.forts.filter((x) => x.owner === 0 && x.hp > 0);
-    expect(started.length).toBeGreaterThan(0);
-    // One of them was begun.
-    started[0].progress = 0.4;
-    const begun = structureDef(w, started[0].kind as 'pillbox');
-    run({ type: 'cancelDefenceLine', lineId: l.id });
-    expect(f.p).toBeCloseTo(BANK - begun.cost_p, 6);
-    expect(f.m).toBeCloseTo(BANK - begun.cost_m, 6);
-    expect(started[0].hp).toBeGreaterThan(0);
-    expect(started.slice(1).every((x) => x.hp === 0)).toBe(true);
   });
 
+  it('drawn with nobody free it waits, and the first group there is goes; one the player takes off it is not taken back', () => {
+    const f = w.factions[0];
+    const look = (): void => { thinkGroups(w, f); thinkPlayerOrders(w, f); };
+    look();
+    expect(run({ type: 'drawDefenceLine', points: line() })).toEqual({ ok: true });
+    const l = f.drawn!.lines[0];
+    expect(l.groups).toBe(0);
+    const us = [0, 1, 2].map((i) => spawn('infantry', at(i * 15, -110)));
+    look();
+    expect(l.groups).toBeGreaterThan(0);
+    const g = groupOf(w, us[0])!;
+    expect([g.task?.kind, g.task?.byPlayer]).toEqual(['hold', true]);
+    setTask(w, g, null);
+    look();
+    look();
+    expect([l.groups, l.left, g.task?.byPlayer ?? false]).toEqual([0, true, false]);
+    // (a level is a new word about the line: it asks again)
+    expect(run({ type: 'setPriority', target: 'line', id: l.id, level: 'high' })).toEqual({ ok: true });
+    look();
+    expect(l.groups).toBeGreaterThan(0);
+    // its men lost: whoever comes next holds it
+    for (const u of us) u.hp = 0;
+    w.removeDead();
+    look();
+    expect([l.groups, l.left]).toEqual([0, false]);
+  });
+
+  it('is refused where nobody can stand', () => {
+    const t = w.terrain;
+    const deep = (p: V2): boolean => !w.nav(false, 35).nearestPassable(p, 40);
+    let at0: V2 | null = null;
+    for (let x = 60; x < t.width - 200 && !at0; x += 20) for (let z = 60; z < t.depth - 60 && !at0; z += 20) if ([0, 40, 80].every((d) => deep({ x: x + d, z }))) at0 = { x, z };
+    if (!at0) return; // (this map has no such ground: nothing to refuse)
+    fails({ type: 'drawDefenceLine', points: [at0, { x: at0.x + 80, z: at0.z }] }, 'UNREACHABLE');
+  });
 });
 
 describe('drawn attack arrow', () => {
@@ -344,15 +198,13 @@ describe('drawn orders: plain data', () => {
     const f = w.factions[0];
     const us = [spawn('infantry', at(0, -50)), spawn('engineer', at(10, -50))];
     const cmds: Command[] = [
-      { type: 'drawDefenceLine', points: line(), template: 'strongpoint', flip: true, unitIds: [us[1].id] },
-      { type: 'assignLineEngineers', lineId: 1, unitIds: [us[1].id] },
+      { type: 'drawDefenceLine', points: line(), flip: true },
       { type: 'drawAttackArrow', points: [at(0, -20), at(30, 40), at(0, 100)], unitIds: [us[0].id] },
       { type: 'cancelAttackArrow', taskId: 1 },
       { type: 'cancelDefenceLine', lineId: 1 },
     ];
     for (const c of cmds) expect(structuredClone(c)).toEqual(c);
     expect(run(structuredClone(cmds[0]))).toEqual({ ok: true });
-    planDrawnLines(w, f);
     expect(structuredClone(f.drawn)).toEqual(f.drawn);
     expect(JSON.parse(JSON.stringify(f.drawn))).toEqual(f.drawn);
   });
@@ -363,11 +215,11 @@ describe('command priority: setPriority', () => {
   it('sets the level of a line, an engineer job and a unit\'s direct orders (arrows: playerOrders60.test.ts)', () => {
     const f = w.factions[0];
     const b = spawn('infantry', at(-20, -30));
-    expect(run({ type: 'drawDefenceLine', points: line(), template: 'gunLine' })).toEqual({ ok: true });
+    expect(run({ type: 'drawDefenceLine', points: line() })).toEqual({ ok: true });
     const l = f.drawn!.lines[0];
     expect(run({ type: 'setPriority', target: 'line', id: l.id, level: 'urgent' })).toEqual({ ok: true });
     expect(f.drawn!.lines[0].level).toBe('urgent');
-    // an engineer job (a pontoon, a demolition, works) and the direct orders of a unit
+    // an engineer job (a pontoon, a demolition) and the direct orders of a unit
     expect(run({ type: 'setPriority', target: 'job', kind: 'pontoon', id: 7, level: 'high' })).toEqual({ ok: true });
     expect(f.command.levels).toEqual({ 'job:pontoon:7': 'high' });
     fails({ type: 'setPriority', target: 'job', kind: 'nothing', id: 7, level: 'high' }, 'BAD_VALUE');

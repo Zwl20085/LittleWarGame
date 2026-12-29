@@ -1,10 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { sectionShape } from '../src/audio/form';
-import { SOUND_IDS } from '../src/audio/recipes';
+import { SOUND_IDS } from '../src/audio/sounds';
 import { credits, validateManifest, type AudioManifest } from '../src/audio/samples/manifest';
 import { muxOggOpus, oggCrc, oggPage } from '../src/audio/samples/ogg';
-import { SampleBank } from '../src/audio/samples/sampleBank';
 import { clipStats, cutTake, onsets, rideGain, sealLoop } from '../src/audio/samples/prepCore';
 
 const SHIPPED = 'public/assets/audio/manifest.json';
@@ -12,7 +10,7 @@ const SHIPPED = 'public/assets/audio/manifest.json';
 const good = (): AudioManifest => ({
   version: 1,
   sounds: { rifleCrack: { family: 'rifles', gain: 1, loop: false, takes: [{ file: 'sfx/rifleCrack_0.ogg', gain: 1, perspective: 'close', source: 'S1' }] } },
-  music: { match: [{ file: 'music/track_0.ogg', title: 'T', gain: 1, seconds: 60, source: 'S2' }] },
+  music: { match: [{ file: 'music/track_0.ogg', title: 'T', zh: 'T', gain: 1, seconds: 60, source: 'S2' }] },
   sources: {
     S1: { title: 'a', author: 'x', licence: 'CC0-1.0', page: 'https://e/1', url: 'https://e/1.wav', fetched: '2026-12-21' },
     S2: { title: 'b', author: 'y', licence: 'CC-BY-4.0', page: 'https://e/2', url: 'https://e/2.mp3', fetched: '2026-12-21' },
@@ -60,21 +58,10 @@ describe('recorded-audio manifest', () => {
   });
 });
 
-describe('no synthesised sound in a build with recordings', () => {
+describe('recordings are the only sounds', () => {
   it('every sound the game plays has recorded takes', () => {
     const m = JSON.parse(readFileSync(SHIPPED, 'utf8')) as AudioManifest;
-    // `tracks` is the synth clatter under a synth engine only; `noise` is an instrument of the generated score.
-    const synthOnly = SOUND_IDS.filter((id) => !m.sounds[id]);
-    expect(synthOnly.sort()).toEqual(['noise', 'tracks']);
-  });
-
-  it('a sound with recordings is silent until they are decoded, never the synth', () => {
-    const b = new SampleBank({} as BaseAudioContext);
-    expect(b.expects('ricochet')).toBe(true);
-    b.settled = true;
-    expect(b.expects('ricochet')).toBe(false);
-    b.manifest = good();
-    expect(b.expects('rifleCrack')).toBe(true);
+    expect(SOUND_IDS.filter((id) => !m.sounds[id])).toEqual([]);
   });
 });
 
@@ -167,15 +154,5 @@ describe('music levelling', () => {
     expect(after).toBeLessThan(16);
     const steady = x.map((_, i) => Math.sin(i * 0.3) * 0.2);
     expect(rms(rideGain([steady], sr)[0], 20)).toBeCloseTo(rms(steady, 20), 1);
-  });
-});
-
-describe('generated score form', () => {
-  it('the generator form changes key, dynamics and texture across sections', () => {
-    const calm = Array.from({ length: 16 }, (_, p) => sectionShape(p, 'aftermath', false));
-    expect(new Set(calm.map((c) => c.transpose)).size).toBeGreaterThan(2);
-    expect(Math.max(...calm.map((c) => c.dyn)) - Math.min(...calm.map((c) => c.dyn))).toBeGreaterThan(0.25);
-    expect(calm.some((c) => c.sparse)).toBe(true);
-    expect(sectionShape(5, 'battle', true)).toEqual({ transpose: 0, dyn: 1, tempo: 1, sparse: false });
   });
 });

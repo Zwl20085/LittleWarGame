@@ -13,15 +13,15 @@ describe('5.1 roster', () => {
     for (const id of KEPT) expect(data.units.get(id)?.producible).toBe(true);
   });
 
-  it('no production mix, cap, doctrine or starting force asks for a retired type', () => {
+  it('no production mix, cap, template or starting force asks for a retired type', () => {
     const pd = data.rules.proposed_defaults;
     for (const id of RETIRED) {
       expect(pd.production_unit_weights[id] ?? 0).toBe(0);
       expect(pd.production_unit_caps[id] ?? 0).toBe(0);
       expect(data.rules.economy.initial_units[id] ?? 0).toBe(0);
-      for (const p of Object.values(data.rules.doctrines!.profiles)) {
-        expect(p.production[id]).toBeUndefined();
-        expect(p.caps[id]).toBeUndefined();
+      for (const p of [data.rules.templates.base, ...data.rules.templates.sets]) {
+        expect(p.production?.[id]).toBeUndefined();
+        expect(p.caps?.[id]).toBeUndefined();
       }
     }
   });
@@ -63,7 +63,6 @@ describe('5.1 large-scale overrides moved to rules.json', () => {
     expect(r.territory!.pop_per_place).toEqual({ village: 0.2, town: 0.85, city: 1.8, point: 0.4 });
     expect(r.territory!.capital_pop_share).toBe(0.22);
     expect(r.transport!.off_road.tracked).toBe(0.78);
-    expect([r.economy.initial_units.mortar, r.economy.initial_units.howitzer]).toEqual([4, 1]); // 6.0: the opening battery (OPENING_GUNS_AB, off)
     expect(r.economy.initial_units.supply_truck).toBe(Math.round(10 * Math.pow(3.6, 0.45)));
     // At or below 10 the plain rules apply.
     const r10 = scaleRules(data.rules, 10);
@@ -73,10 +72,10 @@ describe('5.1 large-scale overrides moved to rules.json', () => {
 });
 
 describe('5.1 soak: artillery share', () => {
-  it('howitzer cap is ~4 % of a ~320-unit army at scale 36 (doctrines x1.5), mortars more common than 5.0', () => {
+  it('the howitzer cap leaves room for 18 batteries at scale 36 (two configurations x1.5: heavy fire decides), mortars more common than 5.0', () => {
     const r = scaleRules(data.rules, 36);
-    expect(r.proposed_defaults.production_unit_caps.howitzer).toBe(14);
-    for (const id of ['attrition', 'maneuver'] as const) expect(data.rules.doctrines!.profiles[id].caps.howitzer).toBe(1.5);
+    expect(r.proposed_defaults.production_unit_caps.howitzer).toBe(72);
+    expect(data.rules.templates.sets.map((s) => s.caps?.howitzer ?? 1)).toEqual([1, 1, 1.5, 1.5]);
     expect(data.rules.proposed_defaults.production_unit_weights.mortar).toBe(8);
   });
 });

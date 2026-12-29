@@ -124,7 +124,7 @@ for (const [name, setup] of Object.entries(VIEWS)) {
     add(tv.vegetation?.group, 'vegetation (5.0)'); add(tv.cover?.group, 'ground cover');
     for (const c of tv.group.children) if (!roots.has(c)) roots.set(c, c.children.length > 1 && c.children.every((k) => k.type === 'Mesh' && !k.geometry?.index) ? 'table base' : 'bridges/base');
     add(r.buildingArt?.group, 'buildings');
-    add(r.units.group, 'units'); add(r.effects.group, 'effects'); add(r.fieldWorks.group, 'field works');
+    add(r.units.group, 'units'); add(r.effects.group, 'effects');
     add(r.structureViews.group, 'structures'); add(r.extraViews.group, 'econ structures'); add(r.railField.group, 'rail');
     add(r.objectiveMarkers.group, 'objective markers'); add(r.opArrows.mesh, 'op arrows'); add(r.orderLines.group, 'order lines');
     add(r.frontLines.mesh, 'front lines'); add(r.overlayGroup, 'overlays');

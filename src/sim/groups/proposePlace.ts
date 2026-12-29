@@ -7,12 +7,12 @@ import { armoured, hasAntiTank } from '../tacticsSense';
 import type { Unit } from '../types';
 import { groupOf } from './battleGroups';
 import { fieldOfFire, tankHalt } from '../tacticsThreat';
-import { dist, type V2 } from '../vec';
+import { angleDiff, dist, type V2 } from '../vec';
 import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
-import { isCrew, isGun, isTank, middle, type Ctx, type Proposer } from './unitContext';
+import { isTube } from '../indirectTable';
+import { isCrew, isVehicle, middle, type Ctx, type Proposer } from './unitContext';
 import { FRONTAGE } from '../sectorTable';
-import { refreshTrenchSlot } from '../trenchSlots';
 import { hostileMask } from '../spatial';
 
 /**
@@ -30,7 +30,7 @@ export const PLACE = {
   fieldM: 250,
   /** An enemy (or the objective) in weapon range and sight: for a unit that is there to fire, that goes before cover. */
   wFire: 2,
-  /** The trench, pit or house it is in, against one it would have to walk to. */
+  /** The pillbox or house it is in, against one it would have to walk to. */
   wKeep: 0.6,
   /** Nearest enemies looked at; a place reaches an enemy this share of the range away. */
   foes: 8, rangeK: 0.95,
@@ -38,10 +38,12 @@ export const PLACE = {
   nearM: 6,
   /** Moving a gun after its salvos: at least this far. */
   apartM: 40,
+  /** A place is kept under a new order while the way to face has turned less than this (rad). */
+  keepTurn: Math.PI / 4,
 } as const;
 
 /** Is it there to fire at what it sees from its area (guns have their own rules: groupFires.ts)? */
-const isFireTask = (c: Ctx): boolean => !isGun(c.u) && (c.task?.purpose === 'fireSupport' || c.task?.purpose === 'denyFoot' || c.task?.purpose === 'denyArmour');
+const isFireTask = (c: Ctx): boolean => !isTube(c.u.def) && (c.task?.purpose === 'fireSupport' || c.task?.purpose === 'denyFoot' || c.task?.purpose === 'denyArmour');
 
 const SC: Unit[] = [];
 /** The known enemies it can hurt that lie within its range of some point of its area, nearest to the area's middle first. */
@@ -87,7 +89,7 @@ function reachFrom(c: Ctx, p: V2, foes: readonly Unit[], aim: V2 | null): number
  */
 export function outOfReach(c: Ctx): boolean {
   if (!isFireTask(c) || !c.act?.settled || !c.inside || c.target || c.hit || c.housed || c.crossing) return false;
-  if (c.task!.role !== 'base' && !inOpen(c.world, c.u)) return false; // (who holds a line waits in its trench for him to come)
+  if (c.task!.role !== 'base' && !inOpen(c.world, c.u)) return false; // (who holds a line waits under cover for him to come)
   const foe = foesInReachOf(c)[0];
   if (!foe) return false;
   const seen = c.act.lookedAt;
@@ -100,7 +102,7 @@ export function choosePlace(c: Ctx, off: V2 | null = null): V2 | null {
   const fx = Math.cos(facing);
   const fz = Math.sin(facing);
   const long = dist(area.a, area.b);
-  const guns = isGun(u);
+  const guns = isTube(u.def);
   const foes = guns ? [] : foesInReachOf(c);
   const pts: { p: V2; worth: number }[] = [];
   const wide = c.task?.frontageM;
@@ -114,15 +116,14 @@ export function choosePlace(c: Ctx, off: V2 | null = null): V2 | null {
     const base = long >= 1 ? { x: area.a.x + (area.b.x - area.a.x) * t, z: area.a.z + (area.b.z - area.a.z) * t }
       : { x: area.a.x - fz * (t - 0.5) * area.depthM * 1.2 + fx * area.depthM * 0.4, z: area.a.z + fx * (t - 0.5) * area.depthM * 1.2 + fz * area.depthM * 0.4 };
     const p = { x: base.x - fx * area.depthM * b, z: base.z - fz * area.depthM * b };
-    pts.push({ p, worth: isTank(u) ? 0 : coverWorth(world, u, p, c.threat, false) });
-    if (!isTank(u) && !guns && (i & 1) === 0) pts.push(...candidates(world, u, { anchor: p, leashM: PLACE.leashM, threat: c.threat, target: null, reachM: Infinity }));
+    pts.push({ p, worth: isVehicle(u) ? 0 : coverWorth(world, u, p, c.threat, false) });
+    if (!isVehicle(u) && !guns && (i & 1) === 0) pts.push(...candidates(world, u, { anchor: p, leashM: PLACE.leashM, threat: c.threat, target: null, reachM: Infinity }));
   }
   const aim = guns || foes.length > 0 ? null : aimOf(c);
   const range = u.primary?.range ?? 100;
   const fires = isFireTask(c);
-  refreshTrenchSlot(world, u); // (its cadence is half a second: a squad that has just stopped, or been placed, would not know its own trench)
-  // The work it stands in (a bay it holds is no candidate: it counts as taken, by the unit itself).
-  if (!isTank(u) && c.inside && !off && !inOpen(world, u)) pts.push({ p: { x: u.pos.x, z: u.pos.z }, worth: coverWorth(world, u, u.pos, c.threat, true) + PLACE.wKeep });
+  // The work it stands in (it is no candidate: it counts as taken, by the unit itself).
+  if (!isVehicle(u) && c.inside && !off && !inOpen(world, u)) pts.push({ p: { x: u.pos.x, z: u.pos.z }, worth: coverWorth(world, u, u.pos, c.threat, true) + PLACE.wKeep });
   const mid = middle(area);
   let best: V2 | null = null;
   let bs = -Infinity;
@@ -138,10 +139,13 @@ export function choosePlace(c: Ctx, off: V2 | null = null): V2 | null {
   return best && { x: best.x, z: best.z };
 }
 
-/** On the march: its own point in the circle where the leg ends. */
+/** On the march: its own point in the circle where the leg ends; crews and guns in its rear half (a gun is never the first to meet the enemy). */
 function legPoint(c: Ctx): V2 {
   const { u, area } = c;
-  const a = ((u.vseed % 360) * Math.PI) / 180;
+  // (already there: it does not change places inside the circle)
+  if (dist(u.pos, middle(area)) <= area.depthM * 0.7) return { x: u.pos.x, z: u.pos.z };
+  const turn = ((u.vseed % 360) * Math.PI) / 180;
+  const a = u.def.kind === 'crew' ? c.facing + Math.PI / 2 + turn / 2 : turn;
   const r = area.depthM * (0.15 + (((u.vseed >>> 9) % 100) / 100) * 0.55);
   const m = middle(area);
   return { x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r };
@@ -156,8 +160,26 @@ function postOf(c: Ctx): V2 | null {
   const p = task?.purpose === 'move' ? legPoint(c) : choosePlace(c) ?? legPoint(c);
   act.post = placeFor(world, u, p, 40);
   act.postFor = task?.revision ?? -1;
+  act.chosen = task ? { purpose: task.purpose, facing: task.facing } : undefined;
   if (task?.purpose !== 'move') claimSpot(world, u, act.post);
   return act.post;
+}
+
+const STANDS: ReadonlySet<string> = new Set(['hold', 'standBy', 'denyFoot', 'denyArmour']);
+/**
+ * A NEW ORDER IS NOT A NEW PLACE. The line's sectors slide and are cut anew all the time, and every slide is a new order to each of its squads; each
+ * of them chose a place anew and walked there, up and down the line in front of the enemy. The place it has (or is on its way to) stays its own
+ * while the order is of the same sort, faces the same way, and its own stretch still covers the place.
+ */
+export function keepsPlace(c: Ctx): boolean {
+  const { act, task, area, u } = c;
+  if (!act?.chosen || !task || !STANDS.has(task.purpose) || act.chosen.purpose !== task.purpose || Math.abs(angleDiff(act.chosen.facing, task.facing)) > PLACE.keepTurn) return false;
+  const p = act.settled ? u.pos : act.post;
+  if (!p || !inArea(p, area)) return false;
+  // (its own stretch, not its neighbour's: an area reaches its depth to every side)
+  const l = dist(area.a, area.b);
+  const m = middle(area);
+  return l < 1 || Math.abs((p.x - m.x) * (area.b.x - area.a.x) + (p.z - m.z) * (area.b.z - area.a.z)) <= (l * l) / 2;
 }
 
 const GO = ['arrived', 'blocked', 'taskChanged', 'broken'] as const;
@@ -166,8 +188,8 @@ const free = (c: Ctx): boolean => !c.u.fixed && c.task !== null && !(c.housed &&
 const place: Proposer = {
   by: 'place.area', kind: 'place',
   propose: (c) => {
-    if (!free(c) || c.task!.purpose === 'move' || (c.inside && (c.act?.settled || c.u.def.id === 'engineer'))) return null; // (an engineer between two jobs has no place to go back to)
-    if (isGun(c.u)) {
+    if (!free(c) || c.task!.purpose === 'move' || (c.inside && (c.act?.settled || c.u.def.arm === 'engineer'))) return null; // (an engineer between two jobs has no place to go back to)
+    if (isTube(c.u.def)) {
       const g = proposeGun(c.world, c.u);
       if (g && g.kind !== 'march') return g.kind === 'place' ? { to: g.to, status: g.status, worth: g.worth, endsOn: GO } : null;
     }
@@ -180,7 +202,7 @@ const place: Proposer = {
 const halt: Proposer = {
   by: 'place.halt', kind: 'place', live: true,
   propose: (c) => {
-    if (!isTank(c.u) || groupOf(c.world, c.u)?.kind === 'raiders' || !free(c) || (c.act?.settled && c.inside)) return null;
+    if (!isVehicle(c.u) || groupOf(c.world, c.u)?.kind === 'raiders' || !free(c) || (c.act?.settled && c.inside)) return null;
     const p = postOf(c);
     const h = p && tankHalt(c.world, c.u, p);
     return h && { to: dist(h, c.u.pos) < 5 ? null : h, status: 'status.awaitInfantry', worth: 2, endsOn: ['taskChanged', 'broken'] };
@@ -223,7 +245,7 @@ const march: Proposer = {
 
 const idle: Proposer = {
   by: 'idle', kind: 'idle',
-  propose: (c) => ({ to: null, status: isCrew(c.u) || isGun(c.u) ? (c.u.setup === 'set' ? 'status.covering' : 'status.settingUp') : 'status.holding', worth: 0, endsOn: ['taskChanged', 'broken', 'jobDone', 'outOfReach'] }),
+  propose: (c) => ({ to: null, status: isCrew(c.u) || isTube(c.u.def) ? (c.u.setup === 'set' ? 'status.covering' : 'status.settingUp') : 'status.holding', worth: 0, endsOn: ['taskChanged', 'broken', 'jobDone', 'outOfReach'] }),
   over: (c) => c.task !== null && !c.inside && (c.act?.lost.length ?? 0) <= 2,
 };
 

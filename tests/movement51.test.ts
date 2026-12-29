@@ -9,14 +9,13 @@ import { COLUMN, MARCH, FORMATION, formationOf } from '../src/sim/formationTable
 import { disperseSlots, spreadPoint, type DisperseEnv } from '../src/sim/formation';
 import { thinkConvoyTruck } from '../src/sim/convoy';
 import { thinkUnit } from '../src/sim/behavior';
-import { markTrench, onTrenchCell, syncTrenchNav } from '../src/sim/navWorks';
-import { newBay } from '../src/sim/fieldworks';
-import { DISPERSE, TRENCH_NAV } from '../src/sim/formationTable';
+import { DISPERSE } from '../src/sim/formationTable';
 import { createMatch } from '../src/sim/sim';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { longRouteNav, setMovePosture, isMarching } from '../src/sim/march';
 import type { Unit } from '../src/sim/types';
 import { angleDiff, DEG, dist, type V2 } from '../src/sim/vec';
+import { straightBridge } from './fixtures/decks';
 
 /**
  * 5.1 movement round: tanks march on roads, units stand dispersed (per-kind spacing table, echelons
@@ -86,7 +85,7 @@ describe('5.1 roads: a tank column takes the road for a 1 km march', () => {
 });
 
 /** Minimal unit stand-in for the pure dispersal function. */
-const fake = (id: number, unitId: string, kind: 'infantry' | 'crew' | 'vehicle'): Unit => ({ id, def: { id: unitId, kind } } as unknown as Unit);
+const fake = (id: number, unitId: string, kind: 'infantry' | 'crew' | 'vehicle'): Unit => ({ id, def: { id: unitId, arm: unitId.endsWith('_tank') ? 'tank' : unitId, kind } } as unknown as Unit);
 
 const openEnv: DisperseEnv = { free: () => true, isPost: () => false };
 
@@ -171,7 +170,7 @@ describe('5.1 formation: per-kind spacing and echelons', () => {
     expect(openPairs).toBeGreaterThan(0);
   });
 
-  it('keeps manning posts (buildings, trench bays) where the works put them', () => {
+  it('keeps manning posts (buildings) where the works put them', () => {
     const units = [1, 2, 3].map((id) => fake(id, 'infantry', 'infantry'));
     const slots: Record<number, V2> = { 1: { x: 0, z: 0 }, 2: { x: 0, z: 3 }, 3: { x: 0, z: 6 } };
     const env: DisperseEnv = { free: () => true, isPost: (p) => p.z <= 3 };
@@ -205,13 +204,8 @@ describe('5.1 march posture and bridge queue (seed 7 map, shipped army scale)', 
   });
 
   it('a column ordered across a bridge queues on the approach and everyone crosses', () => {
-    const t = world.terrain;
-    // A deck whose road runs straight on over both banks (6.0: the first deck of the list was one on the map before the four ring roads;
-    // where the road comes on at an angle the tanks cut the corner to 1 - 10 m, at 9 of 32 decks of four maps then, 13 of 49 now).
-    const anchor = { x: 1398, z: 2630 };
-    const br = t.bridges.reduce((a, b) => (dist(b, anchor) < dist(a, anchor) ? b : a));
-    expect(dist(br, anchor)).toBeLessThan(20);
-    for (const s of [-160, 160]) expect(world.nav(true, 18).passable({ x: br.x + Math.cos(br.angle) * s, z: br.z + Math.sin(br.angle) * s })).toBe(true);
+    // (where the road comes on at an angle the tanks cut the corner to 1 - 10 m)
+    const br = straightBridge(world, { apartM: 100, capM: 450 });
     // An empty crossing: since the 5.1 opening deployment (opening.ts) faction 3's starting army stands
     // on this bridge's approach (1651, 740), and the tanks had to weave through sixty squads.
     for (const o of world.aliveUnits) if (dist(o.pos, br) < 400) o.hp = 0;
@@ -282,21 +276,21 @@ describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out', () => {
   const world = match.world;
 
   it('spreadPoint: a roll-out point clear of the squads standing at the exit, on the same ground', () => {
-    // (a side whose exit point is no house: side 1's is, as side 0's was before the four ring roads)
-    const exit = world.cityOf(0).exit;
-    expect(world.terrain.buildingH(exit.x, exit.z)).toBe(0);
     const nav = world.nav(false, 35);
-    // No unit of faction 3 anywhere near faction 0's exit: the point is kept as it is.
+    // (a side whose exit point is no house)
+    const side = [0, 1, 2, 3].find((f) => nav.passable(world.cityOf(f).exit))!;
+    const exit = world.cityOf(side).exit;
+    // No unit of another side anywhere near the exit: the point is kept as it is.
     world.spatial.rebuild(world.aliveUnits);
-    const alone = spreadPoint(world, { id: -1, owner: 3, def: data.units.get('infantry')! }, exit, 0);
+    const alone = spreadPoint(world, { id: -1, owner: (side + 2) % 4, def: data.units.get('infantry')! }, exit, 0);
     expect(alone).toEqual(exit);
-    const standing = [0, 1, 2, 3, 4].map((k) => world.spawnUnit(0, 'infantry', { x: exit.x + (k % 3) * 6, z: exit.z + Math.floor(k / 3) * 6 }));
+    const standing = [0, 1, 2, 3, 4].map((k) => world.spawnUnit(side, 'infantry', { x: exit.x + (k % 3) * 6, z: exit.z + Math.floor(k / 3) * 6 }));
     world.spatial.rebuild(world.aliveUnits);
-    const p = spreadPoint(world, { id: -1, owner: 0, def: data.units.get('infantry')! }, exit, 0);
+    const p = spreadPoint(world, { id: -1, owner: side, def: data.units.get('infantry')! }, exit, 0);
     expect(standing.length).toBe(5);
-    // Clear of every faction-0 unit standing there (the initial forces too), at the larger of the two gaps.
+    // Clear of every unit of the side standing there (the initial forces too), at the larger of the two gaps.
     for (const o of world.aliveUnits) {
-      if (o.owner !== 0 || o.path.length > 0) continue;
+      if (o.owner !== side || o.path.length > 0) continue;
       const floor = Math.min(townMul(world, p), townMul(world, o.pos));
       expect(dist(p, o.pos)).toBeGreaterThanOrEqual(Math.max(FORMATION.infantry.minGapM, formationOf(o).minGapM) * floor - 1e-6);
     }
@@ -304,73 +298,6 @@ describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out', () => {
     expect(world.terrain.buildingH(p.x, p.z)).toBe(0);
   });
 
-});
-
-/** Flat 2 km square, a road along z = 1080 and a trench line along x = 1000 broken at the road. */
-function trenchMap(): MapDef {
-  return { ...roadMap(), id: 'test-trench', roads: [[{ x: 0, z: 1080 }, { x: 2000, z: 1080 }]] };
-}
-
-describe('5.1 trenches on the vehicle nav grids', () => {
-  const rules = scaleRules(data.rules, GAME_SCALE);
-  const a = { x: 940, z: 1000 };
-  const b = { x: 1060, z: 1000 };
-  const crossesBand = (t: Terrain, pts: readonly V2[]): boolean => {
-    let prev = a;
-    for (const q of pts) {
-      const n = Math.max(1, Math.ceil(dist(prev, q) / 2));
-      for (let k = 1; k <= n; k++) if (onTrenchCell(t, { x: prev.x + ((q.x - prev.x) * k) / n, z: prev.z + ((q.z - prev.z) * k) / n })) return true;
-      prev = q;
-    }
-    return false;
-  };
-
-  it('a truck goes round through the road gap 80 m away; a tank may cross', () => {
-    const t = new Terrain(trenchMap());
-    markTrench(t, { x: 1000, z: 500 }, { x: 1000, z: 1062 }, 1);
-    markTrench(t, { x: 1000, z: 1098 }, { x: 1000, z: 1600 }, 1);
-    expect(onTrenchCell(t, { x: 1000, z: 1080 })).toBe(false);
-    const truck = new NavGrid(t, { vehicle: true, maxSlopeDeg: 22, ...navCostFns(rules, true, true), trenchCost: TRENCH_NAV.wheeledCost });
-    const r = truck.findPath(a, b, 30000);
-    expect(r.ok && !r.bestEffort).toBe(true);
-    if (!r.ok) return;
-    expect(crossesBand(t, r.points)).toBe(false);
-    expect(r.points.some((q) => Math.abs(q.z - 1080) < 20)).toBe(true);
-    const tank = new NavGrid(t, { vehicle: true, maxSlopeDeg: 22, ...navCostFns(rules, true), trenchCost: TRENCH_NAV.trackedCost });
-    const rt = tank.findPath(a, b, 30000);
-    expect(rt.ok && crossesBand(t, rt.points)).toBe(true);
-  });
-
-  it('a bay finished / destroyed in a match updates the grids through the terrain refresh; trucks do not park on it', () => {
-    const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: GAME_SCALE });
-    const w = match.world;
-    const truckDef = { def: data.units.get('supply_truck')! } as Unit;
-    const footDef = { def: data.units.get('infantry')! } as Unit;
-    const truckNav = w.navFor(truckDef);
-    const footNav = w.navFor(footDef);
-    // An open, flat, off-road spot near faction 0's exit.
-    const c = truckNav.nearestPassable(w.cityOf(0).exit, 60)!;
-    let p = c;
-    for (let k = 0; k < 400; k++) {
-      const q = { x: c.x + ((k * 37) % 400) - 200, z: c.z + ((k * 53) % 400) - 200 };
-      if (truckNav.passable(q) && w.terrain.groundAt(q.x, q.z) === Ground.Open && w.terrain.buildingH(q.x, q.z) === 0) { p = q; break; }
-    }
-    const cost = (g: NavGrid): number => (g as unknown as { cost: Float32Array }).cost[Math.round(p.z / 8) * g.nx + Math.round(p.x / 8)];
-    const truck0 = cost(truckNav);
-    const foot0 = cost(footNav);
-    const bay = newBay(w, 0, { x: p.x, z: p.z - 12 }, { x: p.x, z: p.z + 12 }, 0, 1);
-    w.forts.push(bay);
-    syncTrenchNav(w);
-    expect(cost(truckNav)).toBeCloseTo(truck0 * TRENCH_NAV.wheeledCost, 4);
-    expect(cost(footNav)).toBe(foot0);
-    const u = w.spawnUnit(0, 'supply_truck', truckNav.nearestPassable({ x: p.x - 80, z: p.z }, 40)!);
-    moveTo(w, u, p, true);
-    expect(u.dest && onTrenchCell(w.terrain, u.dest)).toBe(false);
-    bay.hp = 0;
-    w.tick += Math.ceil(TRENCH_NAV.syncSeconds * w.tickHz);
-    syncTrenchNav(w);
-    expect(cost(truckNav)).toBe(truck0);
-  });
 });
 
 /** Value at quantile q of a sample. */
@@ -448,10 +375,7 @@ describe('5.1 march files: a group on the march keeps its intervals (seed 7 map,
   }, 180_000);
 
   it('the same on a road over a bridge: one file on the deck, nobody closer than 8 m there, all across', () => {
-    // (a 62 m deck, its road straight over both banks)
-    const anchor = { x: 1398, z: 2630 };
-    const br = world.terrain.bridges.reduce((a, b) => (dist(b, anchor) < dist(a, anchor) ? b : a));
-    expect(dist(br, anchor)).toBeLessThan(20);
+    const br = straightBridge(world, { apartM: 100, capM: 450, standM: 380 });
     const { units, slots } = group(br, br.angle, 350, 400);
     const r = march(units, slots, br, br.length / 2 + 4);
     process.stdout.write(`MARCH bridge closest on deck ${r.closest.toFixed(1)} m, NN median ${quantile(r.nn, 0.5).toFixed(1)} p10 ${quantile(r.nn, 0.1).toFixed(1)}, last arrival ${Math.max(...r.arrive).toFixed(1)} s\n`);

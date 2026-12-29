@@ -10,11 +10,12 @@ import { MAPS } from '../src/sim/maps';
 import { createDefenceBoard } from '../src/sim/defenceTable';
 import { unitValue } from '../src/sim/strength';
 import { commonEnemy, enter } from '../src/sim/pactRules';
-import { thinkGroups } from '../src/sim/groups/battleGroups';
+import { groupOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { forceInput } from '../src/sim/groups/forcePlanInput';
 import { frontRuns } from '../src/sim/sectorLine';
 import { soleEnemy } from '../src/sim/warFocus';
 import { lookSectors, sectorsOf } from '../src/sim/sectors';
+import { groundOf, startsAbroad } from '../src/sim/pactGround';
 import { applyTable, pactSecond, worthsOf } from '../src/sim/pacts';
 import { tallyDead, tallySecond } from '../src/sim/armyWorth';
 import { createMatch, step, updateVisibility, type Match } from '../src/sim/sim';
@@ -292,12 +293,120 @@ describe('its end without a shot in the back', () => {
     applyDamage(w, guest, 5, 1, 'mine');
     expect(guest.hp).toBeLessThan(hp - 5);
   });
+  it('the war comes when all are home, never at once: its hour is told ahead', () => {
+    pact3();
+    army(0, 60);
+    know();
+    seconds(R.pact_min_s + 6);
+    const n = w.pacts!.pact!.notice!;
+    const at = n.at;
+    expect(n.warAt).toBeUndefined();
+    seconds(Math.ceil(at + R.notice_min_s - R.war_in_s - w.time)); // (nobody is on the other's ground)
+    expect(n.warAt).toBe(w.time + R.war_in_s);
+    expect(w.log.some((l) => l.key === 'log.pactSoon')).toBe(true);
+    seconds(R.war_in_s - 1);
+    expect(w.isHostile(0, 1)).toBe(false);
+    seconds(1);
+    expect(w.isHostile(0, 1)).toBe(true);
+    expect(w.time - at).toBeGreaterThanOrEqual(R.notice_min_s);
+  });
+  it('the way home leads to ground that hangs together with the capital, not to a town of his own in the middle of the other\'s', () => {
+    pact3();
+    const o = w.objectives[0];
+    const put = (id: string, x: number, z: number, owner: number): void => { w.objectives.push({ ...o, id, pos: { x, z }, owner, progress: {} }); };
+    put('mid', 200, 1100, 0);
+    put('mid', 200, 1900, 1);
+    put('mid', 1000, 2800, 0); // (his, behind the other's line)
+    put('mid', 1000, 1900, 1);
+    put('mid', 1800, 2800, 1);
+    put('mid', 1000, 2300, 1);
+    const [lost] = army(0, 1, { x: 440, z: 2760 });
+    const [held] = army(0, 1, { x: 1010, z: 2790 });
+    army(0, 60);
+    know();
+    seconds(R.pact_min_s + 6);
+    expect(w.pacts!.pact!.notice).not.toBeNull();
+    expect(groundOf(w, lost.pos)).toBe(1);
+    expect(lost.manual).toMatchObject({ type: 'move', dest: { x: 200, z: 1100 }, home: true });
+    expect(held.manual).toBeNull(); // (who holds a town of his own stands on his own ground)
+    // off it he is his group's again, if that has something for him on his own side (else it would lead him straight back)
+    thinkGroups(w, w.factions[0]);
+    const g = groupOf(w, lost)!;
+    const task = (z: number, byPlayer = false): void => { g.task = { ...g.task, id: 1, kind: 'hold', area: { a: { x: 100, z }, b: { x: 300, z }, depthM: 60 }, facing: 0, level: 1, byPlayer, revision: 1 } as unknown as typeof g.task; };
+    const at = { ...lost.pos };
+    lost.pos.x = 200; lost.pos.z = 1300;
+    task(1900); seconds(1);
+    expect(lost.manual).not.toBeNull();
+    task(1200); seconds(1);
+    expect(lost.manual).toBeNull();
+    // the player's word to the group goes before the way home
+    lost.pos.x = at.x; lost.pos.z = at.z;
+    seconds(1);
+    expect(lost.manual).toMatchObject({ home: true });
+    task(1900, true); seconds(1);
+    expect(lost.manual).toBeNull();
+  });
+  it('the player\'s men go home too, also when he commands himself; only whom he has sent stays his', () => {
+    pact3();
+    (w.factions[0] as { isPlayer: boolean }).isPlayer = true;
+    w.factions[0].autoCommand = false;
+    const [idle, sent] = army(0, 2, { x: 260, z: 2700 });
+    army(0, 60);
+    know();
+    sent.manual = { type: 'hold', pos: { ...sent.pos } };
+    seconds(R.pact_min_s + 6);
+    expect(w.pacts!.pact!.notice).not.toBeNull();
+    expect(idle.manual).toMatchObject({ type: 'move', home: true });
+    expect(sent.manual).toEqual({ type: 'hold', pos: { ...sent.pos } });
+    // safe conduct is for who leaves, not for who stands there
+    seconds(R.notice_s);
+    expect(w.isHostile(0, 1)).toBe(true);
+    expect(idle.passOf).toBe(1);
+    expect(sent.passOf).toBeUndefined();
+    idle.manual = { type: 'move', dest: { ...HQ[0] }, arrivedAt: null, hold: true }; // (he leads him out himself)
+    seconds(1);
+    expect(idle.passOf).toBe(1);
+    idle.manual = { type: 'hold', pos: { ...idle.pos } };
+    seconds(1);
+    expect(idle.passOf).toBeUndefined();
+  });
+  it('a free town on the partner\'s side is no goal of the plan until the war', () => {
+    pact3();
+    const o = w.objectives[0];
+    w.objectives.push({ ...o, id: 'mid', pos: { x: 200, z: 1900 }, owner: 1, progress: {} }, { ...o, id: 'mid', pos: { x: 200, z: 1100 }, owner: 0, progress: {} }, { ...o, id: 'mid', pos: { x: 500, z: 2000 }, owner: -1, progress: {} });
+    const goes = (): boolean => forceInput(w, w.factions[0]).takes!.some((t) => t.id === w.objectives.length);
+    thinkGroups(w, w.factions[0]);
+    expect(goes()).toBe(true);
+    w.pacts!.pact!.notice = { at: w.time, reason: 'left', by: 1 };
+    expect(goes()).toBe(false);
+  });
+  it('an attack that starts from the partner\'s side is called off', () => {
+    pact3();
+    const from = { entry: { x: 260, z: 2500 }, axis: [{ x: 260, z: 2700 }, { x: 2000, z: 2500 }] };
+    const own = { entry: { x: 260, z: 500 }, axis: [{ x: 260, z: 300 }, { x: 2000, z: 500 }] };
+    expect(startsAbroad(w, 0, from)).toBe(false); // (allies lend their ground)
+    w.pacts!.pact!.notice = { at: w.time, reason: 'left', by: 1 };
+    expect(startsAbroad(w, 0, from)).toBe(true);
+    expect(startsAbroad(w, 1, from)).toBe(false);
+    expect(startsAbroad(w, 0, own)).toBe(false);
+  });
+  it('when a member is out of the war in the notice, who was on his way home is his group\'s again', () => {
+    pact3();
+    const guest = army(0, 1, { x: 260, z: 2700 })[0];
+    army(0, 60); know();
+    seconds(R.pact_min_s + 6);
+    expect(guest.manual).toMatchObject({ home: true });
+    w.factions[1].alive = false;
+    seconds(1);
+    expect(w.pacts!.pact).toBeNull();
+    expect(guest.manual).toBeNull();
+  });
   it('nobody stays under it for ever', () => {
     pact3();
     const guest = army(0, 1, { x: 260, z: 2700 })[0];
     army(0, 60);
     know();
-    seconds(data.rules.diplomacy!.pact_min_s + 2 * data.rules.diplomacy!.notice_s + 20);
+    seconds(data.rules.diplomacy!.pact_min_s + R.notice_s + R.pass_s + 20);
     expect(guest.passOf).toBeUndefined();
     expect(w.isHostile(0, 1)).toBe(true);
   });
@@ -306,9 +415,27 @@ describe('its end without a shot in the back', () => {
 describe('the player', () => {
   const say = (act: 'ask' | 'accept' | 'refuse' | 'end', to?: number) => applyPact(match, w.factions[0], { type: 'pact', act, to });
   const weak = (auto: boolean): void => { war(3); w.factions[0].autoCommand = auto; army(0, 20); army(1, 20); army(2, 40); know(); };
-  it('with his HQ in command joins like the others', () => {
+  it('with his HQ in command is told first: his silence is a yes', () => {
     weak(true); seconds(6);
+    expect(w.pacts!.pact).toBeNull();
+    expect(w.pacts!.offer?.to).toBe(0);
+    seconds(R.answer_s + 1);
     expect(w.pacts!.pact?.members).toEqual([0, 1]);
+  });
+  it('and can say no to it: he is not asked again for the same', () => {
+    weak(true); seconds(6);
+    expect(say('refuse')).toEqual({ ok: true });
+    seconds(R.answer_s + 60);
+    expect(w.pacts!.pact).toBeNull();
+    expect(w.pacts!.offer).toBeNull();
+  });
+  it('his silence makes no pact whose reason has gone while he was asked', () => {
+    weak(true); seconds(6);
+    for (const u of w.unitsOf(2).slice(0, 30)) u.hp = 0;
+    know();
+    seconds(R.answer_s + 1);
+    expect(w.pacts!.pact).toBeNull();
+    expect(w.pacts!.offer).toBeNull();
   });
   it('in command himself he is asked; no answer is no, and he is not asked again for the same', () => {
     weak(false); seconds(6);

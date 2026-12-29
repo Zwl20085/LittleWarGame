@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch } from '../src/sim/sim';
 import { moveTo, reachableDest, stop, updateMovement } from '../src/sim/movement';
+import { serviceRoutes } from '../src/sim/routeQueue';
 import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -205,15 +206,36 @@ describe('pathing: terrain islands (seed 11 map)', () => {
   });
 
   it('routes a short hop across a stream the long way round instead of failing (mortar 50 m from its post)', () => {
-    const u = world.spawnUnit(0, 'mortar', { x: 654, z: 1586 });
-    moveTo(world, u, { x: 703, z: 1570 }, true);
+    // A river between two places 85 m apart: the way round is a far ford or bridge.
+    const t = world.terrain;
+    const u = world.spawnUnit(0, 'mortar', world.cityOf(0).exit);
+    const nav = world.navFor(u);
+    const len = (from: V2, pts: readonly V2[]): number => pts.reduce((m, p, i) => m + dist(i > 0 ? pts[i - 1] : from, p), 0);
+    let hop: { a: V2; b: V2 } | null = null;
+    for (let x = 600; x < t.width - 600 && !hop; x += 24) for (let z = 600; z < t.depth - 600 && !hop; z += 24) {
+      const a = { x, z };
+      const b = { x: x + 60, z: z + (((x + z) / 24) % 2 ? 60 : -60) };
+      if (!nav.passable(a) || !nav.passable(b) || nav.regionAt(a) === 0 || nav.regionAt(a) !== nav.regionAt(b) || t.groundAt((a.x + b.x) / 2, (a.z + b.z) / 2) !== Ground.Water) continue;
+      const r = nav.findPath(a, b, 40000);
+      if (r.ok && len(a, r.points) > 150) hop = { a, b };
+    }
+    expect(hop).not.toBeNull();
+    u.pos = { ...hop!.a };
+    moveTo(world, u, hop!.b, true);
     expect(u.pathFailed).toBe(false);
     expect(u.path.length).toBeGreaterThan(0);
-    // (water lies between them: the way round is longer than the 51 m across)
-    const way = [{ x: 654, z: 1586 }, ...u.path];
-    expect(way.slice(1).reduce((m, p, i) => m + dist(way[i], p), 0)).toBeGreaterThan(75);
-    const end = u.path[u.path.length - 1];
-    expect(dist(end, { x: 703, z: 1570 })).toBeLessThan(10);
+    // (over a far deck it goes leg by leg: it is walked out)
+    let walked = 0;
+    for (let i = 0; i < 400 * world.tickHz && dist(u.pos, hop!.b) > 10; i++) {
+      world.tick++;
+      if (i % world.tickHz === 0) moveTo(world, u, hop!.b);
+      const p = { ...u.pos };
+      updateMovement(world, u);
+      serviceRoutes(world);
+      walked += dist(p, u.pos);
+    }
+    expect(dist(u.pos, hop!.b)).toBeLessThanOrEqual(10);
+    expect(walked).toBeGreaterThan(140);
     u.hp = 0;
   });
 
@@ -228,5 +250,29 @@ describe('pathing: terrain islands (seed 11 map)', () => {
     }
     expect(dist(u.pos, start)).toBeGreaterThan(60);
     u.hp = 0;
+  });
+});
+
+describe('a waypoint beside a fast unit', () => {
+  it('is reached and not circled: a squad on its trucks slows down until it can turn onto it (6.2 play-test: a truck went round and round at a bridge)', () => {
+    const m = createMatch(loadGameData(), { mapId: 'two_wings', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 36 });
+    const w = m.world;
+    // (on a road, where the trucks are fastest and their circle is widest)
+    let at = { x: 0, z: 0 };
+    const road = (x: number, z: number): boolean => [-3, 0, 3].every((a) => [-3, 0, 3].every((b) => w.terrain.groundAt(x + a, z + b) === Ground.Road && w.terrain.buildingH(x + a, z + b) === 0));
+    for (let x = 300; x < w.terrain.width - 300 && at.x === 0; x += 7) for (let z = 300; z < w.terrain.depth - 300; z += 7) if (road(x, z)) { at = { x, z }; break; }
+    expect(at.x).toBeGreaterThan(0);
+    const u = w.spawnUnit(0, 'infantry', at);
+    u.mounted = true;
+    u.heading = 0;
+    // (a corner that must be rounded: the next leg is not clear from here, so it has to come within 0.6 m)
+    u.path = [{ x: at.x, z: at.z + 1.1 }, { x: at.x - 60, z: at.z + 1.1 }, { x: at.x - 400, z: at.z }];
+    u.pathIdx = 0;
+    u.dest = { ...u.path[2] };
+    u.legCheckIdx = 0;
+    u.legClear = false;
+    u.detourAt = Infinity;
+    for (let i = 0; i < 40 && u.pathIdx === 0; i++) { w.tick++; updateMovement(w, u); }
+    expect(u.pathIdx).toBeGreaterThan(0);
   });
 });

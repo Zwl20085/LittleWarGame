@@ -1,5 +1,5 @@
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../src/sim/directive';
-import { thinkDirective } from '../src/sim/groups/doctrineInput';
+import { thinkStance } from '../src/sim/groups/stance';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
@@ -15,7 +15,6 @@ import { attackAxes } from '../src/sim/drawnOrders';
 import { strengthAt } from '../src/sim/strength';
 import { applyFocus, applyUnitOrder } from '../src/sim/commands/units';
 import { step, type Match } from '../src/sim/sim';
-import { jobOf } from '../src/sim/structures';
 import { directivePrefer } from '../src/sim/groups/directiveInput';
 import type { OpOption, Stretch } from '../src/sim/groups/forcePlan';
 import type { Directive, Unit } from '../src/sim/types';
@@ -106,7 +105,7 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect([gA.task!.id, gA.task!.revision, gA.task!.level]).toEqual([id, rev + 1, 3]);
     expect(world.factions[0].groups!.bound![gA.id].level).toBe(3);
     // a line of normal level does not take it either (see the next test for a line that does)
-    expect(run({ type: 'drawDefenceLine', points: [{ x: 1700, z: 300 }, { x: 1700, z: 700 }], template: 'trench1' })).toEqual({ ok: true });
+    expect(run({ type: 'drawDefenceLine', points: [{ x: 1700, z: 300 }, { x: 1700, z: 700 }] })).toEqual({ ok: true });
     expect(gA.task!.kind).toBe('attack');
   });
 
@@ -215,7 +214,7 @@ describe('the player\'s drawn commands and the battle groups', () => {
   });
   it('a defence line: the infantry groups near it hold it, each its own part, facing the side it was drawn for; cancel takes the tasks away', () => {
     // 1,300 m from z 400 to z 1700 at x 1700: two groups' worth (900 m each), A and B stand at its ends
-    expect(run({ type: 'drawDefenceLine', points: [{ x: 1700, z: 400 }, { x: 1700, z: 1700 }], template: 'trench1' })).toEqual({ ok: true });
+    expect(run({ type: 'drawDefenceLine', points: [{ x: 1700, z: 400 }, { x: 1700, z: 1700 }] })).toEqual({ ok: true });
     const line = world.factions[0].drawn!.lines[0];
     expect([gA.task!.kind, gB.task!.kind, gFar.task]).toEqual(['hold', 'hold', null]);
     expect([gA.task!.byPlayer, gA.task!.level]).toEqual([true, 1]);
@@ -276,16 +275,15 @@ describe('the player\'s drawn commands and the battle groups', () => {
     const stretches = [st(1, 0), st(2, 400), st(3, 800), st(4, 1200)];
     const op = (id: number, z: number): OpOption => ({ id, kind: 'single', entry: { x: 2100, z }, axis: [{ x: 1900, z }, { x: 3000, z }], enemy: 1, worth: 1 } as OpOption);
     const options = [op(5, 200), op(6, 1000), { ...op(7, 2600), axis2: [{ x: 1900, z: 1500 }, { x: 3000, z: 1500 }] } as OpOption];
-    const dir = (kind: Directive['kind'], axis: V2 | null, line: Directive['line'] = null, manual = true): Directive => ({ kind, axis, line, issuedAt: 0, manual });
+    const dir = (kind: Directive['kind'], axis: V2 | null, manual = true): Directive => ({ kind, axis, issuedAt: 0, manual });
     expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }), options, stretches)).toEqual({ option: 6 });
     expect(directivePrefer(dir('advance', { x: 2500, z: 1550 }), options, stretches)).toEqual({ option: 7 }); // its second arm
     expect(directivePrefer(dir('defend', { x: 2000, z: 650 }), options, stretches)).toEqual({ stretches: [2, 3] }); // 50 m and 350 m from their middles
-    expect(directivePrefer(dir('fortify', null, { a: { x: 2050, z: 900 }, b: { x: 2050, z: 1500 } }), options, stretches)).toEqual({ stretches: [3, 4, 2] });
     expect(directivePrefer(dir('defend', { x: 2000, z: 5000 }), options, stretches)).toEqual({ stretches: [4] }); // far from all: the nearest
     expect(directivePrefer(dir('offensive', null), options, stretches)).toBeUndefined();
-    // (the HQ's own offensive names its doctrine's objective: doctrineInput.ts; its other kinds give none)
-    expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }, null, false), options, stretches)).toEqual(directivePrefer(dir('offensive', { x: 2500, z: 950 }), options, stretches));
-    expect(directivePrefer(dir('defend', { x: 2050, z: 950 }, null, false), options, stretches)).toBeUndefined();
+    // (only the player names a direction: whom his HQ goes for is the war goal's)
+    expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }, false), options, stretches)).toBeUndefined();
+    expect(directivePrefer(dir('defend', { x: 2050, z: 950 }, false), options, stretches)).toBeUndefined();
     expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }), [], stretches)).toBeUndefined();
   });
 
@@ -298,32 +296,20 @@ describe('the player\'s drawn commands and the battle groups', () => {
     const due = autoResumeAt(world, f);
     expect(due - world.time).toBe(autoResumeS(world));
     world.tick = (Math.floor(due / 5) * 5 - 5) * world.tickHz;
-    thinkDirective(world, f);
+    thinkStance(world, f);
     expect([f.directive.kind, f.directive.manual]).toEqual(['defend', true]);
     world.tick = Math.ceil(due / 5) * 5 * world.tickHz;
-    thinkDirective(world, f);
+    thinkStance(world, f);
     // (the HQ's own choice by the same rules as an AI side's: here nothing calls for a defence)
     expect(f.directive.manual).toBe(false);
     expect(autoCommandActive(world, f)).toBe(true);
   });
 
-  it('never OK and nothing: the directive is the force plan\'s input, named engineers go to the line\'s works', () => {
+  it('never OK and nothing: the directive is the force plan\'s input', () => {
     const f = world.factions[0];
     expect(applySetDirective(match, f, { type: 'setDirective', kind: 'defend' })).toEqual({ ok: true });
     expect(f.directive.kind).toBe('defend');
-    expect(run({ type: 'drawDefenceLine', points: [{ x: 1700, z: 400 }, { x: 1700, z: 800 }], template: 'trench1' })).toEqual({ ok: true });
-    // engineers named to the line: recorded on it (a squad is no engineer), and the groups' works send them to a site
-    const line = f.drawn!.lines[0];
-    const eng = put(0, 'engineer', { x: 1520, z: 500 });
-    think();
-    expect(run({ type: 'assignLineEngineers', lineId: line.id, unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NO_ENGINEER' });
-    expect(run({ type: 'assignLineEngineers', lineId: line.id, unitIds: [eng.id] })).toEqual({ ok: true });
-    expect(line.engineers).toEqual([eng.id]);
-    expect(groupOf(world, eng)).toBe(gA);
-    for (let i = 0; i < 40 * world.tickHz && jobOf(eng) === null; i++) step(match);
-    expect(jobOf(eng)).not.toBeNull();
-    expect(line.state).not.toBe('planned');
     expect(applySetDirective(match, f, { type: 'setDirective', kind: 'offensive', axis: { x: 3000, z: 1500 } }).ok).toBe(true);
-    expect(run({ type: 'assignLineEngineers', lineId: f.drawn!.lines[0].id, unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NO_ENGINEER' });
+    expect(f.directive.kind).toBe('offensive');
   });
 });

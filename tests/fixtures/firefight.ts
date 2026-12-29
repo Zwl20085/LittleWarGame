@@ -34,7 +34,7 @@ const GROUND: Readonly<Record<string, Patch>> = ground;
 /** How far the patch eases into the country round it (m), and how far it lies from both headquarters (vision 900 m). */
 const EASE_M = 60;
 const FROM_HQ_M = 1000;
-/** And from the map's edge: a squad that breaks needs country to run through. */
+/** And from the edge of the land (the sea lies round it): a squad that breaks needs country to run through. */
 const FROM_EDGE_M = 500;
 
 /** Mean height of the country 300 - 900 m round `c`. */
@@ -67,7 +67,9 @@ function layField(world: World, mapSeed: number): V2 | null {
   };
   let spot: { i: number; j: number; houses: Building[] } | null = null;
   const e = Math.ceil(FROM_EDGE_M / t.cell);
-  for (let i = Math.max(e, 2 - g.ox); i < Math.min(t.nx - e, t.nx - 2 - g.ox - g.nx) && spot?.houses.length !== 0; i += 4) for (let j = Math.max(e, 2 - g.oz); j < Math.min(t.nz - e, t.nz - 2 - g.oz - g.nz); j += 4) {
+  const land = world.map.sea?.land ?? { x0: 0, z0: 0, x1: t.width, z1: t.depth };
+  const [i0, i1, j0, j1] = [land.x0 / t.cell + e, land.x1 / t.cell - e, land.z0 / t.cell + e, land.z1 / t.cell - e].map(Math.round);
+  for (let i = Math.max(i0, 2 - g.ox); i < Math.min(i1, t.nx - 2 - g.ox - g.nx) && spot?.houses.length !== 0; i += 4) for (let j = Math.max(j0, 2 - g.oz); j < Math.min(j1, t.nz - 2 - g.oz - g.nz); j += 4) {
     const houses = inWay(i, j);
     if (houses && (!spot || houses.length < spot.houses.length)) spot = { i, j, houses };
     if (spot?.houses.length === 0) break;
@@ -120,11 +122,16 @@ export function openField(data: GameData, mapSeed = 7): Field {
   return f;
 }
 
+/** Ground under the woods of `grove`, by cell. */
+const GROVES = new WeakMap<World, Map<number, Ground>>();
+
 /** Empty the field for the next fight (the dice go on: another realisation); five minutes later, so every memo lapses. */
 export function clear(f: Field): void {
   for (const u of f.world.units.values()) u.hp = 0;
   f.world.removeDead();
   f.world.forts.length = 0;
+  for (const [k, g] of GROVES.get(f.world) ?? []) f.world.terrain.ground[k] = g;
+  GROVES.delete(f.world);
   f.world.projectiles.length = 0;
   f.world.tick += 20 * 300;
   f.world.spatial.rebuild([]);
@@ -162,14 +169,21 @@ export function squad(f: Field, owner: number, id: string, p: V2, slot: V2 | nul
   return u;
 }
 
-/** A finished piece of field works at `p` facing `facing`, `len` m long (field cover: a point). */
-export function work(f: Field, owner: number, kind: 'trench' | 'field_cover', p: V2, facing: number, len = 12): Fort {
-  const ax = -Math.sin(facing);
-  const az = Math.cos(facing);
-  const fort = {
-    id: f.world.newId(), owner, kind, pos: { ...p }, facing, progress: 1, hp: 5000, occupant: null, occupants: [],
-    ...(kind === 'trench' ? { start: { x: p.x - (ax * len) / 2, z: p.z - (az * len) / 2 }, end: { x: p.x + (ax * len) / 2, z: p.z + (az * len) / 2 } } : {}),
-  } as unknown as Fort;
+/** A small wood round `p`, `r` m across the middle: the cover a bare field has none of. It is gone with the next `clear`. */
+export function grove(f: Field, p: V2, r = 8): void {
+  const t = f.world.terrain;
+  const was = GROVES.get(f.world) ?? GROVES.set(f.world, new Map()).get(f.world)!;
+  for (let k = 0; k < t.ground.length; k++) {
+    if (Math.hypot((k % t.nx) * t.cell - p.x, Math.floor(k / t.nx) * t.cell - p.z) > r) continue;
+    if (!was.has(k)) was.set(k, t.ground[k] as Ground);
+    t.ground[k] = Ground.Forest;
+  }
+}
+
+/** A finished pillbox at `p` facing `facing`. */
+export function pillbox(f: Field, owner: number, p: V2, facing: number): Fort {
+  const d = f.world.data.rules.construction.defensive.structures.find((s) => s.id === 'pillbox')!;
+  const fort = { id: f.world.newId(), owner, kind: 'pillbox', pos: { ...p }, facing, hp: d.max_hp, maxHp: d.max_hp, progress: 1, occupant: null, occupants: [], capacity: d.capacity } as Fort;
   f.world.forts.push(fort);
   return fort;
 }

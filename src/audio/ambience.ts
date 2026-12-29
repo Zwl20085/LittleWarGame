@@ -1,7 +1,7 @@
 import type { World } from '../sim/world';
 import { farness, type Ear } from './distance';
 import type { LoopVoice, Mixer } from './mixer';
-import type { SoundId } from './recipes';
+import type { SoundId } from './sounds';
 
 export type Season = 'summer' | 'winter';
 /** No weather exists in the sim yet; 'rain' is ready for when it does. */
@@ -37,15 +37,15 @@ export function bedTargets(s: Surroundings, season: Season, weather: Weather, fa
   };
 }
 
-/** Bed → [sound id, synth variant]. Recorded beds pick a random take instead (variation between runs). */
-const BEDS: Record<keyof ReturnType<typeof bedTargets>, (season: Season) => [SoundId, number]> = {
-  wind: (s) => (s === 'winter' ? ['ambWindWinter', 0] : ['ambWind', 0]),
-  birds: () => ['ambBirds', 0],
-  forest: () => ['ambForest', 0],
-  river: () => ['ambRiver', 0],
-  town: () => ['ambTown', 0],
-  snow: () => ['ambSnow', 0],
-  rain: () => ['ambRain', 0],
+/** Bed → sound; each run picks a random take. */
+const BEDS: Record<keyof ReturnType<typeof bedTargets>, (season: Season) => SoundId> = {
+  wind: (s) => (s === 'winter' ? 'ambWindWinter' : 'ambWind'),
+  birds: () => 'ambBirds',
+  forest: () => 'ambForest',
+  river: () => 'ambRiver',
+  town: () => 'ambTown',
+  snow: () => 'ambSnow',
+  rain: () => 'ambRain',
 };
 
 /**
@@ -75,9 +75,7 @@ export class Ambience {
       const g = silent ? 0 : targets[k];
       let v = this.voices.get(k);
       if (!v && g > 0.005) {
-        const [id, synthVariant] = BEDS[k](this.season);
-        const variant = this.mix.samples?.has(id) ? Math.floor(Math.random() * 16) : synthVariant;
-        v = this.mix.loop(id, variant, 'amb') ?? undefined;
+        v = this.mix.loop(BEDS[k](this.season), Math.floor(Math.random() * 16), 'amb') ?? undefined;
         if (v) this.voices.set(k, v);
       }
       v?.gain.gain.setTargetAtTime(g, now, 2.5);

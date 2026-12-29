@@ -21,8 +21,7 @@ import { GROUP_EXEC } from './groupExec';
  *
  * THE ORDER OF MARCH follows from that: a gun walks at half the pace of a squad, so the foot waits in cover (survive.tank) while the gun
  * comes up, and goes on under its fire. It goes on when somebody has the tank under fire and the odds round the body are ours; an attack
- * that has reached its objective goes on when somebody is named. If nobody can deal with the tank the foot stands, and `by` is empty:
- * that is what the force plan can read.
+ * goes on with the odds alone, and a squad on its way that nobody shoots at does not halt for a tank at all.
  *
  * Before, each squad halted by itself (tacticsThreat.avoidTank) and weighed nothing: 7-11 % of the foot of a superior side stood so.
  */
@@ -36,10 +35,9 @@ export interface TankDeal {
   odds: boolean;
 }
 export const DEAL = {
-  /** Guns sent to one tank at most: the soonest. */
-  guns: 2,
+  /** Guns sent to one tank at most: the soonest. (Every tank gets its first before one gets a second: tankDeal.sendGuns. One gun against one tank is an even fight.) */
+  guns: 3,
 } as const;
-export const DEAL_AB = { on: true };
 
 const SC: Unit[] = [];
 const fit = (o: Unit | null | undefined): o is Unit => !!o && o.hp > 0 && !o.routing && o.moraleState !== 'pinned' && o.ammo > 0 && hasAntiTank(o) && o.rail?.stage !== 'aboard';
@@ -53,7 +51,7 @@ export function bearsOn(world: World, o: Unit, t: Unit): boolean {
 }
 
 /** Known tanks a side has to reckon with. */
-const isThreat = (world: World, f: number, e: Unit): boolean => e.hp > 0 && !!e.primary && e.primary.penetration > 0 && armoured(e) && e.def.role === 'combat' && !yields(e) && e.rail?.stage !== 'aboard' && world.knows(f, e);
+const isArmourThreat = (world: World, f: number, e: Unit): boolean => e.hp > 0 && !!e.primary && e.primary.penetration > 0 && armoured(e) && e.def.role === 'combat' && !yields(e) && e.rail?.stage !== 'aboard' && world.knows(f, e);
 
 /** The side's strength round the body against what it knows there (the measure of groupExec.bodyOdds). */
 function oddsAt(world: World, f: number, c: V2): boolean {
@@ -67,14 +65,13 @@ function oddsAt(world: World, f: number, c: V2): boolean {
   return own >= foe;
 }
 
-const isGun = (o: Unit): boolean => o.def.id === 'at_gun';
+const isAtGun = (o: Unit): boolean => o.def.arm === 'at_gun';
 /** Free to go for another group (the raiders never are): at its post (not on a march, an assault or a retreat), nothing to fire at (`had`: it is on its way already), and not under the player's order. */
 const spare = (g: BattleGroup, o: Unit, had: boolean): boolean => g.kind !== 'raiders' && !g.task?.byPlayer && (had || o.targetId === null) && !!o.order6 && (o.order6.purpose === 'standBy' || o.order6.purpose === 'hold' || o.order6.purpose === 'denyArmour');
 
 /** The order tick of a side: after the groups have given their tasks (command6.orderCommand). */
 export function dealTanks(world: World, f: number, groups: readonly BattleGroup[]): void {
-  if (!DEAL_AB.on) return;
-  const tanks = world.aliveUnits.filter((e) => world.hostile[f]?.[e.owner] && isThreat(world, f, e));
+  const tanks = world.aliveUnits.filter((e) => world.hostile[f]?.[e.owner] && isArmourThreat(world, f, e));
   /** Each tank once for the side: the groups it is near, and who deals with it. */
   const rows = new Map<number, { t: Unit; of: BattleGroup[]; was: number[]; on: number[]; by: number[] }>();
   const feet = new Map<BattleGroup, { foot: Unit[]; near: Unit[]; odds: boolean }>();
@@ -128,11 +125,11 @@ function sendGuns(world: World, groups: readonly BattleGroup[], open: readonly {
   const pairs: { o: Unit; r: (typeof open)[number]; s: number; had: boolean }[] = [];
   for (const g of groups) for (const id of g.members) {
     const o = world.unitAlive(id);
-    if (!fit(o) || o.manual || busy.has(id) || o.order6?.purpose === 'withdraw' || (!isGun(o) && !(armoured(o) && o.def.role === 'combat'))) continue;
+    if (!fit(o) || o.manual || busy.has(id) || o.order6?.purpose === 'withdraw' || (!isAtGun(o) && !(armoured(o) && o.def.role === 'combat'))) continue;
     for (const r of open) {
       const way = Math.max(0, dist(o.pos, r.t.pos) - o.primary!.range);
-      const own = isGun(o) && r.of.includes(g);
-      const op = isGun(o) && g.task?.opId !== undefined && r.of.some((x) => x.task?.opId === g.task!.opId);
+      const own = isAtGun(o) && r.of.includes(g);
+      const op = isAtGun(o) && g.task?.opId !== undefined && r.of.some((x) => x.task?.opId === g.task!.opId);
       const had = r.was.includes(id);
       if (own || (way <= TACTICS.senseR && (op || spare(g, o, had)))) pairs.push({ o, r, s: way / o.def.speed, had });
     }
@@ -145,16 +142,16 @@ function sendGuns(world: World, groups: readonly BattleGroup[], open: readonly {
   }
 }
 
-/** The group of `u` has this tank in hand: the squad goes on. */
+/** The group of `u` has this tank in hand: the squad goes on. In an attack the odds are enough: it is over the ground and past him before a gun is up. */
 export function inHand(g: BattleGroup | undefined, u: Unit, tankId: number): boolean {
   const d = g?.tanks?.find((x) => x.id === tankId);
-  return !!d && d.odds && (d.bears || (u.order6?.purpose === 'take' && d.by.length > 0));
+  return !!d && d.odds && (d.bears || u.order6?.purpose === 'take');
 }
 
 /** The tank this gun is named for and has not under fire yet. */
 export function namedFor(world: World, u: Unit): Unit | null {
   for (const g of world.factions[u.owner].groups?.list ?? []) for (const d of g.tanks ?? []) {
-    if (d.bears || !d.by.includes(u.id) || (!isGun(u) && !armoured(u))) continue;
+    if (d.bears || !d.by.includes(u.id) || (!isAtGun(u) && !armoured(u))) continue;
     const t = world.unitAlive(d.id);
     if (t && world.knows(u.owner, t)) return t;
   }

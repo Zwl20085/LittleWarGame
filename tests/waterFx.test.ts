@@ -30,7 +30,7 @@ describe('water hits (5.0 water fx route)', () => {
 
   it('has a small-arms splash recipe beside the shell splash', () => {
     expect(RECIPES.has('impact.splash')).toBe(true);
-    expect(RECIPES.has('impact.water')).toBe(true);
+    expect(RECIPES.has('blast.splash')).toBe(true);
     const s = RECIPES.get('impact.splash')!;
     expect(s.stages.length).toBeGreaterThan(0);
   });

@@ -1,16 +1,19 @@
+import { callHome } from './air';
 import { cancelMission } from './fireMission';
 import { missionLive } from './fireTable';
 import { cancelArrow6 } from './groups/playerOrders';
-import { playerTakes } from './worksHold';
+import { clearDuty } from './engineerDuty';
 import {
-  createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, refuse, sidesOut, toWar,
+  createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, reasonFor, refuse, sidesOut, toWar,
   type DiplomacyRules, type EndReason, type PactState, type Proposal, type Worths,
 } from './pactRules';
-import { allyGround, groundOf } from './pactGround';
+import { groupOf } from './groups/battleGroups';
+import { cancelSalvo } from './groups/salvoPlan';
+import { allyGround, cutOffPlaces, farFrom, groundOf } from './pactGround';
 import type { Match } from './sim';
 import { worthBy } from './armyWorth';
 import type { Faction, Unit } from './types';
-import { dist } from './vec';
+import { dist, type V2 } from './vec';
 import type { World } from './world';
 
 /**
@@ -27,8 +30,23 @@ export function initPacts(w: World): void {
   w.pacts = on ? createPacts(w.factions.length) : null;
 }
 
-/** Does this side decide by itself (an HQ), or is it asked (a player who commands)? */
+/** Does this side judge the balance by itself (an HQ), or does the player do it? (The player is asked before he enters a pact in any case: `askedOf`.) */
 const decides = (f: Faction): boolean => !f.isPlayer || f.autoCommand;
+
+/** Whom a pact needs the word of: a player who commands himself, and one whose HQ does when he would enter (then his silence is a yes, else a no). */
+function askedOf(w: World, p: Proposal): number | undefined {
+  const cur = w.pacts?.pact?.members ?? [];
+  return p.members.find((m) => !decides(w.factions[m])) ?? p.members.find((m) => w.factions[m].isPlayer && !cur.includes(m));
+}
+
+/** The time for the answer is over. An HQ says yes for its player if the reason still stands. */
+function offerOver(w: World, st: PactState, r: DiplomacyRules): void {
+  const o = st.offer!;
+  if (!decides(w.factions[o.to])) { answerPact(w, o.to, false); return; }
+  st.offer = null;
+  // (with the margin of a pact that stands: one offer after the other would lapse while the balance is about there)
+  if (reasonFor(worthBy(w, o.members), alives(w), r, o.members, o.members) === o.against) make(w, st, r, o);
+}
 
 /** worth[v][x]: the same as side v knows it, with its allies. */
 export function worthsOf(w: World): number[][] {
@@ -71,6 +89,11 @@ function layDown(w: World, members: readonly number[]): void {
     for (const x of [...(f.command.fire?.missions ?? [])]) {
       if (missionLive(x) && allyGround(w, m, { x: (x.shape.a.x + x.shape.b.x) / 2, z: (x.shape.a.z + x.shape.b.z) / 2 })) cancelMission(w, f, x.id);
     }
+    for (const x of [...(f.salvo?.asks ?? [])]) if (allyGround(w, m, x.at)) cancelSalvo(f, x.id);
+    f.railBooks = f.railBooks?.filter((b) => !allyGround(w, m, b.at));
+    for (const g of w.wings) if (g.owner === m && (g.kind === 'attack' || g.kind === 'bomber') && (g.order?.kind === 'place' || g.order?.kind === 'unit') && allyGround(w, m, g.order.at)) g.order = null;
+    // (an attacker on its way there turns back; the bombers pass over his towns: air.overTowns)
+    for (const p of w.planes) if (p.owner === m && p.kind === 'attack' && p.aim && allyGround(w, m, p.aim)) callHome(w, p);
     for (const t of [...f.command.tasks.list]) if (allyGround(w, m, t.axis[t.axis.length - 1])) cancelArrow6(w, f, t.id);
     // (his units are no longer enemies: neither seen nor remembered as such)
     for (const id of [...w.visibleTo[m]]) { const u = w.units.get(id); if (u && ally(m, u.owner)) w.visibleTo[m].delete(id); }
@@ -91,57 +114,104 @@ const END_NOTE: Record<EndReason, string> = { balance: 'log.pactEnd.balance', gr
 
 function tellEnd(w: World, st: PactState, reason: EndReason): void {
   cutLines(w); // (the line counts him as an enemy from now on)
-  tellAll(w, END_NOTE[reason], () => ({ sides: names(w, st.pact!.members), s: diplomacyOf(w)!.notice_s }), 'alert');
+  tellAll(w, END_NOTE[reason], () => ({ sides: names(w, st.pact!.members), a: Math.round(diplomacyOf(w)!.notice_min_s / 60), b: Math.round(diplomacyOf(w)!.notice_s / 60) }), 'alert');
 }
 
-/** Units of the members that stand on another member's ground. */
+/** Units of the members that stand on another member's ground, not just over the border. */
 function strangers(w: World, members: readonly number[]): { u: Unit; host: number }[] {
   const out: { u: Unit; host: number }[] = [];
   for (const m of members) for (const u of w.unitsOf(m)) {
-    if (u.hp <= 0 || u.fixed) continue;
+    if (u.hp <= 0 || u.fixed || u.railGun) continue; // (a railway gun stands on its own side's line)
     const host = groundOf(w, u.pos);
-    if (host !== m && members.includes(host)) out.push({ u, host });
+    if (host !== m && members.includes(host) && farFrom(w, m, u.pos)) out.push({ u, host });
   }
   return out;
 }
 
-/** The way home: to its side's nearest place (a side that commands by itself is told, and leads its own men). */
-function sendHome(w: World, u: Unit): void {
-  if (!decides(w.factions[u.owner]) || u.manual || u.routing) return;
-  let to = w.hqPos(u.owner);
-  for (const o of w.objectives) if (o.owner === u.owner && dist(o.pos, u.pos) < dist(to, u.pos)) to = o.pos;
-  playerTakes(u);
-  u.manual = { type: 'move', dest: { ...to }, arrivedAt: null, hold: false };
-  u.thinkAt = 0;
-  u.repathAt = 0;
+/** The places a side's men go home to: those whose ground hangs together with its capital's (not a town of its own in the middle of the other's land). */
+function homesOf(w: World, f: number): V2[] {
+  const cut = cutOffPlaces(w, f);
+  return [w.hqPos(f), ...w.objectives.filter((o, k) => o.owner === f && !cut.includes(k)).map((o) => o.pos)];
 }
 
-/** The notice: everybody goes home and mans his own line; war when nobody is left on the other's ground, not before notice_min_s and at the latest after notice_s. */
+/** Is he on the way home (`ManualTask.home`)? */
+const goesHome = (u: Unit): boolean => u.manual?.type === 'move' && !!u.manual.home;
+
+/** The way home, for the player's men too; only what he has ordered himself goes first: a squad he sent, a group on his arrow or line. */
+function sendHome(w: World, away: readonly Unit[]): void {
+  const homes = new Map<number, V2[]>();
+  for (const u of away) {
+    if (u.routing || u.manual || groupOf(w, u)?.task?.byPlayer) continue; // (on his way already, or the player's)
+    if (!homes.has(u.owner)) homes.set(u.owner, homesOf(w, u.owner));
+    const all = homes.get(u.owner)!;
+    const nav = w.navFor(u);
+    const here = nav.regionFrom(u.pos);
+    const dry = all.filter((p) => nav.regionFrom(p) === here);
+    if (!dry.length) continue; // (over the water: his group sees to it)
+    const to = dry.reduce((a, b) => (dist(b, u.pos) < dist(a, u.pos) ? b : a));
+    clearDuty(u);
+    u.manual = { type: 'move', dest: { ...to }, arrivedAt: null, hold: false, home: true };
+    u.thinkAt = 0;
+    u.repathAt = 0;
+  }
+}
+
+/**
+ * Who is on his own side's ground again is his group's, if what it has for him is there too (else it would lead him straight back: he goes home
+ * first); and who has got the player's order in the meantime, at once. `all`: there is no more notice and no safe conduct.
+ */
+function homeAgain(w: World, all = false): void {
+  for (const u of w.aliveUnits) {
+    if (!goesHome(u)) continue;
+    const task = groupOf(w, u)?.task;
+    if (!all && !task?.byPlayer) {
+      const area = task && (u.order6?.area ?? task.area);
+      if (!area || groundOf(w, u.pos) !== u.owner || farFrom(w, u.owner, { x: (area.a.x + area.b.x) / 2, z: (area.a.z + area.b.z) / 2 })) continue;
+    }
+    u.manual = u.queue.shift() ?? null;
+    u.thinkAt = 0;
+  }
+}
+
+/**
+ * The notice: everybody goes home and mans his own line, nobody fires. When nobody is left on the other's ground (not before notice_min_s, and at
+ * the latest at notice_s) the hour of the war is set and told to all, war_in_s ahead: it takes nobody unawares.
+ */
 function noticeSecond(w: World, st: PactState, r: DiplomacyRules): void {
   const p = st.pact!;
-  const away = strangers(w, p.members);
-  if (w.time - p.notice!.at < (away.length ? r.notice_s : r.notice_min_s)) {
-    for (const s of away) sendHome(w, s.u);
-    return;
+  const n = p.notice!;
+  const guests = strangers(w, p.members);
+  const away = guests.map((s) => s.u);
+  const gone = w.time - n.at;
+  if (n.warAt === undefined && gone >= (away.length ? r.notice_s : r.notice_min_s) - r.war_in_s) {
+    n.warAt = w.time + r.war_in_s;
+    tellAll(w, 'log.pactSoon', () => ({ sides: names(w, p.members), s: r.war_in_s }), 'alert');
   }
+  sendHome(w, away);
+  homeAgain(w);
+  if (n.warAt === undefined || w.time < n.warAt) return;
   const members = [...p.members];
   toWar(st, w.time);
   applyTable(w);
-  st.passUntil = w.time + r.notice_s;
-  for (const s of away) { s.u.passOf = s.host; sendHome(w, s.u); }
+  st.passUntil = w.time + r.pass_s;
+  for (const s of guests) if (leaves(w, s.u)) s.u.passOf = s.host;
   tellAll(w, 'log.pactWar', () => ({ sides: names(w, members) }), 'alert');
 }
 
-/** Safe conduct of who was still there: until he is off his former partner's ground, and never longer than the notice. */
+/** Safe conduct is for who leaves, also when the player leads him out himself; not for who stands there by his order. */
+const leaves = (w: World, u: Unit): boolean => u.routing || u.manual?.type === 'retreat' || (u.manual?.type === 'move' && groundOf(w, u.manual.dest) === u.owner);
+
+/** Safe conduct of who was still there: until he is off his former partner's ground, and never longer than pass_s. */
 function passSecond(w: World, st: PactState): void {
   if (st.passUntil === undefined) return;
-  let any = false;
-  for (const u of w.aliveUnits) {
-    if (u.passOf === undefined) continue;
-    if (w.time >= st.passUntil || groundOf(w, u.pos) !== u.passOf) u.passOf = undefined;
-    else { any = true; sendHome(w, u); }
-  }
-  if (!any) st.passUntil = undefined;
+  const under = w.aliveUnits.filter((u) => u.passOf !== undefined);
+  const over = w.time >= st.passUntil;
+  const away = over ? [] : under.filter((u) => groundOf(w, u.pos) === u.passOf);
+  sendHome(w, away);
+  homeAgain(w);
+  const still = new Set(away.filter((u) => leaves(w, u)).map((u) => u.id));
+  for (const u of under) if (!still.has(u.id)) u.passOf = undefined;
+  if (!still.size) { homeAgain(w, true); st.passUntil = undefined; }
 }
 
 /** The strong one is warned in time, by what HE knows: the others may unite against him. */
@@ -169,10 +239,11 @@ export function pactSecond(match: Match): void {
   sidesOut(st, alives(w), w.time);
   if (before !== (st.pact ? groupKey(st.pact.members) : '')) applyTable(w);
   if (st.pact?.notice && !noticed) tellEnd(w, st, st.pact.notice.reason);
+  if (noticed && !st.pact) homeAgain(w, true); // (a member is out of the war)
   passSecond(w, st);
   if (st.pact?.notice) { noticeSecond(w, st, r); return; }
   if (st.pact) { const p = st.pact; const at = (p.places ??= []); w.objectives.forEach((o, k) => { if (p.members.includes(o.owner)) at[k] = o.owner; }); }
-  if (st.offer && w.time >= st.offer.until) answerPact(w, st.offer.to, false);
+  if (st.offer && w.time >= st.offer.until) offerOver(w, st, r);
   if (Math.round(w.time) % r.look_s !== 0) return;
   const worth = worthsOf(w);
   const alive = alives(w);
@@ -187,18 +258,18 @@ export function pactSecond(match: Match): void {
   warnStrong(w, st, r, worth);
   if (st.offer) return;
   for (const p of proposals(st, r, (eyes) => worthBy(w, eyes), alive, judges)) {
-    if (enterBlock(st, r, p.members, w.time) || !mayAsk(st, r, p)) continue;
-    const asked = p.members.find((m) => !judges[m]);
+    if (enterBlock(st, r, p.members, w.time) || !mayAsk(st, r, p, worth)) continue;
+    const asked = askedOf(w, p);
     if (asked === undefined) { make(w, st, r, p); return; }
     st.offer = { ...p, to: asked, at: w.time, until: w.time + r.answer_s };
-    w.note(asked, 'log.pactOffer', { sides: names(w, p.members.filter((m) => m !== asked)), foe: w.factions[p.against].roman, s: r.answer_s }, 'alert');
+    w.note(asked, judges[asked] ? 'log.pactOfferAuto' : 'log.pactOffer', { sides: names(w, p.members.filter((m) => m !== asked)), foe: w.factions[p.against].roman, s: r.answer_s }, 'alert');
     return;
   }
 }
 
 export type PactFail = 'PACT_OFF' | 'PACT_LIMIT' | 'PACT_NO_REASON' | 'PACT_NONE' | 'BAD_VALUE';
 
-/** The player's answer to an offer (no answer in time is a no). */
+/** The player's answer to an offer (no answer in time: offerOver). */
 export function answerPact(w: World, by: number, yes: boolean): PactFail | null {
   const st = w.pacts;
   const r = diplomacyOf(w);
@@ -207,7 +278,7 @@ export function answerPact(w: World, by: number, yes: boolean): PactFail | null 
   if (!o || o.to !== by) return 'PACT_NONE';
   if (yes) return make(w, st, r, o) ? null : 'PACT_LIMIT';
   st.offer = null;
-  refuse(st, o, by);
+  refuse(st, o.against, by, worthsOf(w));
   return null;
 }
 
@@ -232,7 +303,7 @@ export function endPact(w: World, by: number): PactFail | null {
   const p = st.pact;
   if (!leave(st, r, 'left', by, w.time)) return 'PACT_LIMIT';
   st.offer = null;
-  refuse(st, p, by); // (nor does his own HQ make it again at once)
+  refuse(st, p.against, by, worthsOf(w)); // (nor does his own HQ make it again at once)
   tellEnd(w, st, 'left');
   return null;
 }

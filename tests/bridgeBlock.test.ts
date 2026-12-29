@@ -1,3 +1,5 @@
+import { clearDuty, dutyOf } from '../src/sim/engineerDuty';
+import { sendEngineers } from '../src/sim/engineerJobs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch, step, type Match } from '../src/sim/sim';
@@ -5,7 +7,7 @@ import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import { bridgeSites, type BridgeSite } from '../src/sim/bridgeSites';
 import { BRIDGE_STATE, bridgeView, loadBridges, noteBridgeHit, railLineBroken } from '../src/sim/bridgeDamage';
 import { BRIDGE_CUT, bridgeTick, onBridgeRepaired, routeUsesSpan } from '../src/sim/bridgeCut';
-import { BRIDGE_REPAIR, bridgeSecond, onRepairDuty, repairDuty, repairFortOf, startRepair } from '../src/sim/bridgeRepair';
+import { BRIDGE_REPAIR, bridgeSecond, repairDuty, repairFortOf, startRepair } from '../src/sim/bridgeRepair';
 import { completeBridge } from '../src/sim/engineering';
 import { setLang, t } from '../src/ui/i18n';
 import { crossings } from '../src/sim/terrainai';
@@ -125,7 +127,8 @@ describe('terrain and navigation', () => {
     expect(inWater(w, at(s, 0, BRIDGE_CUT.corridorHalfM - 4))).toBe(true);
     expect(gF.passable({ x: s.x, z: s.z })).toBe(false);
     expect(gV.passable({ x: s.x, z: s.z })).toBe(false);
-    const p1 = gF.findPath(a, b);
+    const p1 = gF.findPath(a, b, 200000); // (the way round is more than 2 km since the maps grew: the usual limit of one search ends before it)
+    expect(p1.ok && !p1.partial).toBe(true);
     const len = (r: typeof p1): number => (r.ok ? r.points.reduce((m, p, k) => m + (k ? Math.hypot(p.x - r.points[k - 1].x, p.z - r.points[k - 1].z) : 0), 0) : Infinity);
     expect(len(p1)).toBeGreaterThan(len(p0) + 100);
     expect(crossings(w).filter((c) => c.kind === 'bridge' && c.pos.x === w.terrain.bridges[0].x).length).toBe(0);
@@ -234,8 +237,9 @@ describe('repair', () => {
     expect(inWater(w, s)).toBe(true);
     // The HQ sends its nearest free engineer; the worker walks to the bank and builds.
     fort.progress = 0;
-    bridgeSecond(w, () => 0);
-    const eng = w.aliveUnits.find((u) => onRepairDuty(w, u))!;
+    for (const u of w.unitsOf(0)) { clearDuty(u); u.mounted = false; } // (a free one: at this time all of them ride to a railway)
+    sendEngineers(w);
+    const eng = w.aliveUnits.find((u) => dutyOf(u)?.kind === 'repair')!;
     expect(eng.owner).toBe(0);
     expect(eng.def.id).toBe('engineer');
     eng.pos.x = fort.start!.x; // (it walks there in a match)

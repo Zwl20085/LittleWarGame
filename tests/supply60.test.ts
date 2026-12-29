@@ -11,8 +11,8 @@ import { feedRoute, feedRoutes, routeCapacity } from '../src/sim/supplyLines';
 import { feedOf } from '../src/sim/supplyNet';
 import { SUPPLY_AB, SUPPLY_NET } from '../src/sim/supplyTable';
 import { convoySecond, thinkConvoyTruck, truckMission } from '../src/sim/convoy';
-import { dumpsOf, tallyOf } from '../src/sim/supplyDumps';
-import { missionOfUnit, missionsDirty, missionsOf } from '../src/sim/supplyMission';
+import { DUMP, dumpAt, dumpsOf, tallyOf } from '../src/sim/supplyDumps';
+import { missionOfUnit, missionsDirty, missionsOf, walkBack } from '../src/sim/supplyMission';
 import { SUPPLY_ECON, SUPPLY_FEED } from '../src/sim/supplyTable';
 import { SUPPLY_BUDGET, supplyBinds, supplyBudgetSecond, supplyDefers, supplyReserveM } from '../src/sim/supplyBudget';
 import { supplyFlowsOf } from '../src/sim/convoy';
@@ -20,7 +20,7 @@ import { feedHit, holdsNoRally, supplyRefillMul, noFuelStop, rearOf, sameGround,
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { homeFor } from '../src/sim/behaviorUtil';
 import { nearestStock } from '../src/sim/settlements';
-import { removeUnit } from '../src/sim/damage';
+import { removeUnit, resolveBlast } from '../src/sim/damage';
 import { supplyViewOf, thinEdges } from '../src/sim/supplyView';
 import { cutAt } from '../src/sim/supplyState';
 import { denierAt } from '../src/sim/supplyField';
@@ -76,7 +76,7 @@ function ring(world: World, owner: number, c: V2, r: number, n: number): Unit[] 
 }
 const kill = (world: World, us: readonly Unit[]): void => { for (const u of us) u.hp = 0; world.removeDead(); world.spatial.rebuild(world.aliveUnits); };
 
-afterEach(() => Object.assign(SUPPLY_AB, { field: true, inSupply: true, dumps: true, consumption: true, handover: true, interdiction: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true, byBurn: true }));
+afterEach(() => Object.assign(SUPPLY_AB, { field: true, handover: true, interdiction: true, surrender: true, culmination: true, retreat: true, carriers: true, economy: true, byBurn: true }));
 
 /** CPU milliseconds this process has used (user + system, all its threads). */
 const cpuMs = (): number => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
@@ -300,7 +300,7 @@ describe('sim.inSupply and the capital cut-off are cases of the trace', () => {
     expect(linkedAt(world, 0, placeById(world, 'mid')!.pos)).toBe(false);
     expect(linkedAt(world, 0, placeById(world, 'west')!.pos)).toBe(true);
     const connected = (f: number, p: V2): boolean => linkedAt(world, f, p);
-    const rules = { on: true, share: 0.4, radius_m: 600 };
+    const rules = { on: true, share: 0.4, income_share: 1, radius_m: 600 };
     expect(capitalCutOff(world, 0, connected, rules)).toBe(false);
     // the enemy stands astride the road 500 m out and round the capital
     ring(world, 1, { x: 60, z: 800 }, 420, 60);
@@ -339,6 +339,14 @@ describe('the network behind supplyLines.ts (supplyNet.ts)', () => {
  * missions are rebuilt by hand (missionsDirty) and the field by updateSupplyField.
  */
 describe('feeding by mission (supplyMission.ts, convoy.ts)', () => {
+  it('a group on the very store that feeds it: the way is one point, and its supply point is there', () => {
+    const { world } = emptyMatch(data, open, places, 1, 300, 1);
+    updateSupplyField(world, 0);
+    const p = { x: 900, z: 900 };
+    const route = { ok: true, cells: [], path: [p], lengthM: 0, costM: 0, fireM: 0, source: null };
+    expect(walkBack(supplyField(world, 0)!, route, p, 60)).toEqual({ point: p, dir: { x: 1, z: 0 }, atM: 0 });
+  });
+
   const fresh = (world: World): void => { world.spatial.rebuild(world.aliveUnits); updateSupplyField(world, 0); missionsDirty(world); };
   /** A block of squads round `c`. */
   function body(world: World, c: V2, n: number): Unit[] {
@@ -483,6 +491,25 @@ describe('feeding by mission (supplyMission.ts, convoy.ts)', () => {
     expect(tallyOf(world, 0).lost).toBe(40);
   });
 
+  it('a dump is blown up by the enemy\'s shells, bombs and rockets, not by our own, and what lay in it is lost', () => {
+    const { world } = field();
+    const p = { x: 2000, z: 800 };
+    const d = dumpAt(world, 0, 'p', p, 30);
+    d.stock = 40;
+    const hit = (by: number, x: number, damage: number, r: number, kind: 'shell' | 'ap' = 'shell'): void => resolveBlast(world, { x, y: world.terrain.heightAt(x, p.z), z: p.z }, r, damage, 0, by, 'howitzer_shell', kind, null);
+    hit(0, 2000, 500, 18);
+    hit(1, 2040, 500, 18);
+    expect(dumpsOf(world)).toContain(d);
+    expect(d.hp).toBe(DUMP.hp);
+    hit(1, 2000, 70, 14); // (one rocket)
+    expect(d.hp).toBeLessThan(DUMP.hp);
+    expect(dumpsOf(world)).toContain(d);
+    hit(1, 2003, 180, 18);
+    expect(dumpsOf(world)).not.toContain(d);
+    expect(tallyOf(world, 0).lost).toBe(40);
+    expect(world.log.some((l) => l.key === 'log.dumpBlown' && l.faction === 0)).toBe(true);
+  });
+
   it('the hand-over of a truck no longer levels off with the number of takers; what a mission uses is its fall of ammunition plus what it was given', () => {
     const run = (): number => {
       const { world } = field();
@@ -573,16 +600,16 @@ describe('supply states, surrender, retreat, culmination (supplyState.ts)', () =
     expect(Math.abs(back.z - 800)).toBeLessThan(60);
   });
 
-  it('carriers: a squad 150 m from the truck is fed at half its rate, also while it fights; one held down, or with the rule off, gets nothing', () => {
+  it('carriers: a squad 110 m from the truck is fed at half its rate, also while it fights; one held down, or with the rule off, gets nothing', () => {
     const { world } = field();
     const f = world.factions[0];
     const t = world.spawnUnit(0, 'supply_truck', { x: 2000, z: 500 });
     t.truckState = 'unload';
     t.cargo = 1e3;
     const near = put(world, 0, 'infantry', { x: 2020, z: 500 });
-    const far = put(world, 0, 'infantry', { x: 2150, z: 500 });
-    const fighting = put(world, 0, 'infantry', { x: 2150, z: 540 });
-    const pinned = put(world, 0, 'infantry', { x: 2150, z: 460 });
+    const far = put(world, 0, 'infantry', { x: 2110, z: 500 });
+    const fighting = put(world, 0, 'infantry', { x: 2110, z: 540 });
+    const pinned = put(world, 0, 'infantry', { x: 2110, z: 460 });
     for (const u of [near, far, fighting, pinned]) u.ammo = 0.3;
     fighting.lastFiredAt = world.time;
     fighting.lastDamagedAt = world.time;
@@ -660,10 +687,10 @@ describe('the stewards know what supply costs (supplyBudget.ts)', () => {
     world.tick += (SUPPLY_BUDGET.bindHoldS + 1) * world.tickHz;
     supplyBudgetSecond(world);
     expect(supplyBinds(f)).toBe(true);
-    expect(supplyDefers(f, 'mg')).toBe(true);
+    expect(supplyDefers(f, data.units.get('mg')!)).toBe(true);
     // (guns are never put off: the owner wants more artillery, and a battery is fed as its own mission)
-    expect(supplyDefers(f, 'howitzer')).toBe(false);
-    expect(supplyDefers(f, 'infantry')).toBe(false);
+    expect(supplyDefers(f, data.units.get('howitzer')!)).toBe(false);
+    expect(supplyDefers(f, data.units.get('infantry')!)).toBe(false);
     for (const u of us) u.ammo = 0.9;
     supplyBudgetSecond(world);
     expect(supplyBinds(f)).toBe(false);

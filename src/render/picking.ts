@@ -4,12 +4,13 @@ import type { V2 } from '../sim/vec';
 /** What ray-to-ground picking reads from the terrain. */
 export interface PickTerrain {
   readonly maxHeight: number;
-  heightAt(x: number, z: number): number;
+  /** The ground, or the water that covers it. */
+  surfaceAt(x: number, z: number): number;
   inBounds(x: number, z: number): boolean;
 }
 
 /**
- * First hit of a ray with the heightfield (VISUAL_UX §3.2 — no screen-ratio mapping): march in
+ * First hit of a ray with the ground or the water over it (VISUAL_UX §3.2 — no screen-ratio mapping): march in
  * 1.5 m steps through the slab between the highest terrain and 5 m below sea level, then bisect
  * the crossing 12 times (~0.4 mm). Works for any projection: the ray carries its own origin
  * (the camera for perspective, the near plane for orthographic). Null when it misses the table.
@@ -21,7 +22,7 @@ export function rayToGround(ray: THREE.Ray, t: PickTerrain): V2 | null {
   let s0 = Math.max(0, (o.y - top) / -d.y);
   const s1 = (o.y + 5) / -d.y;
   const step = 1.5;
-  const above = (s: number): boolean => o.y + d.y * s > t.heightAt(o.x + d.x * s, o.z + d.z * s);
+  const above = (s: number): boolean => o.y + d.y * s > t.surfaceAt(o.x + d.x * s, o.z + d.z * s);
   for (let s = s0; s <= s1; s += step) {
     if (above(s)) {
       s0 = s;

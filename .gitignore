@@ -8,8 +8,10 @@ trailer/node_modules/
 trailer/out/
 .prof/
 
-# Desktop builds (electron-builder)
-release/
+# Desktop builds (npm run dist:win)
+/release/
+src-tauri/target/
+src-tauri/gen/
 
 # Local Claude Code settings and project-local third-party skills
 .claude/
@@ -38,3 +40,6 @@ assets-src/audio/raw/
 
 # Local texture encoder (KTX-Software, unpacked from the official release; see assets-src/textures/README.md)
 /tools/
+
+# Flipbook baker (assets-src/fx/bake)
+/assets-src/fx/bake/target/

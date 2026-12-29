@@ -31,9 +31,12 @@ export const TOW = {
     at_gun: { hitchS: 4, speedShare: 0.85, limberTripM: 120, unlimberEnemyM: 300 },
     aa_gun: { hitchS: 5, speedShare: 0.8, limberTripM: 140, unlimberEnemyM: 300 },
     howitzer: { hitchS: 8, speedShare: 0.7, limberTripM: 180, unlimberEnemyM: 450 },
+    /** (no truck before it: it is one. Hitching is the raising and lowering of its jacks) */
+    tactical_launcher: { hitchS: 3, speedShare: 0.9, limberTripM: 40, unlimberEnemyM: 60, selfMoved: true },
+    missile_launcher: { hitchS: 3, speedShare: 0.8, limberTripM: 40, unlimberEnemyM: 60, selfMoved: true },
     /** (it hitches up while the enemy its salvo fell on is still about) */
-    salvo_launcher: { hitchS: 8, speedShare: 0.7, limberTripM: 100, unlimberEnemyM: 170 },
-  } as Record<string, { readonly hitchS: number; readonly speedShare: number; readonly limberTripM: number; readonly unlimberEnemyM: number }>,
+    salvo_launcher: { hitchS: 5, speedShare: 0.85, limberTripM: 100, unlimberEnemyM: 170 },
+  } as Record<string, { readonly hitchS: number; readonly speedShare: number; readonly limberTripM: number; readonly unlimberEnemyM: number; readonly selfMoved?: true }>,
   /** The longest reach of a direct weapon (m): who can fire at a gun is looked for this far. */
   unlimberMaxM: 250,
   /** Damage while limbered (x; the squad in its trucks: movement.MOTOR.mountedDamageMul). */
@@ -61,8 +64,9 @@ export const TOW = {
 /** `door`: no hitching or unhitching while held at a crossing or let through and not over yet (off: as before the 6.0 review). */
 export const TOW_AB = { on: true, door: true };
 
-/** Status keys of a towed gun (src/ui/i18n.ts). */
+/** Status keys of a towed gun, and of one that drives itself (src/ui/i18n.ts). */
 export const TOW_STATUS = { hitching: 'status.hitching', towed: 'status.towed', unhitching: 'status.unhitching' } as const;
+const OWN_STATUS = { hitching: 'status.stowing', towed: 'status.driving', unhitching: 'status.halting' } as const;
 
 /** The goal a gun is being pushed to by hand after its truck stopped short of it (it does not limber again for that goal). */
 const pushedTo = new WeakMap<Unit, V2>();
@@ -75,7 +79,7 @@ export function notePush(u: Unit, goal: V2): void {
   pushedTo.set(u, { x: goal.x, z: goal.z });
 }
 
-const rowOf = (u: Unit): (typeof TOW.rows)[string] | undefined => (TOW_AB.on && !u.fixed ? TOW.rows[u.def.id] : undefined);
+const rowOf = (u: Unit): (typeof TOW.rows)[string] | undefined => (TOW_AB.on && !u.fixed ? TOW.rows[u.def.arm] : undefined);
 
 /** Falling back: it stays behind its truck whatever is near, and limbers to get away. */
 const fallsBack = (u: Unit): boolean => u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate';
@@ -125,15 +129,16 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   const row = rowOf(u);
   if (!row) return false;
   // What the unit's card reads (set every step: the think's own status is older than this state).
-  if (world.time < u.mountUntil) u.status = u.mounted ? TOW_STATUS.hitching : TOW_STATUS.unhitching;
-  else if (u.mounted) u.status = TOW_STATUS.towed;
+  const says = row.selfMoved ? OWN_STATUS : TOW_STATUS;
+  if (world.time < u.mountUntil) u.status = u.mounted ? says.hitching : says.unhitching;
+  else if (u.mounted) u.status = says.towed;
   if (world.time < u.mountUntil) return true;
   if ((world.tick + u.id) % TOW.lookTicks !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
   if (!TOW_AB.door) atDoor = false;
   const back = fallsBack(u);
   // (named for a tank that nobody has under fire yet: the foot waits for it. By hand it took minutes; it rides until somebody can fire at it)
-  const called = !back && u.def.id === 'at_gun' && namedFor(world, u) !== null;
-  const threat = !back && (called ? inSights(world, u) : knownNear(world, u, u.def.id === 'howitzer' && groupOf(world, u)?.kind === 'artillery' ? TOW.fireGroupEnemyM : row.unlimberEnemyM, false));
+  const called = !back && u.def.arm === 'at_gun' && namedFor(world, u) !== null;
+  const threat = !back && (called ? inSights(world, u) : knownNear(world, u, u.def.arm === 'howitzer' && groupOf(world, u)?.kind === 'artillery' ? TOW.fireGroupEnemyM : row.unlimberEnemyM, false));
   // noTow: the player's standing choice (command holdTow); a gun under tow then unhitches once clear of a deck.
   let want = wantsMove && !threat && !u.noTow;
   // Cut off and the truck's fuel gone (supplyState: the vehicle's rule): it unhitches where it is and goes by hand.
@@ -161,7 +166,7 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   if (want === u.mounted) return false;
   u.mounted = want;
   u.mountUntil = world.time + row.hitchS;
-  u.status = want ? TOW_STATUS.hitching : TOW_STATUS.unhitching;
+  u.status = want ? says.hitching : says.unhitching;
   if (u.dest && u.path.length > 0) {
     u.path = [];
     u.pathIdx = 0;

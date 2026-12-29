@@ -59,7 +59,7 @@ beforeEach(() => {
   w.removeDead();
   w.tick += Math.ceil((TRAFFIC.contestedLatchS + TRAFFIC.passS + 2) * w.tickHz); // no latch or release clock left from the last test
 });
-afterEach(() => Object.assign(TRAFFIC_AB, { on: true, dispatch: true, combatFirst: true, contested: true }));
+afterEach(() => Object.assign(TRAFFIC_AB, { on: true, dispatch: true }));
 
 /** The deck's axis: trucks reach this bridge by road from its negative bank (the test's "near" bank). */
 const ang = (): number => b.angle;

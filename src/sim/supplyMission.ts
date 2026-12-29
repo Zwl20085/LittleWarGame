@@ -1,13 +1,13 @@
 import { isTube } from './indirectTable';
 import { homeGrowM } from './capitalSize';
-import { groupOf, groupsOf } from './groups/battleGroups';
+import { groupOf, groupsOf, isBattery } from './groups/battleGroups';
 import type { BattleGroup } from './groups/contracts';
 import { enemyDistance } from './frontai';
 import { logisticsRules, nearestStock } from './settlements';
 import { cellOf, readCell, supplyField, type SupplyField } from './supplyField';
 import { takeGiven } from './supplyDumps';
 import { feedRouteIn, truckSpeed, type NetRoute } from './supplyNet';
-import { SUPPLY_AB, SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
+import { SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -27,10 +27,10 @@ import { isSupplyTruck } from './formulas';
 
 /** body: groups that stand; party: groups on their way forward; battery: an artillery group. */
 export type MissionKind = 'body' | 'party' | 'battery';
-/** A gun of a battery: its own consumer class (SUPPLY_AB.batteries). */
+/** A gun of a battery: its own consumer class. */
 export const isBatteryGun = (u: Unit): boolean => isTube(u.def);
 /** The mission's trucks unload a dump at its point (a party's, a battery's). */
-export const laysDump = (m: { readonly kind: MissionKind }): boolean => SUPPLY_AB.dumps && (m.kind === 'party' || m.kind === 'battery');
+export const laysDump = (m: { readonly kind: MissionKind }): boolean => m.kind === 'party' || m.kind === 'battery';
 
 export interface Mission {
   readonly key: string;
@@ -89,7 +89,7 @@ function groupMissions(world: World, f: Faction): Map<number, GroupMission> {
   const leads: (GroupMission & { op: number | undefined })[] = [];
   for (const g of [...groupsOf(world, f.id)].sort((p, q) => p.id - q.id)) {
     // (raiders on a raid live on what they took with them: no truck is sent after them)
-    if (g.members.length === 0 || g.kind === 'salvo' || (g.kind === 'raiders' && g.task?.kind === 'raid')) continue; // (rocket launchers go to their ammunition: groups/salvoPlan.ts)
+    if (g.members.length === 0 || isBattery(g) || (g.kind === 'raiders' && g.task?.kind === 'raid')) continue; // (rocket launchers go to their ammunition: groups/salvoPlan.ts)
     const party = !!g.task && GROUP_ADVANCES.includes(g.task.kind);
     const kind: MissionKind = g.kind === 'artillery' ? 'battery' : party ? 'party' : 'body';
     const op = party ? g.task?.opId : undefined;
@@ -103,7 +103,7 @@ function groupMissions(world: World, f: Faction): Map<number, GroupMission> {
 }
 
 /** Walk back from the end of `route` to the supply point (see the file comment). */
-function walkBack(fd: SupplyField, route: NetRoute, mid: V2, behindM: number): { point: V2; dir: V2; atM: number } {
+export function walkBack(fd: SupplyField, route: NetRoute, mid: V2, behindM: number): { point: V2; dir: V2; atM: number } {
   const path = route.path;
   const g = fd.grid;
   let i = path.length - 1;
@@ -131,6 +131,8 @@ function walkBack(fd: SupplyField, route: NetRoute, mid: V2, behindM: number): {
     i--;
     if (far > SUPPLY_FEED.backMaxM && !hot) break;
   }
+  // (the store it is fed from stands where it fights: the way is one point, and there is no way back along it)
+  if (path.length < 2) return { point, dir: { x: 1, z: 0 }, atM: Math.max(0, route.lengthM) };
   const j = Math.max(1, Math.min(path.length - 1, i));
   const d = dist(path[j - 1], path[j]);
   const dir = d > 1 ? { x: (path[j].x - path[j - 1].x) / d, z: (path[j].z - path[j - 1].z) / d } : { x: 1, z: 0 };
@@ -232,7 +234,7 @@ function build(world: World, c: Cache): void {
       // A moving party's point is laid AHEAD of need: toward where it is going (its units' goals: the phase line the
       // operation gave them), `leadM` at most, so the trucks drive to where it will stand, not to where it was.
       let fedAt = mid;
-      if (goal && SUPPLY_AB.leadDump) {
+      if (goal) {
         const gd = dist(goal, centre);
         const step = Math.min(SUPPLY_FEED.leadM, gd - SUPPLY_FEED.leadKeepM);
         if (step > 0) fedAt = { x: centre.x + ((goal.x - centre.x) / gd) * step, z: centre.z + ((goal.z - centre.z) / gd) * step };
@@ -327,9 +329,6 @@ export function missionOfUnit(world: World, u: Unit): Mission | undefined {
   return key === undefined ? undefined : c.byFaction[u.owner]?.get(key);
 }
 
-/** Where a party's supply point stood before (its forward dumps' places), oldest first. */
-export const standsOf = (world: World, f: number, key: string): readonly V2[] => cacheOf(world).kept[f]?.get(key)?.stands ?? [];
-
 /** The trip time of a truck to mission `m` and back (s). */
 export function roundTripS(world: World, m: Mission): number {
   return (2 * m.routeM) / truckSpeed(world) + SUPPLY_NET.turnaroundS;
@@ -337,7 +336,6 @@ export function roundTripS(world: World, m: Mission): number {
 
 /** Cargo the trucks out for `m` may carry beyond its outstanding need: what it will use until a truck sent now is there (the consumption term). */
 export function consumptionAhead(world: World, m: Mission): number {
-  if (!SUPPLY_AB.consumption) return 0;
   return m.useRate * (SUPPLY_FEED.lookAheadS + m.routeM / truckSpeed(world));
 }
 

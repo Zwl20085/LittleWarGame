@@ -1,5 +1,5 @@
 import type { RailLineDef, RailStationDef, RiverDef } from './mapdef';
-import { alongside, BORDER_STATION_M, roadApproachSamples, straightApproach, type RailApproachNote } from './railApproach';
+import { alongside, BORDER_STATION_M, roadApproachSamples, roadDeckSamples, straightApproach, type RailApproachNote } from './railApproach';
 import { segCross } from './railGeom';
 import { segDist } from './roadnet';
 import { dist, type V2 } from './vec';
@@ -35,6 +35,8 @@ export interface RailGenInput {
   readonly gridPath: (nx: number, nz: number, cell: number, cost: (i: number, j: number) => number, a: V2, b: V2) => V2[] | null;
   readonly smooth: (pts: V2[]) => V2[];
   readonly cityLinkMaxM: number;
+  /** On the land of peaks: a station stands on ground no steeper than this (deg), and a line that finds no way is not laid. */
+  readonly stationGradeDeg?: number;
   /**
    * 5.0: where roads cross rivers (the road bridges, roadRiverCrossings). Lines cross rivers away
    * from them so road and rail decks do not overlap; absent = no avoidance (as before 5.0).
@@ -64,6 +66,8 @@ const MAX_GRADE_DEG = 16;
 /** Capital radius used for its station offset (m, the capital town disc is 190 m). */
 const CAPITAL_R = 190;
 
+/** A station keeps this far off the water (m): on the bank a line would have to turn on its own bridge. */
+const STATION_DRY_M = 40;
 /** The station of a capital keeps this far off its avenues (m); it slides round the town by this step to do so (rad). */
 const STATION_ROAD_M = 28;
 const STATION_SLIDE = (5 * Math.PI) / 180;
@@ -150,17 +154,22 @@ function stationPlacer(inp: RailGenInput): { stations: RailStationDef[]; station
     const c = posOf(inp, key);
     const d = dist(c, toward) || 1;
     const off = Math.min(radiusOf(inp, key) * 0.85, d * 0.3);
-    let pos = { x: c.x + ((toward.x - c.x) / d) * off, z: c.z + ((toward.z - c.z) / d) * off };
-    // 6.0 a capital's station stands between its avenues (capitalRoads.ts), not on one: the nearest such bearing.
-    if (key < 0) {
-      const a0 = Math.atan2(toward.z - c.z, toward.x - c.x);
-      // (the avenues: segments inside the town that change their distance from its middle; a ring's do not)
-      const avenues = (inp.roads ?? []).flatMap((l) => l.slice(1).map((q, i) => [l[i], q] as const))
-        .filter(([p, q]) => dist(p, c) < CAPITAL_R && dist(q, c) < CAPITAL_R && Math.abs(dist(p, c) - dist(q, c)) > 0.5 * dist(p, q));
-      const at = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map((k) => ({ x: c.x + Math.cos(a0 + k * STATION_SLIDE) * off, z: c.z + Math.sin(a0 + k * STATION_SLIDE) * off }))
-        .find((p) => avenues.every(([a, b]) => segDist(p, a, b) >= STATION_ROAD_M));
-      if (at) pos = at;
-    }
+    const a0 = Math.atan2(toward.z - c.z, toward.x - c.x);
+    // 6.0 a capital's station stands between its avenues (capitalRoads.ts), not on one.
+    // (the avenues: segments inside the town that change their distance from its middle; a ring's do not)
+    const avenues = key >= 0 ? [] : (inp.roads ?? []).flatMap((l) => l.slice(1).map((q, i) => [l[i], q] as const))
+      .filter(([p, q]) => dist(p, c) < CAPITAL_R && dist(q, c) < CAPITAL_R && Math.abs(dist(p, c) - dist(q, c)) > 0.5 * dist(p, q));
+    const clear = (p: V2): boolean => avenues.every(([a, b]) => segDist(p, a, b) >= STATION_ROAD_M);
+    const dry = (p: V2): boolean => inp.nearRiver(p) >= STATION_DRY_M;
+    // The nearest such bearing to the one toward its first line.
+    const round = (r: number): V2[] => [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map((k) => ({ x: c.x + Math.cos(a0 + k * STATION_SLIDE) * r, z: c.z + Math.sin(a0 + k * STATION_SLIDE) * r }));
+    const edge = round(off);
+    // (a town whose whole side lies on a river has its station farther in, at the driest place there is)
+    // (and on ground a line can leave: a town in a narrow valley has steep slopes at its edges)
+    const level = (p: V2): boolean => inp.slopeAt(p.x, p.z) <= (inp.stationGradeDeg ?? 90);
+    const all = (key < 0 ? edge : [...edge, ...round(off * 0.7), ...round(off * 0.45)]).filter(clear);
+    const places = all.some(level) ? all.filter(level) : all;
+    const pos = places.find(dry) ?? places.reduce<V2 | null>((a, p) => (a && inp.nearRiver(a) >= inp.nearRiver(p) ? a : p), null) ?? edge[0];
     const id = stations.length;
     stations.push({ pos, placeIdx: key });
     stationOf.set(key, id);
@@ -213,18 +222,18 @@ export function roadRiverCrossings(roads: readonly (readonly V2[])[], rivers: re
   return out;
 }
 
-/** Router cells within RAIL_ROAD_BRIDGE.radiusM of a road crossing (1), marked once per map. */
-function bridgeZone(inp: RailGenInput, nx: number, nz: number): Uint8Array {
-  const zone = new Uint8Array(nx * nz);
+/** Marks the router cells within RAIL_ROAD_BRIDGE.radiusM of the crossings `at`; `fresh` (a cost kept per cell) is reckoned anew there. */
+function markCrossings(zone: Uint8Array, fresh: Float64Array, at: readonly V2[], nx: number, nz: number): void {
   const r = RAIL_ROAD_BRIDGE.radiusM;
-  for (const c of inp.roadCrossings ?? []) {
+  for (const c of at) {
     for (let j = Math.max(0, Math.floor((c.z - r) / RAIL_CELL)); j <= Math.min(nz - 1, Math.ceil((c.z + r) / RAIL_CELL)); j++) {
       for (let i = Math.max(0, Math.floor((c.x - r) / RAIL_CELL)); i <= Math.min(nx - 1, Math.ceil((c.x + r) / RAIL_CELL)); i++) {
-        if (Math.hypot(i * RAIL_CELL - c.x, j * RAIL_CELL - c.z) < r) zone[j * nx + i] = 1;
+        if (Math.hypot(i * RAIL_CELL - c.x, j * RAIL_CELL - c.z) >= r) continue;
+        zone[j * nx + i] = 1;
+        fresh[j * nx + i] = NaN;
       }
     }
   }
-  return zone;
 }
 
 export function generateRails(inp: RailGenInput): RailGenOutput {
@@ -233,15 +242,19 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
   const nx = Math.floor(inp.width / RAIL_CELL) + 1;
   const nz = Math.floor(inp.depth / RAIL_CELL) + 1;
   const keyAt = settlementGrid(inp, nx, nz);
-  const zone = bridgeZone(inp, nx, nz);
   const roadApproach = roadApproachSamples(inp.roads ?? [], inp.roadCrossings ?? []);
+  const roadDecks = roadDeckSamples(roadApproach, inp.rivers ?? []);
   // Grade, river, road-bridge and border cost per router cell, computed once on first use (shared by every line).
   const baseCost = new Float64Array(nx * nz).fill(NaN);
+  // The crossings there are: the roads', then those of the lines laid before. The next line keeps off all of them (two lines went over one river at one place, bridge in bridge).
+  const crossings = [...inp.roadCrossings ?? []];
+  const zone = new Uint8Array(nx * nz);
+  markCrossings(zone, baseCost, crossings, nx, nz);
   const rails: RailLineDef[] = [];
-  for (const [ka, kb] of pairs) {
+  const lay = (ka: Key, kb: Key): void => {
     const a = station(ka, posOf(inp, kb));
     const b = station(kb, posOf(inp, ka));
-    if (a === b) continue;
+    if (a === b) return;
     const pa = stations[a].pos;
     const pb = stations[b].pos;
     const cost = (i: number, j: number): number => {
@@ -264,7 +277,10 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
       if (!path) return null;
       return inp.smooth(path.length >= 2 ? [from, ...path.slice(1, -1), to] : [from, to]);
     };
-    const routed = route(pa, pb) ?? inp.smooth([pa, pb]);
+    const found = route(pa, pb);
+    // (a place among peaks no line can reach has none)
+    if (!found && inp.stationGradeDeg !== undefined) return;
+    const routed = found ?? inp.smooth([pa, pb]);
     const ground = (p: V2): string | null => {
       if (p.x < 0 || p.z < 0 || p.x > inp.width || p.z > inp.depth) return 'map edge';
       const i = Math.min(nx - 1, Math.round(p.x / RAIL_CELL));
@@ -279,9 +295,23 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
       ground(p) ?? (alongside(roadApproach, p, heading) ? 'alongside a road bridge approach' : null);
     const log = inp.onApproach ?? null;
     const pts = inp.approach !== false && inp.rivers
-      ? straightApproach(routed, { rivers: inp.rivers, route, blocked, ground, line: rails.length, log, nearRiver: inp.nearRiver, roadCrossings: inp.roadCrossings ?? [], roadClearM: RAIL_ROAD_BRIDGE.radiusM })
+      ? straightApproach(routed, { rivers: inp.rivers, route, blocked, ground, line: rails.length, log, nearRiver: inp.nearRiver, roadCrossings: crossings, roadDecks, roadClearM: RAIL_ROAD_BRIDGE.radiusM })
       : routed;
     rails.push({ a, b, pts });
-  }
-  return { rails, stations };
+    const own = roadRiverCrossings([pts], inp.rivers ?? []);
+    crossings.push(...own);
+    markCrossings(zone, baseCost, own, nx, nz);
+  };
+  for (const [ka, kb] of pairs) lay(ka, kb);
+  // Among peaks the towns a capital would have been joined to may lie behind a ridge: then the nearest one a line does reach.
+  if (inp.stationGradeDeg !== undefined) inp.capitals.forEach((c, i) => {
+    const served = (): boolean => rails.some((l) => stations[l.a].placeIdx === -1 - i || stations[l.b].placeIdx === -1 - i);
+    const others = inp.towns.map((t, k) => ({ k, kind: t.kind, d: dist(c, t) })).filter((t) => t.kind !== 'village' && t.d < inp.cityLinkMaxM).sort((x, y) => x.d - y.d || x.k - y.k);
+    for (const t of others) if (!served()) lay(-1 - i, t.k);
+  });
+  // (a station whose lines all found no way goes with them)
+  const used = stations.map((_, k) => inp.stationGradeDeg === undefined || rails.some((l) => l.a === k || l.b === k));
+  if (used.every(Boolean)) return { rails, stations };
+  const id = used.map((_, k) => used.slice(0, k).filter(Boolean).length);
+  return { rails: rails.map((l) => ({ ...l, a: id[l.a], b: id[l.b] })), stations: stations.filter((_, k) => used[k]) };
 }

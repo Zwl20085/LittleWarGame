@@ -1,3 +1,4 @@
+// Part of the Rust core (scripts/quickwar/watched.ts): after a change run `npm run core:check` (docs/CORE.md).
 import { packRounds } from '../../../src/sim/rounds';
 import { groupsHash } from '../../../src/sim/groups/battleGroups';
 import type { UnitDef, WeaponDef } from '../../../src/data/types';
@@ -5,7 +6,6 @@ import type { ArmorFacing } from '../../../src/sim/formulas';
 import { housedIn } from '../../../src/sim/shelter';
 import { hostileMask } from '../../../src/sim/spatial';
 import { garrisonCover, weaponOf } from '../../../src/sim/structures';
-import { trenchProtection } from '../../../src/sim/trenchSlots';
 import type { Projectile, Unit } from '../../../src/sim/types';
 import { dist, type V2 } from '../../../src/sim/vec';
 import type { WarTap } from '../../../src/sim/warTap';
@@ -25,8 +25,6 @@ export function placeOf(w: World, u: Unit): PlaceOf {
   if (garrisonCover(u) !== null || u.fixed) return 'pillbox';
   if (u.def.kind === 'vehicle') return 'open';
   if (housedIn(w, u) >= 0) return 'house';
-  if (u.worksFacing !== null || trenchProtection(u) !== null) return 'trench';
-  if (u.fortId !== null) return 'pit';
   return u.cover > 0 ? 'near' : 'open';
 }
 /** On the way to the rear: by order, by a reflex (groups/proposeSurvive.ts) or hurt. */
@@ -261,11 +259,17 @@ export class WarRecorder implements WarTap {
 
 const f64 = new Float64Array(1);
 const u32 = new Uint32Array(f64.buffer);
+/** The two halves of the number `v` mixed into the hash `h`.
+ * @rust num::mixed */
+function mixed(h: number, v: number): number {
+  f64[0] = v;
+  return Math.imul(Math.imul(h ^ u32[0], 16777619) ^ u32[1], 16777619) >>> 0;
+}
 /** Hash of the state that matters (units, economy, places, dice): equal end states have equal hashes. */
 const SETUP_CODE: readonly string[] = ['packed', 'setting', 'set'];
 export function worldHash(w: World): string {
   let h = 2166136261 >>> 0;
-  const mix = (v: number): void => { f64[0] = v; h = Math.imul(h ^ u32[0], 16777619) >>> 0; h = Math.imul(h ^ u32[1], 16777619) >>> 0; };
+  const mix = (v: number): void => { h = mixed(h, v); };
   mix(w.time);
   for (const u of w.units.values()) for (const v of [u.id, u.pos.x, u.pos.z, u.heading, u.hp, u.morale, u.suppression, u.ammo, u.targetId ?? -1, u.cooldown1, packRounds(u), u.mounted ? 1 : 0, SETUP_CODE.indexOf(u.setup)]) mix(v);
   for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.resolve); mix(f.lostUnits); }

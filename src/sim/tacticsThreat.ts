@@ -1,9 +1,9 @@
 import { alertPost } from './alertSpread';
 import { arcHit, ARMOUR_FACING, ARMOUR_FACING_AB } from './armourFacing';
-import { placeFor } from './behaviorUtil';
+import { findCover, placeFor } from './behaviorUtil';
 import { moveTo, stop } from './movement';
 import { enemyDistance } from './frontai';
-import { coverNear, inOpen } from './tacticsCover';
+import { inOpen } from './tacticsCover';
 import { armoured, flankShot, hasAntiTank, type Sense } from './tacticsSense';
 import { TACTICS } from './tacticsTable';
 import { Ground } from './terrain';
@@ -39,7 +39,7 @@ export function avoidTank(world: World, u: Unit, sn: Sense, holdLine: boolean, i
     stop(u);
     return true;
   }
-  const c = coverNear(world, u, u.pos, TACTICS.coverReachM, tank.pos);
+  const c = findCover(world, u, u.pos, TACTICS.coverReachM, tank.pos);
   if (c && dist(c, tank.pos) > TACTICS.coverHereM) {
     moveTo(world, u, c);
     return true;
@@ -131,7 +131,7 @@ export function standoff(u: Unit, t: Unit | null): boolean {
 export function movesUp(world: World, u: Unit, t: Unit | null, sn: Sense, slot: V2 | null): boolean {
   const foe = sn.tank;
   const w = u.primary;
-  if (!ARMOUR_FACING_AB.on || !ARMOUR_FACING_AB.moveUp || t || !foe || !w || !slot || !hasAntiTank(u) || !armoured(foe)) return false;
+  if (!ARMOUR_FACING_AB.on || t || !foe || !w || !slot || !hasAntiTank(u) || !armoured(foe)) return false;
   const d = dist(u.pos, foe.pos);
   const want = w.range * ARMOUR_FACING.upK;
   if (d <= want || d > w.range + ARMOUR_FACING.upM) return false;
@@ -150,7 +150,7 @@ const closeGround = (world: World, p: V2): boolean => {
 
 /** Friendly foot troops within r of p. */
 function footNear(world: World, u: Unit, p: V2, r: number): boolean {
-  return world.spatial.findOwner(p.x, p.z, r, 1 << u.owner, (o) => o.hp > 0 && o.def.kind === 'infantry' && o.def.id !== 'commander' && !o.routing) !== null;
+  return world.spatial.findOwner(p.x, p.z, r, 1 << u.owner, (o) => o.hp > 0 && o.def.kind === 'infantry' && o.def.arm !== 'commander' && !o.routing) !== null;
 }
 
 /**

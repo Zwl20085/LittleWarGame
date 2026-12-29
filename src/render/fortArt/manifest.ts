@@ -1,4 +1,4 @@
-import { AssetError, file, names, num, nums, obj, parseIndexOf, thresholds } from '../assetCheck';
+import { AssetError, file, names, num, obj, parseIndexOf, thresholds } from '../assetCheck';
 
 /**
  * Fortification and economy-structure assets (5.0 trains and fortifications): what
@@ -21,8 +21,6 @@ export interface FortKind {
   readonly slab: number;
   readonly wall: number;
   readonly top: number;
-  /** Authored footprint [along the facing, across] (m) when the game stretches the model to the record's (minefields). */
-  readonly footprint: readonly [number, number] | null;
 }
 
 export interface FortAsset {
@@ -58,13 +56,7 @@ export function parseFortAsset(json: unknown): FortAsset {
     const wall = num(d, 'wall', w, 0);
     const top = num(d, 'top', w, 0);
     if (!(slab < wall && wall <= top)) throw new AssetError(`${w}: expected slab < wall <= top`);
-    let footprint: [number, number] | null = null;
-    if (d.footprint !== undefined) {
-      const f = nums(d, 'footprint', w, 2);
-      if (!(f[0] > 0 && f[1] > 0)) throw new AssetError(`${w}.footprint: expected two positive sizes`);
-      footprint = [f[0], f[1]];
-    }
-    kinds[k] = { lods: names(d, 'lods', w, levels, levels), ruin: names(d, 'ruin', w, 1, 3), slab, wall, top, footprint };
+    kinds[k] = { lods: names(d, 'lods', w, levels, levels), ruin: names(d, 'ruin', w, 1, 3), slab, wall, top };
   }
   if (Object.keys(kinds).length === 0) throw new AssetError(`${what}.kinds: empty`);
   return { kind: 'structures', id: file(o, 'id', what), glb: file(o, 'glb', what), albedo: file(o, 'albedo', what), normal: file(o, 'normal', what), orm: file(o, 'orm', what), lodPpm, kinds };

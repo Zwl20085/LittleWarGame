@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { DECK_LANE, DECK_LANE_AB, deckDest, deckRoute, deckWalk } from '../src/sim/deckLane';
+import { crossingOf, type AnyDeck } from '../src/sim/deckGeom';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { createMatch } from '../src/sim/sim';
 import { Ground, type Bridge } from '../src/sim/terrain';
@@ -101,5 +102,55 @@ describe('5.1 nobody leaves the deck', () => {
     expect(walk(at(-60, 7).x, at(-60, 7).z)).toBe(true); // (the bank)
     const free = (): boolean => true;
     expect(deckWalk(w, w.spawnUnit(0, 'infantry', w.cityOf(0).exit), free)).toBe(free);
+  });
+});
+
+describe('a route planned anew at the water, and one that only passes by', () => {
+  // A deck along x, 60 m over the river, its mouths at 42.
+  const b = { x: 0, z: 0, angle: 0, length: 60 + 2 * DECK_LANE.bankM } as AnyDeck;
+  const MOUTH = 42;
+
+  it('a unit waiting between the mouth and the water is not sent back to the mouth', () => {
+    const { w, b: deck, along, at } = stage();
+    const u = w.spawnUnit(0, 'infantry', at(-span(deck) - 5, 0));
+    const pts = deckRoute(w, u, [at(span(deck) + 40, 0)], at(span(deck) + 40, 0));
+    expect(pts.length).toBeGreaterThan(1); // (laid on the deck)
+    let a = along(u.pos);
+    for (const p of pts) {
+      expect(along(p)).toBeGreaterThan(a - 0.01);
+      a = along(p);
+    }
+    // From farther back it comes in by both points of the bank.
+    u.pos = at(-span(deck) - 40, 0);
+    expect(deckRoute(w, u, [at(span(deck) + 40, 0)], at(span(deck) + 40, 0)).length).toBeGreaterThan(pts.length);
+  });
+
+  it('round a bend of the bank and back is no crossing', () => {
+    expect(crossingOf(b, { x: -80, z: 14 }, [{ x: 5, z: 14 }, { x: -20, z: 60 }, { x: -200, z: 90 }], MOUTH)).toBeNull();
+  });
+
+  it('a unit on the deck that turns back leaves by the bank it came from', () => {
+    expect(crossingOf(b, { x: -10, z: 0 }, [{ x: 5, z: 0 }, { x: -60, z: 0 }], MOUTH)).toEqual({ from: 0, to: 1, dir: -1, enter: false });
+  });
+
+  it('a route that turns off between the water and the mouth has crossed, and keeps its way from there', () => {
+    expect(crossingOf(b, { x: -80, z: 0 }, [{ x: 20, z: 0 }, { x: 35, z: 10 }, { x: 10, z: 200 }], MOUTH)).toMatchObject({ to: 1, dir: 1, enter: true });
+  });
+
+  it('a goal past the middle, aside where the far bank bends in, is over', () => {
+    expect(crossingOf(b, { x: -80, z: 0 }, [{ x: 21, z: -7 }, { x: 21, z: -40 }], MOUTH)).toMatchObject({ to: 1, dir: 1, enter: true });
+    expect(crossingOf(b, { x: -10, z: 0 }, [{ x: 21, z: -7 }, { x: 21, z: -40 }], MOUTH)).toMatchObject({ to: 1, dir: 1, enter: false });
+  });
+
+  it('a unit beside the deck still comes in by both points of the bank', () => {
+    const { w, b: deck, along, across, at } = stage();
+    const u = w.spawnUnit(0, 'infantry', at(-span(deck) - 3, 17));
+    const goal = at(span(deck) + 40, 0);
+    const near = deckRoute(w, u, [goal], goal).filter((p) => along(p) < -span(deck) && Math.abs(across(p)) <= DECK_LANE.footM);
+    expect(near).toHaveLength(2);
+  });
+
+  it('a goal on the deck or at its mouth is still one', () => {
+    for (const x of [10, 35]) expect(crossingOf(b, { x: -80, z: 0 }, [{ x, z: 2 }], MOUTH)).toMatchObject({ from: 0, to: 1, dir: 1, enter: true });
   });
 });

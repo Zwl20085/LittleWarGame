@@ -21,6 +21,8 @@ import { newTankClock, TANK_ATTRS, tankMaterials, WRECK_ATTRS, type TankClock } 
 const HALF_GAUGE = 1.09;
 /** Suspension spring (1/s²) and damping (1/s) of the hull pitch / heave. */
 const SPRING = 70;
+/** The longest step of the hull's springs (s). */
+const SPRING_STEP_S = 1 / 30;
 const DAMP = 7;
 /** Hull pitch per m/s² of acceleration (rad), and the kick of a shot. */
 const PITCH_PER_ACCEL = 0.012;
@@ -121,13 +123,17 @@ export function stepTankMotion(m: TankMotion, x: number, z: number, heading: num
   m.speed += (speed - m.speed) * Math.min(1, dt * 4);
   if (recoil > m.recoil + 0.5) m.pitchV += RECOIL_KICK;
   m.recoil = recoil;
-  const h = Math.min(1, dt);
-  m.pitchV += (-SPRING * (m.pitch - accel * PITCH_PER_ACCEL) - DAMP * m.pitchV) * h;
-  m.pitch += m.pitchV * h;
   const rough = Math.min(1, Math.abs(m.speed) / ROUGH_SPEED);
   const target = rough * ROUGH_HEAVE * (Math.sin(m.dist * (2 * Math.PI / ROUGH_WAVE)) + 0.5 * Math.sin(m.dist * 5.3 + 1.7));
-  m.heaveV += (-SPRING * (m.heave - target) - DAMP * m.heaveV) * h;
-  m.heave += m.heaveV * h;
+  // (in short steps: over the one long step of a slow frame the springs run away, and the hull leaves its wheels)
+  const n = Math.max(1, Math.ceil(Math.min(0.5, dt) / SPRING_STEP_S));
+  const h = Math.min(0.5, dt) / n;
+  for (let i = 0; i < n; i++) {
+    m.pitchV += (-SPRING * (m.pitch - accel * PITCH_PER_ACCEL) - DAMP * m.pitchV) * h;
+    m.pitch += m.pitchV * h;
+    m.heaveV += (-SPRING * (m.heave - target) - DAMP * m.heaveV) * h;
+    m.heave += m.heaveV * h;
+  }
   m.pitch = Math.max(-0.08, Math.min(0.08, m.pitch));
   m.x = x;
   m.z = z;

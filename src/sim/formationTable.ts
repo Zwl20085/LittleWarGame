@@ -121,6 +121,8 @@ export const COLUMN = {
   approachFootStopShare: 0.9,
   /** Past the deck's far end the crossing close-up ends this far beyond it (m; crossingM before round 5). */
   exitM: 80,
+  /** A unit this close to a deck's ends and axis stands in the way of the crossing: it goes on instead of fighting there (m). */
+  mouthM: 15,
   /**
    * A stopped leader on a route counts for the column only while it made headway or was itself held
    * within this (s) (movement.ts movedAt): round 4's wider gaps made chains behind dead-stopped heads long
@@ -168,7 +170,7 @@ export const SEPARATION = {
   /**
    * 5.1: a moving foot unit keeps at least this from another foot unit (m) off town ground (the
    * radii above give 7.4 m at the shipped scale, which set the spacing of a group walking abreast).
-   * Stopped units and town ground keep the radii above (posts in houses and trench bays).
+   * Stopped units and town ground keep the radii above (posts in houses).
    * 5.1 crowding round 4 (C3): 12 -> 16 m.
    */
   marchFootM: 16,
@@ -198,27 +200,13 @@ export const MARCH = {
   mountTripM: 180,
 } as const;
 
-/**
- * Finished trench bays on the nav grids (navWorks.ts): cells within bandM of a bay's line cost this
- * many times more for trucks and tanks (never impassable: nothing can be sealed in by a trench line).
- * Foot is unchanged. Road cells are never marked (trench lines break at roads).
- */
-export const TRENCH_NAV = {
-  wheeledCost: 8,
-  trackedCost: 1.5,
-  /** Half-width of the marked band (m): >= one nav cell, so a crossing always pays at least two cells. */
-  bandM: 8,
-  /** Seconds between syncs of the mask with the finished bays (sim per-second pass). */
-  syncSeconds: 1,
-} as const;
-
 /** Formation kind of a unit (table row). */
 export function formationKindOf(u: Unit): FormationKind {
-  const id = u.def.id;
-  if (id === 'supply_truck' || id === 'train') return 'truck';
+  const arm = u.def.arm;
+  if (arm === 'supply_truck' || arm === 'train') return 'truck';
   if (u.def.kind === 'vehicle') return 'tank';
-  if (id === 'recon' || id === 'commander') return 'light';
-  if (u.def.kind === 'crew' && id !== 'mg') return 'gun';
+  if (arm === 'recon' || arm === 'commander') return 'light';
+  if (u.def.kind === 'crew' && arm !== 'mg') return 'gun';
   return 'infantry';
 }
 

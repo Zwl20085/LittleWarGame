@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markRange } from './gl/uploadRange';
 import { InstanceBatch } from './instancing';
 
 const _m = new THREE.Matrix4();
@@ -97,14 +98,10 @@ export class DiffBatch extends InstanceBatch {
     const hi = Math.min(this.hi, n - 1);
     const im = this.mesh.instanceMatrix;
     const ic = this.mesh.instanceColor!;
-    im.clearUpdateRanges();
-    ic.clearUpdateRanges();
     if (this.lo <= hi) {
       const k = hi - this.lo + 1;
-      im.addUpdateRange(this.lo * 16, k * 16);
-      im.needsUpdate = true;
-      ic.addUpdateRange(this.lo * 3, k * 3);
-      ic.needsUpdate = true;
+      markRange(im, this.lo * 16, k * 16);
+      markRange(ic, this.lo * 3, k * 3);
       this.uploadBytes += k * 19 * 4;
     }
     this.lo = Infinity;

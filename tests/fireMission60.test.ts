@@ -6,7 +6,7 @@ import { DISPERSION } from '../src/sim/config';
 import { fixHalfM, stepFixes } from '../src/sim/fireCounter';
 import { bridgeOnOwnRoute, cancelMission, enlist, fireBoard, onOwnRoute, openMission, placeOf, placeSigma, safeM, shellsOf, stepFire, worthNear } from '../src/sim/fireMission';
 import { aimPoints, createFireBoard, FIRE, FIRE_AB, resetFireCount, type FireBoard, type FireMission } from '../src/sim/fireTable';
-import { knowledgeOf, OBSERVE, OBSERVE_AB } from '../src/sim/observation';
+import { knowledgeOf, OBSERVE } from '../src/sim/observation';
 import { OPS } from '../src/sim/operations';
 import type { Match } from '../src/sim/sim';
 import { SUPPLY_ECON } from '../src/sim/supplyTable';
@@ -25,9 +25,8 @@ const f = openField(data);
 const w = f.world;
 const me = w.factions[0];
 const AB = { ...FIRE_AB };
-const EYES = { ...OBSERVE_AB };
 beforeEach(() => { clear(f); me.command.fire = createFireBoard(); me.command.tasks.list.length = 0; resetFireCount(); });
-afterEach(() => { Object.assign(FIRE_AB, AB); Object.assign(OBSERVE_AB, EYES); });
+afterEach(() => { Object.assign(FIRE_AB, AB); });
 
 const put = (id: string, x: number, z = 0, owner: 0 | 1 = 0): Unit => squad(f, owner, id, at(f, x, z));
 /** A squad of ours that sees the ground at x 110 from outside the safe distance. */
@@ -266,7 +265,6 @@ describe('guns fire only at what is seen (the owner, 2026-12-24)', () => {
   const gun = (id: string, x: number): Unit => { const u = put(id, x); u.setup = 'set'; u.ammo = 1; u.moving = false; return u; };
   const mass = (): Unit[] => { const es = [put('infantry', 100, -10, 1), put('infantry', 100, 0, 1), put('infantry', 100, 10, 1)]; w.spatial.rebuild(w.aliveUnits); return es; };
   const shoot = (u: Unit, s: number): number => { const a = u.ammo; for (let i = 0; i < s * w.tickHz; i++) { w.tick++; updateWeapons(w, u); } return a - u.ammo; };
-  it('ships strict: sight now', () => { expect(EYES).toEqual({ guns: true }); });
   for (const [id, x] of [['howitzer', -110], ['mortar', -60]] as const) it(`${id}: no target it does not see, in open mode too, however lately it was seen; one it sees; none again when sight is lost`, () => {
     expect(w.config.infoMode).toBe('open');
     const u = gun(id, x);

@@ -1,45 +1,33 @@
-import { groundSeenBy } from '../frontline';
+import { calledOff } from '../groups/prepPlan';
+import { cancelRail, orderRailFire } from '../railGuns';
 import { allyGround } from '../pactGround';
-import { cancelArrow6, cancelLine6, manLine6, nameEngineers6, openArrow6, relevel6 } from '../groups/playerOrders';
+import { cancelArrow6, cancelLine6, openArrow6, openLine6, relevel6 } from '../groups/playerOrders';
 import { ENGINEER_JOBS } from '../engineerTable';
 import { isLevel } from '../orderPriority';
 import type { Command, CommandOutcome } from '../commands';
-import { cancelDefenceLine, openDefenceLine } from '../drawnLines';
 import { cancelMission, fireBoard, openMission } from '../fireMission';
-import { cancelSalvo, orderSalvo } from '../groups/salvoPlan';
+import { ARMS, cancelSalvo, orderSalvo } from '../groups/salvoPlan';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
 import { OK, fail, validUnitIds, finiteV2 } from './shared';
 
-type DrawnCommand = Extract<Command, { type: 'drawDefenceLine' | 'cancelDefenceLine' | 'assignLineEngineers' | 'drawAttackArrow' | 'cancelAttackArrow' | 'orderBarrage' | 'cancelBarrage' | 'setAutoArtillery' | 'setPriority' }>;
+type DrawnCommand = Extract<Command, { type: 'drawDefenceLine' | 'cancelDefenceLine' | 'drawAttackArrow' | 'cancelAttackArrow' | 'orderBarrage' | 'cancelBarrage' | 'setAutoArtillery' | 'setPriority' }>;
 
 /**
- * 6.0 drawn orders (docs/V6_DESIGN.md 3.2): the player's side of drawnLines.ts / drawnAxis.ts. The handlers only check
- * the message's shape; the orders themselves are validated and made by `openDefenceLine` / `openAxisTask`, which an AI
- * planner calls directly.
+ * 6.0 drawn orders (docs/V6_DESIGN.md 3.2): the player's side of groups/playerOrders.ts and drawnAxis.ts. The handlers only check
+ * the message's shape; the orders themselves are validated and made there.
  */
 export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOutcome {
   const w = match.world;
   switch (c.type) {
     case 'drawDefenceLine': {
       if (c.flip !== undefined && typeof c.flip !== 'boolean') return fail('BAD_VALUE');
-      if (c.unitIds !== undefined && !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
-      // (6.0 battle groups: the line's holding goes to the infantry groups near it, named engineers are recorded on it for
-      // the groups' works: groups/playerOrders.ts; none of the old marks of a unit is written)
-      const r = openDefenceLine(w, f, { points: c.points, template: c.template, flip: c.flip, manual: true, ownerAt: (p) => groundSeenBy(match, f.id).ownerAt(p) });
-      if (r.ok) { if (c.unitIds?.length) nameEngineers6(w, f, r.line.id, c.unitIds); manLine6(w, f, r.line); }
+      const r = openLine6(w, f, c.points, c.flip);
       return r.ok ? OK : fail(r.reason);
     }
     case 'cancelDefenceLine':
       if (!Number.isInteger(c.lineId)) return fail('BAD_VALUE');
-      cancelLine6(w, f, c.lineId);
-      return cancelDefenceLine(w, f, c.lineId) ? OK : fail('NO_ORDER');
-    case 'assignLineEngineers': {
-      if (!Number.isInteger(c.lineId) || !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
-      // (6.0 battle groups: the engineers are recorded on the line and the groups' works send them: playerOrders.nameEngineers6)
-      const n = nameEngineers6(w, f, c.lineId, c.unitIds);
-      return n < 0 ? fail('NO_ORDER') : n === 0 ? fail('NO_ENGINEER') : OK;
-    }
+      return cancelLine6(w, f, c.lineId) ? OK : fail('NO_ORDER');
     case 'drawAttackArrow': {
       if (c.unitIds !== undefined && !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
       if (c.level !== undefined && !isLevel(c.level)) return fail('BAD_VALUE');
@@ -50,8 +38,13 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     }
     case 'orderBarrage': {
       if (finiteV2(c.a) && finiteV2(c.b) && allyGround(w, f.id, { x: (c.a.x + c.b.x) / 2, z: (c.a.z + c.b.z) / 2 })) return fail('ALLY');
-      if (c.arm === 'salvo') {
-        const s = finiteV2(c.a) && finiteV2(c.b) ? orderSalvo(w, f, { a: c.a, b: c.b, halfW: c.halfW }) : null;
+      if (c.arm === 'rail') {
+        const r = finiteV2(c.a) && finiteV2(c.b) ? orderRailFire(w, f, { a: c.a, b: c.b, halfW: c.halfW }) : 'BAD_VALUE';
+        return r === null ? OK : fail(r === 'UNSEEN' ? 'OUT_OF_RANGE' : r);
+      }
+      if (c.arm !== undefined) {
+        if (!(c.arm in ARMS)) return fail('BAD_VALUE');
+        const s = finiteV2(c.a) && finiteV2(c.b) ? orderSalvo(w, f, { a: c.a, b: c.b, halfW: c.halfW }, c.arm) : null;
         return !s ? fail('BAD_VALUE') : s.ok ? OK : fail(s.reason === 'UNSEEN' ? 'OUT_OF_RANGE' : s.reason);
       }
       const r = openMission(w, f, { kind: 'player', shape: { a: c.a, b: c.b, halfW: c.halfW }, rounds: c.rounds });
@@ -59,7 +52,9 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     }
     case 'cancelBarrage':
       if (!Number.isInteger(c.missionId)) return fail('BAD_VALUE');
-      return (c.arm === 'salvo' ? cancelSalvo(f, c.missionId) : cancelMission(w, f, c.missionId)) ? OK : fail('NO_ORDER');
+      if (c.arm === 'rail') { const had = f.railBooks?.some((b) => b.id === c.missionId) ?? false; calledOff(f, c.missionId); cancelRail(f, c.missionId); return had ? OK : fail('NO_ORDER'); }
+      if (c.arm === undefined) calledOff(f, c.missionId);
+      return (c.arm !== undefined ? cancelSalvo(f, c.missionId) : cancelMission(w, f, c.missionId)) ? OK : fail('NO_ORDER');
     case 'setAutoArtillery':
       if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
       fireBoard(f).auto = c.on;
@@ -91,7 +86,7 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
         return OK;
       }
       if (c.target === 'line') {
-        const l = f.drawn?.lines.find((x) => x.id === c.id && x.manual);
+        const l = f.drawn?.lines.find((x) => x.id === c.id);
         if (!l) return fail('NO_ORDER');
         l.level = c.level;
         relevel6(w, f, 'line', l.id);

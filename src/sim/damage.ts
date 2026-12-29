@@ -1,6 +1,4 @@
-import { tallyOf } from './supplyDumps';
-import { worksProtect } from './works';
-import { trenchProtection, trenchSuppressionMul } from './trenchSlots';
+import { damageDumps, tallyOf } from './supplyDumps';
 import { smallArmsMul } from './infantryFire';
 import { directDamageMul, flankRow, protectionAgainst, type ProtectionRow } from './protection';
 import { moraleHpLoss, moraleSuppressionLoss } from './squadMorale';
@@ -10,12 +8,12 @@ import { MOTOR } from './movement';
 import { towDamageMul, tows } from './tow';
 import { COMBAT, COVER, type CoverLevel } from './config';
 import { crowding, OPS } from './operations';
-import { armorSuppressionMul, blastFalloff, heTargetMul, isSupplyTruck, type ArmorFacing } from './formulas';
+import { armorSuppressionMul, blastFalloff, isSupplyTruck, type ArmorFacing } from './formulas';
 import { ARMOUR_FACING_AB, hitOn } from './armourFacing';
 import { recordDamage, recordRemoval } from './stats';
 import { moraleLossMul } from './groups/groupCommanders';
 import { noteHit } from './events';
-import { shieldBuilding } from './buildings';
+import { buildingsNear, isCollapsed, shieldBuilding } from './buildings';
 import { noteBridgeHit } from './bridgeDamage';
 import { exposureSuppressionMul } from './terrainrules';
 import { hitBuilding, housedIn, insideBlastMul, noteShellBurst } from './shelter';
@@ -27,6 +25,10 @@ import { crewBlastMul } from './artilleryAim';
 import { scatterMul } from './routTactics';
 import { teamPoints } from './squadFrontage';
 import { damageEconAt } from './econ';
+import { shipSunk } from './naval/navalFire';
+
+/** A blast this wide (m) wears down every house in it, not only the one it falls on. */
+const WIDE_BLAST_M = 40;
 
 /**
  * 5.1 (owner: "reduce the damage reduction when the unit is near the building or cover"): being
@@ -42,7 +44,7 @@ const SC_BLAST: Unit[] = [];
 const TEAMS: V2[] = [];
 
 /**
- * Effective cover of `u` against an attack coming from `from` (fort cover is directional, 120° front).
+ * Effective cover of `u` against an attack coming from `from` (a fixed crew's is directional, 120° front).
  * A squad next to an intact building that stands between it and `from`: NEAR_COVER.lee (5.1, was 3).
  * `buildings=false` when the blast ray is already blocked by a building (no double counting, §4.3).
  */
@@ -53,18 +55,9 @@ export function coverAgainst(world: World, u: Unit, from: V2 | null, buildings =
   if (inside !== null) return inside;
   // 2.2: sheltering inside a building (shelter.ts): all-round cover while it stands.
   if (housedIn(world, u) >= 0) return 3;
-  // Trench / sandbag line between us and the attacker: best cover.
-  if (worksProtect(u, from)) return 3;
   if (u.fixed) {
     if (!from) return 3;
     return Math.abs(angleDiff(u.fixedFacing, headingTo(u.pos, from))) <= 60 * DEG ? 3 : 0;
-  }
-  if (u.fortId !== null) {
-    const f = world.fortById(u.fortId);
-    if (f && f.progress >= 1 && f.hp > 0) {
-      const lvl: CoverLevel = f.kind === 'mg_bunker' ? 3 : 2;
-      if (!from || Math.abs(angleDiff(f.facing, headingTo(f.pos, from))) <= 60 * DEG) return lvl;
-    }
   }
   if (u.cover === 3 && buildings && from && shieldBuilding(world, u.pos, from) >= 0) return NEAR_COVER.lee;
   return u.cover > NEAR_COVER.terrain ? NEAR_COVER.terrain : u.cover;
@@ -72,8 +65,6 @@ export function coverAgainst(world: World, u: Unit, from: V2 | null, buildings =
 
 /** Add suppression and the morale it costs (§5). */
 export function addSuppression(world: World, u: Unit, amount: number): void {
-  // 5.1 FIELDWORKS hook: a squad in a trench slot takes less suppression (fieldworksTable.ts).
-  amount *= trenchSuppressionMul(u);
   if (amount <= 0 || u.hp <= 0) return;
   const before = u.suppression;
   u.suppression = Math.min(100, u.suppression + amount);
@@ -100,6 +91,7 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
   u.hp = 0;
   world.emit({ t: 'death', pos: { x: u.pos.x, y: u.y, z: u.pos.z }, vehicle: u.def.kind === 'vehicle', unitType: u.def.id });
   world.note(u.owner, 'log.unitLost', { unit: u.def.id, weapon: weaponId, by: attackerOwner }, u.def.kind === 'vehicle' ? 'warn' : 'info');
+  if (u.ship) shipSunk(world, u, attackerOwner);
   goneFromField(world, u, true);
 }
 
@@ -169,8 +161,8 @@ function noteTruckHit(world: World, truck: Unit): void {
 const footRow = (world: World, u: Unit, from: V2 | null, cover: CoverLevel): ProtectionRow | null =>
   PROTECT_AB.on && u.def.kind !== 'vehicle' ? protectionAgainst(world, u, from, cover) : null;
 
-/** A deflected round is shown by its ricochet alone (ARMOUR_FACING_AB.cue). */
-export const deflectCue = (): boolean => ARMOUR_FACING_AB.on && ARMOUR_FACING_AB.cue;
+/** A deflected round is shown by its ricochet alone. */
+export const deflectCue = (): boolean => ARMOUR_FACING_AB.on;
 
 /** Direct AP hit on a unit (projectile or hitscan). Returns whether it penetrated. */
 export function resolveDirectHit(
@@ -195,11 +187,11 @@ export function resolveDirectHit(
       world.emit({ t: 'ricochet', pos: { x: target.pos.x, y: target.y + 2, z: target.pos.z } });
     } else dmg *= plate.damageMul;
   } else {
-    // 5.1: small arms kill foot troops in the open faster; cover and trench bays keep that off (5.2: protection.ts).
+    // 5.1: small arms kill foot troops in the open faster; cover keeps that off (5.2: protection.ts).
     if (row) dmg *= directDamageMul(w.id, w.penetration, row) * flank.damage;
     else {
       dmg *= COVER[cover0].direct;
-      dmg *= smallArmsMul(w.id, w.penetration, target, cover0, trenchProtection(target));
+      dmg *= smallArmsMul(w.id, w.penetration, target, cover0);
     }
     if (w.id === 'at_cannon') dmg *= COMBAT.atVsInfantryMul;
     dmg *= scatterMul(target); // 6.0: a broken squad is no knot of men (routTactics.ts)
@@ -225,18 +217,25 @@ export function resolveBlast(
   // radius, and so do sounds and the effects' choice of mortar bomb or howitzer shell; `burst` sizes what is drawn.
   const worksR = kind === 'shell' ? radius / (world.data.artySplash ?? 1) : radius;
   // `quiet` (stage E cue): a round the plate turned away shows its ricochet only, not the burst of a round that went in.
-  if (!quiet) world.emit({ t: 'explosion', pos: at, radius: worksR, kind, ...(radius > worksR ? { burst: radius } : {}) });
+  if (!quiet) world.emit({ t: 'explosion', pos: at, radius: worksR, kind, weapon: weaponId, ...(radius > worksR ? { burst: radius } : {}) });
   if (radius <= 0) return;
   // Structural damage: AP rounds are shaped for armour, not walls (capped and halved).
   const structural = kind === 'ap' ? Math.min(damage, 150) * 0.5 : damage;
   hitBuilding(world, at, structural, attackerOwner);
+  if (worksR >= WIDE_BLAST_M) for (const k of buildingsNear(world.terrain, at, worksR)) {
+    // (a missile takes the whole street, not only the house it falls on)
+    const h = world.terrain.buildings[k];
+    if (!isCollapsed(world, k)) hitBuilding(world, { x: h.x, y: at.y, z: h.z }, structural * blastFalloff(Math.hypot(h.x - at.x, h.z - at.z), worksR), attackerOwner);
+  }
   noteBridgeHit(world, at, structural, attackerOwner);
   // 2.2: squads around an artillery / mortar burst look for a building to shelter in (shelter.ts).
   if (kind === 'shell') noteShellBurst(world, at);
   // 6.0: a squad deployed over its frontage is hit by the teams that are in the burst (squadFrontage.ts).
+  // (a blast as big as that comes over a wall and a fold of the ground)
+  const from = at.y + (worksR >= WIDE_BLAST_M ? 15 : 1);
   const hits = world.spatial.query(at.x, at.z, radius + 4 + FRONTAGE.frontageM / 2, SC_BLAST);
   for (const u of hits) {
-    if (u.id === exclude || u.hp <= 0) continue;
+    if (u.id === exclude || u.hp <= 0 || (u.rail && u.rail.trainId < -1 && u.rail.stage === 'aboard')) continue; // (in the hold of a ship: with it or not at all)
     const d = Math.hypot(u.pos.x - at.x, u.pos.z - at.z, u.y - at.y);
     let fall = blastFalloff(d, radius);
     if (u.frontageM) {
@@ -247,22 +246,23 @@ export function resolveBlast(
     }
     if (fall <= 0) continue;
     // Terrain fully separating blast and target: no HP damage; buildings in between: x.25 (par. 4.3).
-    if (!world.terrain.los(at.x, at.y + 1, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9, 1e9, false)) continue;
-    const blocked = !world.terrain.los(at.x, at.y + 1, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9);
+    if (!world.terrain.los(at.x, from, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9, 1e9, false)) continue;
+    const blocked = !world.terrain.los(at.x, from, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9);
     const blockMul = blocked ? 0.25 : 1;
     // Crowded troops suffer more under shellfire (shock + no room to go to ground).
     const crowdMul = kind === 'shell' && crowding(world, u) >= OPS.crowdThreshold ? 1.35 : 1;
     const cover = coverAgainst(world, u, { x: at.x, z: at.z }, !blocked);
     const kept = footRow(world, u, null, cover) ?? COVER[cover];
     // Inside a building (shelter.ts): reduced blast, the walls take part of it; no double count with the blocked ray.
-    const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * heTargetMul(u.def), attackerOwner) : null;
-    const dmg = damage * fall * (garrisonBlastMul(u, d) ?? inside ?? kept.blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
+    const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * u.def.heMul, attackerOwner) : null;
+    const dmg = damage * fall * (garrisonBlastMul(u) ?? inside ?? kept.blast) * u.def.heMul * (inside !== null ? 1 : blockMul);
     const crew = (kind === 'shell' ? crewBlastMul(u) : 1) * scatterMul(u); // 6.0: half the men, half the harm (artilleryAim.ts); men on the run are no knot (routTactics.ts)
     const supMul = armorSuppressionMul(u.def) * (blocked ? 0.5 : 1) * crowdMul * exposureSuppressionMul(world, u);
     addSuppression(world, u, suppression * fall * kept.supp * supMul);
     applyDamage(world, u, dmg * crew, attackerOwner, weaponId, src);
   }
   for (const f of world.forts) damageFort(world, f, at, worksR, kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage, attackerOwner);
+  damageDumps(world, at, worksR, kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage, attackerOwner, (d) => blastFalloff(d, worksR));
   // 2.2 economic buildings (econ.ts): shellfire wrecks factories, offices and depots.
   damageEconAt(world, at, worksR, (kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage) * COMBAT.heTargetMul.fort);
 }
@@ -286,9 +286,6 @@ function damageFort(world: World, f: Fort, at: V3, radius: number, damage: numbe
   if (attackerOwner >= 0) fortHitBy.set(f, attackerOwner);
   if (f.hp <= 0) {
     f.hp = 0;
-    const occ = world.unitAlive(f.occupant);
-    if (occ) occ.fortId = null;
-    f.occupant = null;
     world.emit({ t: 'explosion', pos: { x: f.pos.x, y: world.terrain.heightAt(f.pos.x, f.pos.z), z: f.pos.z }, radius: 6, kind: 'he' });
   }
 }
