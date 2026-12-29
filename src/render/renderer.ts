@@ -48,7 +48,7 @@ import { AirHeight } from './airHeight';
 import { PlaneView } from './planes';
 import { GroundRings, type GroundRing } from './groundRings';
 import { isMissile, missileFall, missileSize, MissileView } from './missiles';
-import { inTheAir, raidsShown } from '../sim/air';
+import { inTheAir, raidsShown, type Plane } from '../sim/air';
 import { AIR } from '../sim/airTable';
 import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
@@ -137,7 +137,7 @@ export class GameRenderer {
   /** The ships and the guns of the ports (ships/shipViews.ts). */
   readonly ships: ShipViews;
   private readonly railField: RailField;
-  private readonly planes: PlaneView;
+  readonly planes: PlaneView;
   /** How high the aircraft are drawn, and what is fired at them (airHeight.ts). */
   private readonly airHeight: AirHeight;
   private missiles!: MissileView;
@@ -632,6 +632,8 @@ export class GameRenderer {
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
     this.ships.draw(this.overlay, ppm, this.units.markerScale);
     this.planes.draw(this.overlay, w.planes, alpha, ppm, this.units.markerScale);
+    this.planes.drawSelected(this.overlay, w.planes, alpha, this.units.markerScale);
+    this.alpha = alpha;
     this.groupMark.drawNames(this.overlay, ppm); // (6.0 battle groups: every group's name, in the far view only)
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).
     this.counterMask.update(this.counterBoxes, this.counters.screenBoxes(this.counterBoxes), this.overlay.w, this.overlay.h, this.rig.camera.matrixWorld.elements);
@@ -815,6 +817,18 @@ export class GameRenderer {
   /** Owner-field change detection (scripts/overlay-shots.mjs reads its stats). */
   get frontDiff(): FrontPainter['diff'] {
     return this.front.diff;
+  }
+
+  private alpha = 1;
+  /** The aircraft drawn at the point of the canvas (NDC), if `ok` says yes to it. */
+  planeAt(ndc: THREE.Vector2, maxPx: number, ok: (p: Plane) => boolean): Plane | null {
+    return this.planes.pick(this.overlay, this.match.world.planes, this.alpha, this.pixelsPerMetre(), this.onOverlay(ndc), maxPx, ok);
+  }
+  planesInBox(a: THREE.Vector2, b: THREE.Vector2, ok: (p: Plane) => boolean): Plane[] {
+    return this.planes.inBox(this.overlay, this.match.world.planes, this.alpha, this.onOverlay(a), this.onOverlay(b), ok);
+  }
+  private onOverlay(ndc: THREE.Vector2): { x: number; y: number } {
+    return { x: ((ndc.x + 1) / 2) * this.overlay.w, y: ((1 - ndc.y) / 2) * this.overlay.h };
   }
 
   /** Where our missiles in the air will come down (red, an inner ring closing in as they fall), and what our recon aircraft see. */

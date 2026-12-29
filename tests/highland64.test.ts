@@ -70,7 +70,7 @@ describe.each(MAPS)('mountain map $seed/$factions', ({ seed, factions }) => {
     const base = world.cityOf(0).exit;
     const f = wonder[0].pos;
     for (const kind of ['recon', 'attack'] as const) for (const aim of [{ x: f.x, z: f.z + 84 }, { x: 2 * f.x - base.x, z: 2 * f.z - base.z }]) {
-      const p: Plane = { id: 1, owner: 0, kind, state: 'ready', x: base.x, z: base.z, y: t.heightAt(base.x, base.z), px: 0, py: 0, pz: 0, heading: 0, hp: 99, left: 0, paid: true, aim: null, targetId: null, dump: null, bombs: 0, killed: 0, ordered: true, raid: null, ship: null };
+      const p: Plane = { id: 1, owner: 0, kind, wing: 0, state: 'ready', x: base.x, z: base.z, y: t.heightAt(base.x, base.z), px: 0, py: 0, pz: 0, heading: 0, hp: 99, left: 0, paid: true, aim: null, targetId: null, dump: null, bombs: 0, killed: 0, ordered: true, raid: null, ship: null };
       world.planes.splice(0, world.planes.length, p);
       sendPlane(p, aim, null, true);
       let was = { x: p.x, z: p.z, y: p.y };

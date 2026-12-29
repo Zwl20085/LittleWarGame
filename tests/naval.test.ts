@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { buyPlane, planesOf, sendPlane } from '../src/sim/air';
+import { raiseWing, planesOf, sendPlane } from '../src/sim/air';
 import { strikeTarget } from '../src/sim/airPlan';
 import { AIR } from '../src/sim/airTable';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
@@ -633,13 +633,13 @@ describe('aircraft over the sea', () => {
     alone(m);
     plain(m);
     const w = m.world;
-    for (const f of w.factions) f.air = { auto: false, recon: null, strike: null, raid: null };
+    for (const f of w.factions) f.air = { auto: false, without: [] };
     w.tick = (AIR.rows.attack.unlockS + 1) * w.tickHz;
     for (const f of w.factions) { f.p = 5000; f.m = 5000; }
     const at = off(m, 700);
     const foe = put(m, 1, 'supply_ship', at);
     setTask(w, foe, { kind: 'hold' }, true);
-    expect(buyPlane(w, w.factions[0], 'attack')).toBeNull();
+    expect(raiseWing(w, w.factions[0], 'attack')).toBeNull();
     const p = planesOf(w, 0)[0];
     run(m, AIR.rows.attack.refitS + 3, () => p.state === 'ready');
     w.visibleTo[0].add(foe.id);

@@ -1,6 +1,6 @@
 import type { Plane } from '../air';
-import { sendPlane } from '../air';
-import { AIR, type PlaneKind } from '../airTable';
+import { isFree, newPlane, newWing, planesIn, sendPlane } from '../air';
+import type { PlaneKind } from '../airTable';
 import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
@@ -12,7 +12,7 @@ import { knownShips, specOf } from './ships';
  * (`Plane.ship`) and the ship feeds them from her magazines. A battleship has a float plane: it circles over what she shells, and so she sees it. A carrier has a scout and a flight of attackers.
  */
 export const SHIP_AIR = {
-  carries: { battleship: ['recon'], carrier: ['recon', 'attack', 'attack', 'attack', 'attack'] } as Readonly<Record<string, readonly PlaneKind[] | undefined>>,
+  carries: { battleship: [{ kind: 'recon', n: 1 }], carrier: [{ kind: 'recon', n: 1 }, { kind: 'attack', n: 4 }] } as Readonly<Record<string, readonly { readonly kind: PlaneKind; readonly n: number }[] | undefined>>,
   /** What a sortie takes of the ship's magazines. */
   feed: { recon: 0.01, attack: 0.035, bomber: 0.035 } as Readonly<Record<PlaneKind, number>>,
   /** She sends her spotter from this near to the station she makes for (m); it goes on to a place farther than this from the last (m). */
@@ -33,18 +33,9 @@ export function deckOf(u: Unit, id: number): V2 {
 /** Puts aboard what ship `u` lacks of her aircraft, `most` of them; true: something was lacking. */
 export function equip(world: World, u: Unit, most = 99): boolean {
   let n = 0;
-  const has = world.planes.filter((p) => p.ship === u.id).map((p) => p.kind);
-  for (const kind of SHIP_AIR.carries[u.def.id] ?? []) {
-    const k = has.indexOf(kind);
-    if (k >= 0) { has.splice(k, 1); continue; }
-    if (n >= most) break;
-    n++;
-    const id = world.planeSeq++;
-    const at = deckOf(u, id);
-    world.planes.push({
-      id, owner: u.owner, kind, ship: u.id, raid: null, state: 'refit', x: at.x, z: at.z, y: u.y + DECK_M, px: at.x, pz: at.z, py: u.y + DECK_M, heading: u.heading, hp: AIR.rows[kind].hp, left: AIR.rows[kind].refitS, paid: true,
-      aim: null, targetId: null, dump: null, bombs: 0, killed: 0, ordered: false,
-    });
+  for (const c of SHIP_AIR.carries[u.def.id] ?? []) {
+    const g = world.wings.find((x) => x.ship === u.id && x.kind === c.kind) ?? newWing(world, u.owner, c.kind, u.id, c.n);
+    for (let has = planesIn(world, g).length; has < g.size && n < most; has++) { newPlane(world, g); n++; }
   }
   return n > 0;
 }
@@ -66,7 +57,7 @@ export function shipAirSecond(world: World, f: Faction): void {
   for (const p of world.planes) {
     if (p.owner !== f.id || p.ship === null) continue;
     const u = world.unitAlive(p.ship);
-    if (!u) continue;
+    if (!u || !isFree(world, p)) continue;
     if (p.kind === 'recon') { if (u.def.id === 'carrier') search(world, f, p); else spot(p, u); continue; }
     let k = packs.get(u.id);
     if (!k) packs.set(u.id, (k = { ready: [], has: 0 }));

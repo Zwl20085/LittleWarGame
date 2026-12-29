@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
-import { buyPlane } from '../src/sim/air';
+import { raiseWing } from '../src/sim/air';
 import { thinkAir } from '../src/sim/airPlan';
 import { createDefenceBoard } from '../src/sim/defenceTable';
 import { knownFoes } from '../src/sim/knownFoes';
@@ -129,7 +129,7 @@ describe('the missile', () => {
     const look = missileLook(world, me, -1)!;
     expect(look.sure).toBe(true);
     expect(Math.hypot(look.at.x - 2500, look.at.z - 2100)).toBeLessThan(60);
-    expect(buyPlane(world, me, 'recon')).toBeNull();
+    expect(raiseWing(world, me, 'recon')).toBeNull();
     const p = world.planes[0];
     p.state = 'ready';
     thinkAir(world, me);
