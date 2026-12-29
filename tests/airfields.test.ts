@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { airSecond, airTick, inTheAir, newPlane, newWing, planesIn, raidsShown, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
+import { airSecond, airTick, inTheAir, newPlane, newWing, planesIn, raidsShown, sendPlane, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
 import { fieldById, fieldsOf, fieldTargets, fieldWorth, freeStands, isHome, nearestField, offField, onGround, runwayWhole, standAt } from '../src/sim/airfields';
 import { fieldSite } from '../src/sim/airPlan';
 import { AIR, AIRFIELD, PLANE_KINDS, type PlaneKind } from '../src/sim/airTable';
@@ -165,6 +165,26 @@ describe('airfields', () => {
     });
     expect(back.size).toBe(ps.length);
     expect([...bad].join('\n')).toBe('');
+  });
+
+  it('off the ground it climbs straight on, and turns only when it is up, gently at first', () => {
+    for (const kind of PLANE_KINDS) {
+      const w = fresh().world;
+      const p = planesIn(w, wing(kind))[0];
+      const b = fieldById(w, p.base)!;
+      // (what it goes for lies across the runway)
+      const across = [1, -1].map((s) => ({ x: b.pos.x - Math.sin(b.facing) * 900 * s, z: b.pos.z + Math.cos(b.facing) * 900 * s })).find((q) => w.terrain.inBounds(q.x, q.z))!;
+      sendPlane(w, p, across, null, true);
+      run(60, () => p.state === 'out');
+      const h = p.heading;
+      run(AIR.straightS);
+      expect([Math.abs(p.heading - h) < 0.01, p.y - w.terrain.heightAt(p.x, p.z) > 30], kind).toEqual([true, true]);
+      const turn = (s: number): number => { const h0 = p.heading; run(s); return Math.abs(Math.atan2(Math.sin(p.heading - h0), Math.cos(p.heading - h0))); };
+      const first = turn(1);
+      run(1);
+      expect(turn(1), kind).toBeGreaterThan(first * 2);
+      expect(first, kind).toBeGreaterThan(0);
+    }
   });
 
   it('from wherever and however it comes, an aircraft finds the way down', () => {

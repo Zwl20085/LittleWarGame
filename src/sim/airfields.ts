@@ -251,7 +251,12 @@ export function leave(world: World, p: Plane, toward: V2): void {
   if (o) p.dir = o.dir;
   else if (p.ship === null && r) {
     // (how long it rolls, and then turns)
-    const takes = (d: number): number => { p.dir = d; return rollOutS(p) + Math.abs(angleDiff(d < 0 ? r.heading + Math.PI : r.heading, headingTo(p, toward))) / (AIR.rows[p.kind].turnDegps * DEG); };
+    // (off the ground it goes straight on first: the wrong way it has to come back as far)
+    const takes = (d: number): number => {
+      p.dir = d;
+      const off = Math.abs(angleDiff(d < 0 ? r.heading + Math.PI : r.heading, headingTo(p, toward)));
+      return rollOutS(p) + off / (AIR.rows[p.kind].turnDegps * DEG) + (AIR.straightS + AIR.easeS / 2) * (1 - Math.cos(off));
+    };
     p.dir = takes(-1) < takes(1) ? -1 : 1;
   }
   p.slot = freeSlot(world, p, p.base, world.time + rollOutS(p), false);

@@ -396,6 +396,26 @@ describe('6.1 aircraft', () => {
     }
   }, 60_000);
 
+  it('an attacker comes over a place however near it lies and whichever way it takes off', () => {
+    const x = fresh();
+    const w = x.world;
+    const p = ready(x, 'attack');
+    const b = { x: p.x, z: p.z };
+    const never: string[] = [];
+    for (const d of [300, 400, 500, 600, 800]) for (let a = 0; a < 360; a += 20) {
+      const at = { x: b.x + Math.cos((a * Math.PI) / 180) * d, z: b.z + Math.sin((a * Math.PI) / 180) * d };
+      if (!w.terrain.inBounds(at.x, at.z)) continue;
+      Object.assign(p, { state: 'ready', x: b.x, z: b.z, bombs: AIR.bombs, hp: 1e6, slot: 0 });
+      w.bombs.length = 0;
+      sendPlane(w, p, at, null, true);
+      const t0 = w.time;
+      fly(x, 110, () => w.bombs.length > 0);
+      if (w.bombs.length === 0) never.push(`${d} m, ${a} deg`);
+      expect(w.time - t0).toBeGreaterThan(5);
+    }
+    expect(never).toEqual([]);
+  }, 60_000);
+
   it('finds a target under trees, and does not fly on to one that is known to be down', () => {
     const x = fresh();
     const w = x.world;
