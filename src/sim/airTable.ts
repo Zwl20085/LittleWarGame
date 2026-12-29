@@ -70,9 +70,9 @@ export const AIR = {
   orbitM: 130,
   sightM: 330,
   forestSightM: 140,
-  /** The pilot of an attacker sees so far, he has other things to do: enough to find on the spot whom he was sent for. */
+  /** The pilot of an attacker sees so far, he has other things to do: enough to find on the spot whom he was sent for, before he is so near that the bombs are due. */
   pilotSightM: 250,
-  pilotForestM: 100,
+  pilotForestM: 160,
   /** Bombs of one sortie: let go one after the other, so many m apart along the way in; `fallS` in the air. */
   bombs: 4,
   bombGapM: 15,
@@ -117,8 +117,8 @@ export const AIR = {
     besideM: 42, aheadM: 30, aboveM: 14, rearTicks: 10,
     /** Those that cannot fight: an attacker of the staff's turns home before a fighter so near unless it is nearly there; a recon aircraft of the staff's, slower and there to look out, from farther off. */
     fleeM: 330, throughM: 450, scoutFleeM: 580,
-    /** Under this share of its strength a recon aircraft has seen enough. */
-    scoutHp: 0.6,
+    /** Under this share of its strength a recon aircraft has seen enough, and an attacker looks for no second target. */
+    hurtHp: 0.6,
   },
   /** An aircraft is heard and seen from the ground at this distance (fog mode); from another aircraft: fight.seeM; from an airfield: */
   heardM: 420,

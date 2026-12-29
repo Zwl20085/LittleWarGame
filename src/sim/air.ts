@@ -11,6 +11,7 @@ import { spares } from './pactRules';
 import { allyGround } from './pactGround';
 import { placeOwner } from './settlements';
 import { dumpTargets } from './dumpTargets';
+import { dumpsOf } from './supplyDumps';
 import { Ground } from './terrain';
 import { placeSeen } from './fireMission';
 import type { EconBuilding, Faction, Unit } from './types';
@@ -25,13 +26,13 @@ import type { World } from './world';
  *   refit   paid for (refitM), then worked on: ready after refitS
  *   ready   waits for a place to go to (airPlan.ts, or the player's order)
  *   takeoff to the runway and along it, one aircraft after the other
- *   out     on its way; an attacker lets its bombs go over the aim, or finds nobody there and turns back with them
+ *   out     on its way; an attacker lets its bombs go over the aim, or finds nobody there and takes another target; none: home with them
  *   over    a recon aircraft or a fighter on patrol circles its place while the fuel lasts (how fighters fight: airCombat.ts)
  *   home    on its way back
  *   falling shot down: it can do nothing any more, and is gone when it hits the ground
  *   landing down onto the runway, then `taxi`: it runs out and rolls to its stand, and is refitted
  *
- * It is lost by anti-aircraft fire or to a fighter, or on the ground by what falls on its field. What a recon aircraft sees, its side sees (sim.updateVisibility, fireMission.placeSeen).
+ * It is lost by anti-aircraft fire or to a fighter, or on the ground by what falls on its field. What a recon aircraft or an attacker sees, its side sees (sim.updateVisibility, fireMission.placeSeen).
  */
 export type PlaneState = 'refit' | 'ready' | 'takeoff' | 'out' | 'over' | 'home' | 'landing' | 'taxi' | 'falling';
 
@@ -362,7 +363,7 @@ function fly(world: World, p: Plane): void {
     const s = hunt(world, p);
     to = s.to; v = s.v; level = s.y;
   } else if ((p.kind === 'recon' || (p.kind === 'attack' && !p.ordered && !!p.aim && dist(p, p.aim) > AIR.fight.throughM)) && (p.state === 'out' || p.state === 'over') && (world.tick + p.id) % AIR.fight.thinkTicks === 0 && chased(world, p, p.kind === 'recon' && !p.ordered ? AIR.fight.scoutFleeM : AIR.fight.fleeM)) p.state = 'home';
-  if (p.kind === 'recon' && (p.state === 'out' || p.state === 'over') && p.hp < r.hp * AIR.fight.scoutHp) p.state = 'home';
+  if (p.kind === 'recon' && (p.state === 'out' || p.state === 'over') && p.hp < r.hp * AIR.fight.hurtHp) p.state = 'home';
   if (p.state === 'out' && p.aim && p.kind !== 'fighter') {
     if (p.kind === 'recon') {
       if (dist(p, p.aim) <= AIR.orbitM * 1.3) { p.state = 'over'; tellFound(world, p); }
@@ -435,7 +436,7 @@ function stillThere(world: World, p: Plane): Unit | null {
   let bd = AIR.aimReachM as number;
   for (const u of world.spatial.query(p.aim!.x, p.aim!.z, AIR.aimReachM, SC)) {
     const d = dist(u.pos, p.aim!);
-    if (d < bd && sees(u)) { best = u; bd = d; }
+    if (d < bd && !u.fixed && sees(u)) { best = u; bd = d; }
   }
   return best ?? seenHull(world, p.owner, p.aim!);
 }
@@ -446,10 +447,20 @@ export function friendsNear(world: World, f: number, at: V2): boolean {
   return ownHullNear(world, f, at);
 }
 
-/** Nothing is to be bombed at its aim: another target near there, else anywhere; none: home. (What the player has ordered is that one place.) */
+/** Is it known that whom it was sent for is no longer to be had, wherever he is: down, gone, ours, or of a side that is let be? (Else he is only out of sight.) */
+function noMore(world: World, p: Plane): boolean {
+  const his = (o: number): boolean => o >= 0 && world.isHostile(p.owner, o) && !spares(world, p.owner, o);
+  const g = p.goal;
+  if (g) return g.what === 'dump' ? !dumpsOf(world).some((d) => d.id === g.id && his(d.owner)) : !world.econ.some((b) => b.id === g.id && !b.ruined && his(b.owner));
+  const u = world.unitAlive(p.targetId);
+  return !u || !his(u.owner);
+}
+
+/** Nothing is to be bombed at its aim: another target near there, else anywhere, if it is the staff's to send and not badly hit; none: home. */
 function elsewhere(world: World, p: Plane): V2 {
   const f = world.factions[p.owner];
-  const t = p.ordered ? null : strikeTarget(world, f, p, p.aim!) ?? strikeTarget(world, f, p);
+  const free = isFree(world, p) && f.air.auto && !p.ordered && p.hp >= AIR.rows.attack.hp * AIR.fight.hurtHp;
+  const t = !free ? null : strikeTarget(world, f, p, p.aim!) ?? strikeTarget(world, f, p);
   if (t) sendAt(world, p, t);
   else p.state = 'home';
   return p.aim!;
@@ -466,7 +477,7 @@ function attack(world: World, p: Plane): V2 {
     const his = p.ordered ? world.unitAlive(p.targetId) : null;
     if (his && world.isHostile(p.owner, his.owner) && !spares(world, p.owner, his.owner) && !world.visibleTo[p.owner].has(his.id)) return onto(world, p, aim);
     const u = stillThere(world, p);
-    if (!u) return dist(p, aim) > letGoM() ? round(p, aim) : elsewhere(world, p);
+    if (!u) return dist(p, aim) > letGoM() && !noMore(world, p) ? round(p, aim) : elsewhere(world, p);
     p.goal = null;
     p.targetId = u.id;
     aim.x = u.pos.x;
