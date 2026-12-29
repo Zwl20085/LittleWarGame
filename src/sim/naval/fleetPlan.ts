@@ -45,8 +45,8 @@ export const FLEET = {
   batteryShips: 1.2, batteryWorth: 24,
   /** The destroyers of a squadron go in against an enemy within this distance (m). */
   chargeM: 1300,
-  /** A fleet worth less than `below` of the strongest enemy fleet it knows of stays at its home port and goes only for what comes within `roamM` of it; at `above` it puts to sea again. The heavy guns there count as `homeWorth` destroyers in a fight under them. */
-  shelter: { below: 0.5, above: 0.75, roamM: 1500 }, homeWorth: 8,
+  /** A fleet worth less than `below` of the strongest enemy fleet it knows of stays at its home port and goes only for what comes within `roamM` of it, outside its guns only `sally` times as strong as what is there, submarines counted in full; at `above` it puts to sea again. It builds `guard` destroyers before anything dearer. The heavy guns there count as `homeWorth` destroyers in a fight under them. */
+  shelter: { below: 0.5, above: 0.75, roamM: 1500, sally: 3, guard: 4 }, homeWorth: 8,
 } as const;
 /** What stands within this of the place a ship is shelling belongs to it (m). */
 const SPOT_M = 260;
@@ -62,6 +62,8 @@ export function nextShip(world: World, f: Faction): ShipType | null {
   const ports = portsOf(world, f.id);
   if (ports.length === 0) return null;
   const may = (t: ShipType, want: number): boolean => count(world, f, t) < Math.min(want, FLEET.most[t]) && world.time >= (world.data.units.get(t)?.unlockSeconds ?? Infinity);
+  // (outmatched: first the destroyers that make a fleet of it again)
+  if (n.shelter && may('destroyer', FLEET.shelter.guard)) return 'destroyer';
   const cut = ports.filter((p) => !byLand(world, f.id, p.pos)).length;
   if (may('supply_ship', (ports.length > 1 ? 1 : 0) + (cut > 0 ? 1 : 0) + (n.lanes.length > 1 && world.time > 900 ? 1 : 0))) return 'supply_ship';
   const foes = knownShips(world, f.id).reduce((a, k) => a + specOf(k.u).worth, 0);
@@ -88,7 +90,7 @@ export function yardFor(world: World, f: Faction): Place | null {
   let bs = Infinity;
   for (const p of portsOf(world, f.id)) {
     if (n.orders.some((o) => o.place === p.id)) continue;
-    const s = dist(p.pos, hq) + (byLand(world, f.id, p.pos) ? 0 : 5000) + (approach(world, f.id, f.id, p.id) === 2 ? 2500 : 0);
+    const s = dist(p.pos, hq) + (byLand(world, f.id, p.pos) ? (n.shelter && homeWorks(p, f.id) ? -3000 : 0) : 5000) + (approach(world, f.id, f.id, p.id) === 2 ? 2500 : 0);
     if (s < bs) { bs = s; best = p; }
   }
   return best && bs < 5000 ? best : null;
@@ -233,7 +235,7 @@ export function firingWater(world: World, u: Unit, at: V2): V2 | null {
 }
 
 /** The weight of the known hostile warships within `r` of `p`. */
-const foesAt = (known: readonly KnownShip[], p: V2, r: number): number => known.reduce((a, k) => a + (k.u.primary && dist(k.pos, p) <= r ? shipWorth(k.u) * (isSubmarine(k.u) ? FLEET.found : 1) : 0), 0);
+const foesAt = (known: readonly KnownShip[], p: V2, r: number, found: number = FLEET.found): number => known.reduce((a, k) => a + (k.u.primary && dist(k.pos, p) <= r ? shipWorth(k.u) * (isSubmarine(k.u) ? found : 1) : 0), 0);
 
 /** Would who goes from `a` for one at `b` come under the guns of a home port (`never`)? Too near them is near enough: a ship runs on. */
 const underGuns = (never: readonly Danger[], a: V2, b: V2): boolean => never.some((h) => segDist(h.pos, a, b) < h.r || dist(h.pos, b) < h.r + FLEET.clearM);
@@ -263,24 +265,25 @@ function followers(world: World, q: Squad, known: readonly KnownShip[], never: r
   }
 }
 
-/** A submarine: merchant and supply ships, then the big warships, whatever covers them; hunted, or with no torpedoes left, she goes home; without a target she lies in wait on a hostile port. */
-function prowl(world: World, f: Faction, u: Unit, ships: readonly Unit[], known: readonly KnownShip[], never: readonly Danger[]): void {
+/** A submarine: merchant and supply ships, then the big warships, whatever covers them; hunted, or with no torpedoes left, she goes home; without a target she lies in wait on a hostile port. Of an outmatched fleet (`base`: its home port) she waits at home, and goes for what she `dares`. */
+function prowl(world: World, f: Faction, u: Unit, ships: readonly Unit[], known: readonly KnownShip[], never: readonly Danger[], base: Place | null, dares: (k: KnownShip) => boolean): void {
   const s = u.ship!;
   const t = s.task;
-  const p = havenFor(world, f.id, u.pos);
+  const p = base ?? havenFor(world, f.id, u.pos);
   if (t.kind === 'port' && (s.fish < loadsOf(u) || u.hp < u.def.maxHp * FLEET.fit)) return;
   if (s.fish === 0 || u.hp < u.def.maxHp * FLEET.tired) { if (p && (t.kind !== 'port' || t.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id }); return; }
   const open = (a: V2): boolean => !never.some((h) => dist(h.pos, a) < h.r || segDist(h.pos, u.pos, a) < h.r);
   let best: KnownShip | null = null;
   let bs = 0;
   for (const k of known) {
-    if (isSubmarine(k.u) || !open(k.pos)) continue;
+    if (isSubmarine(k.u) || !open(k.pos) || !dares(k)) continue;
     const d = dist(k.pos, u.pos);
     if (d > FLEET.huntM) continue;
     const v = (k.u.primary === null ? 1.3 : k.u.def.id === 'destroyer' ? 0.35 : 1.5) * (k.seen ? 1 : 0.6) * (2 - d / FLEET.huntM) * (t.kind === 'attack' && t.target === k.u.id ? 1.3 : 1);
     if (v > bs) { bs = v; best = k; }
   }
   if (best) { if (t.kind !== 'attack' || t.target !== best.u.id) setTask(world, u, { kind: 'attack', target: best.u.id }); return; }
+  if (base) { if (t.kind !== 'port' || t.place !== base.id) setTask(world, u, { kind: 'port', place: base.id }); return; }
   if (t.kind === 'blockade') { const q = placeOf(world, t.place); if (q && world.isHostile(f.id, placeOwner(world, q)) && open(t.at)) return; }
   let at: { place: string; at: V2 } | null = null;
   let bd = Infinity;
@@ -324,10 +327,14 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   /** What stands against a ship that goes for `k`, and what goes with her: those near her, those already on their way to it, and the guns of the home port over it. */
   /** Is the way from `a` to `b` barred by the guns of a hostile home port? */
   const barred = (a: V2, b: V2): boolean => never.some((h) => segDist(h.pos, a, b) < h.r);
+  /** Has a fleet that shelters to come out from under its guns for it? */
+  const sallies = (k: KnownShip): boolean => n.shelter && port !== null && dist(port, k.pos) >= reach;
   // (nor is a ship chased to the edge of those guns: who has way on her does not stop there)
-  const against = (u: Unit, k: KnownShip): number => underGuns(never, u.pos, k.pos) ? Infinity : foesNear(k.pos, FLEET.fightM) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
+  const against = (u: Unit, k: KnownShip): number => underGuns(never, u.pos, k.pos) ? Infinity : foesAt(known, k.pos, FLEET.fightM, sallies(k) ? 1 : FLEET.found) * (sallies(k) ? FLEET.shelter.sally : 1) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
   const withHer = (u: Unit, k: KnownShip): number => ownWorth(world, f.id, u.pos, FLEET.mateM) + ships.reduce((a, o) => a + (o !== u && o.ship!.task.kind === 'attack' && o.ship!.task.target === k.u.id && dist(o.pos, u.pos) > FLEET.mateM ? shipWorth(o) : 0), 0)
     + (port && dist(port, k.pos) < reach ? FLEET.homeWorth : 0);
+  /** Is she, with those by her, `m` times as strong as what stands there (and is it near enough to home, for a fleet that shelters)? */
+  const dares = (u: Unit, k: KnownShip, m: number): boolean => !(n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM) && withHer(u, k) >= against(u, k) * m;
   const marks = landMarks(world, f.id, FLEET.batteryWorth);
   const tired = (u: Unit): boolean => u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (u.ship!.task.kind === 'port' && (u.hp < u.def.maxHp * FLEET.fit || u.ammo < FLEET.fit));
   // A landing sails with destroyers of its own (`ward`), from the squadrons if need be, till her craft are ashore: the battleships go on shelling.
@@ -357,7 +364,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   for (const u of ships) {
     const s = u.ship!;
     if (s.player) continue;
-    if (isSubmarine(u)) { prowl(world, f, u, ships, known, never); continue; }
+    if (isSubmarine(u)) { prowl(world, f, u, ships, known, never, n.shelter ? base : null, (k) => dares(u, k, FLEET.dare)); continue; }
     const squad = squadOf(f, u.id);
     if (squad && squad.ships[0] !== u.id) continue; // (followers)
     if (u.def.id === 'carrier') { const p = havenFor(world, f.id, u.pos); if (p && (s.task.kind !== 'port' || s.task.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id }); continue; } // (she waits for battleships to go with)
@@ -413,8 +420,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
       for (const k of known) {
         const d = dist(k.pos, u.pos);
         if (d > (big ? FLEET.bigHuntM : FLEET.huntM) || (big && isSubmarine(k.u))) continue;
-        if ((n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM) || strays(k.pos, FLEET.wardM)) continue;
-        if (withHer(u, k) < against(u, k) * FLEET.dare) continue;
+        if (strays(k.pos, FLEET.wardM) || !dares(u, k, FLEET.dare)) continue;
         const v = (k.u.primary ? 1 : big ? 0.4 : 1.4) * (k.seen ? 1 : 0.4) * (2 - d / FLEET.huntM);
         if (v > bs) { bs = v; best = k; }
       }

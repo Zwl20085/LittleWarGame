@@ -357,6 +357,28 @@ describe('the home port', () => {
     expect(approach(w, 0, 0, portOf(m, 0))).toBe(1);
   }, 60000);
 
+  it('hears a submarine in the waters under its guns and sinks her; torpedoes spare a ship that lies in it', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const h = harbourOf(w, portOf(m, 0))!;
+    const lies = put(m, 0, 'destroyer', nearestWater(w, h.exit, 300, 24)!);
+    setTask(w, lies, { kind: 'hold' }, true);
+    lies.ammo = 0;
+    lies.ship!.fish = 0;
+    const far = nearestWater(w, h.exit, 1500, 24, (q) => dist(q, lies.pos) > 300 && dist(q, lies.pos) < 420)!;
+    const s = put(m, 1, 'submarine', far);
+    setTask(w, s, { kind: 'hold' });
+    const fish = s.ship!.fish;
+    run(m, 3);
+    expect(dist(s.pos, h.quay)).toBeLessThan(gunReach(w, placeOf(w, h.place)!, 0));
+    expect(w.visibleTo[0].has(s.id)).toBe(true);
+    run(m, 120, () => s.hp <= 0);
+    expect(s.hp).toBeLessThanOrEqual(0);
+    expect(s.ship!.fish).toBe(fish);
+    expect(lies.hp).toBe(lies.def.maxHp);
+  }, 60000);
+
   it('keeps the fleet of the weaker side, and the stronger one stays out of its guns', () => {
     const m = match();
     const w = m.world;
@@ -463,6 +485,7 @@ describe('squadrons', () => {
   it('a submarine at sea is not seen from afar nor harmed by shells; a destroyer over her drops depth charges', () => {
     const m = match();
     const w = m.world;
+    plain(m);
     alone(m);
     const s = put(m, 1, 'submarine', off(m, 600));
     setTask(w, s, { kind: 'hold' });
