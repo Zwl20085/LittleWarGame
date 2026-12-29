@@ -8,6 +8,8 @@ import { cutLine, pathS, pointAlong } from '../src/sim/rail';
 import { bookRail, cancelRail, orderRailFire, railCan, railDangerM, railGunSecond, railGunTick, railGunsOf, railGunsWanted, railYard, sidingPoint } from '../src/sim/railGuns';
 import { bookRails, calledOff, PREP, type FirePrep } from '../src/sim/groups/prepPlan';
 import { RAIL_GUN, RAIL_GUN_IDS, RAIL_GUNS } from '../src/sim/railGunTable';
+import { newCursor } from '../src/sim/snapshot';
+import { applyTransport, packTransport } from '../src/sim/transportsnap';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -88,6 +90,26 @@ describe('railway guns', () => {
     const n = w.projectiles.length;
     run(w, 30);
     expect(w.projectiles.length).toBe(n);
+  });
+
+  it('a siding is joined to the line at both ends, is built once, and the mirror has it; in fog only what is known', () => {
+    const st = w.transport!;
+    expect(st.sidings.length).toBeGreaterThan(0);
+    for (const x of st.sidings) {
+      const l = st.lines[x.line];
+      for (const e of [-1, 1]) expect(dist(sidingPoint(l, x.s + e * RAIL_GUN.sidingM, x), sidingPoint(l, x.s + e * RAIL_GUN.sidingM, null))).toBeLessThan(1e-6);
+      expect(dist(sidingPoint(l, x.s, x), sidingPoint(l, x.s, null))).toBeCloseTo(RAIL_GUN.sidingOffM, 6);
+    }
+    expect(new Set(st.sidings.map((x) => `${x.line}:${x.s}`)).size).toBe(st.sidings.length);
+    const mirror = make().world;
+    applyTransport(mirror, packTransport(w, newCursor(), 0)!);
+    expect(mirror.transport!.sidings).toHaveLength(st.sidings.length);
+    const was = w.config;
+    (w as { config: typeof was }).config = { ...was, infoMode: 'fog', spectate: false };
+    for (const x of st.sidings) x.seenBy = 1;
+    expect(packTransport(w, newCursor(), 1)!.sidings).toHaveLength(0);
+    expect(packTransport(w, newCursor(), 0)!.sidings).toHaveLength(3 * st.sidings.length);
+    (w as { config: typeof was }).config = was;
   });
 
   it('does not fire while our own stand near the aim', () => {
