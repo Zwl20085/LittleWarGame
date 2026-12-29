@@ -59,18 +59,30 @@ describe('the command post is manned in peace', () => {
     const m = front();
     const w = m.world;
     const f = w.factions[0];
-    const run = (s: number, each?: () => void): void => { const t = w.time; while (w.time - t < s) { step(m); w.fx.length = 0; each?.(); } };
+    const run = (s: number): void => { const t = w.time; while (w.time - t < s) { step(m); w.fx.length = 0; } };
     run(10);
     const worn = groupsOf(w, 0).find((g) => g.kind === 'infantry' && g.members.length >= 8 && f.forcePlan!.given[g.id] !== 'hold:-1')!;
     f.m = 0;
     for (const id of worn.members.slice(4)) w.units.get(id)!.hp = 0;
-    let gone = 0;
     // (it walks 1.7 km)
     run(420);
-    run(60, () => { if (!w.unitsOf(0).some((u) => u.primary !== null && dist(u.pos, post(w)) <= w.data.rules.victory.command_radius_m)) gone++; });
+    const inCircle = (g: BattleGroup): boolean => g.members.some((id) => { const u = w.units.get(id); return !!u && u.hp > 0 && dist(u.pos, post(w)) <= w.data.rules.victory.command_radius_m; });
+    const floor = (): number => forceInput(w, f).stretches.find((x) => x.id === -1)?.floor ?? 0;
+    const least = w.data.rules.infiltration.report_min_value;
+    expect(worn.state).toBe('spent');
     expect(f.forcePlan!.refitAt?.[worn.id]).toEqual(post(w));
-    expect(forceInput(w, f).stretches.find((x) => x.id === -1)?.floor ?? 0).toBe(0);
-    expect(gone).toBe(0);
+    expect(inCircle(worn)).toBe(true);
+    expect(floor()).toBe(0);
+    // on its way there it does not man it yet
+    const at = { ...worn.centre };
+    worn.centre = { x: post(w).x + 400, z: post(w).z };
+    expect(floor()).toBe(least);
+    worn.centre = at;
+    // fit again: at that very look the post asks for a group, though the mark of the refit stands until the plan is made
+    worn.state = 'ready';
+    worn.strength = 0.8;
+    expect(f.forcePlan!.refit?.[worn.id]).toBe(true);
+    expect(floor()).toBe(least);
   }, 300_000);
 
   it('in peace its floor is the least body that comes unreported; a known body at the capital raises what is held there, not the floor; nothing is asked when a line runs through it', () => {

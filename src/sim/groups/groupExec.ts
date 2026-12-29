@@ -638,6 +638,8 @@ function areaFor(seat: Seat, task: GroupTask, x: GroupExec, reach: number, aim?:
   if (x.phase === 'stand' && seat.role === 'depth' && seat.kind === 'squad' && x.posts && x.posts[seat.lane]) return { area: place(x.posts[seat.lane].pos, Math.min(x.posts[seat.lane].r, GROUP_EXEC.areaMaxM)), role: 'depth', purpose: 'hold' };
   // (a group too small to have a depth: its reserve squad stands on the first of them, the command post before a town)
   if (x.phase === 'stand' && seat.role === 'reserve' && seat.kind === 'squad' && task.kind !== 'reserve' && x.posts?.[0] && !seatsOf(x).some(([, s]) => s.role === 'depth' && s.kind === 'squad')) return { area: place(x.posts[0].pos, Math.min(x.posts[0].r, GROUP_EXEC.areaMaxM)), ...same };
+  // (… nor a reserve: where a place is held and not a line, its first squad stands on it. Four that ringed the command post left it empty)
+  if (x.phase === 'stand' && seat.role === 'line' && seat.kind === 'squad' && seat.lane === 0 && task.kind === 'hold' && lengthOf(task.area) < 1 && x.posts?.[0] && !seatsOf(x).some(([, s]) => (s.role === 'depth' || s.role === 'reserve') && s.kind === 'squad')) return { area: place(x.posts[0].pos, Math.min(x.posts[0].r, GROUP_EXEC.areaMaxM)), ...same };
   if (task.kind === 'reserve' || task.kind === 'support') return { area: { ...task.area, depthM: Math.max(task.area.depthM, GROUP_EXEC.areaMinM) }, ...same };
   const over = x.phase === 'over' || x.phase === 'held';
   const ground = x.back && task.fallback ? task.fallback : (x.phase === 'held' || task.kind === 'raid') && x.from ? x.from : x.phase === 'over' && x.won ? x.won : task.area;

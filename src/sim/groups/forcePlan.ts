@@ -101,6 +101,8 @@ export const FORCE = {
   armStep: 1.15,
   /** A group that refits is fit again from this strength on (BattleGroup.strength). */
   refitTo: 0.7,
+  /** … on ground this deep (m). */
+  refitDepthM: 200,
   /** Depth of the ground an attack takes (m). */
   attackDepthM: 250,
   /** How far beside its way an effort meets what stands there, and so how far beside it its groups go in (m, either side; see corridorOf). */
@@ -447,10 +449,18 @@ const need = (o: Partial<Need> & Pick<Need, 'key' | 'kind' | 'area' | 'facing' |
 /** How many of `n` batteries mass for the main effort. */
 const gunMass = (n: number, reserve = 1): number => Math.round(n * Math.min(1, FORCE.gunMass / reserve));
 
-/** The complete table. `m` is read and written: it is the plan's memory between two computations. */
+/** Does a group that refits go on with it? (Until its strength is back, not until it stands somewhere.) */
+const stillMends = (g: BattleGroup): boolean => g.state === 'spent' || (g.strength ?? 1) < FORCE.refitTo;
+/** Does it refit at the command post, there already and for this look yet? Then the post is manned. At the look at which it is fit again it is a group like others, and may be asked for. */
+export const mendsAtPost = (m: PlanMemory, g: BattleGroup, post: V2): boolean => {
+  const at = m.refit?.[g.id] ? m.refitAt?.[g.id] : undefined;
+  return !!at && dist(at, post) < 1 && g.state !== 'cut' && stillMends(g) && dist(g.centre, post) <= FORCE.refitDepthM;
+};
+
 /** THE CORRIDOR of a thrust (m, either side): as far as the thrust is long, `corridorM` at most, a weapon's reach at least. What stands in it is the price; what is sent goes in there. */
 export const corridorOf = (from: V2, to: V2): number => Math.max(FORCE.attackDepthM, Math.min(FORCE.corridorM, dist(from, to)));
 
+/** The complete table. `m` is read and written: it is the plan's memory between two computations. */
 export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (the template scales how much superiority an effort wants and how much is kept back)
   const ratio = FORCE.ratio * (inp.style?.ratio ?? 1);
@@ -523,7 +533,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const fighting = free.filter((g) => g.kind !== 'artillery');
   // (refit ends on strength, not on standing somewhere)
   const refit = (m.refit ??= {});
-  for (const g of fighting) { if (g.state === 'spent') refit[g.id] = true; else if (refit[g.id] && (g.strength ?? 1) >= FORCE.refitTo) delete refit[g.id]; }
+  for (const g of fighting) { if (g.state === 'spent') refit[g.id] = true; else if (refit[g.id] && !stillMends(g)) delete refit[g.id]; }
   for (const k of Object.keys(refit)) if (!fighting.some((g) => g.id === Number(k))) delete refit[Number(k)];
   for (const k of Object.keys(m.refitAt ?? {}).map(Number)) if (!refit[k]) delete m.refitAt![k];
   const fit = fighting.filter((g) => !out(g) && !refit[g.id]);
@@ -2134,6 +2144,19 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const good = o.op !== undefined ? op?.option.id === o.op : o.relief ? reliefs.length > 0 : lineM(o.to) <= FORCE.attackDepthM;
     if (!g || !good || dist(g.centre, o.to) <= FORCE.sameAreaM) delete m.outward![id];
   }
+  // ONE OF THOSE WHO REFIT DOES IT AT THE COMMAND POST: it stands still anyway, and no group fit to fight need man the post while it mends
+  // (mendsAtPost). The nearest that has no place yet and has a way there; who is stopped on the way or cut off leaves it to the next.
+  if (inp.home) {
+    const home = inp.home;
+    const mend = (m.refitAt ??= {});
+    const mending = fighting.filter((g) => !!refit[g.id] && !tasks.has(g.id));
+    const holder = mending.find((g) => mend[g.id] && dist(mend[g.id], home) < 1);
+    if (holder && (holder.state === 'cut' || (holder.state === 'blocked' && dist(holder.centre, home) > FORCE.refitDepthM))) delete mend[holder.id];
+    else if (!holder) {
+      const next = mending.filter((g) => !mend[g.id] && g.state !== 'cut' && g.state !== 'blocked' && (!inp.way || inp.way(g, { a: home, b: home, depthM: FORCE.refitDepthM }))).sort((p, q) => arrive(p, home) - arrive(q, home) || p.id - q.id)[0];
+      if (next) mend[next.id] = { ...home };
+    }
+  }
   for (const g of fighting) {
     if (tasks.has(g.id)) continue;
     // (by its own state: a spent group refits where it stands, a cut one breaks out toward the nearest stretch of ours)
@@ -2154,11 +2177,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const to = way?.to ?? (cut ? g.centre : undefined);
     // (a refit goes where its replacements reach it: where it stands, or toward the capital until it is within their reach; the place is
     // named once)
-    // (… and one of them AT THE COMMAND POST: it stands still anyway, and a group fit to fight need not man the post while it mends: forcePlanInput `manned`)
     const mend = (m.refitAt ??= {});
-    if (!cut && !mend[g.id] && inp.home && !Object.values(mend).some((p) => dist(p, inp.home!) < 1)) mend[g.id] = { ...inp.home };
     if (!cut && !mend[g.id]) { const b = inp.base; const d = b ? dist(g.centre, b.at) : 0; mend[g.id] = b && d > b.reachM ? { x: b.at.x + ((g.centre.x - b.at.x) * b.reachM) / d, z: b.at.z + ((g.centre.z - b.at.z) * b.reachM) / d } : { ...g.centre }; }
-    const area: Area = { a: { ...(to ?? mend[g.id]) }, b: { ...(to ?? mend[g.id]) }, depthM: 200 };
+    const area: Area = { a: { ...(to ?? mend[g.id]) }, b: { ...(to ?? mend[g.id]) }, depthM: FORCE.refitDepthM };
     const atPost = !cut && !!inp.home && dist(mend[g.id], inp.home) < 1;
     keyed.push([g, cut ? `breakout:${g.id}` : `refit:${g.id}`, need({ key: '', kind: cut ? 'breakout' : atPost ? 'hold' : 'reserve', area, facing: to ? Math.atan2(to.z - g.centre.z, to.x - g.centre.x) : 0, level: cut ? 3 : 0, ...(way ? { axis: [{ ...way.from }, { ...way.to }] } : {}), why: cut ? 'plan.breakout' : 'plan.refit' })]);
   }

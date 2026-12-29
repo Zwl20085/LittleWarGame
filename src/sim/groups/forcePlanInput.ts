@@ -40,7 +40,7 @@ import { raceAlarm, raceGap, type Arrival, type Race, type RaceSight } from './s
 import { bodiesOn, keepEntered, onGround, type Entered, type EnteredSight } from './enteredGround';
 import { knownFoes } from '../knownFoes';
 import { FORMATION } from '../formationTable';
-import { corridorOf, FORCE, type BodyBefore, newPlanMemory, planForce, type ForcePlan, type OpOption, type PlanInput, type PlanMemory, type Stretch } from './forcePlan';
+import { corridorOf, FORCE, mendsAtPost, type BodyBefore, newPlanMemory, planForce, type ForcePlan, type OpOption, type PlanInput, type PlanMemory, type Stretch } from './forcePlan';
 import { matchStretches, newStretchBook, type StretchEvent } from './stretches';
 
 /**
@@ -458,10 +458,10 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // sends nobody after less). A body known to be coming is the alarm's (`home`, `homeComing`), not counted here again. A
   // group whose own ground takes the post in mans it already (groupExec `posts`), and so does one that refits at it: nothing is asked then.
   const post = world.hqPos(f.id);
-  const manned = groups.some((g) => g.kind !== 'guard' && g.kind !== 'raiders' && g.kind !== 'artillery' && !isBattery(g) && g.task && g.state !== 'spent' && g.state !== 'cut' && m.given[g.id] !== 'hold:-1'
+  const manned = groups.some((g) => g.kind !== 'guard' && g.kind !== 'raiders' && g.kind !== 'artillery' && !isBattery(g) && g.task && g.state !== 'spent' && g.state !== 'cut' && m.given[g.id] !== 'hold:-1' && !m.refit?.[g.id]
     && (g.task.kind === 'hold' || g.task.kind === 'screen' || g.task.kind === 'block') && inArea(post, g.task.area) && inArea(g.centre, g.task.area));
   const least = world.data.rules.infiltration.report_min_value;
-  const mends = groups.some((g) => g.state !== 'cut' && !!m.refit?.[g.id] && !!m.refitAt?.[g.id] && dist(m.refitAt[g.id], post) < 1 && dist(g.centre, post) <= FORCE_IN.homeDepthM && (worthOf.get(g.id) ?? 0) >= least);
+  const mends = groups.some((g) => mendsAtPost(m, g, post) && (worthOf.get(g.id) ?? 0) >= least);
   const postFloor = manned || mends ? 0 : least;
   if (home > 0 || homeComing || postFloor > 0 || sectors.length === 0) stretches.push({ id: -1, area: { a: { ...world.hqPos(f.id) }, b: { ...world.hqPos(f.id) }, depthM: FORCE_IN.homeDepthM }, facing: 0, floor: postFloor, hold: Math.max(home, postFloor), enemy: home, threat: (home > 0 ? 3 : homeComing ? 1 : 0) as Level, attacked: home > 0, threatened: home <= 0 && homeComing });
   // (THE PRICE IS WHO CAN BE THERE WHEN WE ARE: whoever stands beside the way (`corridorOf`) from the entry to the ground the effort goes
