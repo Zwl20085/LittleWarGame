@@ -1,3 +1,4 @@
+import { offStrip, STRIP } from './airstrip';
 import { CAPITAL_CITY_R, CAPITAL_HOUSES, CAPITAL_ROADS, offRoadBearing, ringRadiusM } from './capitalRoads';
 import { footprintPoints, rectsClear } from './countrysideField';
 import type { CityDef, MapDef, TownDef } from './mapdef';
@@ -358,7 +359,7 @@ export function layoutRingFarms(site: CapitalSite, standing: readonly Building[]
     const near = standing.filter((b) => Math.hypot(b.x - c.hq.x, b.z - c.hq.z) < ring.outerM + 150);
     const roadsAt = roadsByPlace(roads);
     const ok = (b: Building): boolean => siteOk(site, roadsAt(b), b, CAPITAL_TOWN.roadClearM, pts)
-      && footprintPoints(b, 0, pts).every((p) => site.groundAt(p.x, p.z) !== Ground.Forest && !masksPerimeter(c, works, p))
+      && footprintPoints(b, 0, pts).every((p) => site.groundAt(p.x, p.z) !== Ground.Forest && !masksPerimeter(c, works, p) && !(c.strip && offStrip(c.strip, STRIP.capitalW, p) < 12))
       && [...near, ...all].every((o) => rectsClear(o, b, CAPITAL_TOWN.yardM));
     /** A house at `at` on the ring, its long side along it, and perhaps its barn end on, one yard farther; `side`: which way along the ring. */
     const farm = (at: V2, side: 1 | -1, flank: number, barn: boolean): void => {

@@ -1,3 +1,6 @@
+import { CAPITAL_FIELD, hitParked, isField, isHome, offField, TOWN_FIELD } from './airfields';
+import { STRIP } from './airstrip';
+import { AIRFIELD } from './airTable';
 import type { EconKind, EconRules } from '../data/types';
 import { trySpend } from './economy';
 import { armyScale, placeById, placeContested, placeOwner } from './settlements';
@@ -13,9 +16,9 @@ import { isSupplyTruck } from './formulas';
  * raiders, engineers and attack-moving troops. A captured town keeps them, damaged; a destroyed
  * one leaves a ruin that can be rebuilt cheaper.
  */
-export const ECON_KINDS: readonly EconKind[] = ['factory', 'recruit', 'depot'];
+export const ECON_KINDS: readonly EconKind[] = ['factory', 'recruit', 'depot', 'airfield'];
 
-export type BuildFail = 'NO_RULES' | 'NO_PLACE' | 'NOT_OWNER' | 'CONTESTED' | 'NO_SLOT' | 'INSUFFICIENT_P' | 'INSUFFICIENT_M';
+export type BuildFail = 'NO_RULES' | 'NO_PLACE' | 'NOT_OWNER' | 'CONTESTED' | 'NO_SLOT' | 'NO_STRIP' | 'MOST_FIELDS' | 'INSUFFICIENT_P' | 'INSUFFICIENT_M';
 
 export const econRules = (world: World): EconRules | undefined => world.data.rules.econ;
 
@@ -32,9 +35,10 @@ export function buildCost(world: World, p: Place, kind: EconKind, slot: number):
   return { p: Math.round(b.cost_p * mul), m: Math.round(b.cost_m * mul) };
 }
 
-/** Slot to build on: the first ruin, else the first empty slot (−1 = full). */
-export function freeEconSlot(world: World, p: Place): number {
-  const here = buildingsAt(world, p.id);
+/** Slot to build `kind` on: the first ruin, else the first empty slot (−1 = full). An airfield has a slot of its own. */
+export function freeEconSlot(world: World, p: Place, kind: EconKind = 'factory'): number {
+  if (kind === 'airfield') return p.strip && !buildingsAt(world, p.id).some((b) => isField(b) && !b.ruined) ? TOWN_FIELD : -1;
+  const here = buildingsAt(world, p.id).filter((b) => !isField(b));
   const ruin = here.find((b) => b.ruined);
   if (ruin) return ruin.slot;
   for (let s = 0; s < p.slotPos.length; s++) if (!here.some((b) => b.slot === s)) return s;
@@ -42,41 +46,56 @@ export function freeEconSlot(world: World, p: Place): number {
 }
 
 /** Why `f` cannot build `kind` at `p` now (null = it can). */
-export function canBuild(world: World, f: Faction, p: Place | undefined, kind: EconKind): BuildFail | null {
+export function canBuild(world: World, f: Faction, p: Place | undefined, kind: EconKind, purse?: { p: number; m: number }): BuildFail | null {
   const r = econRules(world);
   if (!r) return 'NO_RULES';
-  if (!p || p.capitalOf >= 0 || p.slotPos.length === 0) return 'NO_PLACE';
+  if (!p || p.capitalOf >= 0 || (kind !== 'airfield' && p.slotPos.length === 0)) return 'NO_PLACE';
+  if (kind === 'airfield' && !p.strip) return 'NO_STRIP';
   if (placeOwner(world, p) !== f.id) return 'NOT_OWNER';
   if (placeContested(world, p)) return 'CONTESTED';
-  const slot = freeEconSlot(world, p);
+  const slot = freeEconSlot(world, p, kind);
   if (slot < 0) return 'NO_SLOT';
+  if (kind === 'airfield' && world.econ.filter((b) => isField(b) && !isHome(b) && !b.ruined && b.owner === f.id).length >= AIRFIELD.most) return 'MOST_FIELDS';
   const c = buildCost(world, p, kind, slot);
-  if (f.p + 1e-9 < c.p) return 'INSUFFICIENT_P';
-  if (f.m + 1e-9 < c.m) return 'INSUFFICIENT_M';
+  const from = purse ?? f;
+  if (from.p + 1e-9 < c.p) return 'INSUFFICIENT_P';
+  if (from.m + 1e-9 < c.m) return 'INSUFFICIENT_M';
   return null;
 }
 
-/** Pay and lay out a building (or rebuild a ruin). Returns the building, or the failure reason. */
-export function startBuilding(world: World, f: Faction, placeId: string, kind: EconKind): EconBuilding | BuildFail {
+/** Pay (out of `purse`, else the stock) and lay out a building (or rebuild a ruin). Returns the building, or the failure reason. */
+export function startBuilding(world: World, f: Faction, placeId: string, kind: EconKind, purse?: { p: number; m: number }): EconBuilding | BuildFail {
   const p = placeById(world, placeId);
-  const fail = canBuild(world, f, p, kind);
+  const fail = canBuild(world, f, p, kind, purse);
   if (fail) return fail;
   const r = econRules(world)!;
-  const slot = freeEconSlot(world, p!);
+  const slot = freeEconSlot(world, p!, kind);
   const c = buildCost(world, p!, kind, slot);
-  const res = trySpend(f, c.p, c.m);
-  if (!res.ok) return res.reason;
+  if (purse) {
+    purse.p -= c.p; purse.m -= c.m;
+    f.spentTotalP += c.p; f.spentTotalM += c.m;
+  } else {
+    const res = trySpend(f, c.p, c.m);
+    if (!res.ok) return res.reason;
+  }
   const def = r.buildings[kind];
   const ruinIdx = world.econ.findIndex((b) => b.placeId === placeId && b.slot === slot && b.ruined);
   if (ruinIdx >= 0) world.econ.splice(ruinIdx, 1);
-  const pos = p!.slotPos[slot];
+  const pos = kind === 'airfield' ? { x: p!.strip!.x, z: p!.strip!.z } : p!.slotPos[slot];
   const b: EconBuilding = {
-    id: world.newId(), kind, placeId, slot, pos: { ...pos }, facing: headingTo(pos, p!.pos),
+    id: world.newId(), kind, placeId, slot, pos: { ...pos }, facing: kind === 'airfield' ? p!.strip!.heading : headingTo(pos, p!.pos),
     owner: f.id, hp: def.max_hp * 0.25, maxHp: def.max_hp, progress: 0, ruined: false,
   };
   world.econ.push(b);
   world.note(f.id, 'log.econStarted', { bld: kind, point: placeId }, 'info');
   return b;
+}
+
+/** The airfield of capital `f`: there from the start, and never lost. */
+export function capitalField(world: World, f: number): EconBuilding {
+  const s = world.cityOf(f).strip ?? { ...world.cityOf(f).exit, heading: 0 };
+  const hp = econRules(world)?.buildings.airfield.max_hp ?? 4000;
+  return { id: world.newId(), kind: 'airfield', placeId: `cap:${f}`, slot: CAPITAL_FIELD, pos: { x: s.x, z: s.z }, facing: s.heading, owner: f, hp, maxHp: hp, progress: 1, ruined: false };
 }
 
 /** Output per minute of one building (P, M): full when intact, falling with damage. */
@@ -118,6 +137,7 @@ function ruin(world: World, b: EconBuilding): void {
 export function damageEcon(world: World, b: EconBuilding, dmg: number): void {
   if (b.ruined || dmg <= 0) return;
   b.hp -= dmg;
+  if (isHome(b)) b.hp = Math.max(1, b.hp); // (it can always be landed on)
   if (b.hp <= 0) ruin(world, b);
 }
 
@@ -126,13 +146,14 @@ const FOOTPRINT = 7;
 
 /** Shellfire: HE blast at `at` damages buildings within its radius (+ footprint). */
 export function damageEconAt(world: World, at: V3, radius: number, damage: number): void {
-  if (world.econ.length === 0 || radius <= 0) return;
+  if (radius <= 0) return;
+  hitParked(world, at, radius, damage);
   for (const b of world.econ) {
     if (b.ruined) continue;
-    const d = Math.hypot(b.pos.x - at.x, b.pos.z - at.z) - FOOTPRINT;
+    const d = isField(b) ? offField(b, at) : Math.hypot(b.pos.x - at.x, b.pos.z - at.z) - FOOTPRINT;
     if (d > radius) continue;
     const fall = d <= 0 ? 1 : Math.max(0, 1 - d / radius);
-    damageEcon(world, b, damage * fall);
+    damageEcon(world, b, damage * fall * (isField(b) ? AIRFIELD.blastShare : 1));
   }
 }
 
@@ -176,9 +197,9 @@ export function econSecond(world: World): void {
     }
     // Demolition by hostile parties standing next to the building.
     let dmg = 0;
-    for (const u of world.spatial.query(b.pos.x, b.pos.z, r.demolish_radius_m, SC_DEMO)) {
+    for (const u of world.spatial.query(b.pos.x, b.pos.z, r.demolish_radius_m + (isField(b) ? STRIP.halfL : 0), SC_DEMO)) {
       if (b.owner >= 0 && !world.isHostile(u.owner, b.owner)) continue;
-      if (b.owner < 0 || !demolisher(u) || dist(u.pos, b.pos) > r.demolish_radius_m) continue;
+      if (b.owner < 0 || !demolisher(u) || (isField(b) ? offField(b, u.pos) : dist(u.pos, b.pos)) > r.demolish_radius_m) continue;
       const rate = u.def.id === 'engineer' ? r.demolish_hp_per_second.engineer : u.def.kind === 'vehicle' ? r.demolish_hp_per_second.vehicle : r.demolish_hp_per_second.infantry;
       dmg += rate * (u.hp / u.def.maxHp);
     }
@@ -188,9 +209,9 @@ export function econSecond(world: World): void {
 
 /** Counts of a faction's working / building / ruined economic buildings (UI, soak, AI). */
 export function econCounts(world: World, f: number): Record<EconKind, number> & { sites: number; ruins: number } {
-  const out = { factory: 0, recruit: 0, depot: 0, sites: 0, ruins: 0 };
+  const out = { factory: 0, recruit: 0, depot: 0, airfield: 0, sites: 0, ruins: 0 };
   for (const b of world.econ) {
-    if (b.owner !== f) continue;
+    if (b.owner !== f || isHome(b)) continue;
     if (b.ruined) out.ruins++;
     else if (b.progress < 1) out.sites++;
     else out[b.kind]++;

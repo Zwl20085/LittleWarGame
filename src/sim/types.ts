@@ -268,6 +268,8 @@ export interface Place {
   readonly capitalOf: number;
   /** Economic-building slot positions (empty for the capital / villages). */
   readonly slotPos: readonly V2[];
+  /** The ground for an airfield (null: there is no room). */
+  readonly strip: import('./airstrip').Strip | null;
   stock: number;
   /** Owner seen at the last logistics second (a change = stock lost, queue refunded). */
   lastOwner: number;
@@ -279,7 +281,7 @@ export interface Place {
   battery?: import('./naval/ships').Battery;
 }
 
-/** 2.2 economic building (工厂 / 征兵站 / 仓库) on a place's slot; hp 0 = ruin (rebuildable). */
+/** 2.2 economic building (工厂 / 征兵站 / 仓库 / 机场) on a place's slot; hp 0 = ruin (rebuildable). */
 export interface EconBuilding {
   readonly id: number;
   kind: EconKind;

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { inTheAir, type Bomb, type Plane } from '../sim/air';
+import { onGround } from '../sim/airfields';
+import { STRIP } from '../sim/airstrip';
 import { AIR, PLANE_KINDS } from '../sim/airTable';
 import type { AirHeight } from './airHeight';
 import { hardwareSurface } from './hardwareSurface';
@@ -12,12 +14,15 @@ import { counterAlpha } from './units/lodTable';
 /**
  * 6.1 aircraft (sim/air.ts): a high-winged observation machine and a low-winged ground-attack one, their propellers, and the
  * bombs on their way down. A model looks along +x, y is up, and it is drawn larger than life like the trains: from the
- * height the battle is watched from a true wing would be a hyphen. Only what is in the air is drawn; on the ground they stand under
- * nets at the capital. How high: airHeight.ts. From afar each has a sign over it as the units have their counters (`draw`). Bank and pitch come from the flight itself (the change of heading and height).
+ * height the battle is watched from a true wing would be a hyphen. On the ground it is as large as its stand allows, and grows as it
+ * climbs. How high: airHeight.ts. From afar each has a sign over it as the units have their counters (`draw`). Bank and pitch come from the flight itself (the change of heading and height).
  */
-const MAX = 40;
+/** (four sides at war have so many of a kind at most) */
+const MAX = 120;
 const MAX_BOMBS = 160;
 const SCALE = 1.75;
+/** It is as large as in the air from this height on (m above the ground). */
+const GROWN_M = 45;
 
 /** The bomber's propellers (x, y, z). */
 const BOMBER_PROPS = [[4.75, -0.05, 3.9], [4.75, -0.05, -3.9], [4.75, 0.27, 7.8], [4.75, 0.27, -7.8]] as const;
@@ -41,6 +46,8 @@ export class PlaneView {
   private readonly e = new THREE.Euler();
   private readonly s = new THREE.Vector3();
   private readonly c = new THREE.Color();
+  /** How large each kind is drawn on its stand. */
+  private readonly parked: Readonly<Record<Plane['kind'], { readonly size: number; /** From its middle down to its wheels, in its own metres. */ readonly wheels: number }>>;
   private readonly at = { x: 0, y: 0 };
   private readonly nose = { x: 0, y: 0 };
   /** The squadrons the player has selected (sim/air.ts Wing ids). */
@@ -59,6 +66,8 @@ export class PlaneView {
       return x;
     };
     this.bodies = { recon: mesh(reconGeometry(), this.mat, MAX, true), attack: mesh(attackGeometry(), this.mat, MAX, true), bomber: mesh(bomberGeometry(), this.mat, MAX, true) };
+    const parked = (k: Plane['kind']) => { const g = this.bodies[k].geometry; g.computeBoundingBox(); const b = g.boundingBox!; return { size: Math.min(SCALE, (STRIP.standM - 2.5) / (b.max.z - b.min.z)), wheels: -b.min.y }; };
+    this.parked = { recon: parked('recon'), attack: parked('attack'), bomber: parked('bomber') };
     this.discs = mesh(new THREE.CircleGeometry(1, 20).rotateY(Math.PI / 2), this.discMat, MAX * 6, false);
     this.bombs = mesh(bombGeometry(), this.mat, MAX_BOMBS, false);
   }
@@ -82,12 +91,17 @@ export class PlaneView {
       this.bombs.setMatrixAt(bombs++, this.m.compose(this.p, this.q.setFromEuler(this.e), this.s.setScalar(SCALE)));
     }
     for (const p of planes) {
-      if (!inTheAir(p) || n[p.kind] >= MAX) continue;
+      const stands = p.state === 'ready' || p.state === 'refit';
+      if (n[p.kind] >= MAX || (stands && p.ship !== null)) continue; // (what stands on a deck is drawn with the ship)
       let o = this.poses.get(p.id);
       if (!o) this.poses.set(p.id, (o = { bank: 0, pitch: 0, heading: p.heading, smoke: 0 }));
       const x = p.px + (p.x - p.px) * alpha;
       const z = p.pz + (p.z - p.pz) * alpha;
-      const y = this.height.drawn(x, p.py + (p.y - p.py) * alpha, z);
+      const true_ = p.py + (p.y - p.py) * alpha;
+      const { size: small, wheels } = this.parked[p.kind];
+      const up = p.ship !== null ? 1 : Math.min(1, Math.max(0, (true_ - this.groundY(x, z)) / GROWN_M));
+      const size = small + (SCALE - small) * up;
+      const y = this.height.drawn(x, true_, z) + (onGround(p) ? size * wheels : 0);
       if (dt > 0) {
         const turn = Math.atan2(Math.sin(p.heading - o.heading), Math.cos(p.heading - o.heading));
         const ease = Math.min(1, dt * 2.2);
@@ -105,16 +119,17 @@ export class PlaneView {
       this.p.set(x, y, z);
       const body = this.bodies[p.kind];
       const i = n[p.kind]++;
-      body.setMatrixAt(i, this.m.compose(this.p, this.q, this.s.setScalar(SCALE)));
+      body.setMatrixAt(i, this.m.compose(this.p, this.q, this.s.setScalar(size)));
       body.setColorAt(i, this.c.set(this.colorOf(p.owner)));
+      if (stands) continue; // (its propeller stands)
       const nose = p.kind === 'recon' ? 3.85 : 4.45;
       const r = p.kind === 'recon' ? 1.35 : 1.75;
       for (const [px, py, pz] of p.kind === 'bomber' ? BOMBER_PROPS : [[nose, 0, 0]]) {
-        this.p.set(x, y, z).add(this.s.set(px * SCALE, py * SCALE, pz * SCALE).applyQuaternion(this.q));
-        this.discs.setMatrixAt(discs++, this.m.compose(this.p, this.q, this.s.setScalar(r * SCALE)));
+        this.p.set(x, y, z).add(this.s.set(px * size, py * size, pz * size).applyQuaternion(this.q));
+        this.discs.setMatrixAt(discs++, this.m.compose(this.p, this.q, this.s.setScalar(r * size)));
       }
     }
-    if (this.poses.size > 40) for (const id of [...this.poses.keys()]) if (!planes.some((p) => p.id === id)) this.poses.delete(id);
+    if (this.poses.size > planes.length + 20) for (const id of [...this.poses.keys()]) if (!planes.some((p) => p.id === id)) this.poses.delete(id);
     for (const k of PLANE_KINDS) this.flush(this.bodies[k], n[k]);
     this.flush(this.discs, discs);
     this.flush(this.bombs, bombs);
@@ -152,7 +167,7 @@ export class PlaneView {
     let best: Plane | null = null;
     let bd = maxPx;
     for (const p of planes) {
-      if (!inTheAir(p) || !ok(p) || !this.place(o, p, alpha)) continue;
+      if ((p.ship !== null && !inTheAir(p)) || !ok(p) || !this.place(o, p, alpha)) continue;
       const d = Math.min(Math.hypot(this.at.x - at.x, this.at.y - at.y), Math.hypot(this.at.x - at.x, this.at.y - Math.max(0, ppm - 0.7) * 26 - at.y));
       if (d < bd) { bd = d; best = p; }
     }
@@ -161,7 +176,7 @@ export class PlaneView {
 
   /** ... and all of them within the box. */
   inBox(o: ScreenOverlay, planes: readonly Plane[], alpha: number, a: { x: number; y: number }, b: { x: number; y: number }, ok: (p: Plane) => boolean): Plane[] {
-    return planes.filter((p) => inTheAir(p) && ok(p) && this.place(o, p, alpha) && this.at.x >= Math.min(a.x, b.x) && this.at.x <= Math.max(a.x, b.x) && this.at.y >= Math.min(a.y, b.y) && this.at.y <= Math.max(a.y, b.y));
+    return planes.filter((p) => (p.ship === null || inTheAir(p)) && ok(p) && this.place(o, p, alpha) && this.at.x >= Math.min(a.x, b.x) && this.at.x <= Math.max(a.x, b.x) && this.at.y >= Math.min(a.y, b.y) && this.at.y <= Math.max(a.y, b.y));
   }
 
   /** Brackets round the aircraft of the squadrons that are selected, and a thin line to where each flies. */
@@ -170,7 +185,7 @@ export class PlaneView {
     const g = o.ctx;
     g.strokeStyle = '#f4ecd9';
     for (const p of planes) {
-      if (!this.selected.has(p.wing) || !inTheAir(p)) continue;
+      if (!this.selected.has(p.wing) || (p.ship !== null && !inTheAir(p))) continue;
       const seen = this.place(o, p, alpha);
       const { x, y } = this.at;
       const to = p.state === 'home' ? null : p.aim;

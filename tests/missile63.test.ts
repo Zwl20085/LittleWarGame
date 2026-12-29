@@ -133,7 +133,7 @@ describe('the missile', () => {
     const p = world.planes[0];
     p.state = 'ready';
     thinkAir(world, me);
-    expect([p.state, p.aim]).toEqual(['out', look.at]);
+    expect([p.state, p.aim]).toEqual(['takeoff', look.at]);
     // (one that circles elsewhere for the staff goes on to it; not one the player has sent)
     Object.assign(p, { state: 'over', aim: { x: 2000, z: 700 }, ordered: true });
     thinkAir(world, me);

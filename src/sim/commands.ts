@@ -56,9 +56,9 @@ export type Command =
   | { type: 'setSalvoGroups'; n: number | null; arm?: SalvoArm }
   /** 6.1 aircraft (air.ts): the staff buys and sends them (on) or only the player; buy one; the recon aircraft's place (null: the staff's choice); a strike on a place. */
   | { type: 'setAutoAir'; on: boolean }
-  | { type: 'raiseWing'; kind: PlaneKind }
-  /** Squadrons (sim/air.ts Wing): to a place, at a unit, home, to stay on the ground, back to the staff, given up. */
-  | { type: 'wingOrder'; wingIds: number[]; order: 'go' | 'target' | 'home' | 'ground' | 'resume' | 'disband'; pos?: V2; targetId?: number }
+  | { type: 'raiseWing'; kind: PlaneKind; /** At the airfield of this place (left out: where it is best). */ placeId?: string }
+  /** Squadrons (sim/air.ts Wing): to a place, at a unit, home, to stay on the ground, back to the staff, given up, to the airfield of a place. */
+  | { type: 'wingOrder'; wingIds: number[]; order: 'go' | 'target' | 'home' | 'ground' | 'resume' | 'disband' | 'base'; pos?: V2; targetId?: number; placeId?: string }
   | { type: 'setLock'; index: number; locked: boolean }
   | { type: 'resetAlloc' }
   /**
@@ -122,7 +122,7 @@ export type Command =
 export type CommandFail =
   | 'FACTION_DEAD' | 'NOT_OWNER' | 'STALE_TARGET' | 'UNREACHABLE' | 'BAD_VALUE' | 'ROUTING'
   | 'LOCKED' | 'INSUFFICIENT_M' | 'INSUFFICIENT_P' | 'OUT_OF_BOUNDS' | 'NO_ORDER' | 'NO_SLOT' | 'CONTESTED'
-  | 'LINE_SHORT' | 'MAX_LEVEL' | 'BUSY'
+  | 'LINE_SHORT' | 'NO_FIELD' | 'NO_STANDS' | 'NO_STRIP' | 'MOST_FIELDS' | 'OUT_OF_REACH' | 'BUSY'
   | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'NO_TRACK' | 'RAIL_LIMIT' | 'NO_RAILWAY' | 'JOB_BUSY' | 'NOT_HELD' | 'NO_SHIP' | 'NO_PORT' | 'NO_BEACH' | 'NO_WAY' | 'HAS_STATION' | 'TRANSPORT_OFF'
   | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT'
   | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR'

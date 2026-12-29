@@ -175,7 +175,8 @@
     "buildings": {
       "factory": {"cost_p": 60, "cost_m": 160, "build_seconds": 90, "max_hp": 2600, "m_per_min_k": 13.5, "p_per_min_k": 0},
       "recruit": {"cost_p": 40, "cost_m": 120, "build_seconds": 75, "max_hp": 2000, "m_per_min_k": 0, "p_per_min_k": 10},
-      "depot": {"cost_p": 40, "cost_m": 100, "build_seconds": 60, "max_hp": 2200, "m_per_min_k": 0, "p_per_min_k": 0, "stock_cap_k": 14, "fill_per_min_k": 6}
+      "depot": {"cost_p": 40, "cost_m": 100, "build_seconds": 60, "max_hp": 2200, "m_per_min_k": 0, "p_per_min_k": 0, "stock_cap_k": 14, "fill_per_min_k": 6},
+      "airfield": {"cost_p": 120, "cost_m": 320, "build_seconds": 100, "max_hp": 4000, "m_per_min_k": 0, "p_per_min_k": 0}
     }
   },
   "capital_defence": {
