@@ -77,6 +77,8 @@ export const MUZZLES = {
   gun: { flash: [4, 0.07], tongue: 3.6, sparks: 10, cloud: [2.6, 22, 11, 4.8], side: [4, 9, 9, 3.8] },
   mortar: { flash: [3, 0.07], tongue: 2.5, cloud: [2, 10, 6.5, 3.2] },
   howitzer: { flash: [8, 0.12, 1.2], tongue: 7, sparks: 14, cloud: [3.4, 26, 14, 5.5], side: [6, 11, 12, 4.8] },
+  /** A railway gun: a ball of fire at the muzzle, a long bank of smoke down the line of fire and to both sides. */
+  rail: { flash: [13, 0.3, 1.4], tongue: 13, sparks: 30, cloud: [6, 32, 22, 9], side: [11, 15, 19, 8] },
   // (no blast ahead: its flame, and a long bank of smoke thrown back over the launcher)
   rocket: { flash: [6, 0.16, 0.9], tongue: -5.5, sparks: 8, cloud: [2.6, -26, 15, 6.5], side: [3, 8, 12, 5.5] },
   missile: { flash: [17, 0.8, 1.1], roll: { n: 40, speed: 27, size: 30, life: 10, s: 2.4 } },

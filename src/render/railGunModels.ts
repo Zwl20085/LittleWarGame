@@ -1,20 +1,20 @@
 import * as THREE from 'three';
 import { RAIL_GUNS } from '../sim/railGunTable';
 import { trs } from './instancing';
-import { cylGeo, Kit, paint as armyPaint, sphereGeo } from './modelKit';
-import { GAUGE_M, RAIL_H_M, RAIL_TOP_M, SLEEPER, SLEEPER_PITCH } from './trains/trackGeometry';
+import { cylGeo, Kit, paint as armyPaint } from './modelKit';
+import { GAUGE_M, RAIL_TOP_M } from './trains/trackGeometry';
 
 /**
  * The three railway guns, built in code like the ships and the aircraft (own designs after the guns of the war years). Metres as they are
- * drawn, +x the way the gun points, y up from the rail tops, the middle of the carriage at x 0. The barrel is a part of its own that turns
- * about its trunnions; its length and how far it is raised follow from where the sim has the muzzle (railGunTable.ts muzzleM, muzzleUpM).
+ * drawn, +x the way the gun points, y up from the rail tops, the middle of the carriage at x 0. The mounting turns on the carriage, which stays
+ * on the rails; the barrel is a part of its own that is raised about its trunnions; its length and how far it is raised follow from where the sim has the muzzle (railGunTable.ts muzzleM, muzzleUpM).
  */
 export interface RailGunModel {
   readonly carriage: THREE.BufferGeometry;
   readonly barrel: THREE.BufferGeometry;
-  /** The piece of siding it stands on when it fires. */
-  readonly siding: THREE.BufferGeometry;
-  /** Trunnions (x, y), and the barrel's angle when it fires and when it travels (rad). */
+  /** What turns on the carriage, about its middle: the ring, the cheeks that carry the trunnions, the crew's platforms. */
+  readonly mount: THREE.BufferGeometry;
+  /** Trunnions (x, y) on the mounting, and the barrel's angle when it fires and when it travels (rad). */
   readonly pivot: readonly [number, number];
   readonly raised: number;
   readonly low: number;
@@ -27,7 +27,7 @@ export interface RailGunModel {
 
 const C = {
   steel: new THREE.Color('#4b504f'), dark: new THREE.Color('#2b2e2d'), wheel: new THREE.Color('#35383a'), rim: new THREE.Color('#77746c'), plank: new THREE.Color('#7d6c4f'),
-  rail: new THREE.Color('#8f8c86'), shell: new THREE.Color('#9b7a3a'), canvas: new THREE.Color('#8d8a68'), bed: new THREE.Color('#6b655b'),
+  shell: new THREE.Color('#9b7a3a'), canvas: new THREE.Color('#8d8a68'),
 };
 const WHEEL_R = 0.78;
 /** Brighter than the vehicles' paint: these are large dark shapes, and nothing is painted on them. */
@@ -107,18 +107,6 @@ function tube(len: number, r: number, back: number): Kit {
   return k;
 }
 
-function siding(len: number, tracks: readonly number[]): THREE.BufferGeometry {
-  const k = new Kit();
-  const y = -RAIL_TOP_M;
-  for (const z of tracks) {
-    k.box(len, 0.5, SLEEPER.len + 1.6, 0, y - 0.05, z, C.bed);
-    const n = Math.floor(len / SLEEPER_PITCH);
-    for (let i = 0; i < n; i++) k.box(SLEEPER.w, SLEEPER.h, SLEEPER.len, (i - (n - 1) / 2) * SLEEPER_PITCH, -RAIL_H_M - SLEEPER.h / 2, z, C.plank);
-    for (const s of [-1, 1]) k.box(len, RAIL_H_M, 0.13, 0, -RAIL_H_M / 2, z + (s * GAUGE_M) / 2, C.rail);
-  }
-  return k.build();
-}
-
 const crane = (k: Kit, x: number, y: number, z: number, h: number, dir: number): void => {
   k.cyl(0.16, 0.22, h, 8, x, y + h / 2, z, C.steel);
   k.box(h * 0.8, 0.2, 0.2, x + dir * h * 0.36, y + h, z, C.steel, 0, 0, 0, dir * 0.18);
@@ -140,23 +128,25 @@ function light(): Omit<RailGunModel, 'raised' | 'barrel' | 'low'> {
   for (const s of [-1, 1]) { k.box(7.6, 0.14, 1.5, -1.4, 2.35, s * 2.35, C.plank); rail(k, -5, 2.2, 2.4, s * 3.0); }
   for (const x of [-8.3, 8.3]) buffers(k, x, 1.75);
   // the mounting: a ring, two cheeks, a shield with its slot
-  k.cyl(1.55, 1.7, 0.5, 18, -0.6, 2.65, 0, C.steel);
-  for (const s of [-1, 1]) girder(k, [[-2.4, 2.6], [1.2, 2.6]], [[-2.0, 3.6], [-1.3, 4.9], [-0.3, 4.9], [0.9, 3.4]], s * 0.95, 0.24, 0.95);
-  for (const s of [-1, 1]) k.box(0.12, 2.6, 1.1, 1.5, 3.9, s * 1.35, pc, pt, 0, 0, -0.22);
-  k.box(0.12, 0.7, 1.8, 1.72, 2.95, 0, pc, pt, 0, 0, -0.22);
+  const t = new Kit();
+  t.cyl(1.55, 1.7, 0.5, 18, 0, 2.65, 0, C.steel);
+  for (const s of [-1, 1]) girder(t, [[-1.8, 2.6], [1.8, 2.6]], [[-1.4, 3.6], [-0.7, 4.9], [0.3, 4.9], [1.5, 3.4]], s * 0.95, 0.24, 0.95);
+  for (const s of [-1, 1]) t.box(0.12, 2.6, 1.1, 2.1, 3.9, s * 1.35, pc, pt, 0, 0, -0.22);
+  t.box(0.12, 0.7, 1.8, 2.32, 2.95, 0, pc, pt, 0, 0, -0.22);
   k.box(2.6, 1.3, 2.4, 6.4, 3.05, 0, pc, pt); k.box(2.8, 0.14, 2.6, 6.4, 3.75, 0, C.steel);
   for (let i = 0; i < 4; i++) shell(k, -6.4, 2.65, -0.9 + i * 0.6, 0.2, 1.5);
   k.box(1.7, 0.9, 2.6, -4.3, 2.85, 0, C.canvas);
   crane(k, -6.9, 2.4, 1.3, 2.6, 1);
-  return { carriage: k.build(), siding: siding(20, [0]), pivot: [-0.8, 4.4], baseM: 5.3, widthM: 3.6, recoilM: 0.9 };
+  return { carriage: k.build(), mount: t.build(), pivot: [-0.2, 4.4], baseM: 5.3, widthM: 3.6, recoilM: 0.9 };
 }
 
-/** Heavy: a long tube in a box carriage that hangs between two bogies of six axles. */
+/** Heavy: a long tube on a turntable in the middle of a carriage that hangs between two bogies of five axles. */
 function heavy(): Omit<RailGunModel, 'raised' | 'barrel' | 'low'> {
   const k = new Kit();
   const [pc, pt] = paint();
   for (const x of [-9.2, 9.2]) bogie(k, x, 0, 5, 1.75);
-  for (const s of [-1, 1]) girder(k, [[-13, 2.6], [-6, 2.4], [-4.6, 1.5], [4.6, 1.5], [6, 2.4], [13, 2.6]], [[-13, 3.5], [-7, 3.7], [-4.4, 5.6], [-0.4, 5.6], [2.4, 3.9], [13, 3.4]], s * 1.55, 0.34, 1);
+  for (const s of [-1, 1]) girder(k, [[-13, 2.6], [-6, 2.4], [-4.6, 1.5], [4.6, 1.5], [6, 2.4], [13, 2.6]], [[-13, 3.5], [-5, 3.4], [5, 3.4], [13, 3.4]], s * 1.55, 0.34, 1);
+  k.box(8.4, 0.3, 3.4, 0, 3.4, 0, C.steel);
   k.box(6.4, 0.3, 2.9, 9.7, 3.3, 0, pc, pt); k.box(6.2, 0.3, 2.9, -9.9, 3.4, 0, C.plank);
   k.box(9, 0.25, 2.8, 0, 1.75, 0, C.steel);
   for (const x of [-13.1, 13.1]) buffers(k, x, 2.55);
@@ -166,42 +156,53 @@ function heavy(): Omit<RailGunModel, 'raised' | 'barrel' | 'low'> {
   crane(k, -12.4, 3.5, 1.4, 3.8, 1);
   k.box(2.7, 1.7, 2.5, 11, 4.3, 0, pc, pt); k.box(2.9, 0.16, 2.7, 11, 5.2, 0, C.steel); k.cyl(0.2, 0.2, 0.9, 8, 11.6, 5.7, 0.7, C.dark);
   for (const z of [-0.7, 0.7]) k.box(0.05, 0.6, 0.6, 12.38, 4.5, z, C.dark);
-  for (const s of [-1, 1]) k.geo(cylGeo(0.85, 0.85, 18), trs(-2.4, 4.7, s * 1.75, Math.PI / 2, 0, 0, 1, 0.3, 1), C.steel);
-  return { carriage: k.build(), siding: siding(30, [0]), pivot: [-2.4, 4.9], baseM: 9.2, widthM: 4.4, recoilM: 1.6 };
+  const t = new Kit();
+  t.cyl(2.1, 2.3, 0.5, 22, 0, 3.75, 0, C.steel);
+  t.box(7.4, 0.3, 3.6, -0.4, 4.1, 0, pc, pt);
+  for (const s of [-1, 1]) {
+    girder(t, [[-4, 4.1], [3.2, 4.1]], [[-3.6, 5.2], [-2, 6.9], [0.2, 6.9], [2.8, 4.9]], s * 1.45, 0.34, 1);
+    t.box(5.6, 0.12, 0.9, -1.2, 5.1, s * 2.1, C.plank); rail(t, -3.9, 1.5, 5.15, s * 2.5);
+  }
+  for (const s of [-1, 1]) t.geo(cylGeo(0.85, 0.85, 18), trs(-0.9, 6.1, s * 1.7, Math.PI / 2, 0, 0, 1, 0.3, 1), C.steel);
+  return { carriage: k.build(), mount: t.build(), pivot: [-0.9, 6.1], baseM: 9.2, widthM: 4.4, recoilM: 1.6 };
 }
 
-/** Super-heavy: as high as a house, on two rows of bogies side by side, with galleries, ladders and two shell cranes. */
+/** Super-heavy: as high as a house, on four long bogies of the one track, its mounting on a turntable as wide as a road, with galleries, ladders and two shell cranes. */
 function superHeavy(): Omit<RailGunModel, 'raised' | 'barrel' | 'low'> {
   const k = new Kit();
   const [pc, pt] = paint();
-  const Z = 2.75;
-  for (const z of [-Z, Z]) for (const x of [-16.2, -7.2, 7.2, 16.2]) bogie(k, x, z, 4, 1.85);
-  // the lower carriage: one long bearer over each row, cross girders between
+  for (const x of [-16.4, -7, 7, 16.4]) bogie(k, x, 0, 5, 1.75);
+  // the carriage: a deep bearer on either side, cross girders between, the deck
   for (const s of [-1, 1]) {
-    girder(k, [[-20.5, 2.0], [20.5, 2.0]], [[-20.5, 3.0], [-14, 3.9], [14, 3.9], [20.5, 3.0]], s * Z, 1.5, 0.92);
-    // the upper: two walls that carry the trunnions
-    girder(k, [[-15, 3.9], [14, 3.9]], [[-15, 5.6], [-10.5, 6.4], [-7.6, 10.2], [-2.4, 10.2], [3.5, 6.6], [14, 5.2]], s * 2.35, 0.6, 1);
-    k.box(24, 0.16, 1.5, -1, 5.4, s * 3.55, C.plank); rail(k, -13, 11, 5.5, s * 4.25);
-    k.box(9.4, 0.16, 1.2, -5.2, 8.3, s * 3.2, C.plank); rail(k, -9.8, -0.6, 8.4, s * 3.75);
-    // ladders
-    for (const [x, y0, y1] of [[-13.4, 1.4, 5.4], [10.6, 1.4, 5.4], [-0.6, 5.4, 8.3]] as const) for (const dz of [-0.3, 0.3]) k.box(0.1, y1 - y0 + 0.4, 0.1, x, (y0 + y1) / 2, s * 4.35 + dz * 0, C.steel, 0, 0, 0, dz);
-    for (let i = 0; i < 7; i++) k.box(0.5, 0.06, 0.4, -13.4, 1.7 + i * 0.55, s * 4.35, C.steel);
-    k.geo(cylGeo(1.5, 1.5, 20), trs(-5, 9, s * 2.75, Math.PI / 2, 0, 0, 1, 0.5, 1), C.steel);
-    k.geo(cylGeo(0.7, 0.7, 14), trs(-5, 9, s * 3.05, Math.PI / 2, 0, 0, 1, 0.3, 1), C.rim);
+    girder(k, [[-20.8, 2.2], [-13, 2.0], [13, 2.0], [20.8, 2.2]], [[-20.8, 3.4], [-12, 4.4], [12, 4.4], [20.8, 3.4]], s * 1.9, 0.7, 0.92);
+    k.box(11, 0.16, 1.4, -14.4, 4.2, s * 2.9, C.plank); rail(k, -19.6, -9.2, 4.3, s * 3.5);
+    k.box(9, 0.16, 1.2, 14.6, 4.2, s * 2.8, C.plank); rail(k, 10.4, 19, 4.3, s * 3.3);
+    for (const x of [-13.4, 10.6]) for (let i = 0; i < 6; i++) k.box(0.5, 0.06, 0.4, x, 1.4 + i * 0.5, s * 3.6, C.steel);
   }
-  for (const x of [-17, -11, -2, 5, 11, 17]) k.box(1.4, 1.2, 4.2, x, 3.1, 0, C.steel);
-  k.box(12, 0.3, 4.2, 8, 5.0, 0, C.plank);
-  k.box(9, 0.3, 4.4, -14.6, 5.5, 0, C.plank);
-  for (const x of [-20.6, 20.6]) for (const z of [-Z, Z]) { const c = k.child(trs(0, 0, z)); buffers(c, x, 2.3); }
+  for (const x of [-17, -11, -4, 4, 11, 17]) k.box(1.4, 1.4, 3.4, x, 3.0, 0, C.steel);
+  k.box(40, 0.3, 3.8, 0, 4.3, 0, C.plank);
+  for (const x of [-20.9, 20.9]) buffers(k, x, 2.5);
   // power house at the front with its lamps, shells and charges on the loading deck, the two cranes over it
-  k.box(5, 2.4, 4.6, 15.6, 5.3, 0, pc, pt); k.box(5.3, 0.2, 5, 15.6, 6.6, 0, C.steel);
-  for (const z of [-1.6, 0, 1.6]) { k.box(0.06, 0.8, 0.9, 18.12, 5.6, z, C.dark); }
-  for (const z of [-1.3, 1.3]) k.cyl(0.3, 0.3, 1.4, 10, 14.6, 7.3, z, C.dark);
-  for (const z of [-1.1, 0.2]) shell(k, -15.6, 6.2, z, 0.52, 4.2);
-  for (let i = 0; i < 3; i++) k.wheel(0.5, 1.2, 12, -12.2 + i * 1.1, 6.15, 1.3, C.canvas);
-  for (const s of [-1, 1]) crane(k, -18.2, 5.6, s * 1.9, 6.2, 1);
-  k.geo(sphereGeo(0.35, 10, 6), trs(18.4, 6.9, 0), C.rim);
-  return { carriage: k.build(), siding: siding(46, [-Z, Z]), pivot: [-5, 9], baseM: 12, widthM: 9, recoilM: 2.6 };
+  k.box(4.6, 2.2, 4.2, 16.6, 5.5, 0, pc, pt); k.box(4.9, 0.2, 4.6, 16.6, 6.7, 0, C.steel);
+  for (const z of [-1.4, 0, 1.4]) k.box(0.06, 0.8, 0.9, 18.93, 5.8, z, C.dark);
+  for (const z of [-1.2, 1.2]) k.cyl(0.3, 0.3, 1.0, 10, 15.8, 7.2, z, C.dark);
+  for (const z of [-1.1, 0.2]) shell(k, -15.6, 5.0, z, 0.52, 4.2);
+  for (let i = 0; i < 3; i++) k.wheel(0.5, 1.2, 12, -13.4 + i * 1.1, 4.95, 1.3, C.canvas);
+  for (const s of [-1, 1]) crane(k, -18.8, 4.4, s * 1.7, 5.6, 1);
+  // what turns: the table on its ring, two walls with the trunnions, galleries on two levels
+  const t = new Kit();
+  t.cyl(3.9, 4.2, 0.8, 30, 0, 4.85, 0, C.steel);
+  t.box(17, 0.5, 6.4, -0.5, 5.45, 0, pc, pt);
+  for (const s of [-1, 1]) {
+    girder(t, [[-9, 5.6], [8, 5.6]], [[-8.6, 7.0], [-4.6, 10.6], [-0.2, 10.6], [4.4, 7.6], [8, 6.6]], s * 2.35, 0.6, 1);
+    t.box(16, 0.16, 1.4, -0.6, 5.8, s * 3.6, C.plank); rail(t, -8.4, 7.2, 5.9, s * 4.25);
+    t.box(8, 0.16, 1.2, -2.6, 8.7, s * 3.2, C.plank); rail(t, -6.5, 1.3, 8.8, s * 3.75);
+    for (const dz of [-0.3, 0.3]) t.box(0.1, 3.3, 0.1, 1.6 + dz, 7.3, s * 4.2, C.steel);
+    for (let i = 0; i < 6; i++) t.box(0.6, 0.06, 0.1, 1.6, 6.1 + i * 0.5, s * 4.2, C.steel);
+    t.geo(cylGeo(1.5, 1.5, 20), trs(-2.4, 9.6, s * 2.75, Math.PI / 2, 0, 0, 1, 0.5, 1), C.steel);
+    t.geo(cylGeo(0.7, 0.7, 14), trs(-2.4, 9.6, s * 3.05, Math.PI / 2, 0, 0, 1, 0.3, 1), C.rim);
+  }
+  return { carriage: k.build(), mount: t.build(), pivot: [-2.4, 9.6], baseM: 12, widthM: 8.6, recoilM: 2.6 };
 }
 
 const MAKE: Record<string, { make: () => Omit<RailGunModel, 'raised' | 'barrel' | 'low'>; calibre: number; back: number; low: number }> = {

@@ -5,7 +5,7 @@ import { enemyDistance } from './frontai';
 import { placeSeen } from './fireMission';
 import { DECK_M, deckOf } from './naval/shipAir';
 import { specOf } from './naval/ships';
-import { spares } from './pactRules';
+import { fairGame } from './pactRules';
 import { linkedAt } from './supplyField';
 import type { EconBuilding, Faction, Unit } from './types';
 import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from './vec';
@@ -373,7 +373,7 @@ export function fieldWorth(world: World, f: Faction | number, b: EconBuilding, s
 export function fieldTargets(world: World, f: number, sees: (p: V2) => boolean = (p) => placeSeen(world, f, p)): { readonly b: EconBuilding; readonly v: number; readonly pos: V2; readonly planes: number }[] {
   const out: { b: EconBuilding; v: number; pos: V2; planes: number }[] = [];
   for (const b of world.econ) {
-    if (!isField(b) || b.ruined || b.owner < 0 || !world.isHostile(f, b.owner) || spares(world, f, b.owner) || !sees(b.pos)) continue;
+    if (!isField(b) || b.ruined || !fairGame(world, f, b.owner) || !sees(b.pos)) continue;
     const w = fieldWorth(world, f, b, sees);
     if (w.v > 0) out.push({ b, v: w.v, pos: w.pos, planes: w.planes });
   }

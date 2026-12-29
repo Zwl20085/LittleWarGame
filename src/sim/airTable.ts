@@ -1,6 +1,8 @@
 /**
  * 6.1 AIRCRAFT (docs/V6_DESIGN.md 5.3): squadrons, no units. Every number of them is here. Starting values, for the numbers round.
  */
+import type { Takes } from './targetWorth';
+
 export type PlaneKind = 'recon' | 'fighter' | 'attack' | 'bomber';
 export const PLANE_KINDS: readonly PlaneKind[] = ['recon', 'fighter', 'attack', 'bomber'];
 
@@ -138,14 +140,14 @@ export const AIR = {
     /** Known guns that can reach the place count its worth so many times. */
     gunsMul: 2,
     gunReachM: 840,
-    /** Strike: the worth within the bombs' reach must beat the price of the sortie so many times; what a bomb takes of it, about. */
+    /** Strike: the worth within the bombs' reach must beat the price of the sortie so many times. */
     paysMul: 1.2,
     /** Looked at closely: the units in so many cells of this size, those with the most in them. */
     strikeCellM: 30,
     strikeCells: 8,
-    takes: 0.55,
-    /** A missile truck before all (it is seen for a moment only, and nothing else takes so much), then guns (they stand still and cost most), then vehicles. */
-    worth: { missile: 4, tactical: 7, gun: 1.6, vehicle: 0.9, foot: 1 },
+    /** What a sortie takes, about (targetWorth.ts): guns before all (they stand still and cost most); a missile truck the bombs are laid on counts for more than it costs (it is seen for a moment only, and nothing else takes so much). */
+    takes: { lossShare: 0.55, armourShare: 0.495, gunShare: 0.88, follows: true } as Takes,
+    launcher: { missile: 2.2, tactical: 3.8 },
     /** Every known anti-aircraft gun that covers the place leaves this share of its worth. */
     aaMul: 0.45,
     /** Fighters: a squadron of his is met with so many for each of his at least; one that does not bomb only over men or ships of ours (overM) or a town (townM). Such a one that only looks is let go once it is offM farther away than that. A place loses so much of its worth by each fighter of his known within skyM; no scout is sent there. An aircraft that looks from the side of the guns looks from asideM off. */

@@ -109,6 +109,9 @@ export function spares(w: { readonly pacts: PactState | null }, f: number, other
   return p.places?.[place] === undefined;
 }
 
+/** May the plan of `f` have things of side `o` fired at: hostile to it, and not let be? */
+export const fairGame = (w: { readonly pacts: PactState | null; isHostile(a: number, b: number): boolean }, f: number, o: number): boolean => o >= 0 && w.isHostile(f, o) && !spares(w, f, o);
+
 /** Seconds until side `s` has the right to a change (Infinity: it has none left). */
 export function nextChangeIn(st: PactState, r: DiplomacyRules, s: number, t: number): number {
   if (st.sides[s].used >= r.changes_max) return Infinity;
