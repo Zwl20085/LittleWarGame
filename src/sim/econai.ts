@@ -2,6 +2,7 @@ import { backToStock, freeM, freeP, setAside } from './purse';
 import { leading } from './groups/directiveName';
 import { supplyBinds, supplyReserveM } from './supplyBudget';
 import type { EconKind } from '../data/types';
+import { isField } from './airfields';
 import { buildCost, buildingsAt, econCounts, econRules, freeEconSlot, startBuilding } from './econ';
 import { enemyDistance } from './frontai';
 import { populationCap, populationOf } from './production';
@@ -17,6 +18,8 @@ import { armyRatio } from './armyWorth';
  * income does not cripple it. Army first: it invests only with a reserve left after the cost, and
  * more readily when its army is near the population cap.
  */
+/** What it builds for the economy; the airfields are the air staff's (airPlan.ts). */
+type Works = Exclude<EconKind, 'airfield'>;
 export const ECON_AI = {
   /** Stock kept back after paying for a building. */
   reserveP: 120,
@@ -30,7 +33,7 @@ export const ECON_AI = {
   /** Sites under construction at once. */
   maxSites: 2,
   /** Target mix (factories : recruitment offices : depots). */
-  mix: { factory: 3, recruit: 2, depot: 1 } as Record<EconKind, number>,
+  mix: { factory: 3, recruit: 2, depot: 1 } as Record<Works, number>,
 } as const;
 
 /**
@@ -78,7 +81,7 @@ function investPlace(world: World, f: Faction, safeDistance: number = ECON_AI.sa
   for (const p of world.places) {
     if (p.capitalOf >= 0 || p.slotPos.length === 0 || placeOwner(world, p) !== f.id || placeContested(world, p)) continue;
     if (freeEconSlot(world, p) < 0 || enemyDistance(world, f.id, p.pos) < safeDistance) continue;
-    const ruin = buildingsAt(world, p.id).some((b) => b.ruined);
+    const ruin = buildingsAt(world, p.id).some((b) => b.ruined && !isField(b));
     const score = dist(p.pos, hq) - (ruin ? 600 : 0) - (p.kind === 'city' ? 200 : 0);
     if (score < bs) {
       bs = score;
@@ -89,18 +92,18 @@ function investPlace(world: World, f: Faction, safeDistance: number = ECON_AI.sa
 }
 
 /** Kind most behind the target mix; depots only where the stock is far from the capital. */
-function investKind(world: World, f: Faction, p: Place): EconKind {
+function investKind(world: World, f: Faction, p: Place): Works {
   const c = econCounts(world, f.id);
-  const ruin = buildingsAt(world, p.id).find((b) => b.ruined);
-  if (ruin) return ruin.kind;
+  const ruin = buildingsAt(world, p.id).find((b) => b.ruined && !isField(b));
+  if (ruin) return ruin.kind as Works;
   // 6.0 stage D: supply is what the army lacks: build what raises intake (a depot here, else M income: paid intake is a share of it)
   if (supplyBinds(f)) return buildingsAt(world, p.id).some((b) => b.kind === 'depot') ? 'factory' : 'depot';
-  const kinds: EconKind[] = ['factory', 'recruit'];
+  const kinds: Works[] = ['factory', 'recruit'];
   const hasDepot = buildingsAt(world, p.id).some((b) => b.kind === 'depot');
   if (!hasDepot && placeEfficiency(world, p, f.id) < 0.75) kinds.push('depot');
   // The scarcer stock decides: munitions piling up while manpower runs dry → recruitment offices.
   const tilt = f.m > f.p * 1.5 + 100 ? { factory: 0.6, recruit: -0.6 } : f.p > f.m * 1.5 + 100 ? { factory: -0.6, recruit: 0.6 } : { factory: 0, recruit: 0 };
-  const want = (k: EconKind): number => (c[k] + 1) / ECON_AI.mix[k] + (k === 'depot' ? 0 : tilt[k]);
+  const want = (k: Works): number => (c[k] + 1) / ECON_AI.mix[k] + (k === 'depot' ? 0 : tilt[k]);
   return kinds.reduce((a, b) => (want(b) < want(a) ? b : a));
 }
 
@@ -163,7 +166,8 @@ export function fundSecond(world: World, f: Faction): void {
   if (!r || !f.autoInvest || !f.alive || !fund.active) return;
   let capP = 0;
   let capM = 0;
-  for (const b of Object.values(r.buildings)) {
+  for (const k of ['factory', 'recruit', 'depot'] as const) {
+    const b = r.buildings[k];
     capP = Math.max(capP, b.cost_p);
     capM = Math.max(capM, b.cost_m);
   }

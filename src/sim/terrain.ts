@@ -1,4 +1,5 @@
 import type { MapDef, TownDef } from './mapdef';
+import { offStrip, overStrip, STRIP, type Strip } from './airstrip';
 import { nearWall } from './buildings';
 import { CAPITAL_CITY_R } from './capitalRoads';
 import { SEA } from './naval/coast';
@@ -368,10 +369,24 @@ export class Terrain {
     }
     // Flatten around cities and along roads so traffic flows (GAME_DESIGN §5.1.1).
     for (const town of this.def.towns) this.flattenDisc(town.x, town.z, town.r, 0.85);
+    for (const c of this.def.cities) if (c.strip) this.level(c.strip);
     for (const road of this.def.roads) {
       for (let s = 0; s < road.length - 1; s++) this.smoothSegment(road[s], road[s + 1], 10);
     }
     for (let k = 0; k < this.heights.length; k++) this.maxHeight = Math.max(this.maxHeight, this.heights[k]);
+  }
+
+  /** The ground of an airfield: one level, with a bank round it. */
+  private level(s: Strip): void {
+    let sum = 0;
+    let n = 0;
+    overStrip(s, STRIP.capitalW, 0, 12, (p) => { sum += this.sampleRaw(p.x, p.z); n++; return true; });
+    const at = sum / n;
+    this.forCells(s.x, s.z, STRIP.halfL + STRIP.capitalW + 50, (idx) => {
+      const i = idx % this.nx;
+      const w = clamp(1.15 - offStrip(s, STRIP.capitalW, { x: i * this.cell, z: ((idx - i) / this.nx) * this.cell }) / 45, 0, 1);
+      this.heights[idx] += (at - this.heights[idx]) * w * w * (3 - 2 * w);
+    });
   }
 
   private flattenDisc(cx: number, cz: number, r: number, strength: number): void {

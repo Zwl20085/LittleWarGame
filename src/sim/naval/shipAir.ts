@@ -34,7 +34,7 @@ export function deckOf(u: Unit, id: number): V2 {
 export function equip(world: World, u: Unit, most = 99): boolean {
   let n = 0;
   for (const c of SHIP_AIR.carries[u.def.id] ?? []) {
-    const g = world.wings.find((x) => x.ship === u.id && x.kind === c.kind) ?? newWing(world, u.owner, c.kind, u.id, c.n);
+    const g = world.wings.find((x) => x.ship === u.id && x.kind === c.kind) ?? newWing(world, u.owner, c.kind, u.id, c.n, null);
     for (let has = planesIn(world, g).length; has < g.size && n < most; has++) { newPlane(world, g); n++; }
   }
   return n > 0;
@@ -58,7 +58,7 @@ export function shipAirSecond(world: World, f: Faction): void {
     if (p.owner !== f.id || p.ship === null) continue;
     const u = world.unitAlive(p.ship);
     if (!u || !isFree(world, p)) continue;
-    if (p.kind === 'recon') { if (u.def.id === 'carrier') search(world, f, p); else spot(p, u); continue; }
+    if (p.kind === 'recon') { if (u.def.id === 'carrier') search(world, f, p); else spot(world, p, u); continue; }
     let k = packs.get(u.id);
     if (!k) packs.set(u.id, (k = { ready: [], has: 0 }));
     k.has++;
@@ -75,13 +75,13 @@ function search(world: World, f: Faction, p: Plane): void {
   let bs = Infinity;
   for (const k of knownShips(world, f.id)) if (!k.seen && k.u.primary && dist(k.pos, p) < bs) { bs = dist(k.pos, p); best = k.pos; }
   best ??= hiddenPlace(world, f);
-  if (best) sendPlane(p, best, null, false);
+  if (best) sendPlane(world, p, best, null, false);
 }
 
-function spot(p: Plane, u: Unit): void {
+function spot(world: World, p: Plane, u: Unit): void {
   const t = u.ship!.task;
   const at = (t.kind === 'support' || t.kind === 'bombard') && dist(u.pos, t.from) < SHIP_AIR.sendM ? t.at : null;
-  if (p.state === 'ready' && at) { sendPlane(p, at, null, true); return; }
+  if (p.state === 'ready' && at) { sendPlane(world, p, at, null, true); return; }
   if (p.state !== 'out' && p.state !== 'over') return;
   if (!at) p.state = 'home';
   else if (!p.aim || dist(p.aim, at) > SHIP_AIR.moveM) { p.aim = { x: at.x, z: at.z }; p.state = 'out'; }

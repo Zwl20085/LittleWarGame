@@ -1,3 +1,4 @@
+import { STRIP, stripDiscs } from './airstrip';
 import { extentAlong } from './buildings';
 import { arcOf, widthAtS } from './riverProfile';
 import { COUNTRYSIDE, type CountrysideRules } from './countrysideRules';
@@ -245,6 +246,7 @@ function keepOut(t: RoadsideGround, rules: CountrysideRules): KeepOut {
   for (const tw of t.def.towns) k.add(tw, tw.r + (tw.kind === 'capital' ? c.capitalGlacisM : c.settlementM));
   // 6.0 (a small town with ring roads: the glacis lies before its ring; a big one's own reaches farther)
   for (const city of t.def.cities) if (city.ring) k.add(city.hq, city.ring.outerM + c.ringGlacisM);
+  for (const city of t.def.cities) if (city.strip) for (const p of stripDiscs(city.strip)) k.add(p, STRIP.capitalW + 25);
   return k;
 }
 

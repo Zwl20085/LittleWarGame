@@ -1,3 +1,5 @@
+import { townStrip, type Strip } from './airstrip';
+import { capitalField } from './econ';
 import { loseHeavy } from './heavyAmmo';
 import { isSalvo } from './indirectTable';
 import { homeGrowM } from './capitalSize';
@@ -64,10 +66,13 @@ export function crowdEfficiency(l: LogisticsRules, n: number): number {
 export function initPlaces(world: World): void {
   world.places.length = 0;
   for (const f of world.factions) {
-    world.places.push({ id: `cap:${f.id}`, kind: 'capital', pos: { ...world.cityOf(f.id).exit }, objIdx: -1, capitalOf: f.id, slotPos: [], stock: 0, lastOwner: f.id, contestedSince: -1 });
+    if (!world.econ.some((b) => b.placeId === `cap:${f.id}`)) world.econ.push(capitalField(world, f.id));
+    world.places.push({ id: `cap:${f.id}`, kind: 'capital', pos: { ...world.cityOf(f.id).exit }, objIdx: -1, capitalOf: f.id, slotPos: [], strip: world.cityOf(f.id).strip ?? { ...world.cityOf(f.id).exit, heading: 0 }, stock: 0, lastOwner: f.id, contestedSince: -1 });
   }
   const slots = world.data.rules.econ?.slots ?? {};
   const nav = world.nav(false, 35);
+  const ways = [...world.map.roads, ...(world.map.rails ?? []).map((l) => l.pts)];
+  const strips: Strip[] = world.map.cities.flatMap((c) => (c.strip ? [c.strip] : []));
   world.objectives.forEach((o, i) => {
     if (o.kind !== 'town' && o.kind !== 'city') return;
     const n = slots[o.kind] ?? 0;
@@ -90,7 +95,9 @@ export function initPlaces(world: World): void {
       return q !== null && Math.hypot(q.x - p.x, q.z - p.z) < 4.5;
     };
     const slotPos = econLots(world.terrain, o.pos, townR, n, a0, passable, ring);
-    world.places.push({ id: o.id, kind: o.kind, pos: { ...o.pos }, objIdx: i, capitalOf: -1, slotPos, stock: 0, lastOwner: o.owner, contestedSince: -1 });
+    const strip = townStrip(world.terrain, o.pos, townR, slotPos, strips, ways);
+    if (strip) strips.push(strip);
+    world.places.push({ id: o.id, kind: o.kind, pos: { ...o.pos }, objIdx: i, capitalOf: -1, slotPos, strip, stock: 0, lastOwner: o.owner, contestedSince: -1 });
   });
 }
 

@@ -1,3 +1,4 @@
+import { AIR } from '../src/sim/airTable';
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { HIGHLAND, highland } from '../src/sim/highland';
@@ -70,16 +71,18 @@ describe.each(MAPS)('mountain map $seed/$factions', ({ seed, factions }) => {
     const base = world.cityOf(0).exit;
     const f = wonder[0].pos;
     for (const kind of ['recon', 'attack'] as const) for (const aim of [{ x: f.x, z: f.z + 84 }, { x: 2 * f.x - base.x, z: 2 * f.z - base.z }]) {
-      const p: Plane = { id: 1, owner: 0, kind, wing: 0, state: 'ready', x: base.x, z: base.z, y: t.heightAt(base.x, base.z), px: 0, py: 0, pz: 0, heading: 0, hp: 99, left: 0, paid: true, aim: null, targetId: null, dump: null, bombs: 0, killed: 0, ordered: true, raid: null, ship: null };
+      const p: Plane = { id: 1, owner: 0, kind, wing: 0, state: 'over', x: base.x, z: base.z, y: t.heightAt(base.x, base.z), px: 0, py: 0, pz: 0, heading: 0, hp: 99, left: AIR.rows[kind].fuelS, paid: true, aim: null, targetId: null, goal: null, base: world.econ.find((b) => b.owner === 0)!.id, stand: 0, slot: 0, dir: 1, bombs: 0, killed: 0, ordered: true, raid: null, ship: null };
       world.planes.splice(0, world.planes.length, p);
-      sendPlane(p, aim, null, true);
+      sendPlane(world, p, aim, null, true);
       let was = { x: p.x, z: p.z, y: p.y };
       let nearest = Infinity;
       for (let i = 0; i < 20 * 400; i++) {
+        world.tick++;
         airTick(world);
         if (p.state === 'refit') break;
         expect(dist(p, was)).toBeLessThan(6);
-        expect(p.y).toBeGreaterThan(t.heightAt(p.x, p.z));
+        if (p.state === 'taxi') expect(p.y).toBeGreaterThanOrEqual(t.heightAt(p.x, p.z));
+        else expect(p.y).toBeGreaterThan(t.heightAt(p.x, p.z));
         nearest = Math.min(nearest, dist(p, f));
         was = { x: p.x, z: p.z, y: p.y };
       }

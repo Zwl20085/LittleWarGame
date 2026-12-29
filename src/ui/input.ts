@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ORDER_COLOR } from '../render/orderLines';
 import { wingById, wingsFor, type Plane } from '../sim/air';
+import { fieldsOf, offField } from '../sim/airfields';
 import { bridgeSites } from '../sim/bridgeSites';
 import { stationOwner } from '../sim/rail';
 import type { DirectiveKind, Unit } from '../sim/types';
@@ -264,9 +265,11 @@ export class InputController {
     const enemy = this.ctx.renderer.units.pick(ndc, this.ctx.renderer.rig.camera, 22, this.viewport(), (u) => w.isHostile(this.ctx.playerId, u.owner) && w.knows(this.ctx.playerId, u));
     const p = enemy ? enemy.pos : this.ctx.renderer.groundAt(ndc);
     if (!p) return;
-    this.ctx.issue(enemy ? { type: 'wingOrder', wingIds, order: 'target', targetId: enemy.id } : { type: 'wingOrder', wingIds, order: 'go', pos: { x: p.x, z: p.z } });
+    // (an airfield of ours: they belong there from now on)
+    const base = enemy ? undefined : fieldsOf(w, this.ctx.playerId).find((b) => offField(b, p) <= 0);
+    this.ctx.issue(base ? { type: 'wingOrder', wingIds, order: 'base', placeId: base.placeId } : enemy ? { type: 'wingOrder', wingIds, order: 'target', targetId: enemy.id } : { type: 'wingOrder', wingIds, order: 'go', pos: { x: p.x, z: p.z } });
     const looks = wingIds.every((id) => wingById(w, id)?.kind === 'recon');
-    this.ctx.renderer.orderMarker(p, looks ? '#7fb0d8' : '#e08050');
+    this.ctx.renderer.orderMarker(p, looks || base ? '#7fb0d8' : '#e08050');
   }
 
   private rightClick(e: MouseEvent): void {
