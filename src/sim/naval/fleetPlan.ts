@@ -54,7 +54,7 @@ const SPOT_M = 260;
 const SAME_M = 120;
 const RANK: Readonly<Record<string, number>> = { hold: 0, move: 0, port: 0, blockade: 2, support: 3, form: 3, escort: 4, attack: 5 };
 
-const count = (world: World, f: Faction, type: ShipType): number => world.ships.reduce((n, u) => n + (u.owner === f.id && u.hp > 0 && u.def.id === type ? 1 : 0), 0) + navyOf(f).orders.filter((o) => o.unitId === type).length;
+const count = (world: World, f: Faction, type: ShipType): number => world.ships.reduce((n, u) => n + (u.owner === f.id && u.hp > 0 && u.def.arm === type ? 1 : 0), 0) + navyOf(f).orders.filter((o) => o.unitId === type).length;
 
 /** The ship the side builds next (null: none), before the question whether it can pay. */
 export function nextShip(world: World, f: Faction): ShipType | null {

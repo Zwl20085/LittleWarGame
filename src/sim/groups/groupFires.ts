@@ -222,7 +222,7 @@ function forwardFor(world: World, f: Faction, b: FireBoard, t: Battery, sup: Bat
 }
 
 /** How far a gun crew sees at `p` through its optics (m): 0 on ground that is no height. */
-const sightFrom = (world: World, id: string, p: V2, look: number): number => (look > 0 ? artilleryOpticsR(visionRules(world.data.rules), id, heightAdvantageAt(world, p.x, p.z, look)) : 0);
+const sightFrom = (world: World, arm: string, p: V2, look: number): number => (look > 0 ? artilleryOpticsR(visionRules(world.data.rules), arm, heightAdvantageAt(world, p.x, p.z, look)) : 0);
 
 /** The place inside the task's area; kept until an event takes its reason away. */
 function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: GroupTask, us: readonly Unit[]): void {
@@ -282,7 +282,7 @@ function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: Group
       const q = standsAt(world, f, { x: x.x, z: x.z }, null);
       if (!q || !inArea(q, task.area) || (hit && dist(q, stood) < TACTICS.displaceGunM) || (danger && menace(world, f, q))) continue;
       const reach = (inReach(q) ? 2 : 0) + (workFrom(world, us[0], q, FIRE.reach) ? 1 : 0);
-      const s = dist(q, c) - sightFrom(world, us[0].def.id, q, optics);
+      const s = dist(q, c) - sightFrom(world, us[0].def.arm, q, optics);
       if (!best || reach > best.reach || (reach === best.reach && s < best.s)) best = { p: q, s, reach };
     }
   }

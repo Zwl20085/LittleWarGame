@@ -73,8 +73,8 @@ export function opticsFactor(v: VisionRules, adv: number): number {
 }
 
 /** Optics radius (m) of an artillery crew with advantage `adv` over its optics ring (0 = no optics here). */
-export function artilleryOpticsR(v: VisionRules, id: string, adv: number): number {
-  return (v.artillery.optics_m[id] ?? 0) * opticsFactor(v, adv);
+export function artilleryOpticsR(v: VisionRules, arm: string, adv: number): number {
+  return (v.artillery.optics_m[arm] ?? 0) * opticsFactor(v, adv);
 }
 
 /** Per-unit cached sight factors (overwritten in place; read before the unit moves again). */

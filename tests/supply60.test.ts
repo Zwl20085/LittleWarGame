@@ -687,10 +687,10 @@ describe('the stewards know what supply costs (supplyBudget.ts)', () => {
     world.tick += (SUPPLY_BUDGET.bindHoldS + 1) * world.tickHz;
     supplyBudgetSecond(world);
     expect(supplyBinds(f)).toBe(true);
-    expect(supplyDefers(f, 'mg')).toBe(true);
+    expect(supplyDefers(f, data.units.get('mg')!)).toBe(true);
     // (guns are never put off: the owner wants more artillery, and a battery is fed as its own mission)
-    expect(supplyDefers(f, 'howitzer')).toBe(false);
-    expect(supplyDefers(f, 'infantry')).toBe(false);
+    expect(supplyDefers(f, data.units.get('howitzer')!)).toBe(false);
+    expect(supplyDefers(f, data.units.get('infantry')!)).toBe(false);
     for (const u of us) u.ammo = 0.9;
     supplyBudgetSecond(world);
     expect(supplyBinds(f)).toBe(false);

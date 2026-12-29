@@ -102,7 +102,7 @@ export function garrisonBlind(u: Unit, at: V2): boolean {
 }
 
 function accepts(def: DefensiveStructureDef, u: Unit): boolean {
-  return !u.fixed && !u.mounted && !isCommander(u.def) && def.accepts.includes(u.def.id);
+  return !u.fixed && !u.mounted && !isCommander(u.def) && def.accepts.includes(u.def.arm);
 }
 
 /** Drop dead / departed occupants (immutably) and keep the single-occupant mirror in step. */

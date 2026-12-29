@@ -114,7 +114,7 @@ export function buildGameData(unitsCsv: string, weaponsCsv: string, rulesJson: s
     if (!units.has(id)) throw new Error(`rules.json: production weight for unknown unit "${id}"`);
   }
   if (!rules.command || !units.has(rules.command.commander_unit)) throw new Error('rules.json: command.commander_unit must name a unit in units.csv');
-  validateDefensive(rules.construction?.defensive, units, weapons);
+  validateDefensive(rules.construction?.defensive, weapons);
   validateLogistics(rules);
   validateInfiltrationRules(rules.infiltration);
   validateCapitalDefence(rules, units);
@@ -154,7 +154,7 @@ function validateLogistics(rules: Rules): void {
 }
 
 /** rules.json `construction.defensive`: unique ids, positive HP, known units and weapons. */
-function validateDefensive(d: DefensiveRules | undefined, units: Map<string, UnitDef>, weapons: Map<string, WeaponDef>): void {
+function validateDefensive(d: DefensiveRules | undefined, weapons: Map<string, WeaponDef>): void {
   if (!d || !Array.isArray(d.structures)) throw new Error('rules.json: construction.defensive.structures is required');
   const seen = new Set<string>();
   for (const s of d.structures) {
@@ -166,7 +166,7 @@ function validateDefensive(d: DefensiveRules | undefined, units: Map<string, Uni
     if (s.weapon !== null && !weapons.has(s.weapon)) throw new Error(`rules.json: ${s.id} references unknown weapon "${s.weapon}"`);
     if (s.fire_mul && !(s.fire_mul.damage > 0 && s.fire_mul.range > 0 && (s.fire_mul.accuracy ?? 1) > 0)) throw new Error(`rules.json: ${s.id} fire_mul needs damage, range (and accuracy) > 0`);
     if (s.absorb_share !== undefined && !(s.absorb_share >= 0 && s.absorb_share <= 1)) throw new Error(`rules.json: ${s.id} absorb_share must be in [0, 1]`);
-    for (const id of s.accepts) if (!units.has(id)) throw new Error(`rules.json: ${s.id} accepts unknown unit "${id}"`);
+    for (const id of s.accepts) if (!(UNIT_ARMS as readonly string[]).includes(id)) throw new Error(`rules.json: ${s.id} accepts unknown arm "${id}"`);
   }
   for (const id of STRUCTURE_IDS) if (!seen.has(id)) throw new Error(`rules.json: defensive structure "${id}" is missing`);
   const g = d.garrison;

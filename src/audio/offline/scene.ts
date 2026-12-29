@@ -15,7 +15,7 @@ interface SUnit {
   id: number;
   owner: number;
   hp: number;
-  def: { id: string; kind: 'infantry' | 'crew' | 'vehicle'; speed: number };
+  def: { id: string; arm: string; kind: 'infantry' | 'crew' | 'vehicle'; speed: number };
   pos: { x: number; z: number };
   moving: boolean;
   speedNow: number;
@@ -96,7 +96,7 @@ export class BattleScene {
   }
 
   private unit(id: string, kind: SUnit['def']['kind'], owner: number, speed: number, path: SUnit['path']): SUnit {
-    const u: SUnit = { id: this.nextId++, owner, hp: 100, def: { id, kind, speed }, pos: { x: path.x0, z: path.z0 }, moving: false, speedNow: 0, rail: null, path };
+    const u: SUnit = { id: this.nextId++, owner, hp: 100, def: { id, arm: id, kind, speed }, pos: { x: path.x0, z: path.z0 }, moving: false, speedNow: 0, rail: null, path };
     this.aliveUnits.push(u);
     return u;
   }

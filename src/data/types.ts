@@ -11,7 +11,9 @@ export type UnitRole = 'combat' | 'supply' | 'command' | 'transport' | 'ship' | 
 
 /**
  * Column `arm` of units.csv: what a unit counts as for the rules. Whatever treats a kind of unit alike (its place in a group, its duty there, tow, rounds,
- * upgrades, shelter ...) is keyed by it, so a variant of a type that is there needs its row in units.csv and no code; `id` is for what is told of the one type (its name, model, numbers).
+ * upgrades, shelter ...) is keyed by it, so a variant of a type
+ * that is there fights like it with no more than its row in units.csv. `id` is for what is told of the one type: its name and model, its weight in production (rules.json), the
+ * type a rocket or missile battery is built of (salvoPlan.ts ARMS), and the size of a ship or a railway gun (naval/ships.ts, railGunTable.ts: a new one needs its row there).
  */
 export const UNIT_ARMS = ['infantry', 'recon', 'mg', 'engineer', 'motor_inf', 'at_gun', 'mortar', 'tank', 'howitzer', 'salvo_launcher', 'missile_launcher', 'tactical_launcher', 'aa_gun', 'rail_gun', 'supply_truck', 'commander', 'train', 'supply_ship', 'troop_ship', 'merchant_ship', 'destroyer', 'submarine', 'carrier', 'battleship'] as const;
 export type UnitArm = (typeof UNIT_ARMS)[number];
@@ -82,7 +84,7 @@ export interface DefensiveStructureDef {
   /** Squads it holds, and how many of them may be crews (MG / AT gun). */
   readonly capacity: number;
   readonly max_crews: number;
-  /** Unit ids that may garrison it. */
+  /** Arms that may garrison it. */
   readonly accepts: readonly string[];
   /** Cover level the occupants get from every direction while it stands. */
   readonly cover: 0 | 1 | 2 | 3;

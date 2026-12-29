@@ -35,7 +35,7 @@ export function formSquads(world: World, f: Faction, ships: readonly Unit[], fit
   const n = navyOf(f);
   const free = new Set<number>();
   for (const u of ships) if (!u.ship!.player && fit(u)) free.add(u.id);
-  const typeOf = (id: number): string => world.unitAlive(id)?.def.id ?? '';
+  const typeOf = (id: number): string => world.unitAlive(id)?.def.arm ?? '';
   const big = (id: number): boolean => typeOf(id) === 'battleship';
   for (const q of n.squads) q.ships = q.ships.filter((id) => free.delete(id));
   // (a carrier does not lead: without a battleship before her she goes home)
