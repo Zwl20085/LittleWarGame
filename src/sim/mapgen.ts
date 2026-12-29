@@ -672,7 +672,7 @@ export function generateMap(opt: GenOptions): MapDef {
   }
 
   // One network instead of a path per pair of places (roadShape.ts), before the capitals cut their roads.
-  const shaped = shapeRoads(roads, towns, { ok: (p) => p.x > 24 && p.z > 24 && p.x < W - 24 && p.z < D - 24 && nearWater(p) > 14 && shoreAt(p) > 20 && offWonder(p) > 12 && slopeAt(p.x, p.z) < 18, water: nearWater });
+  const shaped = shapeRoads(roads, towns, { ok: (p) => p.x > 24 && p.z > 24 && p.x < W - 24 && p.z < D - 24 && nearWater(p) > 14 && shoreAt(p) > 20 && offWonder(p) > 12 && slopeAt(p.x, p.z) < 18, water: nearWater, rivers });
   roads.splice(0, roads.length, ...shaped.roads);
   if (peaks) roads.push(simplify(peaks.climb, 1.5));
 
