@@ -785,7 +785,7 @@ out: whether S is beaten without them is a lab question for later.
 faced). Each plan then deals its groups to its own ground again, by the same tasks as always; supply trucks and raiders behind his
 line are called home. Whoever stands on the other's ground (nearest held place) is led to the nearest place of his own that hangs together
 with his capital's ground, the player's men too, except whom he has sent himself; on his own side again he is his group's, once
-that has something for him there. A free town on the partner's side is no goal while the notice runs (`partnersSide`). (3) War begins
+that has something for him there. A free town on the partner's side is no goal while the notice runs (`partnersSide`), and an attack that starts from there is called off (`startsAbroad`). (3) War begins
 when nobody is left there, not before 120 s (time to man the line) and at the latest after 240 s; its hour is told to all 30 s ahead. Who is still on his way home then goes on under safe conduct: he neither shoots at the former partner nor
 is hurt by him, and takes no place, until he is off that ground, for 90 s more at most. The other's mines do him no harm for the same time.
 
