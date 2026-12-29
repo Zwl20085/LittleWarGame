@@ -278,10 +278,12 @@ describe('ships', () => {
     expect(p.battery!.hp).toBeGreaterThanOrEqual(BATTERY.hp * BATTERY.backAt);
   }, 60000);
 
-  it('pass one another without their hulls going through each other, and all arrive', () => {
+  // (who gives way and when each looks ahead hangs on the ids: more than one set of them)
+  it.each([0, 2, 5])('pass one another without their hulls going through each other, and all arrive (ids from +%i)', (first) => {
     const m = match();
     const w = m.world;
     alone(m);
+    for (let k = 0; k < first; k++) w.newId();
     const types = ['battleship', 'destroyer', 'carrier', 'battleship', 'destroyer'] as const;
     const c = nearestWater(w, off(m, 600), 5000, 300)!;
     const at = (x: number, z: number): V2 => ({ x: c.x + x, z: c.z + z });

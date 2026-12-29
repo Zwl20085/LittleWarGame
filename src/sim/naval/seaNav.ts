@@ -18,7 +18,7 @@ export const SEA_NAV = {
   /** They keep to the starboard side of their way by this much (m). */
   starboardM: 14,
   /** Hulls keep this much water between them (m), and are worked apart at no more than this speed (m/s), faster once they touch; a ship aground is towed off at this one. */
-  hullM: 7, fendMps: 3, shoveMps: 10, tugMps: 1.5,
+  hullM: 7, fendMps: 3, shoveMps: 20, tugMps: 1.5,
   /**
    * A ship is heavy: she gathers way and loses it slowly (ShipSpec.accel; brakes harder by `brake`), turns only while she makes way, on a circle that follows from
    * her speed and rate of turn in units.csv (at no speed it is this share of that), and her rudder takes a second to every so many metres of her length to swing her or to stop it.
@@ -575,8 +575,8 @@ export function sailTick(world: World, u: Unit): void {
     const gap = hullGap(u, u.pos, u.heading, o, o.pos, SEA_NAV.hullM);
     if (!gap) continue;
     // (she does not drive on into the other)
-    if (gap.m < 0 && (Math.cos(u.heading) * gap.x + Math.sin(u.heading) * gap.z) * Math.sign(u.speedNow) < -0.2) u.speedNow -= Math.sign(u.speedNow) * Math.min(Math.abs(u.speedNow), specOf(u).accel * SEA_NAV.brake * 6 * dt);
-    const step = (gap.m < 0 ? Math.min(SEA_NAV.shoveMps, SEA_NAV.fendMps - gap.m * 2) : Math.min(SEA_NAV.fendMps, SEA_NAV.hullM - gap.m)) * (specOf(o).lengthM / near(u, o)) * dt;
+    if (gap.m < 0 && (Math.cos(u.heading) * gap.x + Math.sin(u.heading) * gap.z) * Math.sign(u.speedNow) < -0.2) u.speedNow -= Math.sign(u.speedNow) * Math.min(Math.abs(u.speedNow), specOf(u).accel * SEA_NAV.brake * 10 * dt);
+    const step = (gap.m < 0 ? Math.min(SEA_NAV.shoveMps, SEA_NAV.fendMps - gap.m * 6) : Math.min(SEA_NAV.fendMps, SEA_NAV.hullM - gap.m)) * (specOf(o).lengthM / near(u, o)) * dt;
     const q = { x: u.pos.x + gap.x * step, z: u.pos.z + gap.z * step };
     if (seaRoom(g, q) > 0) { u.pos.x = q.x; u.pos.z = q.z; }
   }
