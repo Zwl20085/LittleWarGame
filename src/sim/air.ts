@@ -381,7 +381,9 @@ function fly(world: World, p: Plane): void {
   const wonder = world.terrain.def.features?.find((f) => f.kind === 'wonder');
   if (wonder && flownRound(wonder)) to = roundWonder(wonder, p, to);
   // (`left` was full when it left the ground)
-  const banks = clamp((r.fuelS - p.left - AIR.straightS) / AIR.easeS, 0, 1);
+  // (a fighter with somebody to meet at once does not wait to turn sharply)
+  const up = r.fuelS - p.left - AIR.straightS;
+  const banks = p.foe !== null && up > 0 ? 1 : clamp(up / AIR.easeS, 0, 1);
   p.heading = turnToward(p.heading, headingTo(p, to), r.turnDegps * DEG * world.dt * banks * (p.kind === 'fighter' ? pilot(p) : 1));
   if (p.raid?.formed && p.state === 'out') v = r.speed * keepUp(world, p, p.raid);
   p.x = clamp(p.x + Math.cos(p.heading) * v * world.dt, -OFF_MAP_M, world.terrain.width + OFF_MAP_M);
@@ -491,8 +493,9 @@ function round(p: Plane, aim: V2): V2 {
   const d = dist(p, aim);
   const off = Math.abs(angleDiff(p.heading, headingTo(p, aim)));
   const circle = (2 * r.speed) / (r.turnDegps * DEG);
-  // (and, once past it, far enough out that the turn back ends in front of it)
-  if ((d < circle && off > 0.35) || (d < circle * 1.8 && off > 1.2)) return { x: p.x + Math.cos(p.heading) * 100, z: p.z + Math.sin(p.heading) * 100 };
+  // (turning at once it would have so long a straight run at it (the square); that stays the same all through the turn, so it never circles it for ever)
+  const run = d * d - d * circle * Math.sin(off);
+  if (off > 0.35 && run < Math.pow(off > Math.PI / 2 ? AIR.runInM : AIR.runInM * 0.5, 2)) return { x: p.x + Math.cos(p.heading) * 100, z: p.z + Math.sin(p.heading) * 100 };
   return aim;
 }
 

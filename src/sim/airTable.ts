@@ -84,6 +84,8 @@ export const AIR = {
   /** Bombs of one sortie: let go one after the other, so many m apart along the way in; `fallS` in the air. */
   bombs: 4,
   bombGapM: 15,
+  /** An attacker that has to come round turns in when it will have so long a straight run at its aim (m). */
+  runInM: 260,
   /** Off the ground it climbs straight on for so long, and then turns ever more sharply, as sharply as it can after so much longer (s). */
   straightS: 2.5,
   easeS: 4,
