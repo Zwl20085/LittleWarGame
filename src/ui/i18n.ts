@@ -1,3 +1,4 @@
+import { UNIT_CARDS } from '../render/unitCards';
 import { WIRE_EN, WIRE_ZH } from './i18n-wire';
 import { NAVY_EN, NAVY_ZH } from './i18n-navy';
 import { AIR_EN, AIR_ZH } from './i18n-air';
@@ -328,37 +329,6 @@ const en: Dict = {
   ...WIRE_EN,
 };
 
-/** Historical-flavour equipment names (fictional factions; user-approved naming). */
-const unitNames: Record<string, [string, string]> = {
-  infantry: ['步枪班', 'Rifle Squad'],
-  recon: ['侦察班', 'Recon Section'],
-  mg: ['重机枪组（维克斯式）', 'HMG Team (Vickers-type)'],
-  engineer: ['突击工兵班', 'Assault Engineers'],
-  motor_inf: ['摩托化步兵班（卡车载运）', 'Motorized Rifles (truck-borne)'],
-  at_gun: ['反坦克炮（6磅式）', 'AT Gun (6-pdr type)'],
-  aa_gun: ['高射炮（40毫米博福斯式）', 'AA Gun (40 mm Bofors-type)'],
-  mortar: ['81毫米迫击炮', '81 mm Mortar'],
-  light_tank: ['轻型坦克（斯图亚特式）', 'Light Tank (Stuart-type)'],
-  medium_tank: ['中型坦克（谢尔曼式）', 'Medium Tank (Sherman-type)'],
-  heavy_tank: ['重型坦克（虎式）', 'Heavy Tank (Tiger-type)'],
-  howitzer: ['105毫米榴弹炮', '105 mm Howitzer'],
-  missile_launcher: ['弹道导弹发射车', 'Ballistic Missile Truck'],
-  tactical_launcher: ['战术导弹车', 'Tactical Missile Truck'],
-  rail_gun_light: ['轻型列车炮（203毫米）', 'Light Railway Gun (203 mm)'],
-  rail_gun_heavy: ['重型列车炮（280毫米）', 'Heavy Railway Gun (280 mm)'],
-  rail_gun_super: ['超重型列车炮（800毫米）', 'Super-heavy Railway Gun (800 mm)'],
-  salvo_launcher: ['多管火箭炮（卡车拖曳）', 'Rocket Launcher (truck-towed)'],
-  supply_truck: ['补给卡车（GMC式）', 'Supply Truck (GMC-type)'],
-  commander: ['前线指挥官', 'Front Commander'],
-  train: ['军列', 'Train'],
-  supply_ship: ['补给船', 'Supply Ship'], troop_ship: ['运兵船', 'Troop Ship'], merchant_ship: ['商船', 'Merchant Ship'], destroyer: ['驱逐舰', 'Destroyer'], submarine: ['潜艇', 'Submarine'], battleship: ['战列舰', 'Battleship'], carrier: ['航空母舰', 'Aircraft Carrier'],
-};
-const unitShort: Record<string, [string, string]> = {
-  infantry: ['步兵', 'Rifles'], recon: ['侦察', 'Recon'], mg: ['机枪', 'HMG'], engineer: ['工兵', 'Engineers'], motor_inf: ['摩步', 'Motor rifles'],
-  at_gun: ['反坦克', 'AT gun'], aa_gun: ['高射炮', 'AA gun'], mortar: ['迫击炮', 'Mortar'], light_tank: ['轻坦', 'Light tk'], medium_tank: ['中坦', 'Medium tk'],
-  heavy_tank: ['重坦', 'Heavy tk'], howitzer: ['榴弹炮', 'Howitzer'], salvo_launcher: ['火箭炮', 'Rockets'], missile_launcher: ['弹道弹', 'Ballistic'], tactical_launcher: ['战术弹', 'Tactical'], rail_gun_light: ['轻列车炮', 'Light rail gun'], rail_gun_heavy: ['重列车炮', 'Heavy rail gun'], rail_gun_super: ['巨型列车炮', 'Super rail gun'], supply_truck: ['补给车', 'Truck'], commander: ['指挥官', 'Commander'], train: ['军列', 'Train'],
-  supply_ship: ['补给船', 'Supply ship'], troop_ship: ['运兵船', 'Troop ship'], merchant_ship: ['商船', 'Merchant'], destroyer: ['驱逐舰', 'Destroyer'], submarine: ['潜艇', 'Submarine'], battleship: ['战列舰', 'Battleship'], carrier: ['航母', 'Carrier'],
-};
 const weaponNames: Record<string, [string, string]> = {
   rifle: ['步枪火力', 'rifles'], recon_rifle: ['侦察火力', 'carbines'], engineer_rifle: ['工兵火力', 'SMGs'], mg: ['机枪', 'machine gun'],
   coax_mg: ['同轴机枪', 'coax MG'], at_cannon: ['反坦克炮', 'AT gun'], aa_cannon: ['高射炮平射', '40 mm AA gun'], rocket_launcher: ['火箭筒', 'rocket launcher'], light_cannon: ['轻坦主炮', '37 mm gun'], medium_cannon: ['中坦主炮', '75 mm gun'],
@@ -411,6 +381,6 @@ export function t(key: string, params: Record<string, string | number> = {}): st
 /** The text of `key` in that one language, without the fall-backs of t (undefined: it has none; tests). */
 export const textIn = (l: Lang, key: string): string | undefined => (l === 'zh' ? [COMMAND_ZH, zh, WORKS_ZH] : [COMMAND_EN, en, WORKS_EN]).map((d) => (d as Record<string, string>)[key]).find((x) => x !== undefined);
 
-export const unitName = (id: string): string => unitNames[id]?.[current === 'zh' ? 0 : 1] ?? id;
-export const unitShortName = (id: string): string => unitShort[id]?.[current === 'zh' ? 0 : 1] ?? id;
+export const unitName = (id: string): string => UNIT_CARDS[id]?.name[current === 'zh' ? 0 : 1] ?? id;
+export const unitShortName = (id: string): string => UNIT_CARDS[id]?.short[current === 'zh' ? 0 : 1] ?? id;
 export const weaponName = (id: string): string => weaponNames[id]?.[current === 'zh' ? 0 : 1] ?? id;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { UNIT_CARDS } from './unitCards';
 
 const cache = new Map<string, THREE.Texture>();
 const canvasCache = new Map<string, HTMLCanvasElement>();
@@ -79,74 +80,19 @@ export function unitIconCanvas(unitType: string, color: string, roman: string, g
   g.stroke();
   g.strokeStyle = ghost ? color : '#f4ecd9';
   g.fillStyle = ghost ? color : '#f4ecd9';
-  g.lineWidth = 3.5;
-  const L = 14;
-  const R = 82;
-  const T = 15;
-  const B = 51;
-  const cx = 48;
-  const cy = 33;
-  switch (unitType) {
-    case 'infantry':
-      line(g, L, T, R, B); line(g, L, B, R, T); break;
-    case 'motor_inf':
-      // Motorized (wheeled) infantry: the infantry cross over a pair of road wheels.
-      line(g, L, T, R, B - 12); line(g, L, B - 12, R, T);
-      g.beginPath(); g.arc(cx - 14, B - 4, 6, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.arc(cx + 14, B - 4, 6, 0, Math.PI * 2); g.fill();
-      break;
-    case 'recon':
-      line(g, L, B, R, T); break;
-    case 'engineer':
-      line(g, L, B, L, T + 6); line(g, L, T + 6, R, T + 6); line(g, R, T + 6, R, B); line(g, cx, T + 6, cx, B); break;
-    case 'mg':
-      line(g, L, T, R, B); line(g, L, B, R, T); g.beginPath(); g.arc(cx, T + 4, 4, 0, Math.PI * 2); g.fill(); break;
-    case 'at_gun':
-      line(g, L + 8, B - 2, cx, T + 2); line(g, cx, T + 2, R - 8, B - 2); line(g, cx, T + 2, cx, B); break;
-    case 'aa_gun':
-      g.beginPath(); g.arc(cx, B - 2, 14, Math.PI, 0); g.stroke(); line(g, cx, B - 16, cx, T + 2); line(g, cx - 7, T + 9, cx, T + 2); line(g, cx + 7, T + 9, cx, T + 2); break;
-    case 'mortar':
-      g.beginPath(); g.arc(cx, B - 10, 6, 0, Math.PI * 2); g.stroke(); line(g, cx, B - 16, cx, T + 2); line(g, cx - 7, T + 9, cx, T + 2); line(g, cx + 7, T + 9, cx, T + 2); break;
-    case 'howitzer':
-      g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill(); break;
-    case 'salvo_launcher':
-      g.beginPath(); g.arc(cx, B - 6, 6, 0, Math.PI * 2); g.fill();
-      for (const y of [T + 14, T + 5]) { line(g, cx - 14, y + 8, cx, y - 2); line(g, cx, y - 2, cx + 14, y + 8); }
-      break;
-    case 'tactical_launcher':
-      line(g, L + 10, B - 4, R - 10, B - 4);
-      for (const x of [cx - 9, cx + 9]) { g.beginPath(); g.moveTo(x - 4, B - 6); g.lineTo(x - 4, T + 16); g.lineTo(x, T + 6); g.lineTo(x + 4, T + 16); g.lineTo(x + 4, B - 6); g.closePath(); g.fill(); }
-      break;
-    case 'missile_launcher':
-      line(g, L + 10, B - 4, R - 10, B - 4);
-      g.beginPath(); g.moveTo(cx - 6, B - 6); g.lineTo(cx - 6, T + 14); g.lineTo(cx, T + 2); g.lineTo(cx + 6, T + 14); g.lineTo(cx + 6, B - 6); g.closePath(); g.fill();
-      line(g, cx - 6, B - 18, cx - 14, B - 6); line(g, cx + 6, B - 18, cx + 14, B - 6);
-      break;
-    case 'rail_gun_light': case 'rail_gun_heavy': case 'rail_gun_super': {
-      line(g, L, B - 3, R, B - 3);
-      for (const x of [L + 8, cx, R - 8]) line(g, x, B - 7, x, B + 1);
-      g.beginPath(); g.arc(cx, cy + 1, 7, 0, Math.PI * 2); g.fill();
-      const n = unitType === 'rail_gun_light' ? 1 : unitType === 'rail_gun_heavy' ? 2 : 3;
-      for (let i = 0; i < n; i++) { const x = cx + (i - (n - 1) / 2) * 9; line(g, x, cy - 6, x, T); }
-      break;
-    }
-    case 'light_tank': case 'medium_tank': case 'heavy_tank': {
-      g.beginPath(); g.ellipse(cx, cy, 26, 11, 0, 0, Math.PI * 2); g.stroke();
-      if (unitType !== 'light_tank') { g.beginPath(); g.ellipse(cx, cy, 16, 5, 0, 0, Math.PI * 2); g.stroke(); }
-      if (unitType === 'heavy_tank') { g.beginPath(); g.ellipse(cx, cy, 6, 2, 0, 0, Math.PI * 2); g.fill(); }
-      break;
-    }
-    case 'supply_truck':
-      line(g, L, cy, R, cy); g.beginPath(); g.arc(cx - 16, B - 6, 5, 0, Math.PI * 2); g.arc(cx + 16, B - 6, 5, 0, Math.PI * 2); g.stroke(); break;
-    case 'bunker':
-      g.fillRect(cx - 18, cy - 9, 36, 18); break;
-    case 'commander':
-      // Headquarters: a swallow-tailed pennant on its staff.
-      line(g, cx - 16, B, cx - 16, T); line(g, cx - 24, B, cx - 8, B);
-      g.beginPath(); g.moveTo(cx - 16, T); g.lineTo(cx + 22, T); g.lineTo(cx + 12, T + 9); g.lineTo(cx + 22, T + 18); g.lineTo(cx - 16, T + 18); g.closePath(); g.fill();
-      break;
-    default:
-      break;
+  if (unitType === 'bunker') g.fillRect(30, 24, 36, 18);
+  const sign = UNIT_CARDS[unitType]?.sign;
+  if (sign) {
+    // (the sign's box of 36 x 24 onto the plate)
+    const k = 2.2;
+    g.save();
+    g.translate(48, 33);
+    g.scale(k, k);
+    g.translate(-18, -12);
+    g.lineWidth = 3.5 / k;
+    if (sign.line) g.stroke(new Path2D(sign.line));
+    if (sign.solid) g.fill(new Path2D(sign.solid));
+    g.restore();
   }
   g.font = 'bold 15px "Oswald", sans-serif';
   g.fillStyle = ghost ? color : '#1f231e';
@@ -154,13 +100,6 @@ export function unitIconCanvas(unitType: string, color: string, roman: string, g
   g.fillText(roman, 90, 7 + 4);
   canvasCache.set(key, c);
   return c;
-}
-
-function line(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void {
-  g.beginPath();
-  g.moveTo(x0, y0);
-  g.lineTo(x1, y1);
-  g.stroke();
 }
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

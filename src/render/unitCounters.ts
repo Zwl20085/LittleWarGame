@@ -1,6 +1,7 @@
 import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { unitIconSlot, type AtlasSlot } from './icons';
+import { UNIT_CARDS } from './unitCards';
 import type { ScreenOverlay } from './screenOverlay';
 import type { UnitViews } from './unitViews';
 import { SpriteAtlas, type AtlasRect } from './spriteAtlas';
@@ -13,11 +14,6 @@ import { COUNTER_FADE, counterAlpha, counterBand, counterSize } from './units/lo
  * individual counters have faded out with the mid setting off).
  */
 export const LOD = { far: COUNTER_FADE.farPpm, close: COUNTER_FADE.noneAbovePpm } as const;
-
-/** Priority when one counter stands for an aggregated cell (heavier kit wins). */
-const TYPE_RANK: Record<string, number> = {
-  rail_gun_super: 12, rail_gun_heavy: 11, rail_gun_light: 10,  heavy_tank: 9, medium_tank: 8, light_tank: 7, salvo_launcher: 6, tactical_launcher: 6, missile_launcher: 7, howitzer: 6, at_gun: 5, aa_gun: 5, mortar: 4, mg: 3, motor_inf: 3, infantry: 2, engineer: 2, recon: 1, supply_truck: 0,
-};
 
 interface Cell {
   owner: number;
@@ -226,7 +222,7 @@ export class UnitCounters {
   private aggregateFar(u: Unit, v: MemberView, scale: number): void {
     const cell = 34 * scale;
     const key = (Math.floor(P.y / cell) * 4096 + Math.floor(P.x / cell)) * 16 + u.owner;
-    const rank = TYPE_RANK[u.fixed ? 'mg' : u.def.id] ?? 2;
+    const rank = UNIT_CARDS[u.fixed ? 'mg' : u.def.id]?.rank ?? 2;
     const c = this.cells.get(key);
     const maxHp = u.fixed ? 1400 : u.def.maxHp;
     if (!c) this.cells.set(key, this.cell(u.owner, P.x, P.y, u.fixed ? 'bunker' : u.def.id, rank, u.hp, maxHp, v));

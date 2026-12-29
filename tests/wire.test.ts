@@ -59,7 +59,7 @@ describe('the telegrams: the packs', () => {
 function board(known: boolean): { w: World; own: Unit[]; foe: Unit; t: { now: number } } {
   const t = { now: 100 };
   const unit = (id: number, owner: number, type: string, x: number): Unit => ({
-    id, owner, def: { id: type, role: 'combat', maxHp: 100 }, primary: {}, hp: 100, ammo: 1, pos: { x, z: 0 }, routing: false, moraleState: 'normal', fixed: false, rail: null,
+    id, owner, def: { id: type, arm: type.endsWith('_tank') ? 'tank' : type, role: 'combat', maxHp: 100 }, primary: {}, hp: 100, ammo: 1, pos: { x, z: 0 }, routing: false, moraleState: 'normal', fixed: false, rail: null,
     lastFiredAt: -99, lastDamagedAt: -99, targetId: null, behavior: 'hold', moving: false, status: '', supplyMark: 0,
   } as unknown as Unit);
   const own = [0, 1, 2, 3].map((k) => unit(k + 1, 0, 'infantry', k * 40));
@@ -153,7 +153,7 @@ describe('the telegrams: the reporter', () => {
   it('a landing: silence in the hold, the run in, the step ashore, the fight on the beach', () => {
     const { w, own, foe, t } = board(true);
     const r = new Reporter(w, () => [0], () => 0, () => 0.5);
-    const ship = { id: 50, owner: 0, def: { id: 'troop_ship', role: 'ship', maxHp: 100 }, primary: null, hp: 100, pos: { x: 0, z: 900 }, status: 'status.shipTroops', lastFiredAt: -99, ship: { aboard: [1], task: { kind: 'lift' } } } as unknown as Unit;
+    const ship = { id: 50, owner: 0, def: { id: 'troop_ship', arm: 'troop_ship', role: 'ship', maxHp: 100 }, primary: null, hp: 100, pos: { x: 0, z: 900 }, status: 'status.shipTroops', lastFiredAt: -99, ship: { aboard: [1], task: { kind: 'lift' } } } as unknown as Unit;
     w.units.set(50, ship);
     const man = own[0] as { rail: unknown };
     (w.ships as Unit[]).push(ship);

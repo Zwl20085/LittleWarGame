@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildGameData } from '../src/data/loader';
+import { UNIT_CARDS } from '../src/render/unitCards';
+import { SHIP_GLYPH } from '../src/render/ships/shipGlyph';
 import { isTank } from '../src/sim/armour';
 import { kindOfSlot, slotOfType } from '../src/sim/groups/battleGroups';
 import { isSalvo, isTube } from '../src/sim/indirectTable';
@@ -38,5 +40,11 @@ describe('units.csv: one row a unit, and what it counts as', () => {
 
   it('what is towed has its row in the tow table, and nothing else has', () => {
     for (const d of load(csv).units.values()) expect([d.id, d.arm in TOW.rows]).toEqual([d.id, d.towed]);
+  });
+
+  it('every type has its card, and a sign unless it is the train', () => {
+    const ids = [...load(csv).units.keys()];
+    expect(Object.keys(UNIT_CARDS).sort()).toEqual([...ids].sort());
+    for (const id of ids) expect([id, !!UNIT_CARDS[id].sign || id in SHIP_GLYPH]).toEqual([id, id !== 'train']);
   });
 });
