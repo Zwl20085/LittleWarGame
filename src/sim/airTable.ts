@@ -35,8 +35,9 @@ export const AIRFIELD = {
   townStands: 8,
   /** So many a side may build beside the capital's. */
   most: 3,
-  /** One aircraft on the runway every so many seconds. */
+  /** One aircraft on the runway every so many seconds, on a deck every so many. */
   gapS: 4.4,
+  deckGapS: 3,
   /** It rolls at this speed (m/s), and gathers and loses it at this rate; back on its stand it swings its nose round in so many seconds. On a deck it takes so long to its place or from it. */
   rollMps: 9,
   rollAcc: 3.5,

@@ -18,12 +18,13 @@ export const STRIP = {
   halfL: 85,
   capitalW: 34,
   townW: 23,
-  /** A town's runway lies so far inside its long side (its middle); the taxiway and the stands so far from the runway (middles); the stands of a row so far apart. */
+  /** A town's runway lies so far inside its long side (its middle); the taxiway and the stands so far from the runway (middles); the stands of a row so far apart; one row behind another so far. */
   runwayIn: 9,
   runwayHalfW: 8,
   taxiM: 14.8,
   rowM: 28.5,
   standM: 20,
+  behindM: 19,
   perRow: 8,
   /** Wings are drawn so wide at most on the ground (m): one that rolls passes those on the runway and those that stand. */
   spanM: 15,

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { EconBuilding } from '../sim/types';
 import type { Terrain } from '../sim/terrain';
-import { fieldHalfW, isField, isHome, runwayB, runwayWhole, standAt, standSide, standsOf } from '../sim/airfields';
+import { END_X, fieldHalfW, isField, isHome, runwayB, runwayWhole, standAt, standSide, standsOf } from '../sim/airfields';
 import { atStrip, STRIP } from '../sim/airstrip';
 import { GeoBuilder, trs } from './instancing';
 
@@ -44,7 +44,7 @@ function sheetTexture(home: boolean, look: Look): THREE.CanvasTexture {
   g.scale(PX, PX);
   g.translate(w / 2, h / 2);
   const rnd = dice(home ? 7 : 11);
-  const way = home ? 0 : STRIP.runwayIn - halfW;
+  const way = runwayB(home);
   const blob = (x: number, y: number, r: number, style: string): void => {
     const q = g.createRadialGradient(x, y, 0, x, y, r);
     q.addColorStop(0, style);
@@ -82,7 +82,7 @@ function sheetTexture(home: boolean, look: Look): THREE.CanvasTexture {
   // the way along the stands, and out to each of them
   for (const side of home ? [1, -1] : [1]) {
     const y = way + side * STRIP.rowM;
-    const [end, r] = [STRIP.halfL - 14, STRIP.taxiM / 2];
+    const [end, r] = [END_X, STRIP.taxiM / 2];
     for (const [width, style] of [[8, 'rgba(126,114,88,0.35)'], [5, 'rgba(120,108,84,0.6)']] as const) {
       g.strokeStyle = style;
       g.lineWidth = width;
@@ -191,7 +191,7 @@ export class AirfieldView {
   private huts(b: EconBuilding): THREE.BufferGeometry {
     const g = new GeoBuilder();
     const strip = { x: b.pos.x, z: b.pos.z, heading: b.facing };
-    const out = runwayB(b) + STRIP.rowM + 9.5;
+    const out = runwayB(isHome(b)) + STRIP.rowM + 9.5;
     const put = (geo: THREE.BufferGeometry, a: number, y: number, c: number, sx: number, sy: number, sz: number, col: THREE.Color, turn = 0): void => {
       const q = atStrip(strip, a, c);
       g.add(geo, trs(q.x, this.terrain.heightAt(q.x, q.z) + y, q.z, 0, -b.facing + turn, 0, sx, sy, sz), col);

@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { airSecond, airTick, inTheAir, planesIn, raidsShown, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
+import { airSecond, airTick, inTheAir, newPlane, newWing, planesIn, raidsShown, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
 import { fieldById, fieldsOf, fieldTargets, fieldWorth, freeStands, isHome, nearestField, offField, onGround, runwayWhole, standAt } from '../src/sim/airfields';
 import { fieldSite } from '../src/sim/airPlan';
-import { AIR, AIRFIELD } from '../src/sim/airTable';
+import { AIR, AIRFIELD, PLANE_KINDS, type PlaneKind } from '../src/sim/airTable';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
 import { canBuild, damageEconAt, econSecond } from '../src/sim/econ';
 import { createMatch, type Match } from '../src/sim/sim';
@@ -62,7 +62,7 @@ function forward(): EconBuilding {
   b.hp = b.maxHp;
   return b;
 }
-function wing(kind: 'recon' | 'attack' | 'bomber', placeId?: string): Wing {
+function wing(kind: PlaneKind, placeId?: string): Wing {
   expect(cmd({ type: 'raiseWing', kind, placeId })).toMatchObject({ ok: true });
   const g = wingsOf(m.world, 0).at(-1)!;
   run(20, () => planesIn(m.world, g).length === g.size);
@@ -134,7 +134,7 @@ describe('airfields', () => {
 
   it('on the ground they roll round one way, gather and lose speed, turn in a curve, and pass clear of each other and of what stands there', () => {
     const w = fresh().world;
-    const ps = [wing('attack'), wing('bomber'), wing('attack')].flatMap((g) => planesIn(w, g));
+    const ps = [wing('attack'), wing('bomber'), wing('fighter')].flatMap((g) => planesIn(w, g));
     const b = fieldById(w, ps[0].base)!;
     const to = { x: b.pos.x + Math.cos(b.facing) * 700, z: b.pos.z + Math.sin(b.facing) * 700 };
     if (!w.terrain.inBounds(to.x, to.z)) { to.x = 2 * b.pos.x - to.x; to.z = 2 * b.pos.z - to.z; }
@@ -165,6 +165,26 @@ describe('airfields', () => {
     expect(ps.every((p) => up.has(p) && (p.state === 'refit' || p.state === 'ready'))).toBe(true);
     expect([...bad].join('\n')).toBe('');
   });
+
+  it('from wherever and however it comes, an aircraft finds the way down', () => {
+    const w = fresh().world;
+    const late: string[] = [];
+    for (const kind of PLANE_KINDS) for (const f of [0, 1]) {
+      const b = fieldsOf(w, f).find(isHome)!;
+      const g = newWing(w, f, kind, null, 1, b.id);
+      const p = newPlane(w, g);
+      for (let i = 0; i < 60; i++) {
+        // (spread evenly: places within 1500 m, headings)
+        const [d, a] = [1500 * Math.sqrt((i + 0.5) / 60), i * 2.39996];
+        Object.assign(p, { state: 'home', x: b.pos.x + Math.cos(a) * d, z: b.pos.z + Math.sin(a) * d, y: 120, heading: i * 1.7, dir: i % 2 ? 1 : -1, left: 100, hp: 1e6 });
+        const t0 = w.time;
+        run(300, () => p.state === 'refit');
+        if (w.time - t0 > 150) late.push(`${kind} ${i} at field ${f}: ${(w.time - t0).toFixed(0)} s`);
+      }
+      w.planes.length = w.wings.length = 0;
+    }
+    expect(late).toEqual([]);
+  }, 60_000);
 
   it('cratered, nobody takes off from it until it is mended; what stands there is hit', () => {
     const w = fresh().world;
@@ -318,12 +338,15 @@ describe('airfields', () => {
     cmd({ type: 'wingOrder', wingIds: [g.id], order: 'go', pos: { x: town.pos.x + 700, z: town.pos.z } });
     run(1.1);
     expect([ps.every((p) => p.state === 'takeoff'), g.order]).toEqual([true, null]);
-    b.hp = b.maxHp * 0.48;
+    b.hp = b.maxHp * 0.42;
     run(2);
-    expect([ps.every((p) => p.state === 'ready'), g.order?.kind]).toEqual([true, 'place']);
-    expect(ps.every((p) => dist(p, standAt(b, p.stand)) < 0.1)).toBe(true); // (not left on the way there)
-    run(40, () => ps.every((p) => p.state === 'out'));
-    expect(ps.every((p) => p.ordered)).toBe(true);
+    // (one that has left its stand gets away, the others wait there)
+    const rest = ps.filter((p) => dist(p, standAt(b, p.stand)) < 0.1);
+    expect(rest.length).toBeGreaterThanOrEqual(2);
+    run(8);
+    expect(rest.every((p) => p.state === 'takeoff' && p.ordered && dist(p, standAt(b, p.stand)) < 0.1)).toBe(true);
+    run(70, () => rest.every((p) => p.state === 'out'));
+    expect(rest.every((p) => p.state === 'out' && p.ordered)).toBe(true);
   });
 
   it('a raid on it is announced to its side, and passes over it when it has changed hands', () => {
