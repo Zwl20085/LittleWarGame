@@ -85,7 +85,7 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
       : c.order === 'retreat' ? { type: 'retreat' }
       : c.order === 'face' && c.pos ? { type: 'hold', pos: { ...u.pos }, facing: headingTo(u.pos, c.pos) }
       : { type: 'hold', pos: { ...u.pos } };
-    if (c.queue && u.manual && u.queue.length < w.data.rules.manual_control.max_queued_commands) u.queue.push(task);
+    if (c.queue && u.manual && !(u.manual.type === 'move' && u.manual.home) && u.queue.length < w.data.rules.manual_control.max_queued_commands) u.queue.push(task);
     else {
       // The player's direct order beats every mission: the job that held it is told at once (engineerDuty.ts).
       clearDuty(u);

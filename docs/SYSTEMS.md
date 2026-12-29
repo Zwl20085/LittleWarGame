@@ -35,7 +35,7 @@
 | 天上的飞机打谁、受伤、坠落 | `airCombat.ts`；高射炮和舰炮打飞机也经它的 `strike` 扣血 | |
 | 打不打登陆、哪个群去、打哪里 | `groups/landing.ts`；舰队用 `landingsOf` 读 | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
-| 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
+| 这是谁的地 | 部队占着的：`frontline.ts` `ownerAt`；按最近的城镇和首都分的（战线、盟约）：`sectorLine.ts` `placeMap`，按点查 `pactGround.ts` `groundOf`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
 | 生成的地图上地面多高 | `mapgen.ts`（低地起伏，山和丘陵平均抬多高）；抬高的部分是什么形状：`massif.ts` `erodeMassif` | |
 | 首都有多大 | `capitalSize.ts` `homeGrowM` | |
 | 打哪里、什么时候打 | `groups/forcePlan.ts`；打谁只由战争目标 `groups/campaignGoal.ts` 定 | |
@@ -44,14 +44,15 @@
 | 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`；攒、付、退：`saveUp`、`payFrom`、`giveBack` | |
 | 屋里的班组朝哪边、从哪边来的火被墙挡住 | `shelter.ts` `atWindows` | |
 | 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算）；朝哪边、街区多宽：`roadShape.ts` | |
-| 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城）：`roadShape.ts` `shapeRoads` | |
+| 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城，两桥相叠时并成一座）：`roadShape.ts` `shapeRoads` | |
 | 地图是哪种地形（平原、群山） | `MatchConfig.land`；群山的山、谷、隘口、主峰：`highland.ts` | |
 | 地图奇观是什么、在哪里 | `wonder.ts` `siteWonder`（群山：`obeliskAt`）；模型 `render/wonder/wonder.ts` | |
 | 哪些敌舰值得用战术导弹打、舰上能拦下几枚；几辆车一起打 | `naval/coastMissile.ts` `menaces`、`stops`；`groups/salvoPlan.ts` `seaMark` | |
 | 谁看得见一枚导弹和它的发射 | `missileSight.ts` | |
 | 飞机和打它的炮火在画面上画多高（真实高度在 `air.ts`） | `render/airHeight.ts` | |
 | 一件武器的炮口、飞行尾迹和爆炸长什么样 | `render/fx/arsenal.ts`，一件武器一行，只选样式和大小；样式是模板里的一行数字：爆炸 `recipes/blast.ts`，炮口 `recipes/guns.ts`。加武器就加一行，不另写效果。烟和火的贴图由 `assets-src/fx/bake` 算出来 | |
-| 看得见的敌方前进补给堆值不值得打（火箭炮、导弹、攻击机） | `dumpTargets.ts` | |
+| 岸上和陆上的敌军、前进补给堆、机场值多少炮火（火箭炮、导弹、列车炮、舰炮、飞机；榴弹炮数人头，见 `fireMission.worthNear`） | `targetWorth.ts` `worthTo`、`thingsSeen`；各家打掉几成是自己的一行 `Takes` | |
+| 一方的东西能不能当目标（敌对，而且没有因结盟放过） | `pactRules.ts` `fairGame` | |
 | 中队去哪里、轰炸哪几个城镇或机场、下一架买什么、在哪建前进机场 | `airPlan.ts`；玩家给中队的命令（`Wing.order`，`commands/air.ts`）优先，有命令的中队统帅部不碰 | |
 | 机场能不能起飞、有几个空停机位、能不能整备、值不值得打（`fieldWorth`） | `airfields.ts`；场地在哪、多大（`Strip`）：`airstrip.ts` | |
 | 兵力计划（`judgeForce`）能读到什么 | 只有参谋的副本：`staff.ts` 的 `StaffAsk`。计划要读新的战场状态，先加进 `StaffAsk`，否则副本里是旧值（`tests/staff61.test.ts` 用短战局对照，能发现大多数遗漏，不是全部） | |
@@ -66,7 +67,7 @@
 |---|---|---|
 | 单位的组内命令 `Unit.order6` | `groups/groupExec.ts` | |
 | 单位此刻做什么（战斗单位） | `groups/unitAction.ts`；旧模块的判断要经 `groups/ask.ts` `asked` 问，不直接驱动单位 | |
-| 玩家的直接命令 `Unit.manual` | `commands/`，由 `behavior.ts` 执行和收尾 | B9 |
+| 玩家的直接命令 `Unit.manual` | `commands/`，由 `behavior.ts` 执行和收尾；盟约终止后的回撤也走它，标记 `home`（`pacts.ts`） | |
 | 路线 `path`、`dest` | `movement.ts` | B8 |
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
 | 重弹药：生产、存量、装弹（`Place.heavy`、`Faction.heavyOrders`） | `heavyAmmo.ts` | |
@@ -75,7 +76,7 @@
 | 火箭炮和导弹的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
 | 铁路线断在哪（`RailLine.cut`、`cutS`） | `rail.ts` `cutLine`；修好：`transportjobs.ts` | |
 | 进攻前的炮火准备（`Faction.prep`） | `groups/prepPlan.ts`（玩家取消炮火经 `calledOff`） | |
-| 列车炮的位置、朝向、开火（`Unit.railGun`）和炮击预约（`Faction.railBooks`） | `railGuns.ts`；别处只经 `bookRail`、`cancelRail`、`orderRailGuns` | |
+| 列车炮的位置、朝向、开火（`Unit.railGun`）、岔线（`TransportState.sidings`）和炮击预约（`Faction.railBooks`） | `railGuns.ts`；别处只经 `bookRail`、`cancelRail`、`orderRailGuns` | |
 | 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修桥、浮桥、炸桥、修铁路、修路各自只报“要几个人、在哪”，由 `dealErrands` 按玩家给的级别、再按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |
 | 海上贸易：商船和货物（`Navy.goods`、`Navy.nextTrade`） | `naval/seaTrade.ts`；收入经 `sim.economySecond` | |

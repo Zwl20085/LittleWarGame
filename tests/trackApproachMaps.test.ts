@@ -103,7 +103,7 @@ function survey(): Survey {
   for (const [seed, factions, size] of MAPS) {
     const map = generateMap({ seed, factions, size });
     const lines = (map.rails ?? []).map((r, id) => ({ id, a: -1, b: -1, pts: r.pts, cum: [], len: 0, cut: false, owner: -1, heldBy: -1, built: false }));
-    const st = { roads: null, stations: [], lines, trains: [], riders: [], jobs: [], builtRoads: [], nextId: 0, version: 1 } as unknown as TransportState;
+    const st = { roads: null, stations: [], lines, trains: [], riders: [], jobs: [], builtRoads: [], sidings: [], nextId: 0, version: 1 } as unknown as TransportState;
     const rf = new RailField(new Terrain(map), () => st, () => '#888888', true, false);
     rf.update(0, 0);
     const drawn = (rf as unknown as { linePts: P2[][] }).linePts;

@@ -151,8 +151,9 @@ describe('air combat', () => {
     run(60, () => of(f).every((p) => p.state === 'out'));
     expect(of(f).map((p) => [p.state, p.with])).toEqual(Array(4).fill(['out', a.id]));
     expect(f.order?.kind).toBe('wing');
-    run(12);
-    expect(Math.min(...of(f).map((p) => Math.min(...of(a).map((q) => dist(p, q)))))).toBeLessThan(200);
+    let beside = Infinity;
+    run(15, () => { beside = Math.min(beside, ...of(f).flatMap((p) => of(a).map((q) => dist(p, q)))); return false; });
+    expect(beside).toBeLessThan(100);
     // over men of ours; an attacker is not sent at them
     const [c, h] = [mid(), airfield(w, of(f)[0])];
     const u = w.spawnUnit(0, 'infantry', { x: (c.x + h.x) / 2, z: (c.z + h.z) / 2 });

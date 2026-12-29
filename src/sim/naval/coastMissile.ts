@@ -1,6 +1,6 @@
 import { landingsOf } from '../groups/landing';
 import { missileRound } from '../indirectTable';
-import { spares } from '../pactRules';
+import { fairGame } from '../pactRules';
 import type { Projectile, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
@@ -36,7 +36,7 @@ export function sighted(world: World, f: number, u: Unit): boolean {
 export function menaces(world: World, f: number): Unit[] {
   let quays: V2[] | null = null;
   const nearPort = (p: V2): boolean => (quays ??= portsOf(world, f).map((x) => harbourOf(world, x.id)!.quay)).some((q) => dist(q, p) <= COAST_MISSILE.portM);
-  return world.ships.filter((u) => u.hp > 0 && world.isHostile(f, u.owner) && !spares(world, f, u.owner) && sighted(world, f, u) && !isMerchant(u) && !isSupplyShip(u)
+  return world.ships.filter((u) => u.hp > 0 && fairGame(world, f, u.owner) && sighted(world, f, u) && !isMerchant(u) && !isSupplyShip(u)
     // (who is putting men ashore is the business of the troops there)
     && ((isTroopShip(u) && u.ship!.aboard.length > 0 && !landingsOf(world, u.owner).some((g) => g.sea!.ship === u.id && g.sea!.stage === 'assault')) || (isWarship(u) && (world.time - u.lastFiredAt < COAST_MISSILE.firedS || nearPort(u.pos)))));
 }

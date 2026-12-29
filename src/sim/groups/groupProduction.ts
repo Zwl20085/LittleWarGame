@@ -183,10 +183,11 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
     return [d.id, n] as const;
   });
   // (THE RAILWAY GUNS too: railGuns.railGunsWanted)
+  const gunMay = (id: string): boolean => { const d = data.units.get(id); return !!d && may(d) && mul(id) > 0 && cap(id) > 0 && !(f.declined?.[id] ?? 0); };
   const rails = RAIL_GUN_IDS.map((id) => {
     const d = data.units.get(id);
     const has = have.get(id) ?? 0;
-    const n = d && may(d) && mul(id) > 0 ? Math.min(cap(id), Math.max(0, railGunsWanted(world, f, id, (x) => have.get(x) ?? 0) - (f.declined?.[id] ?? 0))) : 0;
+    const n = d && may(d) && mul(id) > 0 ? Math.min(cap(id), Math.max(0, railGunsWanted(world, f, id, (x) => have.get(x) ?? 0, gunMay) - (f.declined?.[id] ?? 0))) : 0;
     if (d) room -= Math.max(n, has) * d.population;
     return [id, n] as const;
   });

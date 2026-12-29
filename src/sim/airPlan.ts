@@ -3,20 +3,20 @@ import { buildCost, canBuild, startBuilding } from './econ';
 import { enemyDistance } from './frontai';
 import { linkedAt } from './supplyField';
 import { dived } from './naval/ships';
-import { airfield, baseOf, canGo, fieldById, isFed, fieldFor, fieldsOf, fieldTargets, fieldWorth, inReach, isField, runwayWhole, TOWN_FIELD } from './airfields';
+import { airfield, baseOf, canGo, fieldById, isFed, fieldFor, fieldsOf, fieldWorth, inReach, isField, runwayWhole, TOWN_FIELD } from './airfields';
 import { aloft, clearSky, fightersKnown, foeOf, overUs, THREAT } from './airCombat';
 import { aaOver, callHome, fillWing, friendsNear, inTheAir, isFree, knowsPlane, nearestReady, planesIn, planesOf, raiseWing, sendFighters, sendPlane, sendRaid, shortWing, turnRaid, wingById, wingsFor, wingsOf, type Plane, type Wing } from './air';
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
 import { isMissile, isSalvo } from './indirectTable';
-import { spares } from './pactRules';
+import { fairGame } from './pactRules';
 import { freeM, giveBack, saveUp, setAside } from './purse';
 import { unitValue } from './strength';
 import { allCircles, openCircles } from './groups/prepPlan';
 import { beforeMain, lookSent, missileLook } from './groups/salvoPlan';
 import { placeSeen } from './fireMission';
-import { dumpTargets } from './dumpTargets';
+import { bySquares, thingsSeen, worthTo, type Thing } from './targetWorth';
 import { placeOwner } from './settlements';
 import type { Faction, Place, Unit } from './types';
 import { angleDiff, dist, headingTo, type V2 } from './vec';
@@ -191,7 +191,7 @@ function obey(world: World, f: Faction, g: Wing): void {
   if (o.kind === 'unit') {
     target = world.unitAlive(o.id);
     // (one that is dead, or spared by now, is no target; one that is out of sight is looked for where he was seen)
-    if (!target || !world.isHostile(f.id, target.owner) || spares(world, f.id, target.owner)) { g.order = null; return; }
+    if (!target || !fairGame(world, f.id, target.owner)) { g.order = null; return; }
     if (world.knows(f.id, target)) o.at = { x: target.pos.x, z: target.pos.z };
   }
   const at = o.at;
@@ -273,14 +273,11 @@ function lookFor(world: World, f: Faction): void {
   lookSent(f, p.id, look.at, !at);
 }
 
-/** What is no unit: a forward dump, or an airfield (`pos`: where the aircraft on it stand). */
-interface Goal { readonly what: 'dump' | 'field'; readonly id: number; readonly pos: V2 }
-
 /** The attackers that stand ready go in together, each at a target of its own near the first one's, the last ones at his. */
 export function strikeTogether(world: World, f: Faction, pack: readonly Plane[], has: number): void {
   if (pack.length === 0 || pack.length < Math.min(AIR.plan.packN, has)) return;
   // (the covering fire of our attack first: where it is laid the ground falls to us)
-  let first: Unit | Goal | null = null;
+  let first: Unit | Thing | null = null;
   for (const c of openCircles(f)) if (!first) first = strikeTarget(world, f, pack[0], c.at);
   first ??= strikeTarget(world, f, pack[0]);
   if (!first) return;
@@ -291,7 +288,7 @@ export function strikeTogether(world: World, f: Faction, pack: readonly Plane[],
     if (u) sendAt(world, p, u);
   }
 }
-export function sendAt(world: World, p: Plane, t: Unit | Goal): void {
+export function sendAt(world: World, p: Plane, t: Unit | Thing): void {
   const thing = 'what' in t;
   sendPlane(world, p, t.pos, thing ? null : t.id, false);
   if (thing) p.goal = { what: t.what, id: t.id };
@@ -300,7 +297,7 @@ export function sendAt(world: World, p: Plane, t: Unit | Goal): void {
 /** What a raid can go over: his towns, and his airfields. */
 interface Ground { readonly pos: V2; /** What it is worth of itself. */ readonly v: number }
 function hisGround(world: World, f: Faction): Ground[] {
-  const his = (o: number): boolean => o >= 0 && world.isHostile(f.id, o) && !spares(world, f.id, o);
+  const his = (o: number): boolean => fairGame(world, f.id, o);
   return [
     ...world.places.filter((p) => his(placeOwner(world, p))).map((p) => ({ pos: p.pos, v: AIR.raid.townWorth })),
     ...world.econ.filter((b) => isField(b) && !b.ruined && his(b.owner)).map((b) => { const w = fieldWorth(world, f.id, b); return { pos: b.pos, v: w.v * AIR.raid.fieldMul }; }),
@@ -437,24 +434,14 @@ export function hiddenPlace(world: World, f: Faction): V2 | null {
   const P = AIR.plan;
   const known = knownFoes(world, f, (f.command.defence ??= createDefenceBoard()));
   const vis = world.visibleTo[f.id];
-  const cells = new Map<number, { v: number; x: number; z: number }>();
-  for (const id of Object.keys(known).map(Number)) {
-    if (vis.has(id)) continue;
-    const k = known[id];
-    const key = Math.floor(k.x / P.cellM) * 4096 + Math.floor(k.z / P.cellM);
-    const c = cells.get(key) ?? { v: 0, x: 0, z: 0 };
-    c.v += k.v;
-    c.x += k.x * k.v;
-    c.z += k.z * k.v;
-    cells.set(key, c);
-  }
+  const hidden = Object.keys(known).map(Number).filter((id) => !vis.has(id) && known[id].v > 0).map((id) => ({ pos: { x: known[id].x, z: known[id].z }, v: known[id].v }));
   const guns = world.unitsOf(f.id).filter((u) => u.hp > 0 && (u.def.arm === 'howitzer' || isSalvo(u)));
   let best: V2 | null = null;
   let bv = P.hiddenMin as number;
   const sky = fightersKnown(world, f.id);
-  for (const c of cells.values()) {
-    if (c.v < P.hiddenMin) continue;
-    const at = { x: c.x / c.v, z: c.z / c.v };
+  for (const c of bySquares(hidden, P.cellM)) {
+    if (c.v < P.hiddenMin) break;
+    const at = c.pos;
     if (!clearSky(sky, at)) continue;
     const v = c.v * (guns.some((g) => dist(g.pos, at) <= (isSalvo(g) ? g.primary!.range : P.gunReachM)) ? P.gunsMul : 1) * Math.pow(P.aaMul, aaOver(world, f.id, at));
     if (v > bv) { bv = v; best = at; }
@@ -464,21 +451,22 @@ export function hiddenPlace(world: World, f: Faction): V2 | null {
 
 const SC: Unit[] = [];
 
+/** What more a missile truck counts for the bombs laid on it, not beside it. */
+const rare = (u: Unit): number => (isMissile(u) ? unitValue(u) * (AIR.plan.launcher - AIR.plan.takes.gunShare!) : 0);
 /** What a sortie takes at `at`, about, in the worth of what is seen there. */
 function takes(world: World, f: number, at: V2): number {
-  const P = AIR.plan;
   let v = 0;
   for (const u of world.spatial.query(at.x, at.z, AIR.bombRadiusM + 8, SC)) {
-    if (u.hp <= 0 || !world.isHostile(f, u.owner) || !world.visibleTo[f].has(u.id)) continue;
-    v += unitValue(u) * P.takes * (u.def.kind === 'vehicle' ? P.worth.vehicle : u.def.kind === 'crew' && u.def.arm !== 'mg' ? P.worth.gun : P.worth.foot);
+    if (u.hp <= 0 || !fairGame(world, f, u.owner) || !world.visibleTo[f].has(u.id)) continue;
+    v += worthTo(u, AIR.plan.takes);
   }
   return v;
 }
 
 /** Whom an attacker goes for: the seen enemy round whom the bombs take the most, or a forward dump or an airfield of his that is in sight, if that pays (null: nobody); `near`: not far from there. */
-export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Unit | Goal | null {
+export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Unit | Thing | null {
   const P = AIR.plan;
-  let best: Unit | Goal | null = null;
+  let best: Unit | Thing | null = null;
   const reach = { kind: p.kind, base: p.base };
   let bv = AIR.rows.attack.refitM * P.paysMul;
   const sky = fightersKnown(world, f.id);
@@ -489,25 +477,21 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
   const cells = new Map<number, { key: number; v: number; units: Unit[] }>();
   for (const id of world.visibleTo[f.id]) {
     const u = world.unitAlive(id);
-    if (!u || u.fixed || (u.ship && dived(world, u)) || (near && dist(near, u.pos) > P.packM) || !inReach(world, reach, u.pos) || !world.isHostile(f.id, u.owner) || spares(world, f.id, u.owner)) continue;
+    if (!u || u.fixed || (u.ship && dived(world, u)) || (near && dist(near, u.pos) > P.packM) || !inReach(world, reach, u.pos) || !fairGame(world, f.id, u.owner)) continue;
     const key = Math.floor(u.pos.x / P.strikeCellM) * 4096 + Math.floor(u.pos.z / P.strikeCellM);
     let c = cells.get(key);
     if (!c) cells.set(key, (c = { key, v: 0, units: [] }));
-    c.v += unitValue(u) * (isMissile(u) ? P.worth.launcher : 1); // (or the place where it stands alone is not looked at)
+    c.v += worthTo(u, P.takes) + rare(u); // (or the place where a launcher stands alone is not looked at)
     c.units.push(u);
   }
   for (const u of [...cells.values()].sort((a, b) => b.v - a.v || a.key - b.key).slice(0, P.strikeCells).flatMap((c) => c.units)) {
     if (taken(u.pos)) continue;
-    let v = takes(world, f.id, u.pos) + (u.ship ? takesHull(world, u) : isMissile(u) ? unitValue(u) * P.takes * (P.worth.launcher - P.worth.gun) : 0); // (what is more in a missile truck counts for the bombs laid on it, not beside it)
+    let v = takes(world, f.id, u.pos) + (u.ship ? takesHull(world, u) : rare(u));
     if (v <= bv) continue;
     v *= Math.pow(P.aaMul, aaOver(world, f.id, u.pos)) * skyMul(sky, u.pos);
     if (v > bv && !friendsNear(world, f.id, u.pos)) { bv = v; best = u; }
   }
-  const things: (Goal & { v: number })[] = [
-    ...dumpTargets(world, f.id).map(({ d, v }) => ({ what: 'dump' as const, id: d.id, pos: d.pos, v })),
-    ...fieldTargets(world, f.id).map((w) => ({ what: 'field' as const, id: w.b.id, pos: w.pos, v: w.v })),
-  ];
-  for (const d of things) {
+  for (const d of thingsSeen(world, f.id)) {
     if ((near && dist(near, d.pos) > P.packM) || !inReach(world, reach, d.pos) || taken(d.pos)) continue;
     const s = (d.v + takes(world, f.id, d.pos)) * Math.pow(P.aaMul, aaOver(world, f.id, d.pos)) * skyMul(sky, d.pos);
     if (s > bv && !friendsNear(world, f.id, d.pos)) { bv = s; best = d; }

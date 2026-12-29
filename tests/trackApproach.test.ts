@@ -113,7 +113,7 @@ describe('rail approach profile', () => {
 describe('seed 7: drawn lines smooth in plan, straight over every deck', () => {
   const t = new Terrain(generateMap({ seed: 7, factions: 4, size: 'medium' }));
   const lines = (t.def.rails ?? []).map((r, id) => ({ id, a: -1, b: -1, pts: r.pts, cum: [], len: 0, cut: false, owner: -1, heldBy: -1, built: false }));
-  const st = { roads: null, stations: [], lines, trains: [], riders: [], jobs: [], builtRoads: [], nextId: 0, version: 1 } as unknown as TransportState;
+  const st = { roads: null, stations: [], lines, trains: [], riders: [], jobs: [], builtRoads: [], sidings: [], nextId: 0, version: 1 } as unknown as TransportState;
   const rf = new RailField(t, () => st, () => '#888888', true, true);
   rf.update(0, 0);
   const crossings = rf.railCrossings();
