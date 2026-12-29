@@ -70,7 +70,10 @@ export const WARS = [
       track: (n) => { const e = track(n); return e && { at: e.from, x: e.x, z: e.z, zoom: 2.2, elev: 32, yaw: behind(e.heading, 0.7), speed: Math.max(1, Math.min(30, e.dur / 8)), secs: 8 }; },
       landing: (n) => { const e = beach(n); return e && { at: e.last - 11, x: e.ex, z: e.ez, follow: e.ids.at(-1), zoom: 2.6, elev: 26, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.7), secs: 11 }; },
       torpedoes: (n) => { const e = best(n, 'torpedo', (o) => (o.near && o.ex > 250 && o.ez > 250 && o.ex < n.map.w - 250 && o.ez < n.map.d - 250 && o.at - o.t > 2.5 ? 60 - o.near + o.n : 0)); return e && { at: e.at - 3.5, x: e.ex, z: e.ez, zoom: 2.6, elev: 28, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.6), secs: 6 }; },
-      squadron: (n) => { const e = best(n, 'fleet', (o) => ((o.id === 'battleship' || o.id === 'carrier') && o.n <= 7 ? o.n : 0)); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 1.5, elev: 26, yaw: behind(e.heading, 0.7), secs: 6 }; },
+      squadron: (n) => { const e = best(n, 'fleet', (o) => {
+        const next = n.events.find((p) => p.k === 'fleet' && p.unit === o.unit && p.t > o.t && p.t < o.t + 6); // (under way, not lying in the roads)
+        return (o.id === 'battleship' || o.id === 'carrier') && o.t > 400 && o.n <= 7 && Math.min(o.x, o.z, n.map.w - o.x, n.map.d - o.z) > 300 && next && Math.hypot(next.x - o.x, next.z - o.z) > 14 ? o.n : 0;
+      }); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 1.5, elev: 26, yaw: behind(e.heading, 0.7), secs: 6 }; },
       'menu-armour': (n) => { const e = best(n, 'tanks', (f) => f.n); return e && menu({ at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 3.2, elev: 26, yaw: behind(e.heading, 0.8), move: { yaw: 0.012 } }); },
       'menu-bombers': (n) => { const e = raid(n); return e && menu({ at: e.t + 3, x: e.x, z: e.z, zoom: 1.1, elev: 28, yaw: behind(e.heading, 0.6) }); },
       'menu-rockets': (n) => { const e = salvo(n); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
