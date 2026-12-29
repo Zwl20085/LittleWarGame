@@ -3,7 +3,7 @@ import { loadGameData } from '../src/data';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
 import { groupById, groupOf } from '../src/sim/groups/battleGroups';
 import type { BattleGroup } from '../src/sim/groups/contracts';
-import { beachesOf } from '../src/sim/groups/landing';
+import { beachesOf, hasTroops, landingsOf } from '../src/sim/groups/landing';
 import { launch, setTask } from '../src/sim/naval/navalExec';
 import { SEA_LIFT } from '../src/sim/naval/seaLift';
 import { seaWay } from '../src/sim/naval/seaNav';
@@ -73,9 +73,22 @@ describe('who waits at the quay', () => {
     wait();
     run(m, 6);
     expect(g().sea).toBeUndefined();
-    // (and nobody is called)
-    run(m, 6);
-    expect(g().sea).toBeUndefined();
+  }, 60_000);
+  it('a group is called to the ship of an army that can spare it only while there is something to land for', () => {
+    const { m } = scene();
+    const w = m.world;
+    const f = w.factions[0];
+    const hq = w.hqPos(0);
+    for (let k = 0; k < 96; k++) w.spawnUnit(0, 'infantry', w.nav(true, 25).nearestPassable({ x: hq.x + 12 * (k % 12) - 60, z: hq.z + 12 * Math.floor(k / 12) - 48 }, 200)!);
+    for (const p of w.places) navyOf(f).missed[p.id] = 1e6;
+    navyOf(f).auto = true;
+    f.autoCommand = true;
+    run(m, 12);
+    expect(hasTroops(w, 0)).toBe(true);
+    expect(landingsOf(w, 0).length).toBe(0);
+    navyOf(f).missed = {};
+    run(m, 12, () => landingsOf(w, 0).length > 0);
+    expect(landingsOf(w, 0).length).toBeGreaterThan(0);
   }, 60_000);
 });
 

@@ -325,8 +325,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const lost = (by: readonly BattleGroup[]): boolean => homeRace(now, by.map((g) => ({ t: arrive(g, hqAt), worth: worthOf.get(g.id) ?? 0 })), BODY_UNITS);
     let there = 0; // (what stands in the circle of the command post, able to fight)
     for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.primary !== null && !isCommander(u.def) && !u.routing && dist(u.pos, hqAt) <= world.data.rules.victory.command_radius_m) there += fullValue(u.def);
-    // (who has been fetched for them is not the help that could still set out: counted, he sent himself away again on the way)
-    const help = FORCE_IN.setOutS + Math.min(Infinity, ...near.filter((g) => m.given[g.id] !== 'hold:-1').map((g) => arrive(g, hqAt)));
+    // (the soonest whom the plan can send: not guns, guards and raiders, nor who is in a fight. Nor who has been fetched for them: counted, he sent himself away again on the way)
+    const help = FORCE_IN.setOutS + Math.min(Infinity, ...near.filter((g) => comes(g) && g.state !== 'engaged' && g.state !== 'blocked' && g.state !== 'cut' && g.state !== 'spent' && m.given[g.id] !== 'hold:-1').map((g) => arrive(g, hqAt)));
     // (one of the few who has halted, or is out of sight, where he could not be at the post before ours any more: he is one again when he goes on from nearer)
     for (let i = 0; i < now.length; i++) {
       const u = now[i];
