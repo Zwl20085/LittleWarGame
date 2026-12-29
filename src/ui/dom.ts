@@ -29,6 +29,7 @@ export const toggle = (on: boolean, label: Child | readonly Child[], onclick: (e
   h('button', { ...attrs, class: `${attrs.class ?? 'btn'} ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick }, ...(Array.isArray(label) ? (label as readonly Child[]) : [label as Child]));
 /** The same for one that stays and changes. */
 export function setOn(el: HTMLElement, on: boolean): void {
+  if (el.getAttribute('aria-pressed') === String(on)) return; // (some are asked every frame)
   el.classList.toggle('on', on);
   el.setAttribute('aria-pressed', String(on));
 }
@@ -38,7 +39,7 @@ export const kv = (label: string, value: Child | readonly Child[], cls = ''): HT
   h('div', { class: 'kv' }, h('span', {}, label), h('b', { class: cls }, ...(Array.isArray(value) ? (value as readonly Child[]) : [value as Child])));
 
 /** A price. */
-export const price = (d: { readonly costP: number; readonly costM: number }): string => `${d.costP}P · ${d.costM}M`;
+export const price = (p: number, m: number): string => `${p}P · ${m}M`;
 
 /**
  * Holds DOM rebuilds of a panel while a pointer is pressed inside it. A `click` needs the same

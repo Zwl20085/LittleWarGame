@@ -61,7 +61,7 @@ export function portSection(ctx: GameContext, p: Place, mine: boolean, span: (re
     add.append(h('button', {
       class: 'btn tship', disabled: !!order || placeContested(w, p) || locked, title: `${unitName(id)} · ${d.buildSeconds}s${locked ? ` · ${t('fail.LOCKED')}` : ''}`,
       onclick: () => ctx.issue({ type: 'buildShip', unitId: id, placeId: p.id }),
-    }, silhouette(id), h('b', {}, unitShortName(id)), h('span', { class: 'small num' }, locked ? `${Math.ceil(d.unlockSeconds / 60)}′` : price(d))));
+    }, silhouette(id), h('b', {}, unitShortName(id)), h('span', { class: 'small num' }, locked ? `${Math.ceil(d.unlockSeconds / 60)}′` : price(d.costP, d.costM))));
   }
   sec.append(add);
   const lane = n.lanes.find((l) => l.dest === p.id);

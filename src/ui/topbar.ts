@@ -1,7 +1,7 @@
 import { economyRates } from '../sim/economy';
 import { populationCap } from '../sim/production';
 import type { GameContext } from './context';
-import { fmtTime, h, setText } from './dom';
+import { fmtTime, h, setOn, setText } from './dom';
 import { BrassGauge } from './icons';
 import { lang, setLang, t } from './i18n';
 import { factionLabel } from './labels';
@@ -129,12 +129,12 @@ export class TopBar {
       row.classList.toggle('me', fac.id === this.ctx.playerId && !this.ctx.spectator);
     }
     setText(this.time, fmtTime(w.time));
-    this.speedBtns.forEach((b, i) => b.classList.toggle('on', !this.ctx.paused && this.ctx.speed === SPEEDS[i]));
-    this.pauseBtn.classList.toggle('on', this.ctx.paused);
+    this.speedBtns.forEach((b, i) => setOn(b, !this.ctx.paused && this.ctx.speed === SPEEDS[i]));
+    setOn(this.pauseBtn, this.ctx.paused);
   }
 
   /** Light the report key while its panel is open. */
   setReportOpen(open: boolean): void {
-    this.reportBtn.classList.toggle('on', open);
+    setOn(this.reportBtn, open);
   }
 }

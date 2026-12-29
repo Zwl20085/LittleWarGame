@@ -2,7 +2,7 @@ import { researchBlock, researchProgress, upgradeCost, UPGRADE_IDS, type Upgrade
 import { upgradeBit } from '../sim/upgradestats';
 import type { Faction, Unit } from '../sim/types';
 import type { GameContext } from './context';
-import { h, PressGuard, toggle } from './dom';
+import { h, PressGuard, setOn, toggle } from './dom';
 import { t } from './i18n';
 
 /** Description key: tiers share one line. */
@@ -70,7 +70,7 @@ export class UpgradesPanel {
   refresh(): void {
     const w = this.ctx.match.world;
     const f = w.factions[this.ctx.playerId];
-    this.button.classList.toggle('on', this.open);
+    setOn(this.button, this.open);
     if (!this.open || !f?.upgrades) {
       this.el.style.display = 'none';
       return;
