@@ -212,8 +212,8 @@ ${ICE_GLSL}
     // the speckle gives way to its mean, a little stronger where the noise shoals the ford.
     // Nearer by, one lookup alone repeated the same few blobs in rows all over the ford: a second one, turned and of another
     // size, and the slow noise break the rows up.
-    float fs = 0.5 * (fn + texture2D(uRipple, mat2(0.8, 0.6, -0.6, 0.8) * (p - vFlow * uTime * 0.45) / 3.7 + 0.21).b) + (jitter - 0.5) * 0.3;
-    float speckle = mix(smoothstep(0.54, 0.76, fs), 0.05 + 0.1 * jitter, smoothstep(0.12, 0.4, mpp));
+    float fs = 0.5 * (fn + texture2D(uRipple, mat2(0.8, 0.6, -0.6, 0.8) * (p - vFlow * uTime * 0.45) / 3.7 + 0.21).b) + (jitter - 0.5) * 0.15;
+    float speckle = mix(smoothstep(0.47, 0.68, fs), 0.05 + 0.1 * jitter, smoothstep(0.12, 0.4, mpp));
     foam = max(foam, ford * speckle * 0.7);
     // Foam blobs drifting downstream at two scales (no stretched lookups: they drew chevrons).
     float drift = texture2D(uRipple, (p - vFlow * uTime) / 6.3).b * 0.6 + texture2D(uRipple, (p - vFlow * uTime * 1.3) / 2.1 + 0.37).b * 0.4;

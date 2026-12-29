@@ -302,7 +302,7 @@ function animation(pictures, ms) {
   return chunk('RIFF', body);
 }
 
-/** The film behind the start screen: its shots melt into each other and the last into the first, so that it runs in a loop; and its first picture. */
+/** The film behind the start screen: its shots melt into each other and the last into the first, so that it runs in a loop; and its first picture. Parts are [shot, from second]: each runs to its end. */
 function film30(clip) {
   const melt = 1;
   const shots = clip.parts.map(([shot, from = 0]) => ({ dir: framesOf(shot, 'en'), from: Math.round(from * FPS), secs: existsSync(framesOf(shot, 'en')) ? readdirSync(framesOf(shot, 'en')).length / 30 - (from * FPS) / 30 : 0 }));
