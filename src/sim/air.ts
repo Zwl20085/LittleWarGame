@@ -174,7 +174,7 @@ function payPlane(f: Faction, kind: PlaneKind, purse?: { p: number; m: number })
 /** Raises a squadron with its first aircraft, at field `at` or where it is best (airfields.fieldFor); the others follow as they can be paid (fillWing). */
 export function raiseWing(world: World, f: Faction, kind: PlaneKind, purse?: { p: number; m: number }, at?: EconBuilding): AirFail | null {
   if (world.time < AIR.rows[kind].unlockS) return 'LOCKED';
-  const b = at ?? fieldFor(world, f.id, kind, true);
+  const b = at ?? fieldFor(world, f.id, kind, (x) => isFed(world, x));
   if (!b || freeStands(world, b) < AIR.rows[kind].wing) return 'NO_STANDS';
   if (stormed(world, b)) return 'FIELD_STORMED';
   const no = payPlane(f, kind, purse);
@@ -263,9 +263,10 @@ function warnOf(world: World, g: Wing): void {
   for (const e of world.factions) {
     if (!e.alive || !world.isHostile(g.owner, e.id) || g.warned.includes(e.id)) continue;
     const his = stops.find((s) => ownTown(world, e.id, s));
-    if (!his || !up.some((p) => knowsPlane(world, e.id, p))) continue;
+    const seen = up.filter((p) => knowsPlane(world, e.id, p)).length;
+    if (!his || seen === 0) continue;
     g.warned = [...g.warned, e.id];
-    world.note(e.id, 'log.raidInbound', { n: up.length, x: Math.round(his.x), z: Math.round(his.z) }, 'warn');
+    world.note(e.id, 'log.raidInbound', { n: seen, x: Math.round(his.x), z: Math.round(his.z) }, 'warn');
   }
 }
 
@@ -371,6 +372,7 @@ function fly(world: World, p: Plane): void {
     to = { x: p.aim.x + Math.cos(a) * AIR.orbitM, z: p.aim.z + Math.sin(a) * AIR.orbitM };
   }
   if (p.state === 'home') {
+    p.foe = null;
     to = floats ? base : approach(world, p);
     if (p.state !== 'home') return landing(world, p); // (the runway is free: down)
   }
@@ -512,10 +514,11 @@ export function raidsShown(world: World, f: number | null): { p: Plane; stops: V
   }
   return out;
 }
-const told = (world: World, f: number | null, p: Plane): boolean => f === null || p.owner === f || !!wingById(world, p.wing)?.warned.includes(f);
+/** (on the screen of a side the squadrons of others are not there: planeFor has kept back what it has not been told) */
+const told = (world: World, f: number | null, p: Plane): boolean => { const g = f === null || p.owner === f ? null : wingById(world, p.wing); return !g || g.warned.includes(f!); };
 const ownTown = (world: World, f: number, s: V2): boolean => world.places.some((x) => dist(x.pos, s) < 5 && placeOwner(world, x) === f) || fieldOn(world, s)?.owner === f || world.unitsOf(f).some((u) => u.hp > 0 && dist(u.pos, s) <= AIR.raid.townM);
-/** The same for the snapshot of side `f`: an enemy's aircraft without the towns that do not concern it. */
-export const planeFor = (world: World, f: number, p: Plane): Plane => (!p.raid || p.owner === f ? p : { ...p, raid: { ...p.raid, stops: p.raid.stops.slice(p.raid.leg).filter((s) => told(world, f, p) && ownTown(world, f, s)), heads: [], leg: 0 } });
+/** The same for the snapshot of side `f`: an enemy's aircraft without what it is after, and without the towns that do not concern it. */
+export const planeFor = (world: World, f: number, p: Plane): Plane => (p.owner === f ? p : { ...p, aim: null, targetId: null, goal: null, with: null, foe: null, raid: !p.raid ? null : { ...p.raid, stops: p.raid.stops.slice(p.raid.leg).filter((s) => told(world, f, p) && ownTown(world, f, s)), heads: [], leg: 0 } });
 
 /** All bombers of its raid that are still on it. */
 const mates = (world: World, p: Plane): Plane[] => world.planes.filter((o) => o.wing === p.wing && o.raid && (o.state === 'out' || o.state === 'takeoff'));

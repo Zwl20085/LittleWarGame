@@ -18,8 +18,8 @@ import type { World } from './world';
 /** What a fighter does now: where it flies to, how fast, and how high (null: as high as its kind flies). */
 export interface Steer { readonly to: V2; readonly v: number; readonly y: number | null }
 
-/** May aircraft of side `f` fire at this one? */
-export const foeOf = (world: World, f: number, p: Plane): boolean => inTheAir(p) && p.hp > 0 && world.isHostile(f, p.owner) && !spares(world, f, p.owner);
+/** May aircraft of side `f` fire at this one? (One of a side that is let be only while he is after one of ours.) */
+export const foeOf = (world: World, f: number, p: Plane): boolean => inTheAir(p) && p.hp > 0 && world.isHostile(f, p.owner) && (!spares(world, f, p.owner) || (p.foe !== null && world.planes.some((o) => o.id === p.foe && o.owner === f)));
 
 /** The fighters of his in the air that side `f` knows of: who rules a piece of sky is asked of these (airPlan.ts). */
 export const fightersKnown = (world: World, f: number): Plane[] => world.planes.filter((p) => p.kind === 'fighter' && (p.state === 'out' || p.state === 'over') && foeOf(world, f, p) && knowsPlane(world, f, p));
@@ -90,19 +90,21 @@ function pick(world: World, p: Plane, guards: boolean, them: readonly Plane[]): 
   const F = AIR.fight;
   let best: number | null = null;
   let bs = Infinity;
+  const at = new Map<number, number>(); // (how many others of ours are at him)
+  for (const m of world.planes) if (m !== p && m.foe !== null && m.owner === p.owner) at.set(m.foe, (at.get(m.foe) ?? 0) + 1);
   for (const o of world.planes) {
     if (!foeOf(world, p.owner, o)) continue;
     const d = dist(o, p);
     const named = p.with !== null && o.wing === p.with;
     const after = o.kind === 'fighter' && o.foe !== null && (o.foe === p.id || (guards && them.some((t) => t.id === o.foe)));
-    if (d > (named ? F.farM : F.seeM)) continue;
+    if (d > (named ? F.farM : F.seeM) || (d > F.seeM && !knowsPlane(world, p.owner, o))) continue;
     // (it does not let itself be drawn away from its place)
     if (!named && !after && p.aim && dist(o, p.aim) > (guards ? F.guardM : F.patrolM) && d > F.nearM) continue;
     let s = d + 40 * Math.abs(angleDiff(p.heading, headingTo(p, o))) - F.first[o.kind];
     if (named) s -= F.namedM;
     if (after) s -= F.afterM;
     if (o.id === p.foe) s -= F.keepM;
-    else for (const m of world.planes) if (m !== p && m.owner === p.owner && m.kind === 'fighter' && m.foe === o.id) s += F.sharedM;
+    else s += (at.get(o.id) ?? 0) * F.sharedM;
     if (s < bs) { bs = s; best = o.id; }
   }
   return best;
@@ -177,9 +179,9 @@ export function falling(world: World, p: Plane): boolean {
   return true;
 }
 
-/** Is a fighter of his so near that one that cannot fight had better go home? */
+/** Is a fighter of his so near that one that cannot fight had better go home? (Not while fighters of ours are with it.) */
 export function chased(world: World, p: Plane, m: number): boolean {
-  return world.planes.some((o) => o.kind === 'fighter' && (o.state === 'out' || o.state === 'over') && dist(o, p) < m && foeOf(world, p.owner, o));
+  return !world.planes.some((o) => o.with === p.wing && o.owner === p.owner && inTheAir(o) && dist(o, p) < AIR.fight.seeM) && world.planes.some((o) => o.kind === 'fighter' && (o.state === 'out' || o.state === 'over') && dist(o, p) < m && foeOf(world, p.owner, o));
 }
 
 /** What an enemy squadron in the air is to the staff: those that bomb before those that look. */

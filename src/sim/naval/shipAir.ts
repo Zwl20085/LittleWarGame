@@ -9,7 +9,7 @@ import { knownShips, specOf } from './ships';
 
 /**
  * AIRCRAFT THAT FLY FROM SHIPS. They are aircraft like any other (air.ts flies them, anti-aircraft fire brings them down), only their field is a deck
- * (`Plane.ship`) and the ship feeds them from her magazines. A battleship has a float plane: it circles over what she shells, and so she sees it. A carrier has a scout, two fighters (airPlan.sendFighters: over the fleet, and with her attackers) and two attackers.
+ * (`Plane.ship`) and the ship feeds them from her magazines. A battleship has a float plane: it circles over what she shells, and so she sees it. A carrier has a scout, two fighters (airPlan.ts: at what comes, and with her attackers) and two attackers.
  */
 export const SHIP_AIR = {
   carries: { battleship: [{ kind: 'recon', n: 1 }], carrier: [{ kind: 'recon', n: 1 }, { kind: 'fighter', n: 2 }, { kind: 'attack', n: 2 }] } as Readonly<Record<string, readonly { readonly kind: PlaneKind; readonly n: number }[] | undefined>>,

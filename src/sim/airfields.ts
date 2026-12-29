@@ -46,12 +46,12 @@ export function freeStands(world: World, b: EconBuilding): number {
   return n;
 }
 
-/** The field a new squadron of side `f` is raised at (null: nowhere are stands enough; `fed`: one that munitions reach, asked by the simulation only): the ones with a short way to go near the front, the others at the capital. */
-export function fieldFor(world: World, f: number, kind: PlaneKind, fed = false): EconBuilding | null {
+/** The field a new squadron of side `f` is raised at (null: nowhere are stands enough; `fed`: does anything reach it): the ones with a short way to go near the front, the others at the capital. */
+export function fieldFor(world: World, f: number, kind: PlaneKind, fed: (b: EconBuilding) => boolean = () => true): EconBuilding | null {
   let best: EconBuilding | null = null;
   let bs = Infinity;
   for (const b of fieldsOf(world, f)) {
-    if (freeStands(world, b) < AIR.rows[kind].wing || stormed(world, b) || (fed && !isFed(world, b))) continue;
+    if (freeStands(world, b) < AIR.rows[kind].wing || stormed(world, b) || !fed(b)) continue;
     const s = AIR.rows[kind].radiusM < Infinity ? enemyDistance(world, f, b.pos) : isHome(b) ? 0 : dist(b.pos, world.hqPos(f));
     if (s < bs) { bs = s; best = b; }
   }

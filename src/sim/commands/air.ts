@@ -1,6 +1,6 @@
 import { AIR } from '../airTable';
 import { airfield, freeStands, fieldsOf, inReach, stormed } from '../airfields';
-import { callHome, disband, inTheAir, knowsPlane, planesIn, raiseWing, wingsFor, type Wing } from '../air';
+import { callHome, disband, inTheAir, knowsPlane, planesIn, raiseWing, wingById, wingsFor, type Wing } from '../air';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import { allyGround } from '../pactGround';
@@ -65,6 +65,9 @@ function atPlane(w: World, f: Faction, mine: readonly Wing[], planeId: number | 
   if (fighters.length === 0) return fail('NOT_FIGHTERS');
   if (!p || p.hp <= 0 || (p.owner !== f.id && (!w.isHostile(f.id, p.owner) || !inTheAir(p) || !knowsPlane(w, f.id, p)))) return fail('STALE_TARGET');
   if (p.owner !== f.id && spares(w, f.id, p.owner)) return fail('ALLY');
+  // (two that guard each other would both wait on the ground: the later word counts)
+  const his = wingById(w, p.wing);
+  if (his?.order?.kind === 'wing' && fighters.some((g) => his.order?.kind === 'wing' && his.order.id === g.id)) his.order = null;
   for (const g of fighters) g.order = { kind: 'wing', id: p.wing, at: { x: p.x, z: p.z } };
   return OK;
 }

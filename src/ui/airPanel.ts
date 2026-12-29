@@ -18,9 +18,12 @@ const stateText = (ps: readonly Plane[]): string => { const s = doing(ps); retur
 /** The player's: he has an order for it, or aircraft of it are out on his word. */
 const isHis = (g: Wing, ps: readonly Plane[]): boolean => g.order !== null || ps.some((p) => p.ordered && (inTheAir(p) || p.state === 'takeoff'));
 
+/** The field a squadron would be raised at, as the simulation sees it. */
+const bestField = (w: World, f: Faction, ctx: GameContext, k: PlaneKind): EconBuilding | null => fieldFor(w, f.id, k, (b) => !ctx.match.supplyViews[f.id]?.unfedFields.includes(b.id));
+
 /** What the rows of the aircraft show (the HQ card redraws when this changes). */
 export function airSig(w: World, f: Faction, ctx: GameContext): unknown[] {
-  return [f.air, [...ctx.renderer.planes.selected], PLANE_KINDS.map((k) => [w.time >= AIR.rows[k].unlockS, fieldFor(w, f.id, k)?.id ?? 0, f.p >= AIR.rows[k].buyP && f.m >= AIR.rows[k].buyM]),
+  return [f.air, [...ctx.renderer.planes.selected], PLANE_KINDS.map((k) => [w.time >= AIR.rows[k].unlockS, bestField(w, f, ctx, k)?.id ?? 0, f.p >= AIR.rows[k].buyP && f.m >= AIR.rows[k].buyM]),
     wingsFor(w, f.id).map((g) => { const ps = planesIn(w, g); return [g.id, ps.length, stateText(ps), isHis(g, ps)]; })];
 }
 
@@ -57,7 +60,7 @@ export function raiseButton(w: World, f: Faction, ctx: GameContext, kind: PlaneK
   const r = AIR.rows[kind];
   const open = w.time >= r.unlockS;
   const name = t(`air.${kind}`);
-  const room = at ? fieldsOf(w, f.id).includes(at) && freeStands(w, at) >= r.wing && !stormed(w, at) : fieldFor(w, f.id, kind) !== null;
+  const room = at ? fieldsOf(w, f.id).includes(at) && freeStands(w, at) >= r.wing && !stormed(w, at) : bestField(w, f, ctx, kind) !== null;
   return h('button', {
     class: 'btn', disabled: !open || !room || f.p < r.buyP || f.m < r.buyM, 'data-plane': kind, title: t('air.raiseTip', { n: r.wing, p: r.buyP, m: r.buyM, r: r.refitM, what: t(`air.${kind}What`) }) + (open && !room ? ` — ${t(at && stormed(w, at) ? 'fail.FIELD_STORMED' : 'fail.NO_STANDS')}` : ''),
     onclick: () => ctx.issue({ type: 'raiseWing', kind, ...(at ? { placeId: at.placeId } : {}) }),

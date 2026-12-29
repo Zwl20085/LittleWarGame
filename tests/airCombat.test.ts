@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { airSecond, airTick, inTheAir, knowsPlane, newPlane, newWing, planesIn, sendFighters, sendPlane, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
+import { airSecond, airTick, inTheAir, knowsPlane, newPlane, newWing, planeFor, planesIn, raidsShown, sendFighters, sendPlane, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
 import { airfield, isHome } from '../src/sim/airfields';
 import { AIR, type PlaneKind } from '../src/sim/airTable';
 import { lookFrom, thinkAir } from '../src/sim/airPlan';
@@ -182,6 +182,61 @@ describe('air combat', () => {
     up(his, { x: from.x + (c.x - from.x) * 0.9, z: from.z + (c.z - from.z) * 0.9 }, 0);
     thinkAir(x, x.factions[0]);
     expect(of(g).every((p) => p.with === his.id && p.state === 'takeoff')).toBe(true);
+  });
+
+  it('the staff: no waiting for an escort that no munitions reach, one squadron stays down, and attackers fly on with their escort', () => {
+    const w = fresh().world;
+    const me = w.factions[0];
+    me.air.auto = true;
+    for (const p of w.places) if (p.objIdx >= 0) w.objectives[p.objIdx].owner = 1;
+    const f = wing(0, 'fighter');
+    const b = wing(0, 'bomber');
+    f.base = null; // (its field is gone: nothing will come of it)
+    for (const p of of(f)) { p.state = 'refit'; p.paid = false; p.base = null; }
+    w.planes.splice(0, w.planes.length, ...of(b));
+    thinkAir(w, me);
+    expect(of(b).every((p) => p.state === 'takeoff')).toBe(true);
+    // attackers near a fighter of his: alone they turn back, with fighters beside them they do not
+    for (const guarded of [false, true]) {
+      const x = fresh().world;
+      const a = wing(0, 'attack');
+      const foe = wing(1, 'fighter', 1);
+      const at = mid();
+      up(a, at, 0);
+      const u = x.spawnUnit(1, 'infantry', { x: at.x + 700, z: at.z }); // (somebody to go for, in sight)
+      x.visibleTo[0].add(u.id);
+      for (const p of of(a)) { p.aim = { ...u.pos }; p.targetId = u.id; }
+      up(foe, { x: at.x, z: at.z + 250 }, 0);
+      if (guarded) { const e = wing(0, 'fighter'); up(e, at, 0); sendFighters(x, of(e), at, a, false); }
+      run(0.6);
+      expect(of(a).every((p) => p.state === (guarded ? 'out' : 'home')), String(guarded)).toBe(true);
+    }
+  });
+
+  it('the screen of the other side shows a raid it has been warned of, and nothing of what the aircraft are after', () => {
+    const w = fresh('fog').world;
+    const g = wing(1, 'bomber');
+    const home = w.hqPos(0);
+    const town = w.places.filter((p) => p.objIdx >= 0).sort((a, b) => dist(a.pos, home) - dist(b.pos, home))[0];
+    w.objectives[town.objIdx].owner = 0;
+    sendRaid(w, of(g), [{ ...town.pos }], false);
+    for (const p of of(g)) { p.state = 'out'; p.x = home.x + 300; p.z = home.z; p.y = 200; }
+    run(1.1);
+    expect(g.warned).toEqual([0]);
+    const sent = of(g).map((p) => planeFor(w, 0, p));
+    expect(sent.every((p) => p.aim === null && p.foe === null && p.with === null)).toBe(true);
+    // (the page has only its own squadrons)
+    const page = { ...w, planes: sent, wings: w.wings.filter((x) => x.owner === 0), places: w.places, unitsOf: (f: number) => w.unitsOf(f) } as unknown as typeof w;
+    expect(raidsShown(page, 0).map((r) => r.stops.length)).toEqual([1]);
+    g.warned = [];
+    expect(planeFor(w, 0, of(g)[0]).raid!.stops).toEqual([]);
+  });
+
+  it('two squadrons told to guard each other: the later word counts', () => {
+    fresh();
+    const [a, b] = [wing(0, 'fighter'), wing(0, 'fighter')];
+    for (const [g, o] of [[a, b], [b, a]]) expect(cmd({ type: 'wingOrder', wingIds: [g.id], order: 'plane', planeId: of(o)[0].id }).ok).toBe(true);
+    expect([a.order, b.order?.kind]).toEqual([null, 'wing']);
   });
 
   it('in fog an aircraft is known of from aircraft and airfields, no farther', () => {
