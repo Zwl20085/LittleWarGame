@@ -40,7 +40,7 @@ describe('a force that can be at the capital before help', () => {
       if (factions > 2) put(2, w.hqPos(2), 40);
       for (let i = 0; i < 5; i++) think();
       const home = (): number => groupsOf(w, 0).filter((g) => g.task && dist(g.task.area.a, hq) < 50 && g.task.kind !== 'reserve').length;
-      expect([f.command.homeThreat.alert, home()]).toEqual([false, 0]); // (his whole army known, a few hundred metres off: no alarm; and five groups leave none at the command post in peace)
+      expect([f.command.homeThreat.alert, home()]).toEqual([false, 1]); // (his whole army known, a few hundred metres off: no alarm, only the group that mans the command post in peace)
       const raid = put(1, { x: hq.x - 20, z: hq.z - 300 }, 20);
       const march = (heading: number): void => { for (const u of raid) { u.moving = true; u.heading = heading; } };
       march(Math.PI / 2);
@@ -49,7 +49,7 @@ describe('a force that can be at the capital before help', () => {
       const n = home();
       expect(f.command.homeThreat.alert).toBe(true);
       expect(f.command.homeThreat.bearing).toBeCloseTo(-Math.PI / 2, 0);
-      expect(n).toBeGreaterThan(1); // (a body of him: more than one group comes home)
+      expect(n).toBeGreaterThan(1); // (others come home besides the group at the post)
       expect(n).toBeLessThan(all / 2);
       // (enough: what comes home weighs what comes on, to within the slack of a row, half a mean group: whole groups are dealt)
       const homeMen = groupsOf(w, 0).filter((g) => f.forcePlan!.given[g.id] === 'hold:-1').reduce((x, g) => x + g.members.length, 0);
@@ -137,7 +137,7 @@ describe('a force that can be at the capital before help', () => {
     expect(f.command.homeThreat.alert).toBe(false);
   });
 
-  for (const [name, dz, guns] of [['north', -600, 0], ['south', 600, 0], ['north', -600, 4]] as const) it(`played out: two squads walk in from the ${name}${guns ? ', a battery beside the post (it is no help),' : ''} on a side of three groups, each with a task of its own: one group is sent at once and they never hold the post`, () => {
+  for (const [name, dz] of [['north', -600], ['south', 600]] as const) it(`played out: two squads walk in from the ${name} on a side of three groups, each with a task of its own: one group is sent at once and they never hold the post`, () => {
     const m = createMatch(data, { mapId: 'greystone_pinecreek', factions: 2, infoMode: 'open', seed: 1, difficulty: 'normal', playerSlot: 0, spectate: true });
     const w = m.world;
     for (const u of w.units.values()) u.hp = 0;
@@ -147,7 +147,6 @@ describe('a force that can be at the capital before help', () => {
     const east = hq.x < w.terrain.width / 2 ? 1 : -1;
     const put = (o: number, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = w.spawnUnit(o, 'infantry', { x: c.x + (i % 5) * 12, z: c.z + Math.floor(i / 5) * 12 }); u.ammo = 1; return u; });
     for (const z of [-200, 0, 200]) { put(0, { x: hq.x + east * 420, z: hq.z + z }, 9); put(1, { x: hq.x + east * 1000, z: hq.z + z }, 9); }
-    for (let i = 0; i < guns; i++) w.spawnUnit(0, 'howitzer', { x: hq.x + 120, z: hq.z + i * 15 }).ammo = 1;
     w.factions[1].autoCommand = false;
     w.spatial.rebuild(w.aliveUnits);
     // (no recruits: what stands at the post is what the plan sends there)

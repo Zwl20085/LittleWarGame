@@ -58,10 +58,9 @@ describe('the capital is threatened when a body that could take it can be there 
   });
   it('fewer than a body: they count against what stands at the post now, fetch a holder only, and are an attack as soon as the race is lost', () => {
     const two = [u(1, 50), u(2, 60), u(3, null)];
-    expect(homeFew(two, 0, 4, 100)).toEqual([1, 2]);
-    expect(homeFew(two, 0, 4, 55)).toEqual([1]); // (the other is so far off that ours need not set out yet)
-    expect(homeFew(two, two[0].worth * 2, 4, 100)).toEqual([]);
-    expect(homeFew([1, 2, 3, 4, 5, 6].map((i) => u(i, 50 + i)), 0, 4, 100)).toEqual([1, 2, 3]); // (of an army only its first: the rest is the race's)
+    expect(homeFew(two, 0, 4)).toEqual([1, 2]);
+    expect(homeFew(two, two[0].worth * 2, 4)).toEqual([]);
+    expect(homeFew([1, 2, 3, 4, 5, 6].map((i) => u(i, 50 + i)), 0, 4)).toEqual([1, 2, 3]); // (of an army only its first: the rest is the race's)
     let a = homeAlarm({}, two, false, [1, 2]);
     expect(Object.values(a).map((x) => x.few)).toEqual([true, true]);
     a = homeAlarm(a, two, false, []); // (the holder is there: it stands for them until they are gone)
