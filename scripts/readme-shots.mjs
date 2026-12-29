@@ -38,7 +38,7 @@ export const WARS = [
       'menu-armour': (n) => { const e = best(n, 'tanks', (f) => (f.t > 600 ? f.tanks * 2 + Math.min(f.foot, 2) : 0)); return e && menu({ at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 3.2, elev: 26, yaw: behind(e.heading, 0.8), move: { yaw: 0.012 } }); },
       'menu-bombers': (n) => { const e = raid(n); return e && menu({ at: e.t + 3, x: e.x, z: e.z, zoom: 1.1, elev: 28, yaw: behind(e.heading, 0.6) }); },
       'menu-airfield': (n) => { const e = best(n, 'takeoff', (f) => f.n); return e && menu({ at: e.t + 8, x: e.x, z: e.z, zoom: 2.8, right: 0.1, elev: 24, speed: 0.8, yaw: behind(e.heading, 0.7), move: { yaw: 0.012 } }); },
-      'menu-dogfight': (n) => { const e = best(n, 'dogfight', (f) => (f.last - f.t > 5 ? f.n : 0)); return e && menu({ at: e.t, x: e.x, z: e.z, plane: e.plane, sharp: true, zoom: 2.5, elev: 30, yaw: behind(e.heading, 0.7) }); },
+      'menu-dogfight': (n) => { const e = best(n, 'dogfight', (f) => f.n); return e && menu({ at: e.peak - 2, x: e.x, z: e.z, plane: e.plane, sharp: true, zoom: 2.5, elev: 30, yaw: behind(e.heading, 0.7) }); },
       'menu-rockets': (n) => { const e = salvo(n); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
       'menu-ships': (n) => { const e = ship(n); return e && menu({ at: e.t - 1.5, x: e.x, z: e.z, zoom: 2.6, right: 0.12, elev: 26, yaw: behind(toward(e), 0.8), move: { yaw: 0.012 } }); },
       overview: (n) => ({ at: 900, x: n.map.w / 2, z: n.map.d / 2, zoom: 0.11, elev: 56, yaw: Math.PI / 2, ink: true, secs: 7, move: { zoom: 1.09 } }),

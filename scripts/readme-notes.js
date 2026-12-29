@@ -56,9 +56,9 @@
       if (up ? n < 2 : !near.some((o) => w.isHostile(o.owner, p.owner))) continue;
       const k = up ? 'takeoff' : 'dogfight';
       const last = events.findLast((e) => e.k === k && t - e.last < 6 && Math.hypot(e.x - p.x, e.z - p.z) < 400);
-      if (last) { last.last = t; if (n > last.n) last.n = n; continue; }
+      if (last) { last.last = t; if (n > last.n) { last.n = n; last.peak = t; last.plane = p.id; } continue; }
       const field = up && w.econ.find((b) => b.id === p.base);
-      events.push({ k, t, last: t, owner: p.owner, x: field ? field.pos.x : p.x, z: field ? field.pos.z : p.z, heading: field ? field.facing : p.heading, n, plane: p.id });
+      events.push({ k, t, last: t, owner: p.owner, x: field ? field.pos.x : p.x, z: field ? field.pos.z : p.z, heading: field ? field.facing : p.heading, n, peak: t, plane: p.id });
     }
     if (t < nextFight) return;
     nextFight = t + 5;

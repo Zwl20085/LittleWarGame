@@ -198,8 +198,13 @@ async function film(page, war, shot, done, every) {
       if (!p) return null;
       const k = Math.min(1, (performance.now() - g.host.lastSnapAt) / Math.max(16, (g.host.lastBatch * w.dt * 1000) / g.ctx.speed));
       const [x, y, z] = [p.px + (p.x - p.px) * k, p.py + (p.y - p.py) * k, p.pz + (p.z - p.pz) * k];
-      const behind = (r.planes.height.drawn(x, y, z) - w.terrain.heightAt(x, z)) / Math.tan((rig.elevationDeg * Math.PI) / 180);
-      return aside({ x: x - Math.cos(rig.yaw) * behind, z: z - Math.sin(rig.yaw) * behind });
+      const high = r.planes.height.drawn(x, y, z);
+      let at = { x, z };
+      for (let i = 0; i < 3; i++) { // (the ground there may lie higher or lower than under it)
+        const behind = (high - w.terrain.heightAt(at.x, at.z)) / Math.tan((rig.elevationDeg * Math.PI) / 180);
+        at = aside({ x: x - Math.cos(rig.yaw) * behind, z: z - Math.sin(rig.yaw) * behind });
+      }
+      return at;
     };
     rig.followRate = s.plane ? 1000 : null;
     rig.follow = s.plane ? flying : s.follow ? () => { const u = w.units.get(s.follow); return u ? aside(u.pos) : null; } : null;
