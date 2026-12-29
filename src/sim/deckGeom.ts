@@ -17,6 +17,8 @@ export const DECK_LANE = {
   reachM: 16,
   /** The two route points stand this far outside the water (m): a unit turns off up to 5 m before a waypoint, and across the other lane if that is still on the deck. */
   mouthM: 12,
+  /** In front of the deck's ends, up to the mouth, this far from the axis is the way of those who cross (m). */
+  wayM: 6,
   /** The second point on the near bank, this far outside the water (m). */
   edgeM: 1,
   /** Longest sideways correction of one sub-step (m): about a sub-step's walk at the 3.0 movement scale. */
@@ -40,6 +42,12 @@ export const deckPoint = (b: AnyDeck, along: number, across: number): V2 => ({
 /** On the causeway of `b`, over the river. */
 export const overRiver = (b: AnyDeck, x: number, z: number): boolean =>
   Math.abs(alongOf(b, x, z)) <= spanOf(b) && Math.abs(acrossOf(b, x, z)) <= DECK_LANE.causewayM;
+
+/** On the deck of `b` or in front of its ends, where all who cross walk: whoever stands there is in their way. */
+export const onWay = (b: AnyDeck, x: number, z: number): boolean => {
+  const along = Math.abs(alongOf(b, x, z));
+  return Math.abs(acrossOf(b, x, z)) <= (along <= spanOf(b) ? DECK_LANE.causewayM : DECK_LANE.wayM) && along <= spanOf(b) + DECK_LANE.mouthM;
+};
 
 /** A route's crossing of a deck: points from..to-1 lie between the banks; `dir` +1 / -1 along the axis. */
 export interface Crossing { readonly from: number; readonly to: number; readonly dir: number; readonly enter: boolean }

@@ -167,7 +167,7 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: St
 
 /** 5.2 the stand point of moveTo's order `dest` (goalContract.ts); a re-plan of the route in hand (`dest` = u.dest) is no new order. */
 function orderPoint(world: World, u: Unit, dest: V2, force: boolean, opts: StandOpts | undefined, byRail: boolean): V2 {
-  if (force && u.goal && u.dest && u.dest.x === dest.x && u.dest.z === dest.z) return standPoint(world, u, dest).point;
+  if (force && u.goal && u.dest && u.dest.x === dest.x && u.dest.z === dest.z) return standPoint(world, u, dest, { onDeck: true }).point;
   return contractFor(world, u, dest, opts, byRail).point;
 }
 

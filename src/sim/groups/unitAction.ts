@@ -108,9 +108,9 @@ function closeAction(c: Ctx, act: Act6, why: ActionEnd): void {
 function choose(c: Ctx, act: Act6): Proposal {
   const why = happened(c, act);
   if (why) closeAction(c, act, why);
-  // (ON A DECK OR IN A FORD NOBODY CHANGES HIS MIND: what it was on its way to it goes on to. Most proposals are not made there, and a unit at the
+  // (ON A DECK OR IN A FORD NOBODY CHANGES HIS MIND: what it was on its way to it goes on to, until it is there or as near as one can stand. Most proposals are not made there, and a unit at the
   // mouth stepped on and off the crossing, with another goal on every step)
-  const goesOn = c.crossing && act.p.to !== null && !goalLost(c.u, act.p.to, 1) && dist(c.u.pos, act.p.to) > ARRIVED_M;
+  const goesOn = c.crossing && act.p.to !== null && !goalLost(c.u, act.p.to, 1) && !ended(c, act, 'arrived');
   const live = !goesOn && table().byName.get(act.p.by)?.live === true;
   for (const kind of ACTION_ORDER) {
     if (!why && !live && kind === act.p.kind) return act.p;

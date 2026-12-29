@@ -1,6 +1,12 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { thinkUnit } from '../src/sim/behavior';
+import { onCrossing } from '../src/sim/column';
+import { alongOf, deckPoint, onWay } from '../src/sim/deckGeom';
 import { DECK_LANE, deckDest } from '../src/sim/deckLane';
+import { chargeOf, prepareDemolition } from '../src/sim/demolition';
+import { clearDuty, onErrand } from '../src/sim/engineerDuty';
+import { sendEngineers } from '../src/sim/engineerJobs';
 import { goalCounters, goalCounterLines } from '../src/sim/goalCounters';
 import { GOAL, MOVE_CONTRACT_AB } from '../src/sim/goalTable';
 import { moveTo, stop, updateMovement } from '../src/sim/movement';
@@ -97,9 +103,76 @@ describe('standPoint', () => {
     const u = put('infantry');
     const nav = w.navFor(u);
     const b = w.terrain.bridges.find((x) => nav.regionAt(x) === nav.regionFrom(u.pos))!;
-    const s = standPoint(w, u, { x: b.x - Math.sin(b.angle) * 7, z: b.z + Math.cos(b.angle) * 7 });
+    const s = standPoint(w, u, { x: b.x - Math.sin(b.angle) * 7, z: b.z + Math.cos(b.angle) * 7 }, { onDeck: true });
     expect(Math.abs(-(s.point.x - b.x) * Math.sin(b.angle) + (s.point.z - b.z) * Math.cos(b.angle))).toBeLessThanOrEqual(DECK_LANE.footM + 1e-6);
     valid(u, s.point);
+  });
+
+  it('keeps a standing place off the deck and out of its mouths', () => {
+    const u = put('infantry');
+    const nav = w.navFor(u);
+    const b = w.terrain.bridges.find((x) => nav.regionAt(x) === nav.regionFrom(u.pos))!;
+    const ends = b.length / 2;
+    for (const along of [0, ends / 2, -ends / 2, ends, -ends]) {
+      const s = standPoint(w, u, deckPoint(b, along, 0));
+      expect(s.verdict).toBe('moved');
+      expect(onWay(b, s.point.x, s.point.z)).toBe(false);
+      expect(s.movedM).toBeLessThan(ends + 30);
+      valid(u, s.point);
+    }
+    // About the middle: the bank the unit is on.
+    for (const side of [1, -1]) {
+      const near = deckPoint(b, side * (ends + 40), 0);
+      if (nav.regionAt(near) !== nav.regionAt(b)) continue;
+      u.pos = near;
+      for (const along of [0, 3, -3]) expect(alongOf(b, standPoint(w, u, deckPoint(b, along, 0)).point.x, standPoint(w, u, deckPoint(b, along, 0)).point.z) * side).toBeGreaterThan(0);
+    }
+  });
+
+  /** A bridge with ground of the unit's own 40 m beyond one of its ends, and the unit there. */
+  const atBridge = (kind: string): { u: Unit; i: number; side: number } => {
+    const u = put(kind);
+    const nav = w.navFor(u);
+    for (let i = 0; i < w.terrain.bridges.length; i++) for (const side of [1, -1]) {
+      const b = w.terrain.bridges[i];
+      const p = deckPoint(b, side * (b.length / 2 + 40), 0);
+      if (nav.regionAt(p) === 0 || nav.regionAt(p) !== nav.regionAt(b) || w.terrain.buildingH(p.x, p.z) > 0) continue;
+      u.pos = p;
+      return { u, i, side };
+    }
+    throw new Error('no bridge');
+  };
+  const live = (u: Unit, seconds: number, done: () => boolean): void => {
+    for (let i = 0; i < seconds * w.tickHz && !done(); i++) {
+      w.tick++;
+      w.spatial.rebuild(w.aliveUnits);
+      if (i % 10 === 0) thinkUnit(w, u);
+      updateMovement(w, u);
+    }
+  };
+
+  it('an engineer sent to a bridge walks to its end and works there', () => {
+    const { u, i } = atBridge('engineer');
+    w.factions[0].m = 1e6;
+    expect(prepareDemolition(w, w.factions[0], i, { manual: true, ownerAt: () => 0, engineers: [u.id] })).toEqual({ ok: true });
+    sendEngineers(w);
+    expect(onErrand(u)).toBe(true);
+    live(u, 120, () => chargeOf(w, i)!.progress > 0);
+    expect(chargeOf(w, i)!.progress).toBeGreaterThan(0);
+    clearDuty(u);
+  });
+
+  it('a squad whose goal lies on a bridge thinks again once it stands beside it', () => {
+    const { u, i, side } = atBridge('infantry');
+    thinkUnit(w, u);
+    const to = deckPoint(w.terrain.bridges[i], side * (w.terrain.bridges[i].length / 2), 0);
+    const p = { kind: 'fight' as const, by: 'fight.assault', to, targetId: null, worth: 1, endsOn: ['taskChanged' as const], status: 'status.holding' };
+    u.act6!.p = p;
+    moveTo(w, u, to);
+    run(u, 60);
+    expect(onCrossing(w, u)).toBe(true);
+    live(u, 120, () => u.act6!.p !== p);
+    expect(u.act6!.p).not.toBe(p);
   });
 
   it('names the best point there is when nothing is near', () => {
