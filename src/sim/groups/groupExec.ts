@@ -1462,8 +1462,8 @@ export function worldView(world: World): ExecView {
     foot(g) {
       const t = g.task;
       const a0 = t?.axis?.[0];
-      if (!t || t.opId === undefined || !a0) return null;
-      // (the same arm: the parts of one effort share its way)
+      if (!t || !a0) return null;
+      // (the same arm: the parts of one effort share its way, and so do those who go together for a place before the line, which is of no effort)
       const foot = (world.factions[g.owner].groups?.list ?? []).filter((q) => {
         const o = q.task;
         return q.kind === 'infantry' && q.members.length > 0 && !!o?.axis?.[0] && o.opId === t.opId && GOING.has(o.kind) && (o.echelon ?? 0) === (t.echelon ?? 0) && dist(o.axis[0], a0) < 1;
