@@ -7,7 +7,7 @@ import { loadGameData } from '../../data';
 import type { MapLand } from '../../sim/mapgen';
 import type { TemplateChoice } from '../../sim/template';
 import type { Difficulty, InfoMode } from '../../sim/types';
-import { h } from '../dom';
+import { h, toggle } from '../dom';
 import { t } from '../i18n';
 import { templateText } from '../templateText';
 import type { MapPreview } from './mapPreview';
@@ -25,10 +25,7 @@ export interface SetupActions {
 type Opt = <T extends string | number>(label: string, value: T, cur: T, next: (v: T) => SetupState) => HTMLButtonElement;
 
 function segOption(a: SetupActions): Opt {
-  return (label, value, cur, next) => h('button', {
-    class: `btn seg ${cur === value ? 'on' : ''}`, 'aria-pressed': String(cur === value), 'data-v': String(value),
-    onclick: () => a.set(next(value)),
-  }, label);
+  return (label, value, cur, next) => toggle(cur === value, label, () => a.set(next(value)), { class: 'btn seg', 'data-v': String(value) });
 }
 
 const field = (label: string, ...body: (HTMLElement | null)[]): HTMLElement =>

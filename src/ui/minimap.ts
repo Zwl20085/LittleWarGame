@@ -6,7 +6,7 @@ import { CONTESTED, NEUTRAL, type FrontlineField } from '../sim/frontline';
 import { Ground } from '../sim/terrain';
 import { observationRadius } from '../sim/capitalDefence';
 import type { GameContext } from './context';
-import { h, setText } from './dom';
+import { h, setText, toggle, setOn } from './dom';
 import { t } from './i18n';
 import { minimapOrders } from './minimapOrders';
 
@@ -35,10 +35,10 @@ export class MinimapPanel {
     this.layerState = ctx.renderer.layers as unknown as Record<string, boolean>;
     const keys = ['front', 'supply', 'ranges', 'fronts', 'terrain'].filter((k) => k in this.layerState);
     for (const key of keys) {
-      const el = h('button', { class: 'btn tag', 'aria-pressed': 'false', onclick: () => {
+      const el = toggle(false, t(`layer.${key}`), () => {
         this.layerState[key] = !this.layerState[key];
         ctx.renderer.forceFrontRepaint();
-      } }, t(`layer.${key}`));
+      }, { class: 'btn tag' });
       this.layerBtns.push({ key, el });
       layers.append(el);
     }
@@ -309,9 +309,7 @@ export class MinimapPanel {
       g.stroke();
     }
     for (const l of this.layerBtns) {
-      const on = !!this.layerState[l.key];
-      l.el.classList.toggle('on', on);
-      l.el.setAttribute('aria-pressed', String(on));
+      setOn(l.el, !!this.layerState[l.key]);
     }
   }
 

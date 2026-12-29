@@ -1,4 +1,5 @@
 import type { SalvoArm } from './indirectTable';
+import type { CountedGroup } from './groups/groupCount';
 import type { PlaneKind } from './airTable';
 import { applyAir } from './commands/air';
 import { applyGroupTask } from './commands/groups';
@@ -15,7 +16,7 @@ import { applySetDirective } from './commands/directive';
 import { applyFocus, applyHoldRockets, applyHoldTow, applyUnitOrder } from './commands/units';
 import { applyBuildRoad, applyExtendRail, applyRepairRail } from './commands/transport';
 import { applyCancelResearch, applyResearch } from './commands/upgrades';
-import { applySetAutoCommand, applySetRaidGroups, applySetSalvoGroups, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
+import { applySetAutoCommand, applySetGroupCount, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
 import { fail } from './commands/shared';
 import { applyNavy } from './commands/navy';
 import { applyPact } from './commands/pact';
@@ -50,10 +51,8 @@ export type Command =
   | { type: 'setAutoResearch'; on: boolean }
   | { type: 'setAutoEngineering'; on: boolean }
   | { type: 'setAutoCommand'; on: boolean }
-  /** 6.0: so many raiding groups; null: as many as the commander finds right. */
-  | { type: 'setRaidGroups'; n: number | null }
-  /** The rocket batteries: how many are built (null: the commander decides). */
-  | { type: 'setSalvoGroups'; n: number | null; arm?: SalvoArm }
+  /** So many raiding groups, rocket batteries or missile trucks; null: as many as the commander finds right. */
+  | { type: 'setGroupCount'; kind: CountedGroup; n: number | null }
   /** 6.1 aircraft (air.ts): the staff buys and sends them (on) or only the player; buy one; the recon aircraft's place (null: the staff's choice); a strike on a place. */
   | { type: 'setAutoAir'; on: boolean }
   | { type: 'raiseWing'; kind: PlaneKind; /** At the airfield of this place (left out: where it is best). */ placeId?: string }
@@ -190,8 +189,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'setAutoResearch': return applySetAutoResearch(match, f, c);
     case 'setAutoEngineering': return applySetAutoEngineering(f, c);
     case 'setAutoCommand': return applySetAutoCommand(f, c);
-    case 'setRaidGroups': return applySetRaidGroups(f, c);
-    case 'setSalvoGroups': return applySetSalvoGroups(f, c);
+    case 'setGroupCount': return applySetGroupCount(f, c);
     case 'setAutoAir':
     case 'raiseWing':
     case 'wingOrder':

@@ -11,7 +11,7 @@ import { FIRE, missionLive, type FireMission, type FireShape } from '../sim/fire
 import { DISPERSION } from '../sim/config';
 import type { V2 } from '../sim/vec';
 import type { GameContext } from './context';
-import { h, PressGuard } from './dom';
+import { h, PressGuard, toggle } from './dom';
 import { lang, t } from './i18n';
 
 /** Hotkeys of the two drawing tools (ui/input.ts keeps the list of taken keys). */
@@ -149,15 +149,13 @@ export class DrawTools {
     this.el.innerHTML = '';
     this.el.append(
       h('span', { class: 'lbl' }, t('draw.bar')),
-      h('button', { class: `key draw-key ${tool === 'line' ? 'on' : ''}`, title: t('draw.lineTip'), 'aria-pressed': String(tool === 'line'), onclick: () => this.pick('line') }, `${t('draw.line')} [${DRAW_KEYS.line.toUpperCase()}]`),
-      h('button', { class: `key draw-key ${tool === 'arrow' ? 'on' : ''}`, title: t('draw.arrowTip'), 'aria-pressed': String(tool === 'arrow'), onclick: () => this.pick('arrow') }, `${t('draw.arrow')} [${DRAW_KEYS.arrow.toUpperCase()}]`),
-      h('button', { class: `key draw-key ${tool === 'barrage' ? 'on' : ''}`, title: t('draw.barrageTip'), 'aria-pressed': String(tool === 'barrage'), onclick: () => this.pick('barrage') }, `${t('draw.barrage')} [${DRAW_KEYS.barrage.toUpperCase()}]`),
+      ...(['line', 'arrow', 'barrage'] as const).map((k) => toggle(tool === k, `${t(`draw.${k}`)} [${DRAW_KEYS[k].toUpperCase()}]`, () => this.pick(k), { class: 'key draw-key', title: t(`draw.${k}Tip`) })),
       ...(['pontoon', 'demolish'] as const).map((k) => {
         const m = this.ctx.mode;
         const on = m.kind === 'engineer' && m.tool === k;
-        return h('button', { class: `key draw-key ${on ? 'on' : ''}`, title: t(k === 'pontoon' ? 'eng.pontoonTip' : 'eng.demolishTip'), 'aria-pressed': String(on), onclick: () => { this.onEngineerTool?.(k); this.buildBar(); } }, t(k === 'pontoon' ? 'eng.pontoon' : 'eng.demolish'));
+        return toggle(on, t(`eng.${k}`), () => { this.onEngineerTool?.(k); this.buildBar(); }, { class: 'key draw-key', title: t(`eng.${k}Tip`) });
       }),
-      h('button', { class: `key draw-key ${this.listOpen && !tool ? 'on' : ''}`, title: t('draw.listTip'), onclick: () => { this.listOpen = !this.listOpen; this.sig = ''; this.buildBar(); } }, t('draw.list')),
+      toggle(this.listOpen && !tool, t('draw.list'), () => { this.listOpen = !this.listOpen; this.sig = ''; this.buildBar(); }, { class: 'key draw-key', title: t('draw.listTip') }),
     );
   }
 
@@ -535,7 +533,7 @@ export class DrawTools {
       ...(this.points.length >= 2 ? [h('div', { class: `small num ${bad ? 'draw-warn' : ''}` }, t('draw.len', { m: Math.round(len) }) + (bad ? ` — ${bad}` : ''))] : []),
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', disabled: this.points.length < 2 || !!bad, onclick: () => this.confirm(false) }, `${t('draw.confirm')} [Enter]`),
-        h('button', { class: `btn ${this.flip ? 'on' : ''}`, title: t('draw.flipTip'), onclick: () => this.turn() }, `${t('draw.flip')} [F]`),
+        toggle(this.flip, `${t('draw.flip')} [F]`, () => this.turn(), { title: t('draw.flipTip') }),
         h('button', { class: 'btn', disabled: this.points.length === 0, onclick: () => { this.reset(); this.sig = ''; } }, t('draw.clear'))),
     ];
   }
@@ -554,7 +552,7 @@ export class DrawTools {
 
   private barragePanel(): HTMLElement[] {
     const c = this.forecast;
-    const arm = h('div', { class: 'row' }, ...[null, ...ARM_KINDS, ...(this.railGuns() > 0 || this.arm === 'rail' ? ['rail' as const] : [])].map((a) => h('button', { class: `btn ${this.arm === a ? 'on' : ''}`, title: t(`draw.arm.${a ?? 'guns'}Tip`), 'aria-pressed': String(this.arm === a), onclick: () => { this.arm = a; this.forecast = null; this.forecastAt = 0; this.sig = ''; this.preview(); } }, t(`draw.arm.${a ?? 'guns'}`))));
+    const arm = h('div', { class: 'row' }, ...[null, ...ARM_KINDS, ...(this.railGuns() > 0 || this.arm === 'rail' ? ['rail' as const] : [])].map((a) => toggle(this.arm === a, t(`draw.arm.${a ?? 'guns'}`), () => { this.arm = a; this.forecast = null; this.forecastAt = 0; this.sig = ''; this.preview(); }, { title: t(`draw.arm.${a ?? 'guns'}Tip`) })));
     if (!c) return [arm, h('div', { class: 'small' }, t('draw.hintBarrage'))];
     if (c.refused) return [arm, h('div', { class: 'small draw-warn' }, t(`fail.${c.refused}`))]; // (the words the order would be refused with)
     return [
@@ -603,7 +601,7 @@ export class DrawTools {
         h('button', { class: 'btn dr-btn', title: t('draw.fireCancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelBarrage', missionId: b.id, arm: 'rail' }); this.sig = ''; } }, t('draw.cancel'))));
     }
     out.push(...this.waiting('barrage'));
-    out.push(h('button', { class: `btn ${auto ? 'on' : ''}`, title: t('draw.fireAutoTip'), 'aria-pressed': String(auto), onclick: () => { this.ctx.issue({ type: 'setAutoArtillery', on: !auto }); this.sig = ''; } }, t(auto ? 'draw.fireAutoOn' : 'draw.fireAutoOff')));
+    out.push(toggle(auto, t(auto ? 'draw.fireAutoOn' : 'draw.fireAutoOff'), () => { this.ctx.issue({ type: 'setAutoArtillery', on: !auto }); this.sig = ''; }, { title: t('draw.fireAutoTip') }));
     return out;
   }
 

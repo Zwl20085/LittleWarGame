@@ -4,7 +4,7 @@ import { AIR, PLANE_KINDS, type PlaneKind } from '../sim/airTable';
 import type { EconBuilding, Faction } from '../sim/types';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
-import { fmtTime, h } from './dom';
+import { fmtTime, h, toggle, kv } from './dom';
 import { t } from './i18n';
 import { objectiveLabel } from './labels';
 
@@ -31,9 +31,7 @@ export function airSig(w: World, f: Faction, ctx: GameContext): unknown[] {
 export function airRow(w: World, f: Faction, ctx: GameContext): HTMLElement {
   const auto = f.air.auto;
   return h('div', { class: 'air-hq' },
-    h('div', { class: 'row hq-toggles' }, h('button', {
-      class: `btn ${auto ? 'on' : ''}`, 'aria-pressed': String(auto), title: t('air.autoTip'), onclick: () => ctx.issue({ type: 'setAutoAir', on: !auto }),
-    }, t(auto ? 'air.auto' : 'air.manual'))),
+    h('div', { class: 'row hq-toggles' }, toggle(auto, t(auto ? 'air.auto' : 'air.manual'), () => ctx.issue({ type: 'setAutoAir', on: !auto }), { title: t('air.autoTip') })),
     ...wingsFor(w, f.id).map((g) => wingButton(w, g, ctx)),
     h('div', { class: 'row hq-toggles' }, ...PLANE_KINDS.map((k) => raiseButton(w, f, ctx, k))));
 }
@@ -41,18 +39,15 @@ export function airRow(w: World, f: Faction, ctx: GameContext): HTMLElement {
 function wingButton(w: World, g: Wing, ctx: GameContext): HTMLElement {
   const ps = planesIn(w, g);
   const on = ctx.renderer.planes.selected.has(g.id);
-  return h('button', {
-    class: `btn air-wing ${on ? 'on' : ''}`, 'aria-pressed': String(on), 'data-wing': g.id, title: `${t('air.wingTip')}${t('air.baseTip')}`,
-    onclick: (e: Event) => {
-      const sel = ctx.renderer.planes.selected;
-      const more = (e as MouseEvent).shiftKey;
-      if (!more) sel.clear();
-      ctx.renderer.units.selected.clear();
-      if (on) sel.delete(g.id); else sel.add(g.id);
-      const p = ps.find(inTheAir) ?? ps[0];
-      if (p && !on && !more) ctx.renderer.rig.lookAt(p.x, p.z);
-    },
-  }, h('span', {}, `${isHis(g, ps) ? '★ ' : ''}${t(`air.${g.kind}`)}${g.ship === null ? '' : ` · ${t('air.aboard')}`} ${ps.length}/${g.size}`), h('span', { class: 'small' }, stateText(ps)));
+  return toggle(on, [h('span', {}, `${isHis(g, ps) ? '★ ' : ''}${t(`air.${g.kind}`)}${g.ship === null ? '' : ` · ${t('air.aboard')}`} ${ps.length}/${g.size}`), h('span', { class: 'small' }, stateText(ps))], (e) => {
+    const sel = ctx.renderer.planes.selected;
+    const more = (e as MouseEvent).shiftKey;
+    if (!more) sel.clear();
+    ctx.renderer.units.selected.clear();
+    if (on) sel.delete(g.id); else sel.add(g.id);
+    const p = ps.find(inTheAir) ?? ps[0];
+    if (p && !on && !more) ctx.renderer.rig.lookAt(p.x, p.z);
+  }, { class: 'btn air-wing', 'data-wing': g.id, title: `${t('air.wingTip')}${t('air.baseTip')}` });
 }
 
 /** `at`: at this airfield; else where the squadron serves best. */
@@ -77,7 +72,6 @@ export function wingSig(w: World, g: Wing): unknown[] {
 
 /** The card of the squadrons that are selected: how many aircraft, what they do and on whose word, and what the player can tell them. */
 export function wingCard(w: World, wings: readonly Wing[], ctx: GameContext): HTMLElement[] {
-  const kv = (label: string, v: string, cls = ''): HTMLElement => h('div', { class: `kv ${cls}` }, h('span', {}, label), h('b', {}, v));
   const order = (o: 'home' | 'ground' | 'resume' | 'disband'): void => ctx.issue({ type: 'wingOrder', wingIds: wings.map((g) => g.id), order: o });
   const out: HTMLElement[] = [];
   for (const g of wings) {

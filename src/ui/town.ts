@@ -9,7 +9,7 @@ import type { EconBuilding, Place } from '../sim/types';
 import { dist, type V2 } from '../sim/vec';
 import { raiseButton } from './airPanel';
 import type { GameContext } from './context';
-import { h, PressGuard, setText } from './dom';
+import { h, PressGuard, setText, price } from './dom';
 import { natoSymbol } from './icons';
 import { t, unitShortName } from './i18n';
 import { factionLabel, objectiveLabel } from './labels';
@@ -162,7 +162,7 @@ export class TownPanel {
       if (id === w.data.rules.command.commander_unit || !def.producible || !facs.has(def.facility as (typeof FACILITIES)[number])) continue;
       const locked = w.time < def.unlockSeconds;
       add.append(h('button', {
-        class: 'btn tunit', disabled: locked, title: `${unitShortName(id)} · ${def.costP}P ${def.costM}M`,
+        class: 'btn tunit', disabled: locked, title: `${unitShortName(id)} · ${price(def)}`,
         onclick: () => this.ctx.issue({ type: 'queueUnit', unitId: id, placeId: p.id }),
       }, natoSymbol(id), unitShortName(id)));
     }

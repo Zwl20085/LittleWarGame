@@ -22,6 +22,24 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+type Attrs = Parameters<typeof h>[1];
+
+/** A button that is on or off (`on`: its look, and what a screen reader is told). `attrs.class` stands in for `btn`. */
+export const toggle = (on: boolean, label: Child | readonly Child[], onclick: (e: Event) => void, attrs: Attrs = {}): HTMLButtonElement =>
+  h('button', { ...attrs, class: `${attrs.class ?? 'btn'} ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick }, ...(Array.isArray(label) ? (label as readonly Child[]) : [label as Child]));
+/** The same for one that stays and changes. */
+export function setOn(el: HTMLElement, on: boolean): void {
+  el.classList.toggle('on', on);
+  el.setAttribute('aria-pressed', String(on));
+}
+
+/** A line of a card: a name and what it is (`cls`: of the value). */
+export const kv = (label: string, value: Child | readonly Child[], cls = ''): HTMLElement =>
+  h('div', { class: 'kv' }, h('span', {}, label), h('b', { class: cls }, ...(Array.isArray(value) ? (value as readonly Child[]) : [value as Child])));
+
+/** A price. */
+export const price = (d: { readonly costP: number; readonly costM: number }): string => `${d.costP}P · ${d.costM}M`;
+
 /**
  * Holds DOM rebuilds of a panel while a pointer is pressed inside it. A `click` needs the same
  * element under the pointer at press and release: a panel that re-renders (5 Hz HUD refresh, its

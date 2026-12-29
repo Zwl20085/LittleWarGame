@@ -193,7 +193,7 @@ describe('a force that can be at the capital before help', () => {
         const g = regroup(w, f, us, kind === 'raiders' ? 'raiders' : 'armour');
         if (kind === 'player') setTask(w, g, { kind: 'hold', area: { a: { ...g.centre }, b: { ...g.centre }, depthM: 100 }, facing: 0, level: 1, byPlayer: true });
       }
-      if (kind === 'raiders') f.raidGroups = 2;
+      if (kind === 'raiders') f.groupsSaid = { raid: 2 };
       for (let i = 0; i < 3; i++) think();
       const raid = put(1, { x: hq.x - 20, z: hq.z - 900 }, 9);
       for (const u of raid) { u.moving = true; u.heading = Math.PI / 2; }

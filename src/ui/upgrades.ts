@@ -2,7 +2,7 @@ import { researchBlock, researchProgress, upgradeCost, UPGRADE_IDS, type Upgrade
 import { upgradeBit } from '../sim/upgradestats';
 import type { Faction, Unit } from '../sim/types';
 import type { GameContext } from './context';
-import { h, PressGuard } from './dom';
+import { h, PressGuard, toggle } from './dom';
 import { t } from './i18n';
 
 /** Description key: tiers share one line. */
@@ -27,8 +27,7 @@ export function autoResearchRow(f: Faction, set: (on: boolean) => void): HTMLEle
   const saving = f.autoResearch && s.fundP + s.fundM >= 1 ? t('auto.researchFund', { p: Math.round(s.fundP), m: Math.round(s.fundM) }) : '';
   const want = f.autoResearch && s.want && !s.research ? t('auto.researchWant', { name: t(`upg.${s.want}`) }) : '';
   return h('div', { class: 'row' },
-    h('button', { class: `btn ${f.autoResearch ? 'on' : ''}`, title: t('auto.researchTip'), 'aria-pressed': String(f.autoResearch), onclick: () => set(!f.autoResearch) },
-      t(f.autoResearch ? 'auto.researchOn' : 'auto.researchOff')),
+    toggle(f.autoResearch, t(f.autoResearch ? 'auto.researchOn' : 'auto.researchOff'), () => set(!f.autoResearch), { title: t('auto.researchTip') }),
     want || saving ? h('span', { class: 'small' }, [want, saving].filter(Boolean).join(' · ')) : null);
 }
 

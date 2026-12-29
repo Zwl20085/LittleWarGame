@@ -5,7 +5,7 @@ import { BATTERY, harbourOf, homeWorks, navyOf, SHIP_TYPES } from '../sim/naval/
 import { placeContested, placeOwner } from '../sim/settlements';
 import type { Place } from '../sim/types';
 import type { GameContext } from './context';
-import { h } from './dom';
+import { h, toggle, price } from './dom';
 import { t, unitName, unitShortName } from './i18n';
 import { silhouette } from './icons';
 import { objectiveLabel } from './labels';
@@ -61,13 +61,13 @@ export function portSection(ctx: GameContext, p: Place, mine: boolean, span: (re
     add.append(h('button', {
       class: 'btn tship', disabled: !!order || placeContested(w, p) || locked, title: `${unitName(id)} · ${d.buildSeconds}s${locked ? ` · ${t('fail.LOCKED')}` : ''}`,
       onclick: () => ctx.issue({ type: 'buildShip', unitId: id, placeId: p.id }),
-    }, silhouette(id), h('b', {}, unitShortName(id)), h('span', { class: 'small num' }, locked ? `${Math.ceil(d.unlockSeconds / 60)}′` : `${d.costP}P · ${d.costM}M`)));
+    }, silhouette(id), h('b', {}, unitShortName(id)), h('span', { class: 'small num' }, locked ? `${Math.ceil(d.unlockSeconds / 60)}′` : price(d))));
   }
   sec.append(add);
   const lane = n.lanes.find((l) => l.dest === p.id);
   const wish = n.laneWish[p.id] ?? 'auto';
   sec.append(h('div', { class: 'port-slip', title: t('port.laneTip') }, h('span', {}, t('port.lane')),
     h('span', { class: `small ${lane && lane.link > 0 ? 'warn' : ''}` }, lane ? t('port.from', { state: t(`port.link.${lane.link}`), place: objectiveLabel(w, lane.source) }) : t('port.link.none'))),
-  h('div', { class: 'tadd' }, ...WISHES.map((k) => h('button', { class: `btn tunit ${wish === k ? 'on' : ''}`, 'aria-pressed': String(wish === k), title: t('port.laneTip'), onclick: () => ctx.issue({ type: 'seaLane', placeId: p.id, wish: k === 'auto' ? null : k }) }, t(`port.lane.${k}`)))));
+  h('div', { class: 'tadd' }, ...WISHES.map((k) => toggle(wish === k, t(`port.lane.${k}`), () => ctx.issue({ type: 'seaLane', placeId: p.id, wish: k === 'auto' ? null : k }), { class: 'btn tunit', title: t('port.laneTip') }))));
   return sec;
 }
