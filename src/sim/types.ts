@@ -437,8 +437,7 @@ export interface UpgradeState {
   incomeSamples: number[];
   /** AI: the item it is saving for and the P/M set aside for it (a share of income, like econFund). */
   want: string | null;
-  fundP: number;
-  fundM: number;
+  fund: { p: number; m: number };
 }
 
 export interface Objective {

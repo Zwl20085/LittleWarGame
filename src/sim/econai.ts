@@ -1,4 +1,4 @@
-import { backToStock, freeM, freeP, setAside } from './purse';
+import { covers, freeM, freeP, giveBack, saveUp, setAside } from './purse';
 import { leading } from './groups/directiveName';
 import { supplyBinds, supplyReserveM } from './supplyBudget';
 import type { EconKind } from '../data/types';
@@ -114,7 +114,7 @@ function investKind(world: World, f: Faction, p: Place): Works {
 /** Return the money set aside for the next building to the stock (threat, or the steward switched off). */
 export function releaseFund(world: World, f: Faction): void {
   const fund = f.econFund;
-  Object.assign(fund, backToStock(f, fund.p, fund.m, world.data.rules));
+  giveBack(f, fund, world.data.rules);
   fund.active = false;
 }
 
@@ -135,25 +135,13 @@ export function thinkInvestment(world: World, f: Faction): void {
   const cost = buildCost(world, p, kind, freeEconSlot(world, p));
   const pop = populationOf(world, f);
   const full = (pop.present + pop.reserved) / Math.max(1, populationCap(world, f)) >= ECON_AI.fullArmy;
-  const fromFund = fund.p + 1e-9 >= cost.p && fund.m + 1e-9 >= cost.m;
+  const fromFund = covers(fund, cost);
   const keep = 1 / Math.max(0.5, appetite);
   const reserveP = full ? 0 : ECON_AI.reserveP * keep;
   const reserveM = (full ? 0 : ECON_AI.reserveM * keep) + supplyReserveM(f); // 6.0 stage D: and the shells of the next minute
   if (!fromFund && (freeP(f) < cost.p + reserveP || freeM(f) < cost.m + reserveM)) return;
-  if (fromFund) {
-    // The price goes into the stock for the atomic spend; what is left over stays set aside. (All of it went there, and what was over the cap was lost)
-    f.p += cost.p;
-    f.m += cost.m;
-  }
-  const built = typeof startBuilding(world, f, p.id, kind) !== 'string';
-  if (built) f.econInvested += cost.p + cost.m;
-  if (fromFund && built) {
-    fund.p = Math.max(0, fund.p - cost.p);
-    fund.m = Math.max(0, fund.m - cost.m);
-  } else if (fromFund) {
-    f.p -= cost.p;
-    f.m -= cost.m;
-  }
+  const purse = fromFund ? fund : undefined; // (a line of its own: docs/CORE.md)
+  if (typeof startBuilding(world, f, p.id, kind, purse) !== 'string') f.econInvested += cost.p + cost.m;
 }
 
 /**
@@ -172,11 +160,5 @@ export function fundSecond(world: World, f: Faction): void {
     capM = Math.max(capM, b.cost_m);
   }
   const share = ECON_AI.share * Math.min(1.5, lastAppetite(f));
-  const put = setAside(world, f, 'building', share);
-  const dp = Math.min(Math.max(0, capP - fund.p), put.p, freeP(f));
-  const dm = Math.min(Math.max(0, capM - fund.m), put.m, freeM(f));
-  f.p -= dp;
-  f.m -= dm;
-  fund.p += dp;
-  fund.m += dm;
+  saveUp(f, fund, { p: capP, m: capM }, setAside(world, f, 'building', share));
 }

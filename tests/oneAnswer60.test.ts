@@ -205,9 +205,9 @@ describe('the purse', () => {
     const { cap_p, cap_m } = w.data.rules.economy;
     w.objectives.find((o) => o.kind === 'town')!.owner = f.id; // (whether a town is his from the start depends on the map)
     f.p = cap_p - 30; f.m = cap_m;
-    f.upgrades.fundP = 100; f.upgrades.fundM = 50;
+    f.upgrades.fund.p = 100; f.upgrades.fund.m = 50;
     stopAutoResearch(w, f);
-    expect([f.p, f.upgrades.fundP, f.m, f.upgrades.fundM]).toEqual([cap_p, 70, cap_m, 50]);
+    expect([f.p, f.upgrades.fund.p, f.m, f.upgrades.fund.m]).toEqual([cap_p, 70, cap_m, 50]);
     f.p = cap_p; f.m = cap_m;
     f.econFund = { p: 3000, m: 3000, active: true };
     const before = f.econInvested;

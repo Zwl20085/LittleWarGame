@@ -486,7 +486,7 @@ export const CELLS: Readonly<Record<string, (r: Report) => void>> = {
         }
         return { made: s.seen.size - a.made, res: a.res, inv: f.econInvested - a.inv };
       };
-      run(60, false); const on = run(240, true); const funds = f.econFund.m + f.upgrades.fundM; const off = run(420, false);
+      run(60, false); const on = run(240, true); const funds = f.econFund.m + f.upgrades.fund.m; const off = run(420, false);
       r.check(`home alarm 240 s: ${on.made} units ordered (>0), money kept from the army ${r0(funds)} (0)`, on.made > 0 && funds < 1);
       r.check(`after it, 420 s: ${off.made} units, ${off.res} research, ${off.inv} invested (all >0)`, off.made > 0 && off.res > 0 && off.inv > 0);
     }

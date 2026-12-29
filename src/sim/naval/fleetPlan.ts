@@ -1,4 +1,4 @@
-import { backToStock, freeM, freeP, setAside } from '../purse';
+import { covers, giveBack, payFrom, priceOf, saveUp, setAside } from '../purse';
 import { placeContested, placeOwner } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
 import { dist, type V2 } from '../vec';
@@ -115,10 +115,7 @@ export function shipFunded(world: World, f: Faction, o: ShipOrder): number {
 function payHis(world: World, f: Faction, o: ShipOrder): void {
   const n = navyOf(f);
   const def = world.data.units.get(o.unitId)!;
-  if (n.fund.p + 1e-6 < def.costP || n.fund.m + 1e-6 < def.costM) return;
-  n.fund.p -= def.costP; n.fund.m -= def.costM;
-  f.spentTotalP += def.costP; f.spentTotalM += def.costM;
-  o.paid = true;
+  o.paid = payFrom(f, n.fund, priceOf(def));
 }
 
 /** The player orders a ship: he pays what is there at once, and the rest is set aside as it comes in. */
@@ -127,10 +124,7 @@ export function orderShip(world: World, f: Faction, type: ShipType, place: strin
   const o = layDown(world, f, type, place, true);
   if (n.orders.find((q) => !q.paid) !== o) return;
   const def = world.data.units.get(type)!;
-  const p = Math.min(freeP(f), Math.max(0, def.costP - n.fund.p));
-  const m = Math.min(freeM(f), Math.max(0, def.costM - n.fund.m));
-  f.p -= p; f.m -= m;
-  n.fund.p += p; n.fund.m += m;
+  saveUp(f, n.fund, priceOf(def), { p: Infinity, m: Infinity });
   payHis(world, f, o);
 }
 
@@ -150,22 +144,13 @@ function yards(world: World, f: Faction): void {
   const his = n.orders.find((o) => !o.paid);
   const next = his?.unitId ?? n.want;
   const def = next ? world.data.units.get(next)! : null;
-  if (!def) {
-    if (n.fund.p > 0 || n.fund.m > 0) n.fund = backToStock(f, n.fund.p, n.fund.m, world.data.rules);
-    return;
-  }
-  const a = setAside(world, f, 'navy');
-  const p = Math.min(a.p, freeP(f), Math.max(0, def.costP - n.fund.p));
-  const m = Math.min(a.m, freeM(f), Math.max(0, def.costM - n.fund.m));
-  f.p -= p; f.m -= m;
-  n.fund.p += p; n.fund.m += m;
+  if (!def) { giveBack(f, n.fund, world.data.rules); return; }
+  const price = priceOf(def);
+  saveUp(f, n.fund, price, setAside(world, f, 'navy'));
   if (his) { payHis(world, f, his); return; }
-  if (n.fund.p + 1e-6 < def.costP || n.fund.m + 1e-6 < def.costM) return;
+  if (!covers(n.fund, price)) return;
   const y = yardFor(world, f);
-  if (!y) return;
-  n.fund.p -= def.costP; n.fund.m -= def.costM;
-  f.spentTotalP += def.costP; f.spentTotalM += def.costM;
-  layDown(world, f, n.want!, y.id, false);
+  if (y && payFrom(f, n.fund, price)) layDown(world, f, n.want!, y.id, false);
 }
 
 /** The home port of side `f` while it holds it (its heavy guns stand there), fought over or not. */
