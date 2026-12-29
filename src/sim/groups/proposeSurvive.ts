@@ -25,7 +25,8 @@ import { groupOf } from './battleGroups';
 import { groupCut } from './command6';
 import { GROUP_EXEC, inArea } from './groupExec';
 import type { World } from '../world';
-import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
+import { isTube } from '../indirectTable';
+import { isCrew, isVehicle, middle, type Ctx, type Proposer, type Want } from './unitContext';
 
 const ARRIVED_M = 4;
 
@@ -179,7 +180,7 @@ const goesOn = (c: Ctx): boolean => c.task?.purpose === 'take' || c.passing;
 const beatenZone: Proposer = {
   by: 'survive.beatenZone', kind: 'survive',
   propose: (c) => {
-    if (!mayRun(c) || isTank(c.u) || (c.u.def.kind === 'infantry' && goesOn(c))) return null;
+    if (!mayRun(c) || isVehicle(c.u) || (c.u.def.kind === 'infantry' && goesOn(c))) return null;
     if (c.u.def.kind === 'crew') {
       if (isCrew(c.u) && keepsFiring(c.world, c.u)) return null;
       const p = displacement(c.world, c.u, c.threat);
@@ -214,7 +215,7 @@ const cover: Proposer = {
   by: 'survive.cover', kind: 'survive',
   propose: (c) => {
     const { world, u, act } = c;
-    if (!c.hit || c.goes || c.crossing || c.housed || u.fixed || isTank(u) || isGun(u) || u.def.kind === 'crew' || !inOpen(world, u)) return null;
+    if (!c.hit || c.goes || c.crossing || c.housed || u.fixed || isVehicle(u) || isTube(u.def) || u.def.kind === 'crew' || !inOpen(world, u)) return null;
     if (act?.bareAt && dist(act.bareAt, u.pos) < POSITION_MOVED_M) return null;
     const reachM = u.moraleState === 'pinned' ? REFLEX.pinnedReachM : REFLEX.coverReachM;
     const p = bestPosition(world, u, { anchor: u.pos, leashM: reachM, threat: c.threat, target: c.target, reachM, inside: c.inside ? (q) => inArea(q, c.area) : undefined });

@@ -14,7 +14,7 @@ import { steering } from '../template';
 import { coverWorth, usable } from '../squadPosition';
 import { unitValue } from '../strength';
 import { armoured, hasAntiTank } from '../tacticsSense';
-import { enemyNear } from '../theatreq';
+import { enemyWorthNear } from '../theatreq';
 import { groundVisionR } from '../vision';
 import type { Unit } from '../types';
 import type { V2 } from '../vec';
@@ -1442,7 +1442,7 @@ export function worldView(world: World): ExecView {
       else u.order6 = undefined;
     },
     enemyOn(owner, area, marginM) {
-      return enemyNear(world, owner, mid(area), lengthOf(area) / 2 + area.depthM + marginM);
+      return enemyWorthNear(world, owner, mid(area), lengthOf(area) / 2 + area.depthM + marginM);
     },
     crossing(from, to) {
       const c = firstCrossing(world, from, to);
@@ -1507,7 +1507,7 @@ export function worldView(world: World): ExecView {
       const out: { pos: V2; r: number; fast?: boolean }[] = [];
       for (const o of world.objectives) {
         if (o.owner === owner || !(o.owner < 0 || world.isHostile(owner, o.owner)) || !inArea(o.pos, area)) continue;
-        if (!defended && enemyNear(world, owner, o.pos, o.radius + GROUP_EXEC.areaMaxM) > 0) continue;
+        if (!defended && enemyWorthNear(world, owner, o.pos, o.radius + GROUP_EXEC.areaMaxM) > 0) continue;
         out.push({ pos: { x: o.pos.x, z: o.pos.z }, r: captureRoom(o) });
       }
       // (an escort: the last place of a raider who is out of sight is looked at, wherever it lies: raidInput.ts)

@@ -29,7 +29,7 @@ import { PACE, wayM } from './arrive';
 import { steering } from '../template';
 import { FORCE, type Stretch } from './forcePlan';
 import { inArea } from './groupExec';
-import { isTank } from './unitContext';
+import { isVehicle } from './unitContext';
 
 /**
  * 6.0 WHAT THE RAIDERS DO, AND ESCORTS AS INPUTS OF THE FORCE PLAN (docs/ARCHITECTURE_6.md 6.12).
@@ -260,7 +260,7 @@ function raidBodies(world: World, f: Faction, g: StaticGrid): RaidBodies {
   const zs = Float64Array.from(foes, ([, p]) => p.z);
   // (WHO CAN STOP TANKS THAT DRIVE BY: his tanks and guns, and of the rifle squads the share that has a launcher. Counted whole, every knot of rifles and
   // machine-guns shut the ground round it, and nine raids in ten turned back at the first squads they saw)
-  const vs = Float64Array.from(foes, ([id, p]) => { const e = world.units.get(Number(id)); return p.v * (!e || isTank(e) || hasAntiTank(e) ? 1 : ROCKET.arms.includes(e.def.arm) ? ROCKET.share : 0); });
+  const vs = Float64Array.from(foes, ([id, p]) => { const e = world.units.get(Number(id)); return p.v * (!e || isVehicle(e) || hasAntiTank(e) ? 1 : ROCKET.arms.includes(e.def.arm) ? ROCKET.share : 0); });
   const rocketM = world.data.weapons.get('rocket_launcher')?.range ?? 0;
   const each = (cx: number, cz: number, m: number, n: number, set: (k: number) => void): void => {
     const d = discOf(g.cell, m, n);
@@ -272,7 +272,7 @@ function raidBodies(world: World, f: Faction, g: StaticGrid): RaidBodies {
   };
   for (const [id, p] of foes) {
     const e = world.units.get(Number(id));
-    const killsM = e && !isTank(e) && hasAntiTank(e) ? e.primary?.range ?? 0 : 0;
+    const killsM = e && !isVehicle(e) && hasAntiTank(e) ? e.primary?.range ?? 0 : 0;
     const n = Math.ceil(Math.max(RAID.passM, killsM) / g.cell);
     let v = 0;
     for (let i = 0; i < xs.length; i++) {

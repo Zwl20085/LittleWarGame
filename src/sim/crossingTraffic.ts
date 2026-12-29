@@ -124,7 +124,6 @@ const scratch: Unit[] = [];
 
 const along = (b: Deck, p: V2): number => (p.x - b.x) * Math.cos(b.angle) + (p.z - b.z) * Math.sin(b.angle);
 const keyOf = (owner: number, deck: number, side: number): string => `${owner}:${deck}:${side}`;
-const isTruck = (u: Unit): boolean => isSupplyTruck(u.def);
 
 function gateOf(world: World, owner: number, deck: number, side: number): Gate {
   let m = gatesOf.get(world);
@@ -252,7 +251,7 @@ function look(world: World, g: Gate, b: Deck): void {
   g.combat = 0;
   const r = b.length / 2 + TRAFFIC.combatClearM;
   for (const o of world.spatial.queryOwners(b.x, b.z, r, friendMask(world, g.owner), scratch)) {
-    if (o.hp <= 0 || o.fixed || o.rail || isTruck(o) || world.isHostile(g.owner, o.owner) || dist(o.pos, b) > r) continue;
+    if (o.hp <= 0 || o.fixed || o.rail || isSupplyTruck(o.def) || world.isHostile(g.owner, o.owner) || dist(o.pos, b) > r) continue;
     if (along(b, o.pos) * g.side < -b.length / 2) continue;
     // On the deck, whichever way its route reads there, or bound over it from this bank.
     const on = Math.abs(along(b, o.pos)) <= b.length / 2 && Math.abs(-(o.pos.x - b.x) * Math.sin(b.angle) + (o.pos.z - b.z) * Math.cos(b.angle)) <= TRAFFIC.legHitM;

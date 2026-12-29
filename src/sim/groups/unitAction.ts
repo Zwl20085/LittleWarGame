@@ -22,7 +22,7 @@ import { FIGHT6 } from './proposeFight';
 import { keepsPlace, outOfReach, PLACES } from './proposePlace';
 import { WORK } from './proposeWork';
 import { stillDriven, SURVIVE } from './proposeSurvive';
-import { isTank, look, type Act6, type Ctx, type Proposer } from './unitContext';
+import { isVehicle, look, type Act6, type Ctx, type Proposer } from './unitContext';
 
 /**
  * 6.0 THE UNIT'S ACTION (docs/ARCHITECTURE_6.md 3.3-3.5, contracts.ts). In: Unit.order6, an area with a purpose. The
@@ -150,7 +150,7 @@ function carryOut(c: Ctx, act: Act6): void {
   if (c.target || c.sn.underFire) mindOf(u).lastContact = world.time; // (closeAssault.closeDefence)
   if (c.hit && u.def.kind !== 'vehicle') u.groundUntil = world.time + TACTICS.groundHoldS;
   if (!p.to && u.setup === 'set' && u.targetId === null && !u.fireOrder && u.def.kind === 'crew') u.turret = c.facing;
-  if (isTank(u) && !p.to) faceThreat(u, c.target, c.sn);
+  if (isVehicle(u) && !p.to) faceThreat(u, c.target, c.sn);
 }
 
 /** At its place on a line the squad deploys over the width its group gives it; it closes up to leave it. */

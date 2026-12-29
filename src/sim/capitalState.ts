@@ -55,12 +55,12 @@ export interface HomeThreat {
 export const createHomeThreat = (): HomeThreat => ({ alert: false, bearing: 0, enemy: 0 });
 
 /** A unit that counts in a siege, on either side: living, armed, able to move, not routed; no truck. */
-const fights = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && !u.fixed && !u.routing;
+const canFightNow = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && !u.fixed && !u.routing;
 
 /** What the fighting units of the sides in `mask` within r of p that `counts` takes are worth (P + M, by their hit points). */
 function fightingValue(world: World, p: V2, r: number, mask: number, counts: (u: Unit) => boolean = () => true): number {
   let sum = 0;
-  for (const u of world.spatial.queryOwners(p.x, p.z, r, mask)) if (fights(u) && counts(u)) sum += unitValue(u);
+  for (const u of world.spatial.queryOwners(p.x, p.z, r, mask)) if (canFightNow(u) && counts(u)) sum += unitValue(u);
   return sum;
 }
 

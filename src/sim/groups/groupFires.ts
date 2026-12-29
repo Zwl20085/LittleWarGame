@@ -140,7 +140,7 @@ export function gunsWay(world: World, f: Faction, g: Pick<BattleGroup, 'centre'>
 
 // ---------------------------------------------------------------- batteries
 
-const isGun = (u: Unit | undefined): u is Unit => !!u && u.hp > 0 && u.def.arm === 'howitzer' && !u.fixed;
+const isHowitzer = (u: Unit | undefined): u is Unit => !!u && u.hp > 0 && u.def.arm === 'howitzer' && !u.fixed;
 const fit = (u: Unit): boolean => !u.routing && !u.manual && !u.rail;
 
 /** The board's batteries are the side's artillery groups, one each. */
@@ -150,7 +150,7 @@ function muster(world: World, f: Faction, b: FireBoard): void {
   for (const g of guns) {
     let t = b.batteries.find((x) => x.group === g.id);
     if (!t) b.batteries.push((t = { id: b.seq++, guns: [], post: null, facing: 0, movedAt: -1e9, mission: null, quietAt: world.time, group: g.id }));
-    const us = g.members.map((id) => world.units.get(id)).filter(isGun).filter(fit);
+    const us = g.members.map((id) => world.units.get(id)).filter(isHowitzer).filter(fit);
     t.guns = us.map((u) => u.id);
     for (const u of us) enlist(u, b);
     t.supports = g.task?.kind === 'support' ? g.task.supports : undefined;
@@ -397,7 +397,7 @@ const place = (to: V2): Proposal => ({ kind: 'place', by: 'groupFires.place', to
  * such a gun, or its group is on the march). It picks the gun's target (combat.selectTarget: only what is seen).
  */
 export function proposeGun(world: World, u: Unit): Proposal | null {
-  if (!isGun(u) || !fit(u)) return null;
+  if (!isHowitzer(u) || !fit(u)) return null;
   const g = groupOf(world, u);
   const b = world.factions[u.owner].command.fire;
   const t = g?.kind === 'artillery' ? b?.batteries.find((x) => x.group === g.id) : undefined;

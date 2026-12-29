@@ -15,7 +15,7 @@ import { SUPPLY_ECON } from './supplyTable';
 import { TACTICS } from './tacticsTable';
 import { TOW } from './tow';
 import type { Faction, Unit } from './types';
-import { dist, headingTo, type V2 } from './vec';
+import { dist, headingTo, isPoint, type V2 } from './vec';
 import { groundVisionR } from './vision';
 import type { World } from './world';
 
@@ -132,8 +132,6 @@ const middle = (us: readonly Unit[]): V2 => ({ x: us.reduce((a, u) => a + u.pos.
 
 export interface MissionSpec { readonly kind: FireKind; readonly shape: FireShape; readonly spots?: V2[]; readonly rounds?: number; readonly ref?: number; readonly maxS?: number; readonly forGroup?: number; readonly battery?: number }
 
-const finite = (p: V2 | undefined): boolean => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-
 /** Every aim point of a mission. */
 const pointsOf = (m: Pick<FireMission, 'shape' | 'spots'>): V2[] => m.spots ?? aimPoints(m.shape);
 
@@ -155,7 +153,7 @@ export function openMission(world: World, f: Faction, spec: MissionSpec): { ok: 
   const row = FIRE.kinds[spec.kind];
   const { a, b: e, halfW } = spec.shape;
   const per = spec.rounds ?? row.rounds;
-  if (!finite(a) || !finite(e) || !Number.isFinite(halfW) || halfW < 0 || halfW > FIRE.maxHalfM || dist(a, e) > FIRE.maxLineM || !Number.isInteger(per) || per < 1 || per > FIRE.maxRounds) return no('BAD_VALUE');
+  if (!isPoint(a) || !isPoint(e) || !Number.isFinite(halfW) || halfW < 0 || halfW > FIRE.maxHalfM || dist(a, e) > FIRE.maxLineM || !Number.isInteger(per) || per < 1 || per > FIRE.maxRounds) return no('BAD_VALUE');
   if (!world.terrain.inBounds(a.x, a.z) || !world.terrain.inBounds(e.x, e.z)) return no('OUT_OF_BOUNDS');
   const b = fireBoard(f);
   const player = spec.kind === 'player';

@@ -40,3 +40,6 @@ export function segDist(p: V2, a: V2, b: V2): number {
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / l2)) : 0;
   return Math.hypot(p.x - (a.x + vx * t), p.z - (a.z + vz * t));
 }
+
+/** Is it a place at all? (A command may bring anything.) */
+export const isPoint = (p: V2 | undefined): boolean => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);

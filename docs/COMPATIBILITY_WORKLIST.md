@@ -77,12 +77,12 @@
 
 发射曲射炮弹（原 D4）已做：陆炮、火箭、导弹、列车炮、舰炮、岸炮都用 `shellFire.ts` 的 `openArc`、`lobShell`；“附近有没有自己人”用同一文件的 `friendWithin`（近战投弹只问自己一方的步兵，在 `closeAssault.ts`，是另一个问题）。
 
+同名不同义的判断（原 D5）已改名：`isTank` 只指坦克（`armour.ts`），任何车辆是 `isVehicle`；身管火炮只问 `isTube`，榴弹炮是 `isHowitzer`，反坦克炮是 `isAtGun`；`armyWorth.ts` 算不算军队是 `isArmy`，`capitalState.ts` 此刻能不能打是 `canFightNow`；敌人在附近的价值是 `enemyWorthNear`，有没有武装敌人是 `enemyNear`。意思不同，没有合并。
+
 | 次序 | 合什么 | 能省多少（估计） | 改变战局吗 |
 |---|---|---|---|
-| D5 | 同名不同义的判断：先改名，再决定合不合 | 行数不减，少出错 | 改名不变；**合并会变** |
 | D6 | 打哪里值得：榴弹炮、列车炮、舰炮、飞机、齐射各算各的 | 300 到 500 行 | **会变**，和数值平衡一起做 |
 
-- **D5**：`isTank` 在 `armour.ts` 是坦克名单，在 `unitContext.ts` 是任何车辆；`isGun` 在 `groupFires.ts` 是榴弹炮，在 `tankDeal.ts` 是反坦克炮，在 `unitContext.ts` 是身管火炮；`fights` 在 `armyWorth.ts` 和 `capitalState.ts` 不同。和兵种有关的部分已按 `arm` 查；“是否固定、是否溃退、还活着没有”是单位当时的状态，仍要现查。
 - **D6**：`salvoPlan.ts` 的“价值、误伤、站位”是现成的底子，列车炮已经用了一部分。先接舰炮和飞机，再接榴弹炮。新的空军会重写飞机这一块，和它一起定接口，不要先改两遍。
 
 ## 看过，没有问题
