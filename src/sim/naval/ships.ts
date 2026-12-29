@@ -20,17 +20,19 @@ export interface ShipSpec {
   readonly worth: number;
   /** Shells of one salvo (their scatter: indirectTable.ts). */
   readonly salvo: number;
+  /** So many times the interval of its guns between two salvos at troops ashore (at ships and at the battery of a port: once). */
+  readonly ashore: number;
   /** Its chance to shoot down one missile that comes down near it (coastMissile.ts). */
   readonly intercept: number;
 }
 export const SHIPS: Readonly<Record<string, ShipSpec>> = {
-  supply_ship: { lengthM: 58, beamM: 10, accel: 0.8, worth: 0, salvo: 0, intercept: 0 },
-  merchant_ship: { lengthM: 66, beamM: 11, accel: 0.8, worth: 0, salvo: 0, intercept: 0 },
-  troop_ship: { lengthM: 84, beamM: 13, accel: 0.8, worth: 0, salvo: 0, intercept: 0 },
-  destroyer: { lengthM: 76, beamM: 9, accel: 1.3, worth: 1, salvo: 4, intercept: 0.45 },
-  submarine: { lengthM: 62, beamM: 6, accel: 0.9, worth: 1, salvo: 0, intercept: 0 },
-  carrier: { lengthM: 134, beamM: 21, accel: 0.45, worth: 2.5, salvo: 2, intercept: 0.25 },
-  battleship: { lengthM: 112, beamM: 17, accel: 0.5, worth: 5, salvo: 9, intercept: 0.2 },
+  supply_ship: { lengthM: 58, beamM: 10, accel: 0.8, worth: 0, salvo: 0, ashore: 1, intercept: 0 },
+  merchant_ship: { lengthM: 66, beamM: 11, accel: 0.8, worth: 0, salvo: 0, ashore: 1, intercept: 0 },
+  troop_ship: { lengthM: 84, beamM: 13, accel: 0.8, worth: 0, salvo: 0, ashore: 1, intercept: 0 },
+  destroyer: { lengthM: 76, beamM: 9, accel: 1.3, worth: 1, salvo: 4, ashore: 1, intercept: 0.45 },
+  submarine: { lengthM: 62, beamM: 6, accel: 0.9, worth: 1, salvo: 0, ashore: 1, intercept: 0 },
+  carrier: { lengthM: 134, beamM: 21, accel: 0.45, worth: 2.5, salvo: 2, ashore: 1, intercept: 0.25 },
+  battleship: { lengthM: 112, beamM: 17, accel: 0.5, worth: 5, salvo: 9, ashore: 1.5, intercept: 0.2 },
 };
 /** What a yard builds (merchant ships come over the sea: seaTrade.ts). */
 export type ShipType = 'supply_ship' | 'troop_ship' | 'destroyer' | 'submarine' | 'battleship' | 'carrier';
