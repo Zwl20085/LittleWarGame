@@ -112,10 +112,10 @@ export const AIR = {
     namedM: 300, afterM: 480, keepM: 120, sharedM: 170,
     breakHp: 0.4, breakOdds: 2, countM: 500, lostM: 200,
     besideM: 42, aheadM: 30, aboveM: 14, rearTicks: 10,
-    /** Those that cannot fight: an attacker of the staff's turns home before a fighter so near unless it is nearly there; a recon aircraft, slower and there to look out, from farther off. */
-    fleeM: 330, scoutFleeM: 580,
+    /** Those that cannot fight: an attacker of the staff's turns home before a fighter so near unless it is nearly there; a recon aircraft of the staff's, slower and there to look out, from farther off. */
+    fleeM: 330, throughM: 450, scoutFleeM: 580,
     /** Under this share of its strength a recon aircraft has seen enough. */
-    scoutHp: 0.6, throughM: 450,
+    scoutHp: 0.6,
   },
   /** An aircraft is heard and seen from the ground at this distance (fog mode); from another aircraft: fight.seeM; from an airfield: */
   heardM: 420,
@@ -145,12 +145,13 @@ export const AIR = {
     worth: { launcher: 4, gun: 1.6, vehicle: 0.9, foot: 1 },
     /** Every known anti-aircraft gun that covers the place leaves this share of its worth. */
     aaMul: 0.45,
-    /** Fighters: a squadron of his is met with so many for each of his at least; one that does not bomb only over men or ships of ours (overM) or a town (townM). A place loses so much of its worth by each fighter of his known within skyM. An aircraft that looks from the side of the guns looks from asideM off. */
+    /** Fighters: a squadron of his is met with so many for each of his at least; one that does not bomb only over men or ships of ours (overM) or a town (townM). Such a one that only looks is let go once it is offM farther away than that. A place loses so much of its worth by each fighter of his known within skyM; no scout is sent there. An aircraft that looks from the side of the guns looks from asideM off. */
     meetShare: 0.6,
     /** (bombers come on: they are met from so many times the radius) */
     meetFar: 1.8,
     overM: 350,
     townM: 700,
+    offM: 350,
     skyM: 800,
     skyMul: 0.75,
     asideM: 230,

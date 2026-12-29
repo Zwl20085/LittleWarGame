@@ -11,7 +11,7 @@ import type { World } from './world';
  * (airPlan.ts, or the player) says only whom it looks at first:
  *
  *   patrol      over a place (`Plane.aim`): whoever comes near it
- *   intercept   a squadron of his (`Plane.with`): those first, wherever they are; an escort on its tail before them
+ *   intercept   a squadron of his (`Plane.with`): those first, wherever they are; an escort on its tail before them. A scout the staff sent them at is let go once it is off our ground
  *   escort      a squadron of ours (`Plane.with`): whoever goes for it first, then whoever comes near it
  *
  * The others have a gun at the back at most (`PlaneRow.rear`); those of a formation all bear on the same few. The pilots break off by themselves: badly hit, or against too many.
@@ -33,10 +33,13 @@ const speedNow = (world: World, p: Plane): number => Math.hypot(p.x - p.px, p.z 
 const middle = (ps: readonly Plane[]): V2 => ({ x: ps.reduce((n, p) => n + p.x, 0) / ps.length, z: ps.reduce((n, p) => n + p.z, 0) / ps.length });
 
 const SC: Unit[] = [];
-/** Is it over men, ships or a town of ours? */
-export function overUs(world: World, f: number, at: V2): boolean {
+/** No fighter of these so near to it that a lone aircraft would be met there. */
+export const clearSky = (his: readonly Plane[], at: V2): boolean => !his.some((p) => dist(p, at) < AIR.plan.skyM);
+
+/** Is it over men, ships or a town of ours (`more`: or so much farther off)? */
+export function overUs(world: World, f: number, at: V2, more = 0): boolean {
   const P = AIR.plan;
-  return world.places.some((p) => placeOwner(world, p) === f && dist(p.pos, at) < P.townM) || world.spatial.query(at.x, at.z, P.overM, SC).some((u) => u.owner === f && u.hp > 0) || world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, at) < P.overM);
+  return world.places.some((p) => placeOwner(world, p) === f && dist(p.pos, at) < P.townM + more) || world.spatial.query(at.x, at.z, P.overM + more, SC).some((u) => u.owner === f && u.hp > 0) || world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, at) < P.overM + more);
 }
 
 /** The aircraft of a squadron that others can meet in the air. */
@@ -56,8 +59,8 @@ export function hunt(world: World, p: Plane): Steer {
     const seen = ours ? them : them.filter((o) => foeOf(world, p.owner, o) && knowsPlane(world, p.owner, o));
     if (p.with !== null && !ours && seen.length > 0) { const n = nearest(seen, p); p.aim = { x: n.x, z: n.z }; }
     const lost = p.with !== null && (ours ? them.length === 0 && !planesIn(world, g!).some((o) => o.state === 'takeoff') : seen.length === 0 && (them.length === 0 || !p.aim || dist(p, p.aim) < F.lostM));
-    // (one that only looks has been turned back when it is off our ground: that is what they were sent for)
-    const turned = !ours && !p.ordered && seen.length > 0 && seen.every((o) => o.kind === 'recon' && !overUs(world, p.owner, o));
+    // (one that only looks has been turned back when it is well off our ground, not just on the far side of its circle: that is what they were sent for)
+    const turned = !ours && !p.ordered && seen.length > 0 && seen.every((o) => o.kind === 'recon' && !overUs(world, p.owner, o, AIR.plan.offM));
     if (lost || turned || beaten(world, p)) { p.state = 'home'; p.foe = null; return { to: on, v: r.speed, y: null }; }
     p.foe = pick(world, p, ours, them);
   }

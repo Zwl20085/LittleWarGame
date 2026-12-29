@@ -129,6 +129,7 @@ describe('the missile', () => {
     const look = missileLook(world, me, -1)!;
     expect(look.sure).toBe(true);
     expect(Math.hypot(look.at.x - 2500, look.at.z - 2100)).toBeLessThan(60);
+    expect(missileLook(world, me, -1, (q) => Math.hypot(q.x - 2500, q.z - 2100) > 100)?.sure).not.toBe(true); // (his fighters are there: the next place)
     expect(raiseWing(world, me, 'recon')).toBeNull();
     const p = world.planes[0];
     p.state = 'ready';

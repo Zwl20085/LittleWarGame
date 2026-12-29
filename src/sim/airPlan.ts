@@ -4,7 +4,7 @@ import { enemyDistance } from './frontai';
 import { linkedAt } from './supplyField';
 import { dived } from './naval/ships';
 import { airfield, baseOf, canGo, fieldById, isFed, fieldFor, fieldsOf, fieldTargets, fieldWorth, inReach, isField, runwayWhole, TOWN_FIELD } from './airfields';
-import { aloft, fightersKnown, foeOf, overUs, THREAT } from './airCombat';
+import { aloft, clearSky, fightersKnown, foeOf, overUs, THREAT } from './airCombat';
 import { aaOver, callHome, fillWing, friendsNear, inTheAir, isFree, knowsPlane, nearestReady, planesIn, planesOf, raiseWing, sendFighters, sendPlane, sendRaid, shortWing, turnRaid, wingById, wingsFor, wingsOf, type Plane, type Wing } from './air';
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
@@ -33,7 +33,7 @@ import type { World } from './world';
  *
  *   fighters at a squadron of his that is over our ground, the bombers before all; else with our bombers (they wait for them) and attackers; else over the place our main attack goes for
  *
- * Who rules a piece of sky is asked of `skyMul`: the fighters of his that are known there. A squadron that the player has an order for does that and nothing else (`obey`).
+ * Who rules a piece of sky is asked of the fighters of his that are known there (`fightersKnown`): they make a place worth less to those that bomb (`skyMul`), and a scout is not sent to it at all (`clearSky`). A squadron that the player has an order for does that and nothing else (`obey`).
  */
 export function thinkAir(world: World, f: Faction): void {
   payFor(world, f);
@@ -148,9 +148,6 @@ function patrol(world: World, f: Faction): void {
 /** What the fighters of his that are known in that piece of sky leave of a place's worth. */
 const skyMul = (his: readonly Plane[], at: V2): number => his.reduce((m, p) => (dist(p, at) < AIR.plan.skyM ? m * AIR.plan.skyMul : m), 1);
 
-/** No fighter of his is known so near to it that a lone aircraft would be met there. */
-const clearSky = (his: readonly Plane[], at: V2): boolean => !his.some((p) => dist(p, at) < AIR.plan.skyM);
-
 /** Where an aircraft circles to look at `at`: over it, or from the side where fewest known guns reach it. */
 export function lookFrom(world: World, f: Faction, at: V2): V2 {
   const guns = world.aliveUnits.filter((u) => u.def.arm === 'aa_gun' && dist(u.pos, at) < 800 && world.isHostile(f.id, u.owner) && world.knows(f.id, u));
@@ -166,8 +163,11 @@ export function lookFrom(world: World, f: Faction, at: V2): V2 {
   return best;
 }
 
-/** The recon aircraft of the headquarters that are the staff's to send. */
-const scouts = (world: World, f: Faction): Plane[] => planesOf(world, f.id, 'recon').filter((p) => isFree(world, p));
+/** The recon aircraft of the headquarters that are the staff's to send: none takes off into fighters over its field. */
+function scouts(world: World, f: Faction): Plane[] {
+  const sky = fightersKnown(world, f.id);
+  return planesOf(world, f.id, 'recon').filter((p) => isFree(world, p) && (p.state !== 'ready' || clearSky(sky, airfield(world, p))));
+}
 
 /**
  * What the player has ordered. A recon aircraft goes there again after every refit, until he hands it back. An attack or a raid is one sortie: those on their way with their bombs
@@ -264,8 +264,9 @@ function lookFor(world: World, f: Faction): void {
   if (at && at.state !== 'over') return;
   const p = at ?? mine.find((x) => canGo(world, x)) ?? mine.find((x) => x.state === 'over');
   if (!p) return;
-  const look = missileLook(world, f, at ? p.id : -1);
-  if (!look || (p.state === 'over' && !look.sure) || !clearSky(fightersKnown(world, f.id), look.at)) return;
+  const sky = fightersKnown(world, f.id);
+  const look = missileLook(world, f, at ? p.id : -1, (q) => clearSky(sky, q));
+  if (!look || (p.state === 'over' && !look.sure)) return;
   const from = lookFrom(world, f, look.at);
   if (canGo(world, p)) sendPlane(world, p, from, null, false);
   else { p.aim = { x: from.x, z: from.z }; p.state = 'out'; }

@@ -289,6 +289,41 @@ describe('air combat', () => {
     }
   });
 
+  it('a scout that circles at the edge of our ground is driven off, not met again and again', () => {
+    const w = fresh().world;
+    const [h, c] = [airfield(w, of(wing(0, 'fighter'))[0]), mid()];
+    const k = 800 / dist(h, c);
+    const at = { x: h.x + (c.x - h.x) * k, z: h.z + (c.z - h.z) * k };
+    for (const o of w.objectives) if (o) o.owner = 1;
+    for (const x of [0, 20, 40]) w.spawnUnit(0, 'infantry', { x: at.x + x, z: at.z });
+    w.spatial.rebuild(w.aliveUnits);
+    const foe = wing(1, 'recon');
+    const p = of(foe)[0];
+    sendPlane(w, p, { x: at.x + 380, z: at.z }, null, false);
+    Object.assign(p, { state: 'over', x: at.x + 380, z: at.z + 115, y: w.terrain.heightAt(at.x, at.z) + 95, left: 280 });
+    wing(0, 'fighter');
+    w.factions[0].air = { auto: true, without: ['recon', 'attack', 'bomber', 'fighter'] };
+    run(120, () => p.state === 'home' || p.state === 'falling');
+    expect(['home', 'falling']).toContain(p.state);
+    run(60);
+    expect(w.factions[0].airTally.sorties).toBeLessThanOrEqual(4);
+  });
+
+  it('the scouts stay down while his fighters are over their field', () => {
+    const w = fresh().world;
+    const at = mid();
+    for (let i = 0; i < 4; i++) w.spawnUnit(1, 'howitzer', { x: at.x + i * 15, z: at.z });
+    const p = of(wing(0, 'recon'))[0];
+    w.factions[0].air = { auto: true, without: ['recon', 'attack', 'bomber', 'fighter'] };
+    const his = wing(1, 'fighter');
+    up(his, { x: p.x + 300, z: p.z }, 0);
+    thinkAir(w, w.factions[0]);
+    expect(p.state).toBe('ready');
+    w.planes.splice(0, w.planes.length, p);
+    thinkAir(w, w.factions[0]);
+    expect(p.state).toBe('takeoff');
+  });
+
   it('a scout is not sent where his fighters are known to be, and has seen enough when it is hurt', () => {
     const w = fresh().world;
     const at = mid();

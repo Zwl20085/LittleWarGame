@@ -361,7 +361,7 @@ function fly(world: World, p: Plane): void {
   if (p.kind === 'fighter' && (p.state === 'out' || p.state === 'over')) {
     const s = hunt(world, p);
     to = s.to; v = s.v; level = s.y;
-  } else if ((p.kind === 'recon' || (p.kind === 'attack' && !p.ordered && !!p.aim && dist(p, p.aim) > AIR.fight.throughM)) && (p.state === 'out' || p.state === 'over') && (world.tick + p.id) % AIR.fight.thinkTicks === 0 && chased(world, p, p.kind === 'recon' ? AIR.fight.scoutFleeM : AIR.fight.fleeM)) p.state = 'home';
+  } else if ((p.kind === 'recon' || (p.kind === 'attack' && !p.ordered && !!p.aim && dist(p, p.aim) > AIR.fight.throughM)) && (p.state === 'out' || p.state === 'over') && (world.tick + p.id) % AIR.fight.thinkTicks === 0 && chased(world, p, p.kind === 'recon' && !p.ordered ? AIR.fight.scoutFleeM : AIR.fight.fleeM)) p.state = 'home';
   if (p.kind === 'recon' && (p.state === 'out' || p.state === 'over') && p.hp < r.hp * AIR.fight.scoutHp) p.state = 'home';
   if (p.state === 'out' && p.aim && p.kind !== 'fighter') {
     if (p.kind === 'recon') {
