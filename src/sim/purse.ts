@@ -51,8 +51,14 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   if (who === 'air') return { p: left.p * air, m: left.m * air };
   if (f.airFund.want) { left.p *= 1 - air; left.m *= 1 - air; }
   const trade = tradeIncome(f);
-  const least = f.navy?.shelter && f.navy.want === 'destroyer' ? SHELTER_SHARE : 0;
-  const sea = f.navy?.want ? { p: Math.min(left.p, Math.max(left.p * least, (trade.p * TRADE_SHARE) / 60)), m: Math.min(left.m, Math.max(left.m * least, (trade.m * TRADE_SHARE) / 60)) } : { p: 0, m: 0 };
+  // (nothing for a ship whose price is there, or while one the player has ordered takes the fleet's part)
+  const n = f.navy;
+  const ship = n?.want && !n.orders.some((o) => !o.paid) ? world.data.units.get(n.want) : undefined;
+  const least = n?.shelter && n.want === 'destroyer' ? SHELTER_SHARE : 0;
+  const sea = {
+    p: ship && n!.fund.p < ship.costP ? Math.min(left.p, Math.max(left.p * least, (trade.p * TRADE_SHARE) / 60)) : 0,
+    m: ship && n!.fund.m < ship.costM ? Math.min(left.m, Math.max(left.m * least, (trade.m * TRADE_SHARE) / 60)) : 0,
+  };
   left.p -= sea.p;
   left.m -= sea.m;
   const s = f.saving;
