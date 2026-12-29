@@ -29,8 +29,8 @@ import { shared, type StretchBook, type StretchEvent } from './stretches';
  * down per stretch and in the reason of the groups that stand there.
  *
  * THE RULES
- *  - A group under a task of the player keeps it and is not force of the plan. A spent group refits where it is, a
- *    cut one breaks out: by the group's own state.
+ *  - A group under a task of the player keeps it and is not force of the plan. A spent group refits where it is (one of them at the command
+ *    post, which it mans), a cut one breaks out: by the group's own state.
  *  - THE OPERATION goes on until a reason in ITSELF ends it: objective reached, every group of an arm blocked,
  *    spent or cut, or outweighed on its own axis; an option that drops off the list ends nothing. A threat elsewhere does not end it (drill: 5.5 of 6.5 axis tasks
  *    were recalled by the home alarm and the defence ladder while forming). Its entry and objective are PLACES; the
@@ -2154,10 +2154,13 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const to = way?.to ?? (cut ? g.centre : undefined);
     // (a refit goes where its replacements reach it: where it stands, or toward the capital until it is within their reach; the place is
     // named once)
+    // (… and one of them AT THE COMMAND POST: it stands still anyway, and a group fit to fight need not man the post while it mends: forcePlanInput `manned`)
     const mend = (m.refitAt ??= {});
+    if (!cut && !mend[g.id] && inp.home && !Object.values(mend).some((p) => dist(p, inp.home!) < 1)) mend[g.id] = { ...inp.home };
     if (!cut && !mend[g.id]) { const b = inp.base; const d = b ? dist(g.centre, b.at) : 0; mend[g.id] = b && d > b.reachM ? { x: b.at.x + ((g.centre.x - b.at.x) * b.reachM) / d, z: b.at.z + ((g.centre.z - b.at.z) * b.reachM) / d } : { ...g.centre }; }
     const area: Area = { a: { ...(to ?? mend[g.id]) }, b: { ...(to ?? mend[g.id]) }, depthM: 200 };
-    keyed.push([g, cut ? `breakout:${g.id}` : `refit:${g.id}`, need({ key: '', kind: cut ? 'breakout' : 'reserve', area, facing: to ? Math.atan2(to.z - g.centre.z, to.x - g.centre.x) : 0, level: cut ? 3 : 0, ...(way ? { axis: [{ ...way.from }, { ...way.to }] } : {}), why: cut ? 'plan.breakout' : 'plan.refit' })]);
+    const atPost = !cut && !!inp.home && dist(mend[g.id], inp.home) < 1;
+    keyed.push([g, cut ? `breakout:${g.id}` : `refit:${g.id}`, need({ key: '', kind: cut ? 'breakout' : atPost ? 'hold' : 'reserve', area, facing: to ? Math.atan2(to.z - g.centre.z, to.x - g.centre.x) : 0, level: cut ? 3 : 0, ...(way ? { axis: [{ ...way.from }, { ...way.to }] } : {}), why: cut ? 'plan.breakout' : 'plan.refit' })]);
   }
   // the guns go where fire is needed (gunsDeal.ts); before a fact speaks, to the main effort, else the attack the player ordered himself, else the most threatened stretch; their area is where they stand to fire (groupFires.firingArea)
   const his = groups.filter((g) => g.task?.byPlayer && g.task.kind === 'attack' && g.kind !== 'artillery' && g.state !== 'done' && g.state !== 'spent' && g.state !== 'cut').sort((p, q) => q.task!.level - p.task!.level || p.id - q.id)[0];

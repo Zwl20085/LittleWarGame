@@ -55,6 +55,24 @@ describe('the command post is manned in peace', () => {
     expect(raid.filter((u) => u.hp > 0 && !u.routing && dist(u.pos, post(w)) <= r).length).toBe(0);
   }, 300_000);
 
+  it('a group that refits mans it, and no group fit to fight is asked for it', () => {
+    const m = front();
+    const w = m.world;
+    const f = w.factions[0];
+    const run = (s: number, each?: () => void): void => { const t = w.time; while (w.time - t < s) { step(m); w.fx.length = 0; each?.(); } };
+    run(10);
+    const worn = groupsOf(w, 0).find((g) => g.kind === 'infantry' && g.members.length >= 8 && f.forcePlan!.given[g.id] !== 'hold:-1')!;
+    f.m = 0;
+    for (const id of worn.members.slice(4)) w.units.get(id)!.hp = 0;
+    let gone = 0;
+    // (it walks 1.7 km)
+    run(420);
+    run(60, () => { if (!w.unitsOf(0).some((u) => u.primary !== null && dist(u.pos, post(w)) <= w.data.rules.victory.command_radius_m)) gone++; });
+    expect(f.forcePlan!.refitAt?.[worn.id]).toEqual(post(w));
+    expect(forceInput(w, f).stretches.find((x) => x.id === -1)?.floor ?? 0).toBe(0);
+    expect(gone).toBe(0);
+  }, 300_000);
+
   it('in peace its floor is the least body that comes unreported; a known body at the capital raises what is held there, not the floor; nothing is asked when a line runs through it', () => {
     const w = front().world;
     const f = w.factions[0];
