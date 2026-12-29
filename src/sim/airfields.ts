@@ -157,7 +157,7 @@ export function canGo(world: World, p: Plane): boolean {
 
 /** It leaves its stand for the runway; `toward`: what it takes off for (it takes the end that points there). */
 export function leave(world: World, p: Plane, toward: V2): void {
-  if (isFloat(world, p)) { p.state = 'out'; p.heading = headingTo(p, toward); return; }
+  if (isFloat(world, p)) { world.factions[p.owner].airTally.sorties++; p.state = 'out'; p.heading = headingTo(p, toward); return; }
   const r = runway(world, p, false);
   p.dir = p.ship === null && r && Math.cos(r.heading - headingTo(p, toward)) < 0 ? -1 : 1;
   p.slot = Math.max(world.time + AIRFIELD.taxiS, runwayFree(world, p, p.base));
@@ -168,6 +168,7 @@ const at = (r: Runway, dir: number, a: number, b: number): V2 => { const c = Mat
 
 /** To the runway, along it, and up. */
 export function takeoff(world: World, p: Plane): void {
+  if (p.hp <= 0) return; // (hit where it rolls: air.airSecond takes it away)
   const r = runway(world, p, false);
   const t = world.time - p.slot;
   const b = fieldById(world, p.base);
@@ -202,6 +203,7 @@ export function takeoff(world: World, p: Plane): void {
   if (a < L) return;
   p.heading = head;
   p.left = AIR.rows[p.kind].fuelS;
+  if (p.aim) world.factions[p.owner].airTally.sorties++;
   p.state = p.aim ? 'out' : 'home';
 }
 

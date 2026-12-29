@@ -30,8 +30,8 @@ const FEED = {
 /** An air raid is called out over the map too: there is little time to get away. */
 const ALARM: ReadonlySet<string> = new Set(['log.raidInbound']);
 const STORE = 'lwg.wire';
-const GRAVE = /^(loss|crit|rout|lost|cut|ring|ammoOut|losing|homeThreat|lastStand|mourn|missileHit|railHit|navalHit|rocketHit|bombed|raidWarn|pactEnd)/;
-const GLAD = /^(kill|taken|relinked|resupplied|rally|gaining|enemyCapital|ownPlane|ownBomber|heavyHelp|landHold|refit|pactMade|sideOut)/;
+const GRAVE = /^(loss|crit|rout|lost|cut|ring|ammoOut|losing|homeThreat|lastStand|mourn|missileHit|railHit|navalHit|rocketHit|bombed|raidWarn|ownDown|pactEnd)/;
+const GLAD = /^(kill|taken|relinked|resupplied|rally|gaining|enemyCapital|ownPlane|ownBomber|foeDown|heavyHelp|landHold|refit|pactMade|sideOut)/;
 
 interface Line { readonly el: HTMLElement; readonly log: string | null; /** 0: may go before a warning or an alert. */ readonly rank: number; count: number; until: number; out: boolean }
 

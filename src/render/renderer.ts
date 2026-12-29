@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { burstsAloft } from './fx/arsenal';
 import type { MapFeature } from '../sim/mapdef';
 import { placeOwner, stockCap } from '../sim/settlements';
 import type { Place } from '../sim/types';
@@ -400,7 +401,6 @@ export class GameRenderer {
     this.planes = new PlaneView((owner) => w.factions[owner]?.color ?? '#888888', this.airHeight);
     this.effects.skyY = (x, y, z) => this.airHeight.drawn(x, y, z);
     this.planes.groundY = (x, z) => w.terrain.heightAt(x, z);
-    this.planes.onSmoke = (x, y, z) => this.effects.chimneySmoke(x, y, z);
     this.airfields = new AirfieldView(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888');
     this.scene.add(this.airfields.group, this.planes.group);
     // The ballistic missile in flight, and the rings on the ground under what is in the air.
@@ -523,7 +523,7 @@ export class GameRenderer {
     fv.cz = t.z;
     fv.ext = ext;
     const art = this.units.art;
-    if (art) for (const e of w.fx) if (e.t === 'explosion') art.noteExplosion(e.pos.x, e.pos.z, e.radius);
+    if (art) for (const e of w.fx) if (e.t === 'explosion' && !burstsAloft(e.weapon)) art.noteExplosion(e.pos.x, e.pos.z, e.radius);
     this.buildingArt?.frame(w.fx, this.rig.camera, ppm, this.rig.distance, this.rig.shake);
     // Only the hit-table texels of buildings marked this frame go to the GPU.
     this.buildingArt?.uploadHits(this.renderer);
@@ -580,7 +580,7 @@ export class GameRenderer {
     // 5.0 battle smoke (fx/battleSmoke.ts): town fires on the buildings the damage ledger marks.
     this.effects.battle.setBurnSource(this.buildingArt?.enabled ? this.buildingArt.ledger : null, w.terrain.buildings, this.buildingArt?.enabled ? this.buildingArt : null);
     this.effects.setGameTime(w.time);
-    this.effects.syncProjectiles(w.projectiles, alpha, fxDt);
+    this.effects.syncProjectiles(w.projectiles, alpha, fxDt, this.planes.smoking);
     this.bridgeCollapse.update(fxDt, this.quality.level);
     this.effects.update(fxDt, this.rig.camera, this.renderer.getDrawingBufferSize(this.bufferSize).y);
     this.fireLights?.update(fxDt, ppm, t.x, t.z, ext);

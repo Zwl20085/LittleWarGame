@@ -424,7 +424,7 @@ describe('6.1 aircraft', () => {
     f.air.auto = true;
     w.tick = (AIR.rows.recon.unlockS - AIR.plan.saveS) * w.tickHz;
     f.p = f.m = 0;
-    f.incomeP = f.incomeM = 300;
+    f.incomeP = f.incomeM = 1200;
     const at: Record<string, number> = {};
     for (let s = 0; s < 900 && Object.keys(at).length < 3; s++) {
       f.p += f.incomeP / 60; f.m += f.incomeM / 60;

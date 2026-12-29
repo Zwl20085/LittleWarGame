@@ -147,6 +147,8 @@ export function rearGuns(world: World): void {
 function shoot(world: World, p: Plane, foe: Plane, damage: number, guns: readonly number[]): void {
   const [c, s] = [Math.cos(p.heading), Math.sin(p.heading)];
   const j = world.rngCombat.normal() * 1.5;
+  // (one report for two bursts: the ear does not count them)
+  if (((world.tick + p.id) >> 2) % 2 === 0) world.emit({ t: 'muzzle', pos: { x: p.x + c * 4, y: p.y, z: p.z + s * 4 }, dir: headingTo(p, foe), big: false, weapon: 'coax_mg' });
   for (const b of guns) world.emit({ t: 'tracer', from: { x: p.x - s * b, y: p.y, z: p.z + c * b }, to: { x: foe.x + j, y: foe.y + j * 0.5, z: foe.z - j }, hit: true, weapon: 'mg' });
   strike(world, foe, damage, p.owner);
 }
@@ -159,7 +161,9 @@ export function strike(world: World, p: Plane, damage: number, by: number): void
   p.state = 'falling';
   p.left = 0;
   p.foe = null; p.raid = null; p.aim = null; p.targetId = null; p.goal = null;
-  world.emit({ t: 'explosion', pos: { x: p.x, y: p.y, z: p.z }, radius: 6, kind: 'he' });
+  world.factions[p.owner].airTally.lost++;
+  world.factions[by].airTally.downed++;
+  world.emit({ t: 'explosion', pos: { x: p.x, y: p.y, z: p.z }, radius: 6, kind: 'he', weapon: 'plane_hit' });
   world.note(p.owner, 'log.planeLost', { plane: p.kind, x: Math.round(p.x), z: Math.round(p.z) }, 'warn');
   world.note(by, 'log.planeDowned', { plane: p.kind, x: Math.round(p.x), z: Math.round(p.z) }, 'info');
 }
@@ -175,7 +179,7 @@ export function falling(world: World, p: Plane): boolean {
   const t = world.terrain;
   const ground = t.heightAt(clamp(p.x, 0, t.width), clamp(p.z, 0, t.depth));
   if (p.y > ground) return false;
-  world.emit({ t: 'explosion', pos: { x: p.x, y: ground + 1, z: p.z }, radius: 9, kind: 'he' });
+  world.emit({ t: 'explosion', pos: { x: p.x, y: ground + 1, z: p.z }, radius: 9, kind: 'he', weapon: 'plane_crash' });
   return true;
 }
 
