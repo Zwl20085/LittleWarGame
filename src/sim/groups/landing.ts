@@ -36,8 +36,8 @@ export const LANDING = {
   dropK: 1.6, turnK: 2,
   /** A group goes when it is worth this many times what is known there, and what stood there when a landing failed (times `lessonShare`: some of it has gone). */
   odds: 1.1, lessonShare: 0.7,
-  /** It is called up from this share of its strength on, and sails from `strength` on, when it lies this near the quay (m); the army has so many groups of foot besides; it comes from no farther than `comeM`. */
-  callFrom: 0.3, strength: 0.6, readyM: 250, armyGroups: 5, comeM: 2600,
+  /** It is called up, and sails, from this share of its strength on (a weak one stood at the quay for minutes until it had filled up), when it lies this near the quay (m); the army has so many groups of foot besides; it comes from no farther than `comeM`. */
+  strength: 0.6, readyM: 250, armyGroups: 5, comeM: 2600,
   /** No goal nearer to the own capital than this (m), nor much nearer to it than to the enemy's: the army walks there. */
   homeM: 1300, sideK: 0.7,
   /** Hostile warships known on the way are borne up to this share of the side's own. */
@@ -124,7 +124,7 @@ export function thinkLandings(world: World, f: Faction): void {
 }
 
 /** What a group is worth when it has filled up. */
-const fullWorth = (world: World, g: BattleGroup): number => worthOf(world, g) / Math.max(LANDING.callFrom, Math.min(1, g.strength));
+const fullWorth = (world: World, g: BattleGroup): number => worthOf(world, g) / Math.max(LANDING.strength, Math.min(1, g.strength));
 /** What those who wait at the quays will be worth. */
 const waiting = (world: World, f: Faction): number => landingsOf(world, f.id).reduce((n, g) => n + (g.sea!.stage === 'port' ? fullWorth(world, g) : 0), 0);
 
@@ -391,7 +391,7 @@ function whoGoes(world: World, f: Faction, quay: V2): BattleGroup | null {
   let bs: number = LANDING.comeM;
   for (const g of foot(world, f.id)) {
     const row = given[g.id] ?? '';
-    if (g.sea || g.task?.byPlayer || g.strength < LANDING.callFrom || g.state === 'engaged' || g.state === 'cut') continue;
+    if (g.sea || g.task?.byPlayer || g.strength < LANDING.strength || g.state === 'engaged' || g.state === 'cut') continue;
     const spare = row === 'reserve' || row.startsWith('refit:') || row.startsWith('goal:') || row.startsWith('take:');
     if (!spare && !(row.startsWith('hold:') && row !== 'hold:-1' && (g.task?.level ?? 0) < 2)) continue;
     const s = dist(g.centre, quay) + (spare ? 0 : 900);

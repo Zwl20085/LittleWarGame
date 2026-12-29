@@ -55,6 +55,30 @@ function scene(): { m: Match; ship: Unit; men: Unit[]; g: () => BattleGroup; bea
   return { m, ship, men, g: () => groupById(w, id)!, beach: to.at, off: to.off };
 }
 
+describe('who waits at the quay', () => {
+  it('waits while there is a landing it can win, and goes back to the army when there is none', () => {
+    const { m, g } = scene();
+    const w = m.world;
+    const f = w.factions[0];
+    navyOf(f).auto = true;
+    f.autoCommand = true;
+    const port = portsOf(w, 0)[0];
+    const quay = { ...harbourOf(w, port.id)!.quay };
+    const wait = (): void => { g().sea = { stage: 'port', since: w.time, ship: -1, from: port.id, quay, beach: quay, off: quay, port: false, goal: '', to: quay, held: false, byPlayer: false }; };
+    wait();
+    run(m, 6);
+    expect(g().sea).toBeDefined();
+    // (what stood at each place when a landing there failed: too much for them everywhere)
+    for (const p of w.places) navyOf(f).missed[p.id] = 1e6;
+    wait();
+    run(m, 6);
+    expect(g().sea).toBeUndefined();
+    // (and nobody is called)
+    run(m, 6);
+    expect(g().sea).toBeUndefined();
+  }, 60_000);
+});
+
 describe('a landing', () => {
   it('takes a group over the sea on the player\'s word: aboard, in landing craft, ashore, against the nearest place', () => {
     const { m, ship, men, g, beach } = scene();

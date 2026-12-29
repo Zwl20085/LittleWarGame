@@ -604,6 +604,17 @@ describe('the force plan: the line strikes too', () => {
       const q = run(many());
       expect(sent(q.look(10, { hisPlace: () => false, before: [] }))).toEqual([]);
     });
+    it('a group of tanks goes along for a place, and no foot beyond what it asks for', () => {
+      const m = newPlanMemory();
+      const groups = [...many(), grp(99, -300, 2100, { kind: 'armour' })];
+      const o = { style: press, before: [at5], stands: () => 0, hisPlace: () => true };
+      step(input(groups, st, op, { style: press }), m);
+      // (the tanks hold a quiet stretch, with foot beside them)
+      delete m.own;
+      m.given[99] = 'hold:5';
+      const kinds = sent(step(input(groups, st, op, { now: 5, ...o }), m)).map((id) => groups.find((g) => g.id === id)!.kind).sort();
+      expect(kinds).toEqual(['armour', 'infantry']);
+    });
     it('the only group of a row nobody stands before goes when one who holds beside it watches the row, and he stays; not from a row somebody stands before', () => {
       const one = (enemy: number): number[] => {
         const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => stretch(i, { floor: 0.1 * W, hold: 0.1 * W, enemy }));

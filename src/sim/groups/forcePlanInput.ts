@@ -82,6 +82,8 @@ export const FORCE_IN = {
   takeAtM: 150,
   /** The ground of the command post (m). Who stands AT the capital, his or ours, stands within this and its suburbs (`homeM`). */
   homeDepthM: 300,
+  /** A group that is told to go to the post has set out after this long (s). */
+  setOutS: 30,
   /** The price of an entry (see `price`). */
   entryM: 400,
   /** An enemy place with less than this share of a mean group's worth near it is not an operation: one group takes it. */
@@ -146,11 +148,12 @@ export type HomeSight = RaceSight;
 export const homeRace = (his: readonly HomeSight[], ours: readonly { t: number; worth: number }[], units: number): boolean => raceGap(his.filter((u): u is HomeSight & { t: number } => u.t !== null), ours, units) > 0;
 /**
  * FEWER THAN A BODY, AND THE POST CANNOT HOLD AGAINST THEM (pure): the first of those who come (at most one less than a body), when they outweigh what
- * stands at the post at this moment (`there`). Nobody sets out by himself for so few, so who COULD be there in time is no help: two squads that
- * walk in where nobody stands win the war as well as twenty. They fetch a holder for the post and are no attack on the capital (stretchRace.raceAlarm: `few`).
+ * stands at the post at this moment (`there`). Nobody sets out by himself for so few: two squads that walk in where nobody stands win the war as well as
+ * twenty. They fetch a holder for the post and are no attack on the capital (stretchRace.raceAlarm: `few`), and not before he has to set out: `help`,
+ * the seconds the soonest of ours needs to the post. (Somebody two kilometres off always happens to face the capital: a group stood at the post nearly all of a war)
  */
-export function homeFew(his: readonly HomeSight[], there: number, units: number): number[] {
-  const come = his.filter((u) => u.t !== null).sort((p, q) => p.t! - q.t! || p.id - q.id).slice(0, units - 1);
+export function homeFew(his: readonly HomeSight[], there: number, units: number, help: number): number[] {
+  const come = his.filter((u) => u.t !== null && u.t <= help).sort((p, q) => p.t! - q.t! || p.id - q.id).slice(0, units - 1);
   return come.reduce((n, u) => n + u.worth, 0) > there ? come.map((u) => u.id) : [];
 }
 
@@ -302,12 +305,13 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     // happen to face the capital: they rang the alarm and went elsewhere. Whom the alarm counts already goes from it by its own events alone)
     const lostTo = new Set((m.raceOpen ?? []).flatMap((s) => Object.keys(m.raceBody?.[s] ?? {}).map(Number)));
     const through = (u: Unit, d: number): boolean => d <= homeM || !!was[u.id] || lostTo.has(u.id) || !areas.some((a) => across(u.pos, a));
+    const mpsOfHim = (u: Unit): number => Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo));
     for (const u of world.aliveUnits) {
       if (u.hp <= 0 || u.primary === null || isCommander(u.def) || !world.isHostile(f.id, u.owner)) continue;
       if (world.knows(f.id, u)) {
         const way = open(u.pos);
         const d = dist(u.pos, hqAt);
-        const mps = Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo));
+        const mps = mpsOfHim(u);
         // (at the post, standing in the suburbs, or on the march to the post; who marches off through the suburbs is going)
         const comes = way && (d <= FORCE_IN.homeDepthM || (u.moving ? through(u, d) && meets(u.pos, Math.cos(u.heading), Math.sin(u.heading), d, capitalSeg, capital, FORCE_IN.homeDepthM, mps) !== null : d <= homeM));
         now.push({ id: u.id, pos: { ...u.pos }, t: comes ? (d * FORCE_IN.wayShare) / mps : null, worth: fullValue(u.def), gone: !way || (u.moving && !comes) });
@@ -321,7 +325,15 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const lost = (by: readonly BattleGroup[]): boolean => homeRace(now, by.map((g) => ({ t: arrive(g, hqAt), worth: worthOf.get(g.id) ?? 0 })), BODY_UNITS);
     let there = 0; // (what stands in the circle of the command post, able to fight)
     for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.primary !== null && !isCommander(u.def) && !u.routing && dist(u.pos, hqAt) <= world.data.rules.victory.command_radius_m) there += fullValue(u.def);
-    m.homeBody = raceAlarm(was, now, lost(near), homeFew(now, there, BODY_UNITS));
+    // (who has been fetched for them is not the help that could still set out: counted, he sent himself away again on the way)
+    const help = FORCE_IN.setOutS + Math.min(Infinity, ...near.filter((g) => m.given[g.id] !== 'hold:-1').map((g) => arrive(g, hqAt)));
+    // (one of the few who has halted, or is out of sight, where he could not be at the post before ours any more: he is one again when he goes on from nearer)
+    for (let i = 0; i < now.length; i++) {
+      const u = now[i];
+      const him = was[u.id]?.few && u.t === null ? world.units.get(u.id) : undefined;
+      if (him && (dist(u.pos, hqAt) * FORCE_IN.wayShare) / mpsOfHim(him) > help) now[i] = { ...u, gone: true };
+    }
+    m.homeBody = raceAlarm(was, now, lost(near), homeFew(now, there, BODY_UNITS, help));
     homeNow = now;
     // (the reserve is placed for it when it is the reserve that wins this race: without it he would be there first)
     homeComing = lost(near.filter((g) => m.given[g.id] !== 'reserve' && m.given[g.id] !== 'hold:-1'));

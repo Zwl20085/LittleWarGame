@@ -865,7 +865,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const besideIt = (pos: V2, but: ReadonlySet<number>, own: Stretch | null = null, front = 0, all = false): BattleGroup[] => {
     const s0 = own ?? (all ? undefined : at(pos));
     if (!s0 && !all) return [];
-    const on = fit.filter((g) => (m.given[g.id] ?? '').startsWith('hold:') && !but.has(g.id));
+    // (the command post gives nobody: a blow of the line took the group that was on its way there, and two squads walked in)
+    const on = fit.filter((g) => (m.given[g.id] ?? '').startsWith('hold:') && m.given[g.id] !== 'hold:-1' && !but.has(g.id));
     let over = on.reduce((n, g) => n + w(g), 0) - stretches.reduce((n, s) => n + (s.id < 0 ? 0 : s.floor), 0);
     const rows = new Map<string, number>();
     for (const g of on) rows.set(m.given[g.id], (rows.get(m.given[g.id]) ?? 0) + 1);
