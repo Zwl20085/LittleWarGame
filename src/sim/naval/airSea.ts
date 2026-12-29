@@ -1,5 +1,5 @@
 import { AIR } from '../airTable';
-import { spares } from '../pactRules';
+import { fairGame } from '../pactRules';
 import { unitValue } from '../strength';
 import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
@@ -27,7 +27,7 @@ export function seenHull(world: World, f: number, at: V2): Unit | null {
   let best: Unit | null = null;
   let bd = AIR_SEA.aimReachM as number;
   for (const u of world.ships) {
-    if (u.hp <= 0 || !world.isHostile(f, u.owner) || spares(world, f, u.owner) || !world.visibleTo[f].has(u.id) || dived(world, u)) continue;
+    if (u.hp <= 0 || !fairGame(world, f, u.owner) || !world.visibleTo[f].has(u.id) || dived(world, u)) continue;
     const d = hullDist(u, at);
     if (d < bd) { bd = d; best = u; }
   }
@@ -36,7 +36,7 @@ export function seenHull(world: World, f: number, at: V2): Unit | null {
 
 /** Is a ship of ours, or of a side this one leaves alone, too near to the aim? */
 export const ownHullNear = (world: World, f: number, at: V2): boolean =>
-  world.ships.some((u) => u.hp > 0 && (!world.isHostile(f, u.owner) || spares(world, f, u.owner)) && hullDist(u, at) < AIR.safeM);
+  world.ships.some((u) => u.hp > 0 && (!fairGame(world, f, u.owner)) && hullDist(u, at) < AIR.safeM);
 
 /** What a sortie takes of ship `u`, in its worth: the ship, and what it has on board. */
 export function takesHull(world: World, u: Unit): number {

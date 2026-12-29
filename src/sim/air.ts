@@ -1,6 +1,6 @@
 import { payFrom, type Money } from './purse';
 import { AIR, type PlaneKind } from './airTable';
-import { airfield, approach, canGo, fieldFor, fieldOn, fieldSecond, fieldTargets, freeStands, isField, isFed, fieldById, isFloat, landing, leave, onGround, park, stand, stormed, takeoff, taxi, waits } from './airfields';
+import { airfield, approach, canGo, fieldFor, fieldOn, fieldSecond, freeStands, isField, isFed, fieldById, isFloat, landing, leave, onGround, park, stand, stormed, takeoff, taxi, waits } from './airfields';
 import { sendAt, strikeTarget, thinkAir } from './airPlan';
 import { chased, falling, hunt, pilot, rearGuns, strike } from './airCombat';
 import { addSuppression, applyDamage, resolveBlast } from './damage';
@@ -8,11 +8,11 @@ import { trySpend } from './economy';
 import { bombAtSea, ownHullNear, seaAaOver, seenHull, shipsUnder } from './naval/airSea';
 import { DECK_M, deckFeeds } from './naval/shipAir';
 import { dived } from './naval/ships';
-import { spares } from './pactRules';
+import { fairGame } from './pactRules';
 import { friendWithin } from './shellFire';
 import { allyGround } from './pactGround';
 import { placeOwner } from './settlements';
-import { dumpTargets } from './dumpTargets';
+import { thingsSeen } from './targetWorth';
 import { dumpsOf } from './supplyDumps';
 import { Ground } from './terrain';
 import { placeSeen } from './fireMission';
@@ -422,13 +422,13 @@ const SC: Unit[] = [];
 /** Is the forward dump or the airfield it goes for still one to be bombed: in sight, with something in it, of a side that is not spared? */
 const goalThere = (world: World, p: Plane): boolean => {
   const g = p.goal;
-  return !!g && (g.what === 'dump' ? dumpTargets(world, p.owner).some(({ d }) => d.id === g.id) : fieldTargets(world, p.owner).some(({ b }) => b.id === g.id));
+  return !!g && thingsSeen(world, p.owner).some((t) => t.what === g.what && t.id === g.id);
 };
 
 /** The enemy an attacker still finds at its aim: his own target, else whoever is seen there. */
 function stillThere(world: World, p: Plane): Unit | null {
   const own = p.targetId !== null ? world.unitAlive(p.targetId) : null;
-  const sees = (u: Unit): boolean => u.hp > 0 && world.isHostile(p.owner, u.owner) && !spares(world, p.owner, u.owner) && world.visibleTo[p.owner].has(u.id);
+  const sees = (u: Unit): boolean => u.hp > 0 && fairGame(world, p.owner, u.owner) && world.visibleTo[p.owner].has(u.id);
   if (own && sees(own)) return own;
   let best: Unit | null = null;
   let bd = AIR.aimReachM as number;
@@ -446,7 +446,7 @@ export function friendsNear(world: World, f: number, at: V2): boolean {
 
 /** Is it known that whom it was sent for is no longer to be had, wherever he is: down, gone, ours, or of a side that is let be? (Else he is only out of sight.) */
 function noMore(world: World, p: Plane): boolean {
-  const his = (o: number): boolean => o >= 0 && world.isHostile(p.owner, o) && !spares(world, p.owner, o);
+  const his = (o: number): boolean => fairGame(world, p.owner, o);
   const g = p.goal;
   if (g) return g.what === 'dump' ? !dumpsOf(world).some((d) => d.id === g.id && his(d.owner)) : !world.econ.some((b) => b.id === g.id && !b.ruined && his(b.owner));
   const u = world.unitAlive(p.targetId);
@@ -472,7 +472,7 @@ function attack(world: World, p: Plane): V2 {
   if ((!p.ordered || p.targetId !== null) && ((world.tick + p.id) % 10 === 0 || dist(p, aim) <= AIR.guns.fromM) && !goalThere(world, p)) {
     // (whom the player has named is bombed where he was last seen; the staff's aircraft bomb only whom they find)
     const his = p.ordered ? world.unitAlive(p.targetId) : null;
-    if (his && world.isHostile(p.owner, his.owner) && !spares(world, p.owner, his.owner) && !world.visibleTo[p.owner].has(his.id)) return onto(world, p, aim);
+    if (his && fairGame(world, p.owner, his.owner) && !world.visibleTo[p.owner].has(his.id)) return onto(world, p, aim);
     const u = stillThere(world, p);
     if (!u) return dist(p, aim) > letGoM() && !noMore(world, p) ? round(p, aim) : elsewhere(world, p);
     p.goal = null;
@@ -525,7 +525,7 @@ const letBe = (world: World, f: number, s: V2): boolean => {
   const b = fieldOn(world, s);
   const o = world.places.find((x) => dist(x.pos, s) <= AIR.raid.ringM && placeOwner(world, x) >= 0);
   const by = b ? b.owner : o ? placeOwner(world, o) : -1;
-  return (by >= 0 && (!world.isHostile(f, by) || spares(world, f, by))) || allyGround(world, f, s);
+  return (by >= 0 && !fairGame(world, f, by)) || allyGround(world, f, s);
 };
 
 /**
@@ -633,7 +633,7 @@ function rake(world: World, p: Plane): void {
   const side = world.rngCombat.normal() * 3;
   const at = { x: p.x + Math.cos(p.heading) * g.aheadM - Math.sin(p.heading) * side, z: p.z + Math.sin(p.heading) * g.aheadM + Math.cos(p.heading) * side };
   const near = world.spatial.query(at.x, at.z, g.radiusM + 12, SC).filter((u) => u.hp > 0);
-  if (near.some((u) => !world.isHostile(p.owner, u.owner) || spares(world, p.owner, u.owner))) return;
+  if (near.some((u) => !fairGame(world, p.owner, u.owner))) return;
   const y = world.terrain.heightAt(at.x, at.z);
   for (const s of [-1, 1]) {
     const from = { x: p.x + Math.cos(p.heading) * 4 - Math.sin(p.heading) * 3 * s, y: p.y - 0.5, z: p.z + Math.sin(p.heading) * 4 + Math.cos(p.heading) * 3 * s };

@@ -44,14 +44,15 @@
 | 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`；攒、付、退：`saveUp`、`payFrom`、`giveBack` | |
 | 屋里的班组朝哪边、从哪边来的火被墙挡住 | `shelter.ts` `atWindows` | |
 | 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算）；朝哪边、街区多宽：`roadShape.ts` | |
-| 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城）：`roadShape.ts` `shapeRoads` | |
+| 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城，两桥相叠时并成一座）：`roadShape.ts` `shapeRoads` | |
 | 地图是哪种地形（平原、群山） | `MatchConfig.land`；群山的山、谷、隘口、主峰：`highland.ts` | |
 | 地图奇观是什么、在哪里 | `wonder.ts` `siteWonder`（群山：`obeliskAt`）；模型 `render/wonder/wonder.ts` | |
 | 哪些敌舰值得用战术导弹打、舰上能拦下几枚；几辆车一起打 | `naval/coastMissile.ts` `menaces`、`stops`；`groups/salvoPlan.ts` `seaMark` | |
 | 谁看得见一枚导弹和它的发射 | `missileSight.ts` | |
 | 飞机和打它的炮火在画面上画多高（真实高度在 `air.ts`） | `render/airHeight.ts` | |
 | 一件武器的炮口、飞行尾迹和爆炸长什么样 | `render/fx/arsenal.ts`，一件武器一行，只选样式和大小；样式是模板里的一行数字：爆炸 `recipes/blast.ts`，炮口 `recipes/guns.ts`。加武器就加一行，不另写效果。烟和火的贴图由 `assets-src/fx/bake` 算出来 | |
-| 看得见的敌方前进补给堆值不值得打（火箭炮、导弹、攻击机） | `dumpTargets.ts` | |
+| 岸上和陆上的敌军、前进补给堆、机场值多少炮火（火箭炮、导弹、列车炮、舰炮、飞机；榴弹炮数人头，见 `fireMission.worthNear`） | `targetWorth.ts` `worthTo`、`thingsSeen`；各家打掉几成是自己的一行 `Takes` | |
+| 一方的东西能不能当目标（敌对，而且没有因结盟放过） | `pactRules.ts` `fairGame` | |
 | 中队去哪里、轰炸哪几个城镇或机场、下一架买什么、在哪建前进机场 | `airPlan.ts`；玩家给中队的命令（`Wing.order`，`commands/air.ts`）优先，有命令的中队统帅部不碰 | |
 | 机场能不能起飞、有几个空停机位、能不能整备、值不值得打（`fieldWorth`） | `airfields.ts`；场地在哪、多大（`Strip`）：`airstrip.ts` | |
 | 兵力计划（`judgeForce`）能读到什么 | 只有参谋的副本：`staff.ts` 的 `StaffAsk`。计划要读新的战场状态，先加进 `StaffAsk`，否则副本里是旧值（`tests/staff61.test.ts` 用短战局对照，能发现大多数遗漏，不是全部） | |
@@ -75,7 +76,7 @@
 | 火箭炮和导弹的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
 | 铁路线断在哪（`RailLine.cut`、`cutS`） | `rail.ts` `cutLine`；修好：`transportjobs.ts` | |
 | 进攻前的炮火准备（`Faction.prep`） | `groups/prepPlan.ts`（玩家取消炮火经 `calledOff`） | |
-| 列车炮的位置、朝向、开火（`Unit.railGun`）和炮击预约（`Faction.railBooks`） | `railGuns.ts`；别处只经 `bookRail`、`cancelRail`、`orderRailGuns` | |
+| 列车炮的位置、朝向、开火（`Unit.railGun`）、岔线（`TransportState.sidings`）和炮击预约（`Faction.railBooks`） | `railGuns.ts`；别处只经 `bookRail`、`cancelRail`、`orderRailGuns` | |
 | 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修桥、浮桥、炸桥、修铁路、修路各自只报“要几个人、在哪”，由 `dealErrands` 按玩家给的级别、再按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |
 | 海上贸易：商船和货物（`Navy.goods`、`Navy.nextTrade`） | `naval/seaTrade.ts`；收入经 `sim.economySecond` | |

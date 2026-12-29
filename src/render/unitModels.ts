@@ -42,7 +42,7 @@ const SOLDIER_KEYS: ReadonlySet<string> = new Set<SoldierKey>(['soldier', 'soldi
 /**
  * Geometry by key: soldier | soldierKneel | soldierRecon | soldierMG | soldierOfficer |
  * soldierEngineer | hull:<tank> | turret:<tank> | truck | troopTruck | missileTruck | gun:<id> | bunker | staff |
- * rail / railBarrel / railSiding:<railway gun>.
+ * rail / railMount / railBarrel:<railway gun>.
  */
 export function unitGeometry(key: string): THREE.BufferGeometry {
   let g = cache.get(key);
@@ -53,7 +53,7 @@ export function unitGeometry(key: string): THREE.BufferGeometry {
   else if (a === 'staff') g = staffGeo();
   else if (a === 'rail') g = railGunModel(b).carriage;
   else if (a === 'railBarrel') g = railGunModel(b).barrel;
-  else if (a === 'railSiding') g = railGunModel(b).siding;
+  else if (a === 'railMount') g = railGunModel(b).mount;
   else if (a === 'upg') g = upgradeGeometry(b) ?? undefined;
   else g = vehicleGeometry(a, b) ?? undefined;
   if (!g) throw new Error(`unknown unit geometry ${key}`);
