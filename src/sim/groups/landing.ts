@@ -123,14 +123,30 @@ export function thinkLandings(world: World, f: Faction): void {
   putToSea(world, f);
 }
 
-/** For every troop ship a group that waits by the quay (`port`): called to it when the ship is laid down, it fills up there until a landing is found that it can win. */
+/** What a group is worth when it has filled up. */
+const fullWorth = (world: World, g: BattleGroup): number => worthOf(world, g) / Math.max(LANDING.callFrom, Math.min(1, g.strength));
+/** What those who wait at the quays will be worth. */
+const waiting = (world: World, f: Faction): number => landingsOf(world, f.id).reduce((n, g) => n + (g.sea!.stage === 'port' ? fullWorth(world, g) : 0), 0);
+
+/** Is there a landing from the port `from` for who is worth `worth`: a goal with no more than `k` times that against it, a beach, a way by sea? */
+function landable(world: World, f: Faction, from: Place, worth: number, k: number): boolean {
+  let tried = 0;
+  for (const { p, port, foe } of goalsOf(world, f)) {
+    if (foe > worth * k) continue;
+    if (++tried > LANDING.tries) return false;
+    if (draft(world, f.id, from, p, port)) return true;
+  }
+  return false;
+}
+
+/** For every troop ship a group that waits by the quay (`port`), as long as there is something it could land for: called to it when the ship is laid down, it fills up there and goes when it can win. */
 function callUp(world: World, f: Faction): void {
   const ships = shipsOf(world, f.id).filter(isTroopShip).length + navyOf(f).orders.filter((o) => o.unitId === 'troop_ship').length;
   if (ships === 0 || !hasTroops(world, f.id) || landingsOf(world, f.id).filter((g) => g.sea!.stage !== 'assault' && g.sea!.stage !== 'ashore').length >= ships) return;
   const from = boardingPort(world, f.id, world.hqPos(f.id));
   const quay = from && harbourOf(world, from.id)!.quay;
   const g = quay && whoGoes(world, f, quay);
-  if (!from || !g) return;
+  if (!from || !g || !landable(world, f, from, fullWorth(world, g) + waiting(world, f), 1 / LANDING.odds)) return;
   g.sea = { stage: 'port', since: world.time, ship: -1, from: from.id, quay: { ...quay }, beach: { ...quay }, off: { ...quay }, port: false, goal: '', to: { ...quay }, held: false, byPlayer: false };
 }
 
@@ -185,7 +201,11 @@ function goOn(world: World, f: Faction, g: BattleGroup, d: SeaDuty, own: boolean
     const port = placeOf(world, d.from);
     const home = port !== undefined && placeOwner(world, port) === f.id;
     if (g.task?.byPlayer || !home || (!d.byPlayer && (!own || f.besieged || (f.command.homeThreat.alert && !boarded))) || (d.stage === 'port' && !shipsOf(world, f.id).some(isTroopShip) && !navyOf(f).orders.some((o) => o.unitId === 'troop_ship'))) { end(world, g); return; }
-    if (d.stage === 'port') return;
+    if (d.stage === 'port') {
+      // (nothing is left that those who wait could win: back to the army)
+      if ((Math.floor(world.time) + f.id) % LANDING.everyS === 0 && !landable(world, f, port, waiting(world, f), LANDING.dropK)) end(world, g);
+      return;
+    }
     // (shot to pieces at the quay: it fills up again first)
     if (g.state === 'spent' && !d.byPlayer) { putBack(world, d); return; }
   }

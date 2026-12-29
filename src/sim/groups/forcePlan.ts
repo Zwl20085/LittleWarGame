@@ -70,8 +70,10 @@ export const FORCE = {
   echelonShare: 0.5,
   /** The reserve: this share of the plannable force (none below 4 groups). */
   reserveShare: 0.15,
-  /** … and none is kept, nor a group stood at the command post in peace, by an army of fewer fit groups than this. */
+  /** … and none is kept by an army of fewer fit groups than this. */
   reserveFrom: 4,
+  /** From so many groups on one of them stands at the command post in peace, and until so many fewer (`postLess`) are left. */
+  postFrom: 8, postLess: 2,
   /** An option that failed is begun again only when the defender can bring at most this share of what he could then. */
   againShare: 0.75,
   /** The marching pace of foot (m/s, measured in whole wars): it turns the prices below, given in metres of way, into time, and is the pace where the input gives no arrival time. */
@@ -88,8 +90,8 @@ export const FORCE = {
   takeRunMax: 6,
   sameShare: 0.6,
   /** Armour on a hold costs this much more, on an attack this much less (m of way). */
-  armourHoldM: 600,
-  armourAttackM: 400,
+  armourHoldM: 1500,
+  armourAttackM: 1000,
   /** An operation ends when the defender can bring more than this x what an arm is worth. */
   loseRatio: 1.0,
   /** The share of the batteries that fire for the main effort before a line that is not broken into gets one (x the template's main_share). */
@@ -557,12 +559,12 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const frontageM = fit.length > 0 ? fit.reduce((n, g) => n + Math.max(1, inp.standM?.(g) ?? 4 * (inp.frontage?.(g) ?? 200)), 0) / fit.length : 800;
   const lenOf = (a: Area): number => dist(a.a, a.b);
   const ringWant = (a: Area): number => Math.max(meanGroup, ((2 * lenOf(a)) / frontageM) * meanGroup);
-  // (THE POST IN PEACE IS HELD BY WHO CAN BE SPARED: an army too small to keep a reserve, `reserveFrom`, does not stand a half or a third of itself
-  // in its capital; there the alarm of the capital answers. Who stands there stays)
+  // (THE POST IN PEACE IS HELD BY WHO CAN BE SPARED: one group of a large army, `postFrom`. A smaller one does not stand a fifth or a third of itself
+  // in its capital; there the alarm of the capital answers. Who stands there stays as long as the army is not clearly smaller)
   // (but not whom an alarm fetched there: he is free again when it is over. One look at which the enemy's front line seemed to march on the capital
   // sent the only tanks of an army of two groups home for the rest of the fight)
   const fetched = new Set(m.fetched ?? []);
-  const spared = Object.entries(m.given).some(([g, k]) => k === 'hold:-1' && !fetched.has(Number(g))) || fit.length >= FORCE.reserveFrom;
+  const spared = fit.length >= FORCE.postFrom - (Object.entries(m.given).some(([g, k]) => k === 'hold:-1' && !fetched.has(Number(g))) ? FORCE.postLess : 0);
   const stretches = inp.stretches.filter((s) => s.id >= 0 || spared || s.floor === 0 || (s.attacked ?? s.threat >= 2) || s.threat > 0 || s.threatened || inp.stretches.length === 1).sort((p, q) => p.id - q.id);
   const byStretch = new Map(stretches.map((s) => [s.id, s]));
   /** The stretch a place lies at. */
@@ -1049,12 +1051,15 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const least = Math.max(b.place !== undefined ? meanGroup - slack : 0, was && was.place !== undefined && was.place === b.place ? was.own / FORCE.againShare : 0, foe * Math.max(Math.min(minRatio, FORCE.sallyRatio * (inp.style?.ratio ?? 1)), was && was.foe > 0 ? was.own / was.foe / FORCE.againShare : 0));
     const by: number[] = [];
     let own = 0;
+    const armour = (id: number): boolean => fit.find((x) => x.id === id)!.kind === 'armour';
     // (who is soonest there, and nobody from farther than a reserve stands behind the corridor of an effort: called from anywhere, two thirds of those who struck were on the march)
     // (who leaves for a place of his no longer stands before his own stretch: only what the line does not need goes there, foot first)
-    const foot = (h: Hand): number => (b.place !== undefined && fit.find((x) => x.id === h.id)!.kind !== 'infantry' ? 1 : 0);
+    const foot = (h: Hand): number => (b.place !== undefined && armour(h.id) ? 1 : 0);
     watcherOf.clear();
     for (const h of poolAt(b.pos, b.place !== undefined ? null : st, 0, press || b.place !== undefined).sort((p, q) => foot(p) - foot(q) || p.t - q.t || p.id - q.id)) {
-      if (own >= least) break;
+      // (AND A GROUP OF TANKS GOES ALONG FOR A PLACE where one is to be had: of foot alone there was mostly enough, and the tanks stayed on the quiet line)
+      if (own >= least && (b.place === undefined || by.some(armour))) break;
+      if (own >= least && !armour(h.id)) continue;
       if (h.t > inTime(press || b.place !== undefined ? FORCE.pressReachM : FORCE.corridorM + FORCE.reserveM)) continue;
       const g = fit.find((x) => x.id === h.id)!;
       if (g.state === 'blocked' || (inp.way && !inp.way(g, { a: b.pos, b: b.pos, depthM: 150 }))) continue;
