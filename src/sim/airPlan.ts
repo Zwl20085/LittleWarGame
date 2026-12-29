@@ -3,8 +3,9 @@ import { buildCost, canBuild, startBuilding } from './econ';
 import { enemyDistance } from './frontai';
 import { linkedAt } from './supplyField';
 import { dived } from './naval/ships';
-import { airfield, canGo, fieldFor, fieldsOf, fieldTargets, fieldWorth, inReach, isField, TOWN_FIELD } from './airfields';
-import { aaOver, callHome, fillWing, friendsNear, inTheAir, isFree, nearestReady, planesIn, planesOf, raiseWing, sendPlane, sendRaid, shortWing, turnRaid, wingsFor, wingsOf, type Plane, type Wing } from './air';
+import { airfield, baseOf, canGo, fieldById, isFed, fieldFor, fieldsOf, fieldTargets, fieldWorth, inReach, isField, runwayWhole, TOWN_FIELD } from './airfields';
+import { aloft, fightersKnown, foeOf, THREAT } from './airCombat';
+import { aaOver, callHome, fillWing, friendsNear, inTheAir, isFree, knowsPlane, nearestReady, planesIn, planesOf, raiseWing, sendFighters, sendPlane, sendRaid, shortWing, turnRaid, wingById, wingsFor, wingsOf, type Plane, type Wing } from './air';
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
@@ -30,7 +31,9 @@ import type { World } from './world';
  *
  *   raid     over two or three of his towns on one way, all bombers together: where the most is known to stand, those before our main attack first
  *
- * A squadron that the player has an order for does that and nothing else (`obey`).
+ *   fighters at a squadron of his that is over our ground, the bombers before all; else with our bombers (they wait for them) and attackers; else over the place our main attack goes for
+ *
+ * Who rules a piece of sky is asked of `skyMul`: the fighters of his that are known there. A squadron that the player has an order for does that and nothing else (`obey`).
  */
 export function thinkAir(world: World, f: Faction): void {
   payFor(world, f);
@@ -39,24 +42,131 @@ export function thinkAir(world: World, f: Faction): void {
   for (let at = coverPlace(world, f); at; at = coverPlace(world, f)) {
     const p = nearestReady(world, scouts(world, f), at);
     if (!p) break;
-    sendPlane(world, p, at, null, false);
+    sendPlane(world, p, lookFrom(world, f, at), null, false);
   }
   lookFor(world, f);
   for (const p of scouts(world, f)) {
     if (!canGo(world, p)) continue;
     const at = hiddenPlace(world, f);
-    if (at) sendPlane(world, p, at, null, false);
+    if (at) sendPlane(world, p, lookFrom(world, f, at), null, false);
   }
-  for (const g of wingsOf(world, f.id)) {
+  meetThem(world, f);
+  let waits = false;
+  for (const g of wingsOf(world, f.id, 'bomber')) {
     if (g.order) continue;
     const all = planesIn(world, g);
     const ready = all.filter((p) => canGo(world, p));
-    if (g.kind === 'attack') strikeTogether(world, f, ready, all.length);
-    else if (g.kind === 'bomber' && ready.length >= AIR.raid.least && ready.length >= all.length) {
+    if (ready.length < all.length && all.length >= AIR.raid.least && all.every((p) => canGo(world, p) || (p.state === 'refit' && p.paid))) waits = true; // (they are ready before long)
+    if (ready.length >= AIR.raid.least && ready.length >= all.length) {
+      const e = escort(world, f);
+      if (e.soon) { waits = true; continue; } // (they wait for their escort)
       const stops = raidTarget(world, f, ready.length, airfield(world, ready[0]));
-      if (stops) sendRaid(world, ready, stops, false);
+      if (!stops) continue;
+      sendRaid(world, ready, stops, false);
+      if (e.go.length > 0) sendFighters(world, e.go, stops[0], g, false);
     }
   }
+  for (const g of wingsFor(world, f.id)) {
+    if (g.kind !== 'attack' || g.order) continue;
+    if (g.ship === null) { const all = planesIn(world, g); strikeTogether(world, f, all.filter((p) => canGo(world, p)), all.length); }
+    if (g.ship !== null || !waits) guard(world, f, g);
+  }
+  if (!waits) patrol(world, f);
+}
+
+/** The fighter squadrons that are the staff's to send, those of the carriers too. */
+const fighterWings = (world: World, f: Faction): Wing[] => wingsFor(world, f.id).filter((g) => g.kind === 'fighter' && !g.order);
+/** Those of a squadron that can take off now, and with `air` those on patrol. */
+const freeOf = (world: World, g: Wing, air = false): Plane[] => planesIn(world, g).filter((p) => canGo(world, p) || (air && !p.ordered && p.with === null && (p.state === 'out' || p.state === 'over')));
+/** Enough of it to be sent? */
+const enough = (world: World, g: Wing, ps: readonly Plane[]): boolean => ps.length > 0 && ps.length * 2 >= planesIn(world, g).length && ps.length * 2 >= g.size;
+
+/** Every squadron of his in the air that is known of and concerns us is met by the nearest fighters, until enough are at it. */
+function meetThem(world: World, f: Faction): void {
+  const P = AIR.plan;
+  const mine = fighterWings(world, f);
+  if (mine.length === 0) return;
+  const his = new Map<number, Plane[]>();
+  for (const p of world.planes) {
+    if ((p.state !== 'out' && p.state !== 'over') || !foeOf(world, f.id, p) || !knowsPlane(world, f.id, p)) continue;
+    const l = his.get(p.wing);
+    if (l) l.push(p); else his.set(p.wing, [p]);
+  }
+  const list = [...his.entries()].map(([id, ps]) => ({ id, ps })).sort((a, b) => THREAT[b.ps[0].kind] - THREAT[a.ps[0].kind] || a.id - b.id);
+  for (const { id, ps } of list) {
+    const at = ps[0];
+    let on = 0;
+    for (const p of world.planes) if (p.owner === f.id && p.with === id && (p.state === 'out' || p.state === 'over' || p.state === 'takeoff')) on++;
+    if (on >= ps.length * P.meetShare || (at.kind !== 'bomber' && !overUs(world, f, at))) continue;
+    let best: { g: Wing; go: Plane[] } | null = null;
+    let bd = Infinity;
+    for (const g of mine) {
+      const go = freeOf(world, g, true);
+      if (!enough(world, g, go) || dist(airfield(world, go[0]), at) > AIR.rows.fighter.radiusM * (at.kind === 'bomber' ? P.meetFar : 1)) continue;
+      const d = dist(go[0], at);
+      if (d < bd) { bd = d; best = { g, go }; }
+    }
+    if (!best) continue;
+    const w = wingById(world, id);
+    // (two are enough for one that looks)
+    if (w) sendFighters(world, at.kind === 'recon' ? best.go.slice(0, 2) : best.go, at, w, false);
+  }
+}
+
+/** Is it over men, ships or a town of ours? */
+function overUs(world: World, f: Faction, at: V2): boolean {
+  const P = AIR.plan;
+  return world.places.some((p) => placeOwner(world, p) === f.id && dist(p.pos, at) < P.townM) || world.spatial.query(at.x, at.z, P.overM, SC).some((u) => u.owner === f.id && u.hp > 0) || world.ships.some((u) => u.owner === f.id && u.hp > 0 && dist(u.pos, at) < P.overM);
+}
+
+/** The escort for bombers that are ready (`go`; nobody: the side has none to give); `soon`: one that is being got ready, or is on its way back. `ship`: of this carrier. */
+function escort(world: World, f: Faction, ship: number | null = null): { go: Plane[]; soon: boolean } {
+  let soon = false;
+  for (const g of fighterWings(world, f)) {
+    const b = baseOf(world, g);
+    if (g.ship !== ship || (ship === null && (!b || !runwayWhole(b) || !isFed(world, b)))) continue;
+    const go = freeOf(world, g);
+    if (enough(world, g, go)) return { go, soon: false };
+    if (planesIn(world, g).length * 2 >= g.size) soon = true;
+  }
+  return { go: [], soon };
+}
+
+/** Attackers that have just set out have fighters with them, if some stand ready: a carrier's have hers. */
+function guard(world: World, f: Faction, g: Wing): void {
+  if (!planesIn(world, g).some((p) => p.state === 'takeoff' && p.aim) || world.planes.some((p) => p.with === g.id && p.owner === f.id)) return;
+  const { go } = escort(world, f, g.ship);
+  if (go.length > 0) sendFighters(world, go, airfield(world, go[0]), g, false);
+}
+
+/** Nobody to meet and nobody to go with: one squadron over the place our main attack goes for. */
+function patrol(world: World, f: Faction): void {
+  const at = f.forcePlan?.op?.option.entry;
+  const mine = fighterWings(world, f).filter((g) => g.ship === null);
+  if (!at || mine.length === 0 || mine.some((g) => planesIn(world, g).some((p) => p.with === null && (p.state === 'takeoff' || p.state === 'out' || p.state === 'over')))) return;
+  // (one squadron always stays down, for what comes)
+  const go = mine.filter((g) => enough(world, g, freeOf(world, g)) && inReach(world, g, at));
+  if (go.length < 2) return;
+  if (aaOver(world, f.id, at) >= AIR.plan.coverAa) return;
+  sendFighters(world, freeOf(world, go[0]), { x: at.x, z: at.z }, null, false);
+}
+
+/** What the fighters of his that are known in that piece of sky leave of a place's worth. */
+const skyMul = (his: readonly Plane[], at: V2): number => his.reduce((m, p) => (dist(p, at) < AIR.plan.skyM ? m * AIR.plan.skyMul : m), 1);
+
+/** Where an aircraft circles to look at `at`: over it, or from the side where fewest known guns reach it. */
+export function lookFrom(world: World, f: Faction, at: V2): V2 {
+  const guns = world.aliveUnits.filter((u) => u.def.id === 'aa_gun' && dist(u.pos, at) < 800 && world.isHostile(f.id, u.owner) && world.knows(f.id, u));
+  if (guns.length === 0) return at;
+  const m = AIR.aa.aa_gun!.rangeM + AIR.orbitM;
+  const under = (p: V2): number => guns.reduce((n, u) => n + Math.max(0, m - dist(u.pos, p)), 0);
+  let best = at;
+  let bs = under(at);
+  for (let k = 0; k < 8; k++) {
+    const p = { x: at.x + Math.cos((k * Math.PI) / 4) * AIR.plan.asideM, z: at.z + Math.sin((k * Math.PI) / 4) * AIR.plan.asideM };
+    if (world.terrain.inBounds(p.x, p.z) && under(p) < bs) { bs = under(p); best = p; }
+  }
+  return best;
 }
 
 /** The recon aircraft of the headquarters that are the staff's to send. */
@@ -78,6 +188,8 @@ function obey(world: World, f: Faction, g: Wing): void {
     if (!all.some((p) => inTheAir(p) || p.state === 'takeoff')) g.order = null;
     return;
   }
+  if (g.kind === 'fighter') return obeyFighters(world, f, g, all);
+  if (o.kind === 'wing') { g.order = null; return; } // (only fighters are told so)
   let target: Unit | null = null;
   if (o.kind === 'unit') {
     target = world.unitAlive(o.id);
@@ -101,8 +213,11 @@ function obey(world: World, f: Faction, g: Wing): void {
       // (too near to come onto a line over it: they do what they are at, and go there next)
       if (dist(out[0], at) < AIR.raid.ownM) return;
       turnRaid(world, out, raidRoute(world, f, at, out[0]));
-    } else if (ready.length >= Math.min(g.size, AIR.raid.least) && ready.length >= all.length) sendRaid(world, ready, raidRoute(world, f, at, airfield(world, ready[0])), true);
-    else return;
+    } else if (ready.length >= Math.min(g.size, AIR.raid.least) && ready.length >= all.length) {
+      sendRaid(world, ready, raidRoute(world, f, at, airfield(world, ready[0])), true);
+      // (fighters of the staff's that stand ready go with them; his bombers do not wait for them)
+      if (f.air.auto) sendFighters(world, escort(world, f).go, at, g, false);
+    } else return;
     g.order = null;
     return;
   }
@@ -116,6 +231,28 @@ function obey(world: World, f: Faction, g: Wing): void {
     sendPlane(world, p, { x: at.x + Math.cos(h) * side, z: at.z + Math.sin(h) * side }, target?.id ?? null, true);
   });
   g.order = null;
+}
+
+/** Fighters keep at what he has told them, as the recon aircraft do: over a place or men, or with a squadron of ours; one of his is met until it is out of the air. */
+function obeyFighters(world: World, f: Faction, g: Wing, all: readonly Plane[]): void {
+  const o = g.order!;
+  let w: Wing | null = null;
+  if (o.kind === 'unit') {
+    const u = world.unitAlive(o.id);
+    if (!u) { g.order = null; return; }
+    if (u.owner === f.id || world.knows(f.id, u)) o.at = { x: u.pos.x, z: u.pos.z };
+  } else if (o.kind === 'wing') {
+    w = wingById(world, o.id);
+    const up = w ? aloft(world, w) : [];
+    const ours = w?.owner === f.id;
+    if (!w || (!ours && !up.some((p) => foeOf(world, f.id, p)))) { g.order = null; return; }
+    if (up.length > 0 && (ours || up.some((p) => knowsPlane(world, f.id, p)))) o.at = { x: up[0].x, z: up[0].z };
+    // (they take off when those they guard do)
+    if (ours && !planesIn(world, w).some((p) => p.state === 'takeoff' || p.state === 'out' || p.state === 'over')) return;
+  } else if (o.kind !== 'place') return;
+  const at = o.at;
+  const to = w?.id ?? null;
+  sendFighters(world, all.filter((p) => canGo(world, p) || ((p.state === 'takeoff' || p.state === 'out' || p.state === 'over') && (!p.ordered || p.with !== to || (to === null && (!p.aim || dist(p.aim, at) > AIR.followM))))), at, w, true);
 }
 
 /**
@@ -132,8 +269,9 @@ function lookFor(world: World, f: Faction): void {
   if (!p) return;
   const look = missileLook(world, f, at ? p.id : -1);
   if (!look || (p.state === 'over' && !look.sure)) return;
-  if (canGo(world, p)) sendPlane(world, p, look.at, null, false);
-  else { p.aim = { x: look.at.x, z: look.at.z }; p.state = 'out'; }
+  const from = lookFrom(world, f, look.at);
+  if (canGo(world, p)) sendPlane(world, p, from, null, false);
+  else { p.aim = { x: from.x, z: from.z }; p.state = 'out'; }
   lookSent(f, p.id, look.at, !at);
 }
 
@@ -175,10 +313,11 @@ function hisGround(world: World, f: Faction): Ground[] {
 function townWorths(world: World, f: Faction, towns: readonly Ground[]): Map<Ground, number> {
   const R = AIR.raid;
   const known = Object.values(knownFoes(world, f, (f.command.defence ??= createDefenceBoard())));
+  const sky = fightersKnown(world, f.id);
   return new Map(towns.map((t) => {
     const v = t.v + known.reduce((n, k) => n + (dist(k, t.pos) <= R.townM ? k.v : 0), 0);
     const main = beforeMain(f, t.pos, R.townM * 1.5) ? R.mainMul : 1;
-    return [t, v * main * Math.pow(Math.sqrt(AIR.plan.aaMul), aaOver(world, f.id, t.pos))];
+    return [t, v * main * Math.pow(Math.sqrt(AIR.plan.aaMul), aaOver(world, f.id, t.pos)) * skyMul(sky, t.pos)];
   }));
 }
 
@@ -238,7 +377,7 @@ function wanted(world: World, f: Faction): Want | null {
     if (k === 'field') {
       const at = fieldSite(world, f);
       if (at) return { at };
-    } else if (!f.air.without.includes(k) && world.time >= AIR.rows[k].unlockS - AIR.plan.saveS && fieldFor(world, f.id, k)) return { kind: k, wing: null };
+    } else if (!f.air.without.includes(k) && world.time >= AIR.rows[k].unlockS - AIR.plan.saveS && fieldFor(world, f.id, k, (b) => isFed(world, b))) return { kind: k, wing: null };
   }
   return null;
 }
@@ -267,7 +406,7 @@ function payFor(world: World, f: Faction): void {
     const g = shortWing(world, f.id);
     if (g) fillWing(world, f, g);
   }
-  const back = f.air.auto ? planesOf(world, f.id).filter((p) => p.state === 'refit' && !p.paid).reduce((m, p) => m + AIR.rows[p.kind].refitM, 0) : 0;
+  const back = f.air.auto ? planesOf(world, f.id).filter((p) => p.state === 'refit' && !p.paid && isFed(world, fieldById(world, p.base)!)).reduce((m, p) => m + AIR.rows[p.kind].refitM, 0) : 0;
   const next = f.air.auto && !f.besieged ? wanted(world, f) : null;
   const price = !next ? { p: 0, m: 0 } : 'at' in next ? buildCost(world, next.at, 'airfield', TOWN_FIELD) : { p: AIR.rows[next.kind].buyP, m: AIR.rows[next.kind].buyM };
   const need = { p: price.p, m: back + price.m };
@@ -344,6 +483,7 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
   let best: Unit | Goal | null = null;
   const reach = { kind: p.kind, base: p.base };
   let bv = AIR.rows.attack.refitM * P.paysMul;
+  const sky = fightersKnown(world, f.id);
   const going = world.planes.filter((o) => o !== p && o.owner === f.id && o.kind === 'attack' && (o.state === 'out' || o.state === 'takeoff') && o.aim);
   // where the most stands together, roughly; only there it is worth looking closely
   const cells = new Map<number, { key: number; v: number; units: Unit[] }>();
@@ -360,7 +500,7 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
     if (going.some((o) => dist(o.aim!, u.pos) < AIR.aimReachM)) continue;
     let v = takes(world, f.id, u.pos) + (u.ship ? takesHull(world, u) : isMissile(u) ? unitValue(u) * P.takes * (P.worth.launcher - P.worth.gun) : 0); // (what is more in a missile truck counts for the bombs laid on it, not beside it)
     if (v <= bv) continue;
-    v *= Math.pow(P.aaMul, aaOver(world, f.id, u.pos));
+    v *= Math.pow(P.aaMul, aaOver(world, f.id, u.pos)) * skyMul(sky, u.pos);
     if (v > bv && !friendsNear(world, f.id, u.pos)) { bv = v; best = u; }
   }
   const things: (Goal & { v: number })[] = [
@@ -369,7 +509,7 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
   ];
   for (const d of things) {
     if ((near && dist(near, d.pos) > P.packM) || !inReach(world, reach, d.pos) || going.some((o) => dist(o.aim!, d.pos) < AIR.aimReachM)) continue;
-    const s = (d.v + takes(world, f.id, d.pos)) * Math.pow(P.aaMul, aaOver(world, f.id, d.pos));
+    const s = (d.v + takes(world, f.id, d.pos)) * Math.pow(P.aaMul, aaOver(world, f.id, d.pos)) * skyMul(sky, d.pos);
     if (s > bv && !friendsNear(world, f.id, d.pos)) { bv = s; best = d; }
   }
   return best;

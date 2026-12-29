@@ -9,6 +9,8 @@ export interface TemplateParams {
   readonly caps: Readonly<Record<string, number>>;
   /** Appetite for investment (econai.ts). */
   readonly invest: number;
+  /** The aircraft's share of the income, against the common one (purse.AIR_SHARE). */
+  readonly air: number;
   /** How superior an effort must be, against `base.attack_ratio` (groups/forcePlan.ts). */
   readonly attack_ratio: number;
   /** Once an attack has gone in it is broken off only below this ratio, ours to what stands in its way (groups/forcePlan.ts, groups/groupExec.ts). At most 1. */
@@ -60,7 +62,7 @@ export function validateTemplateRules(t: TemplateRules | undefined, units: Reado
       if (!units.has(k)) throw new Error(`${at}: unknown unit "${k}"`);
       if (!(v >= 0)) throw new Error(`${at}: multiplier for "${k}" must be >= 0`);
     }
-    for (const k of ['invest', 'attack_ratio', 'main_share', 'pincer'] as const) if (!(p[k] > 0)) throw new Error(`${at}.${k} must be > 0`);
+    for (const k of ['invest', 'air', 'attack_ratio', 'main_share', 'pincer'] as const) if (!(p[k] > 0)) throw new Error(`${at}.${k} must be > 0`);
     if (!(p.stay_ratio > 0 && p.stay_ratio <= 1)) throw new Error(`${at}.stay_ratio must be in (0, 1]`);
     if (!(p.press_above >= 1)) throw new Error(`${at}.press_above must be >= 1`);
     if (!(p.defend_below >= 0 && p.defend_exit >= p.defend_below)) throw new Error(`${at}: defend_exit must be >= defend_below >= 0`);

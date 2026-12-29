@@ -27,7 +27,9 @@
 | 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |
 | 哪些船编成一队、去哪片海岸外炮击；登陆前海上安不安全、滩头打过没有 | `naval/squads.ts` `formSquads`、`bestStation`；`seaHeld`、`shelled` | |
 | 潜艇看不看得见 | `naval/ships.ts` `dived`，经 `world.knows` 和 `navy.seaSight` | |
-| 船上的飞机去哪里 | `naval/shipAir.ts`；攻击机的目标仍由 `airPlan.strikeTarget` 选 | |
+| 船上的飞机去哪里 | `naval/shipAir.ts`；攻击机的目标仍由 `airPlan.strikeTarget` 选，战斗机和陆上的一起由 `airPlan.meetThem` 派 | |
+| 战斗机拦截谁、护送谁、在哪巡逻；这片天空谁占优 | `airPlan.ts`（`meetThem`、`escort`、`patrol`、`skyMul`）；天上看得见的敌方战斗机 `airCombat.fightersKnown` | |
+| 天上的飞机打谁、受伤、坠落 | `airCombat.ts`；高射炮和舰炮打飞机也经它的 `strike` 扣血 | |
 | 打不打登陆、哪个群去、打哪里 | `groups/landing.ts`；舰队用 `landingsOf` 读 | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
 | 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |

@@ -1,6 +1,7 @@
 import { trucksOutFor } from './convoy';
 import { pointSeen } from './fogview';
 import { dumpsOf } from './supplyDumps';
+import { fieldsOf, isFed } from './airfields';
 import { enemyPocketsOf, peekField, traceIn, type Pocket } from './supplyField';
 import { enemyFeedRoute, vulnerablePoints } from './supplyLines';
 import { missionsOf } from './supplyMission';
@@ -34,9 +35,11 @@ export interface SupplyView {
   readonly enemyPoints: readonly EnemyPoint[];
   /** Unit ids of ours that are cut off (the out-of-supply pip). */
   readonly cut: readonly number[];
+  /** Airfields of ours that nothing reaches (airfields.isFed). */
+  readonly unfedFields: readonly number[];
 }
 
-export const EMPTY_SUPPLY_VIEW: SupplyView = { routes: [], depots: [], dumps: [], foeDumps: [], pockets: [], necks: [], enemyRoutes: [], enemyPoints: [], cut: [] };
+export const EMPTY_SUPPLY_VIEW: SupplyView = { routes: [], depots: [], dumps: [], foeDumps: [], pockets: [], necks: [], enemyRoutes: [], enemyPoints: [], cut: [], unfedFields: [] };
 /**
  * A pocket's outline for the wire: the field gives one segment per cell side (x1, z1, x2, z2 each); the sides in one
  * line that touch are sent as one segment (a 40-cell pocket: some 30 segments become 8 to 12).
@@ -113,5 +116,6 @@ export function supplyViewOf(world: World, f: number, prev?: SupplyView, enemy =
     dumps: dumpsOf(world).filter((d) => d.owner === f).map((d) => ({ at: d.pos, stock: Math.round(d.stock) })),
     foeDumps: dumpsOf(world).filter((d) => world.isHostile(f, d.owner) && (world.config.infoMode === 'open' || pointSeen(world, f, d.pos))).map((d) => ({ at: d.pos, stock: Math.round(d.stock), owner: d.owner })),
     pockets, necks, enemyRoutes, enemyPoints, cut,
+    unfedFields: fieldsOf(world, f).filter((b) => !isFed(world, b)).map((b) => b.id),
   };
 }
