@@ -24,6 +24,7 @@ export const AIR_ZH: Record<string, string> = {
   'air.base': '机场', 'air.base.capital': '首都机场', 'air.base.at': '{place}机场', 'air.baseTip': '右键己方机场：整个中队转场过去。',
   'econ.airfield': '机场', 'econ.airfieldTip': '机场：{n} 个停机位，飞机从这里起降和整备，离前线近就能打得更勤。跑道被炸坏时不能起飞，会慢慢修好；城镇被占领，机场也归对方',
   'town.airfield': '机场', 'town.stands': '停机位 {n}/{of}', 'town.runway.cratered': '跑道被炸坏，正在修', 'town.runway.unfed': '补给线断了，不能整备', 'town.raiseHere': '在这里组建',
+  'fail.NO_STRIP': '附近没有足够长的平地修跑道', 'fail.MOST_FIELDS': '前进机场已达上限',
   'town.fail.NO_STRIP': '附近没有足够长的平地修跑道', 'town.fail.MOST_FIELDS': '前进机场已达上限（{n} 座）',
   'rep.cause.air': '飞机轰炸', 'rep.cause.naval': '舰炮、岸炮和鱼雷', 'rep.cause.aaGun': '高射炮平射',
 };
@@ -53,6 +54,7 @@ export const AIR_EN: Record<string, string> = {
   'air.base': 'Airfield', 'air.base.capital': 'the capital', 'air.base.at': '{place}', 'air.baseTip': 'Right-click an airfield of ours: the squadron moves there.',
   'econ.airfield': 'Airfield', 'econ.airfieldTip': 'Airfield: {n} stands. Aircraft take off, land and are refitted here; the nearer the front, the more often they fly. Nobody takes off while the runway is cratered; it is mended by and by. It goes with the town',
   'town.airfield': 'Airfield', 'town.stands': 'stands {n}/{of}', 'town.runway.cratered': 'runway cratered, under repair', 'town.runway.unfed': 'supply line cut: no refits', 'town.raiseHere': 'Raise here',
+  'fail.NO_STRIP': 'No level ground long enough for a runway', 'fail.MOST_FIELDS': 'No more forward airfields can be built',
   'town.fail.NO_STRIP': 'No level ground long enough for a runway', 'town.fail.MOST_FIELDS': 'No more than {n} forward airfields',
   'rep.cause.air': 'Air attack', 'rep.cause.naval': 'Ship and coastal guns, torpedoes', 'rep.cause.aaGun': 'AA guns (ground fire)',
 };

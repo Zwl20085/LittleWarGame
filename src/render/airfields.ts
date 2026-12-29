@@ -52,7 +52,14 @@ function sheetTexture(home: boolean, look: Look): THREE.CanvasTexture {
     g.fillStyle = q;
     g.fillRect(x - r, y - r, 2 * r, 2 * r);
   };
-  // the grass, trodden and driven down
+  // the meadow it was laid out on (the hedges and furrows are gone), its edge worn into the land around
+  for (let k = 0; k <= 8; k++) {
+    const o = (EDGE_M - 1.5) * (1 - k / 8);
+    g.fillStyle = `rgba(122,128,74,${k === 8 ? 0.6 : 0.13})`;
+    g.beginPath(); g.roundRect(-STRIP.halfL - o, -halfW - o, 2 * (STRIP.halfL + o), 2 * (halfW + o), 6 + o); g.fill();
+  }
+  for (let i = 0; i < 420; i++) blob((rnd() - 0.5) * 2 * STRIP.halfL, (rnd() - 0.5) * 2 * halfW, 3 + rnd() * 7, rnd() < 0.5 ? 'rgba(98,110,58,0.22)' : 'rgba(150,146,92,0.2)');
+  // ... trodden and driven down
   for (let i = 0; i < 260; i++) blob((rnd() - 0.5) * 2 * STRIP.halfL, (rnd() - 0.5) * 2 * halfW, 6 + rnd() * 9, `rgba(${118 + rnd() * 22},${110 + rnd() * 16},${70 + rnd() * 14},0.2)`);
   // the runway: rolled earth and cinders, with the marks of wheels
   const soft = 2.5;
