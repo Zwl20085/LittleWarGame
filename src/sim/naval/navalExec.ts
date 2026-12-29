@@ -242,7 +242,7 @@ export function shipSecond(world: World, u: Unit): void {
       u.status = 'status.shipHold';
       return;
     case 'move':
-      if (!s.goal || dist(s.goal, t.at) > 30) { if (!sail(world, u, t.at)) { endTask(world, u, s.player); return; } }
+      if (!s.goal || dist(s.goal, t.at) > 30) { if (!sail(world, u, t.at, s.player ? [] : dangersFor(world, f))) { endTask(world, u, s.player); return; } }
       u.status = 'status.shipSailing';
       if (arrived(u)) endTask(world, u, s.player);
       return;
