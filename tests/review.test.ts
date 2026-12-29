@@ -304,6 +304,12 @@ describe('review MED 11: the main thread knows the open engineer jobs', () => {
     ]);
     applyTransport(mirror, snap);
     expect(mirror.transport!.jobView).toEqual(snap.jobs);
+    // New track: one who looks on gets everybody's, a player only their own.
+    st.jobs.push({ ...st.jobs[0], id: 3, owner: 1, lineId: -1 });
+    expect(packTransport(worker, cur, 0)!.jobs[2].way).toBeDefined();
+    (worker.config as { spectate?: boolean }).spectate = false;
+    expect(packTransport(worker, cur, 0)!.jobs[2].way).toBeUndefined();
+    expect(packTransport(worker, cur, 1)!.jobs[2].way).toBeDefined();
   }, 180_000);
 });
 

@@ -21,6 +21,9 @@ const OBSERVATION_POINT_M = 180;
 export const fogFiltered = (w: World, observer: number): boolean =>
   w.config.infoMode === 'fog' && !w.config.spectate && !!w.factions[observer];
 
+/** One who looks on, or who is out of the war: everything is shown. */
+export const looksOn = (w: World, observer: number): boolean => w.config.spectate || !w.factions[observer]?.alive;
+
 /** Can faction `f` see the ground at `p` now? */
 export function pointSeen(w: World, f: number, p: V2): boolean {
   // 5.1: the capital watch ring and every held settlement's watch (visionSettlements.ts).
