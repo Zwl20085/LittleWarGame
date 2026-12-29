@@ -68,10 +68,12 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   if (who === 'unit') return unit;
   left.p -= unit.p;
   left.m -= unit.m;
-  const rail = f.railFund.want ? RAIL_SHARE : 0;
-  if (who === 'rail') return { p: left.p * rail, m: left.m * rail };
-  left.p *= 1 - rail;
-  left.m *= 1 - rail;
+  // (nothing for a gun whose price is there: it may wait for its time)
+  const gun = f.railFund.want ? world.data.units.get(f.railFund.want) : undefined;
+  const rail = { p: gun && f.railFund.p < gun.costP ? left.p * RAIL_SHARE : 0, m: gun && f.railFund.m < gun.costM ? left.m * RAIL_SHARE : 0 };
+  if (who === 'rail') return rail;
+  left.p -= rail.p;
+  left.m -= rail.m;
   const r = world.data.rules.upgrades?.ai.fund_share ?? 0;
   if (who === 'research') return { p: left.p * r, m: left.m * r };
   const waits = f.upgrades.want && !f.upgrades.research ? 1 - r : 1;

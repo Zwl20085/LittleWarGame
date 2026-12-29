@@ -35,7 +35,7 @@ export function initTransport(world: World): void {
   const bridges = world.terrain.bridges.filter((b) => b.kind !== 'pontoon').map((b) => ({ x: b.x, z: b.z }));
   const stations: RailStation[] = (map.stations ?? []).map((s, id) => ({ id, pos: { ...s.pos }, placeIdx: s.placeIdx, held: -1, lines: [] }));
   const st: TransportState = {
-    roads: RoadNet.build(map.roads, bridges), stations, lines: [], trains: [], riders: [], jobs: [], builtRoads: [], nextId: 1, version: 1,
+    roads: RoadNet.build(map.roads, bridges), stations, lines: [], trains: [], riders: [], jobs: [], builtRoads: [], sidings: [], nextId: 1, version: 1,
   };
   world.transport = st;
   for (const l of map.rails ?? []) addLine(st, l.a, l.b, l.pts, false);

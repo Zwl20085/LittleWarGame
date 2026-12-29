@@ -8,9 +8,9 @@ import { clearAhead, gainAt, marksOf, type Mark } from './groups/salvoPlan';
 import { indirectRow } from './indirectTable';
 import { freeM } from './purse';
 import { pathS, pointAlong, stationOwner } from './rail';
-import { isRailGun, RAIL_GUN, RAIL_GUNS, railGunRow, type RailBook, type RailCan, type RailGunRow, type TrackPos } from './railGunTable';
+import { isRailGun, RAIL_GUN, RAIL_GUN_IDS, RAIL_GUNS, railGunRow, type RailBook, type RailCan, type RailGunRow, type TrackPos } from './railGunTable';
 import { Ground } from './terrain';
-import type { RailLine } from './transportstate';
+import type { RailLine, TransportState } from './transportstate';
 import type { Faction, ManualTask, Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, turnToward, type V2 } from './vec';
 import { shellable } from './observation';
@@ -19,10 +19,10 @@ import type { World } from './world';
 /**
  * THE RAILWAY GUNS (docs/RAIL_GUNS.md): the one answer to where they stand, when they move and what they fire at. They are units like others
  * (they are seen, hit and mended, and cost room), but they are in no battle group and leave the rails never: nothing but this file moves
- * them or fires them. They run on the lines of their own side (transport.lines) at their own pace and fire from a spur beside the track.
+ * them or fires them. They run on the lines of their own side (transport.lines) at their own pace and fire from a siding beside the track, or from the line where there is no room for one; the mounting turns, the carriage stays on the rails.
  *
  *   ON THE WAY    along the line; a line that is cut or lost holds them where they are
- *   LAYING        the carriage is run onto its spur and faced (units.csv setup_seconds)
+ *   LAYING        the barrel is raised and turned to the target (units.csv setup_seconds)
  *   IN PLACE      it fires at the best that one of ours sees, clear of our own; after `volley` shells, or under fire, it moves on
  *   LEAVING       (pack_seconds)
  *
@@ -109,52 +109,97 @@ function legsTo(world: World, u: Unit, r: Reach, to: TrackPos): TrackPos[] {
 
 // ---------------------------------------------------------------- places
 
-/** Where the middle of the carriage is when it fires from beside metre `s` of the line toward `heading`: on that side of the track, or (`on`: it stands there already) on the side it is. */
-export function spurAt(l: RailLine, s: number, heading: number, row: RailGunRow, on?: V2): V2 {
-  const p = pointAlong(l.pts, l.cum, s);
-  const q = pointAlong(l.pts, l.cum, Math.min(l.len, s + 6));
-  const o = pointAlong(l.pts, l.cum, Math.max(0, s - 6));
-  const along = Math.atan2(q.z - o.z, q.x - o.x);
-  const side = (on ? Math.cos(along) * (on.z - p.z) - Math.sin(along) * (on.x - p.x) : Math.sin(heading - along)) >= 0 ? 1 : -1;
-  const off = RAIL_GUN.spurM + (Math.abs(Math.sin(heading - along)) * row.lengthM) / 2;
-  return { x: p.x - Math.sin(along) * off * side, z: p.z + Math.cos(along) * off * side };
+/** How far off the track the siding is, `ds` metres along the line from its middle: level with it for the gun, then a switch curve at either end. */
+export function sidingOff(ds: number): number {
+  const k = Math.min(1, Math.max(0, (RAIL_GUN.sidingM - Math.abs(ds)) / RAIL_GUN.switchM));
+  return RAIL_GUN.sidingOffM * k * k * (3 - 2 * k);
+}
+/** Metre `s` of the line, moved over onto the siding (`x` null: on the line itself). */
+export function sidingPoint(l: RailLine, s: number, x: { readonly s: number; readonly side: number } | null): V2 {
+  const at = Math.min(l.len, Math.max(0, s));
+  const p = pointAlong(l.pts, l.cum, at);
+  const off = x ? sidingOff(at - x.s) * x.side : 0;
+  if (off === 0) return p;
+  const h = headAt(l, at);
+  return { x: p.x - Math.sin(h) * off, z: p.z + Math.cos(h) * off };
 }
 
-/** Can the carriage stand at `p` facing `heading`: dry, level, nothing built there? */
-function standsFree(world: World, p: V2, heading: number, row: RailGunRow): boolean {
+/** Does another line, or a siding of another line, run through `p`? */
+function otherTrack(world: World, l: RailLine, p: V2): boolean {
+  const st = world.transport!;
+  const near = (o: RailLine): V2 => pointAlong(o.pts, o.cum, pathS(o.pts, o.cum, p));
+  if (st.lines.some((o) => o !== l && dist(near(o), p) < RAIL_GUN.sidingHalfM)) return true;
+  return st.sidings.some((x) => {
+    const o = st.lines[x.line];
+    if (o === l || dist(pointAlong(o.pts, o.cum, x.s), p) > RAIL_GUN.sidingM + 20) return false;
+    return dist(sidingPoint(o, pathS(o.pts, o.cum, p), x), p) < RAIL_GUN.sidingHalfM;
+  });
+}
+
+/** The side of the line at `s` with room for a siding: dry, level with the track, no house, no wood and no other track in its way; 0: neither has. */
+function sideFree(world: World, l: RailLine, s: number): -1 | 0 | 1 {
   const t = world.terrain;
-  for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) for (const w of [-2.5, 2.5]) {
-    const x = p.x + Math.cos(heading) * row.lengthM * k - Math.sin(heading) * w;
-    const z = p.z + Math.sin(heading) * row.lengthM * k + Math.cos(heading) * w;
-    if (!t.inBounds(x, z) || t.buildingH(x, z) > 0) return false;
-    const g = t.groundAt(x, z);
-    if (g === Ground.Water || g === Ground.Ford) return false;
+  for (const side of [1, -1] as const) {
+    let free = true;
+    for (let ds = -RAIL_GUN.sidingM; ds <= RAIL_GUN.sidingM && free; ds += 6) {
+      const off = sidingOff(ds);
+      if (off < 1.5) continue;
+      const m = pointAlong(l.pts, l.cum, s + ds);
+      const h = headAt(l, s + ds);
+      for (const w of [off - 2, off, off + RAIL_GUN.sidingHalfM]) {
+        const x = m.x - Math.sin(h) * w * side;
+        const z = m.z + Math.cos(h) * w * side;
+        if (!t.inBounds(x, z) || t.buildingH(x, z) > 0) { free = false; break; }
+        const g = t.groundAt(x, z);
+        if (off > RAIL_GUN.sidingOffM - 1 && w === off && otherTrack(world, l, { x, z })) { free = false; break; }
+        if (g === Ground.Water || g === Ground.Ford || g === Ground.Forest || Math.abs(t.heightAt(x, z) - t.heightAt(m.x, m.z)) > RAIL_GUN.sidingStepM) { free = false; break; }
+      }
+    }
+    if (free) return side;
   }
-  return t.slopeAt(p.x, p.z) <= RAIL_GUN.spurDeg;
+  return 0;
+}
+
+/** The siding at metre `s` of the line; it is built when a gun is first sent there, and stays. Below 0: there is no room for one (the gun stands on the line). */
+const sidingOf = (st: TransportState, line: number, s: number): number => st.sidings.findIndex((x) => x.line === line && Math.abs(x.s - s) < 1);
+function sidingAt(world: World, line: number, s: number, owner: number): number {
+  const st = world.transport!;
+  const i = sidingOf(st, line, s);
+  if (i >= 0) return i;
+  const side = sideFree(world, st.lines[line], s);
+  if (side === 0) return -1;
+  st.sidings.push({ line, s, side, seenBy: 1 << owner });
+  return st.sidings.length - 1;
+}
+
+/** Is the line dry for the length of a carriage round `s` (no bridge)? */
+function dryAt(world: World, l: RailLine, s: number): boolean {
+  const t = world.terrain;
+  for (const ds of [-20, -10, 0, 10, 20]) {
+    const p = pointAlong(l.pts, l.cum, Math.min(l.len, Math.max(0, s + ds)));
+    if (!Number.isNaN(t.waterSurface[Math.min(t.nz - 1, Math.max(0, Math.round(p.z / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(p.x / t.cell)))])) return false;
+  }
+  return true;
 }
 
 interface Post { readonly line: number; readonly s: number; readonly p: V2 }
 const posts = new WeakMap<World, { v: number; list: Post[] }>();
-/** The places along all lines a gun could stand beside (reckoned anew when a line is added). */
+/** The places along all lines a gun could be laid at (reckoned anew when a line is added). */
 function postsOf(world: World): readonly Post[] {
   const st = world.transport!;
   let c = posts.get(world);
   if (c && c.v === st.lines.length) return c.list;
   c = { v: st.lines.length, list: [] };
-  const t = world.terrain;
-  for (const l of st.lines) for (let s = RAIL_GUN.stationM; s <= l.len - RAIL_GUN.stationM; s += RAIL_GUN.stepM) {
-    const p = pointAlong(l.pts, l.cum, s);
-    const i = Math.round(p.x / t.cell);
-    const j = Math.round(p.z / t.cell);
-    if (Number.isNaN(t.waterSurface[j * t.nx + i])) c.list.push({ line: l.id, s, p });
-  }
+  // (one near a town whose houses leave no room for a siding is no worse to fire from: the gun stands on the line itself)
+  for (const l of st.lines) for (let s = RAIL_GUN.stationM; s <= l.len - RAIL_GUN.stationM; s += RAIL_GUN.stepM) if (dryAt(world, l, s)) c.list.push({ line: l.id, s, p: pointAlong(l.pts, l.cum, s) });
   posts.set(world, c);
   return c.list;
 }
 
-const inRange = (u: Unit, from: V2, p: V2): boolean => { const d = dist(from, p); return d >= u.primary!.minRange * 1.02 && d <= u.primary!.range * RAIL_GUN.reach; };
+/** `spare`: with so much to spare at either end (m). */
+const inRange = (u: Unit, from: V2, p: V2, spare = 0): boolean => { const d = dist(from, p); return d >= u.primary!.minRange * 1.02 + spare && d <= u.primary!.range * RAIL_GUN.reach - spare; };
 type Goal = Pick<Mark, 'pos' | 'v'>;
-const covers = (u: Unit, from: V2, ms: readonly Goal[]): number => ms.reduce((n, m) => n + (inRange(u, from, m.pos) ? m.v : 0), 0);
+const covers = (u: Unit, from: V2, ms: readonly Goal[], spare = 0): number => ms.reduce((n, m) => n + (inRange(u, from, m.pos, spare) ? m.v : 0), 0);
 
 /** What of his is known, by squares: for the choice of a place. */
 function squares(ms: readonly Goal[]): Goal[] {
@@ -167,8 +212,8 @@ function squares(ms: readonly Goal[]): Goal[] {
   return [...by.values()].map((b) => ({ pos: { x: b.x / b.v, z: b.z / b.v }, v: b.v })).sort((a, b) => b.v - a.v || a.pos.x - b.pos.x || a.pos.z - b.pos.z);
 }
 
-/** The best place to shell `ms` from that the gun can get to; `away`: not where it is. Null: none. */
-function bestPost(world: World, u: Unit, r: Reach, ms: readonly Goal[], away: boolean): { line: number; s: number; heading: number } | null {
+/** The best place to shell `ms` from that the gun can get to; `away`: so far from where it is, at least (m). Null: none. */
+function bestPost(world: World, u: Unit, r: Reach, ms: readonly Goal[], away = 0): { line: number; s: number; heading: number } | null {
   const row = rowOf(u);
   const g = u.railGun!;
   const all = ms.reduce((n, m) => n + m.v, 0);
@@ -177,35 +222,32 @@ function bestPost(world: World, u: Unit, r: Reach, ms: readonly Goal[], away: bo
   const tries: { q: Post; v: number }[] = [];
   for (const q of postsOf(world)) {
     const m = wayM(world, u, r, q);
-    if (m === Infinity || (away && dist(q.p, u.pos) < RAIL_GUN.awayM) || enemyDistance(world, u.owner, q.p) < row.enemyM || others.some((o) => dist(o, q.p) < RAIL_GUN.apartM)) continue;
-    const v = covers(u, q.p, ms) / all;
+    if (m === Infinity || dist(q.p, u.pos) < away || enemyDistance(world, u.owner, q.p) < row.enemyM || others.some((o) => dist(o, q.p) < RAIL_GUN.apartM)) continue;
+    // (the place is on the line, and the siding lies sidingOffM off it: the range must do from there)
+    const v = covers(u, q.p, ms, RAIL_GUN.sidingOffM) / all;
     if (v > 0) tries.push({ q, v: v - m / RAIL_GUN.travelM - (g.used.some((x) => dist(x, q.p) < RAIL_GUN.awayM / 2) ? RAIL_GUN.usedCost : 0) });
   }
   tries.sort((a, b) => b.v - a.v || a.q.line - b.q.line || a.q.s - b.q.s);
+  const st = world.transport!;
+  let bare: { line: number; s: number; heading: number } | null = null;
   for (const { q } of tries.slice(0, RAIL_GUN.tries)) {
-    const to = ms.find((m) => inRange(u, q.p, m.pos))!;
+    const to = ms.find((m) => inRange(u, q.p, m.pos, RAIL_GUN.sidingOffM));
+    if (!to) continue;
     const heading = headingTo(q.p, to.pos);
-    const p = spurAt(world.transport!.lines[q.line], q.s, heading, row);
-    // (the range counts from the spur, not from the track beside it)
-    if (inRange(u, p, to.pos) && standsFree(world, p, heading, row) && arcFrom(world, u.primary!, muzzleAt(world, row, p, heading), to.pos)) return { line: q.line, s: q.s, heading };
+    if (arcFrom(world, u.primary!, muzzleAt(world, row, q.p, heading), to.pos)) {
+      // (one with a siding before one where it blocks the line)
+      if (sidingOf(st, q.line, q.s) >= 0 || sideFree(world, st.lines[q.line], q.s) !== 0) return { line: q.line, s: q.s, heading };
+      bare ??= { line: q.line, s: q.s, heading };
+    }
   }
-  return null;
+  return bare;
 }
 
 /** The muzzle of a gun that stands at `p` facing `heading`. */
 export const muzzleAt = (world: World, row: RailGunRow, p: V2, heading: number): { x: number; y: number; z: number } => ({ x: p.x + Math.cos(heading) * row.muzzleM, y: world.terrain.heightAt(p.x, p.z) + row.muzzleUpM, z: p.z + Math.sin(heading) * row.muzzleM });
 
-/** A gun on its spur is swung round as a whole: is there room for it to point at `at`? */
-function canFace(world: World, u: Unit, at: V2): boolean {
-  const g = u.railGun!;
-  const row = rowOf(u);
-  const h = headingTo(u.pos, at);
-  if (Math.abs(angleDiff(u.heading, h)) <= RAIL_GUN.aimDeg * DEG) return true;
-  const p = spurAt(world.transport!.lines[g.line], g.s, h, row, u.pos);
-  return standsFree(world, p, headingTo(p, at), row);
-}
-/** From where it stands it can shell `at`. */
-const bears = (world: World, u: Unit, at: V2): boolean => u.setup === 'set' && inRange(u, u.pos, at) && canFace(world, u, at);
+/** From where it stands it can shell `at` (the mounting turns all the way round). */
+const bears = (u: Unit, at: V2): boolean => u.setup === 'set' && inRange(u, u.pos, at);
 
 /** Where it stands or is going to stand. */
 function goalPos(world: World, u: Unit): V2 {
@@ -226,17 +268,11 @@ export function railGunTick(world: World, u: Unit): void {
   const l = st.lines[g.line];
   if (!l) return;
   if (u.setup === 'packing' || u.setup === 'setting') {
+    // (the mounting is turned the way it is to point, or back along the carriage)
+    const to = u.setup === 'packing' ? u.heading : g.goal?.heading ?? u.turret;
+    const k = Math.min(1, world.dt / Math.max(world.dt, u.setupTimer));
     u.setupTimer -= world.dt;
-    if (u.setup === 'setting' && g.goal) {
-      // (the carriage is run onto its spur and swung round while it is being laid)
-      const p = spurAt(l, g.s, g.goal.heading, rowOf(u));
-      const k = Math.min(1, world.dt / Math.max(world.dt, u.setupTimer + world.dt));
-      place(world, u, { x: u.pos.x + (p.x - u.pos.x) * k, z: u.pos.z + (p.z - u.pos.z) * k }, u.heading + angleDiff(u.heading, g.goal.heading) * k);
-    } else if (u.setup === 'packing') {
-      const p = pointAlong(l.pts, l.cum, g.s);
-      const k = Math.min(1, world.dt / Math.max(world.dt, u.setupTimer + world.dt));
-      place(world, u, { x: u.pos.x + (p.x - u.pos.x) * k, z: u.pos.z + (p.z - u.pos.z) * k }, u.heading + angleDiff(u.heading, alongAt(l, g.s, u.heading)) * k);
-    }
+    u.turret = wrap(u.turret + angleDiff(u.turret, to) * k);
     if (u.setupTimer > 0) return;
     if (u.setup === 'packing') { u.setup = 'packed'; return; }
     u.setup = 'set';
@@ -246,12 +282,8 @@ export function railGunTick(world: World, u: Unit): void {
     return;
   }
   if (u.setup === 'set') {
-    const h = g.aim ? headingTo(u.pos, g.aim) : g.face ?? u.heading;
-    const off = angleDiff(u.heading, h);
-    if (Math.abs(off) < 0.002) return;
-    const to = turnToward(u.heading, h, RAIL_GUN.swingDeg * DEG * world.dt);
-    const p = spurAt(l, g.s, to, rowOf(u), u.pos);
-    place(world, u, p, to);
+    const h = g.aim ? headingTo(u.pos, g.aim) : g.face ?? u.turret;
+    if (Math.abs(angleDiff(u.turret, h)) > 0.002) u.turret = turnToward(u.turret, h, rowOf(u).swingDeg * DEG * world.dt);
     return;
   }
   if (g.legs.length === 0) return;
@@ -262,9 +294,18 @@ export function railGunTick(world: World, u: Unit): void {
   if (leg.line !== g.line) { g.s = nearerEnd(on, u.pos); g.line = leg.line; }
   const step = u.def.speed * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * world.dt;
   const left = leg.s - g.s;
+  const before = g.s;
   g.s = Math.abs(left) <= step ? leg.s : g.s + Math.sign(left) * step;
-  const p = pointAlong(on.pts, on.cum, g.s);
-  const want = Math.abs(left) > 0.01 ? headAt(on, g.s) + (left > 0 ? 0 : Math.PI) : u.heading;
+  // (onto the siding it is bound for, by the switch at one of its ends, and off the one it comes from)
+  const sidings = st.sidings;
+  if (g.at >= 0 && (sidings[g.at].line !== g.line || Math.abs(g.s - sidings[g.at].s) >= RAIL_GUN.sidingM)) g.at = -1;
+  const next = g.goal ? g.goal.siding : -1;
+  if (g.at < 0 && next >= 0 && sidings[next].line === g.line && Math.abs(before - sidings[next].s) > RAIL_GUN.sidingM - 1e-6 && Math.abs(g.s - sidings[next].s) < RAIL_GUN.sidingM) g.at = next;
+  const x = g.at >= 0 ? sidings[g.at] : null;
+  const p = sidingPoint(on, g.s, x);
+  const a = sidingPoint(on, g.s - 4, x);
+  const b = sidingPoint(on, g.s + 4, x);
+  const want = Math.abs(left) > 0.01 ? Math.atan2(b.z - a.z, b.x - a.x) + (left > 0 ? 0 : Math.PI) : u.heading;
   // (it may run backward: a carriage does not turn round on the line)
   const back = Math.abs(angleDiff(u.heading, want)) > Math.PI / 2;
   place(world, u, p, turnToward(u.heading, back ? want + Math.PI : want, 40 * DEG * world.dt));
@@ -292,16 +333,12 @@ function headAt(l: RailLine, s: number): number {
   const b = pointAlong(l.pts, l.cum, Math.min(l.len, s + 5));
   return Math.atan2(b.z - a.z, b.x - a.x);
 }
-/** The way of the track at `s` that is nearer to `heading`. */
-function alongAt(l: RailLine, s: number, heading: number): number {
-  const h = headAt(l, s);
-  return Math.abs(angleDiff(heading, h)) <= Math.PI / 2 ? h : h + Math.PI;
-}
+const wrap = (h: number): number => Math.atan2(Math.sin(h), Math.cos(h));
 
 function place(world: World, u: Unit, p: V2, heading: number): void {
   u.pos.x = p.x;
   u.pos.z = p.z;
-  u.heading = u.turret = Math.atan2(Math.sin(heading), Math.cos(heading));
+  u.heading = u.turret = wrap(heading);
   const t = world.terrain;
   const w = t.waterSurface[Math.min(t.nz - 1, Math.max(0, Math.round(p.z / t.cell))) * t.nx + Math.min(t.nx - 1, Math.max(0, Math.round(p.x / t.cell)))];
   const y = t.heightAt(p.x, p.z);
@@ -312,7 +349,17 @@ function place(world: World, u: Unit, p: V2, heading: number): void {
 function go(world: World, u: Unit, r: Reach, to: { line: number; s: number; heading: number }): void {
   const g = u.railGun!;
   g.legs = legsTo(world, u, r, to);
-  g.goal = to;
+  const goal = { line: to.line, s: to.s, heading: to.heading, siding: sidingAt(world, to.line, to.s, u.owner) };
+  // (it is on the line beside the siding: first out to the nearer switch)
+  if (goal.siding >= 0 && goal.siding !== g.at && g.legs.length === 1 && Math.abs(g.s - to.s) < RAIL_GUN.sidingM) g.legs.unshift({ line: to.line, s: to.s + (g.s < to.s ? -1 : 1) * RAIL_GUN.sidingM });
+  leave(u);
+  g.goal = goal;
+}
+
+/** What it was at is over: a gun that is laid is made ready for the way. */
+function leave(u: Unit): void {
+  const g = u.railGun!;
+  g.goal = null;
   g.aim = null;
   g.face = null;
   if (u.setup === 'set' || u.setup === 'setting') {
@@ -338,7 +385,11 @@ export function railGunSecond(world: World): void {
     // (what he has is looked at once, and only when somebody asks; the share a shell takes of it is the gun's own)
     const seen = new Map<string, Mark[]>();
     const marks = (u: Unit): Mark[] => { let m = seen.get(u.def.id); if (!m) seen.set(u.def.id, (m = marksOf(world, f.id, rowOf(u)))); return m; };
-    for (const u of guns) thinkGun(world, f, u, marks);
+    for (const u of guns) {
+      thinkGun(world, f, u, marks);
+      const x = u.railGun!.at >= 0 ? world.transport.sidings[u.railGun!.at] : null;
+      if (x) for (const o of world.factions) if (world.shown(o.id, u)) x.seenBy |= 1 << o.id;
+    }
   }
 }
 
@@ -374,8 +425,8 @@ function thinkGun(world: World, f: Faction, u: Unit, marks: (u: Unit) => readonl
   const r = reachOf(world, u);
   if (book || target) {
     const at = book ? book.at : target!.pos;
-    if (bears(world, u, at)) return;
-    const to = bestPost(world, u, r, [{ pos: at, v: 1 }], false);
+    if (bears(u, at)) return;
+    const to = bestPost(world, u, r, [{ pos: at, v: 1 }]);
     if (to) go(world, u, r, to);
     return;
   }
@@ -386,20 +437,22 @@ function thinkGun(world: World, f: Faction, u: Unit, marks: (u: Unit) => readonl
   const known = u.setup === 'set' && g.fired >= row.volley;
   const idle = u.setup !== 'set' || (world.time - Math.max(g.since, u.lastFiredAt) > RAIL_GUN.idleS && covers(u, u.pos, ms) < 0.3 * ms.reduce((n, m) => n + m.v, 0));
   if (!hit && !near && !known && !idle) return;
-  const to = bestPost(world, u, r, ms, hit || known);
+  // (well away from where it has shown itself; where the railway is short, the next siding)
+  const to = hit || known ? bestPost(world, u, r, ms, RAIL_GUN.awayM) ?? bestPost(world, u, r, ms, RAIL_GUN.apartM) : bestPost(world, u, r, ms);
   // (the place it stands at is still the best)
-  if (to && u.setup === 'set' && to.line === g.line && Math.abs(to.s - g.s) < RAIL_GUN.apartM) return;
+  if (to && !hit && !known && u.setup === 'set' && to.line === g.line && Math.abs(to.s - g.s) < RAIL_GUN.apartM) return;
   if (to) { go(world, u, r, to); return; }
-  if (known) g.fired = 0; // (there is no other place: it stays)
+  if (known) g.fired = 1; // (there is no other place: it stays, and counts anew)
   // (nothing to fire at, or nowhere to fire from: out of the enemy's way, back in the yard)
   const yard = near ? yardPos(world, f) : null;
   if (yard && wayM(world, u, r, yard) < Infinity && wayM(world, u, r, yard) > 30) goPlain(world, u, r, yard);
 }
 
-/** To a place on the line, without a spur. */
+/** To a place on the line, where it is not laid. */
 function goPlain(world: World, u: Unit, r: Reach, to: TrackPos): void {
-  go(world, u, r, { ...to, heading: 0 });
-  u.railGun!.goal = null;
+  const g = u.railGun!;
+  g.legs = legsTo(world, u, r, to);
+  leave(u);
 }
 
 function yardPos(world: World, f: Faction): TrackPos | null {
@@ -474,12 +527,12 @@ function shoot(world: World, f: Faction, u: Unit, book: RailBook | null, target:
   g.aim = null;
   if (book) {
     const wait = book.from === undefined || world.time < book.from;
-    const can = (p: V2): boolean => bears(world, u, p) && safe(world, f, u, p);
+    const can = (p: V2): boolean => bears(u, p) && safe(world, f, u, p);
     if (wait) {
       // (not opened yet, and nobody has said when: meanwhile it fires for itself from where it stands)
       if (book.from === undefined) at = bestAim(world, f, u, row, marks(u));
       if (!at) {
-        if (canFace(world, u, book.at)) g.aim = { ...book.at };
+        g.aim = { ...book.at };
         u.status = 'status.rail.booked';
         return false;
       }
@@ -492,17 +545,19 @@ function shoot(world: World, f: Faction, u: Unit, book: RailBook | null, target:
     }
   } else if (target) {
     // (only at what one of ours sees, as everybody: a target that is out of sight keeps the order waiting)
-    if (shellable(world, f.id, target) && bears(world, u, target.pos) && safe(world, f, u, target.pos)) at = { ...target.pos };
+    if (shellable(world, f.id, target) && bears(u, target.pos) && safe(world, f, u, target.pos)) at = { ...target.pos };
   } else at = bestAim(world, f, u, row, marks(u));
   if (!at) return false;
   g.aim = at;
   g.face = null;
-  if (u.cooldown1 > 0 || Math.abs(angleDiff(u.heading, headingTo(u.pos, at))) > RAIL_GUN.aimDeg * DEG) return false;
+  if (u.cooldown1 > 0 || Math.abs(angleDiff(u.turret, headingTo(u.pos, at))) > RAIL_GUN.aimDeg * DEG) return false;
   const seen = placeSeen(world, f.id, at);
   if (!fireAtPlace(world, u, u.primary!, { ...at }, placeSigma(dist(u.pos, at), seen, false, 0, u.primary!.id))) return false;
   u.cooldown1 = u.primary!.interval;
   g.fired++;
   g.aim = null;
+  // (the big ones are few and far from the camera: its side hears of the first shell from each place)
+  if (g.fired === 1 && row.tells) world.note(f.id, 'log.railFires', { unit: u.def.id, x: Math.round(u.pos.x), z: Math.round(u.pos.z) }, 'info');
   return true;
 }
 
@@ -519,13 +574,13 @@ function bestAim(world: World, f: Faction, u: Unit, row: RailGunRow, all: readon
     let z = 0;
     for (const o of ms) if (Math.abs(o.pos.x - m.pos.x) < row.noneM && dist(o.pos, m.pos) < row.noneM) { v += o.v; x += o.pos.x * o.v; z += o.pos.z * o.v; }
     // (what lies ahead of the barrel first: it does not swing to and fro)
-    if (v >= row.minWorth) { const p = { x: x / v, z: z / v }; tries.push({ p, v: v * (1 - (RAIL_GUN.swingCost * Math.abs(angleDiff(u.heading, headingTo(u.pos, p)))) / Math.PI) }); }
+    if (v >= row.minWorth) { const p = { x: x / v, z: z / v }; tries.push({ p, v: v * (1 - (RAIL_GUN.swingCost * Math.abs(angleDiff(u.turret, headingTo(u.pos, p)))) / Math.PI) }); }
   }
   tries.sort((a, b) => b.v - a.v || a.p.x - b.p.x || a.p.z - b.p.z);
   let n = 0;
   for (const t of tries) {
     if (n++ >= RAIL_GUN.tries) break;
-    if (gainAt(ms, t.p, row) >= row.minWorth && canFace(world, u, t.p) && safe(world, f, u, t.p) && arcFrom(world, u.primary!, muzzleAt(world, row, u.pos, headingTo(u.pos, t.p)), t.p)) return t.p;
+    if (gainAt(ms, t.p, row) >= row.minWorth && safe(world, f, u, t.p) && arcFrom(world, u.primary!, muzzleAt(world, row, u.pos, headingTo(u.pos, t.p)), t.p)) return t.p;
   }
   return null;
 }
@@ -552,10 +607,10 @@ function secondsTo(world: World, u: Unit, at: V2): number {
   const g = u.railGun!;
   if (g.line < 0) return Infinity;
   const shells = u.ammo + 1e-6 >= u.primary!.ammoCost ? u.cooldown1 : u.primary!.interval;
-  if (bears(world, u, at)) return Math.max(shells, Math.abs(angleDiff(u.heading, headingTo(u.pos, at))) / (RAIL_GUN.swingDeg * DEG));
+  if (bears(u, at)) return Math.max(shells, Math.abs(angleDiff(u.turret, headingTo(u.pos, at))) / (rowOf(u).swingDeg * DEG));
   if (u.manual) return Infinity; // (the player has placed it)
   const r = reachOf(world, u);
-  const to = bestPost(world, u, r, [{ pos: at, v: 1 }], false);
+  const to = bestPost(world, u, r, [{ pos: at, v: 1 }]);
   if (!to) return Infinity;
   const speed = u.def.speed * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1);
   return (u.setup === 'packed' ? 0 : u.def.packSeconds) + wayM(world, u, r, to) / Math.max(0.1, speed) + u.def.setupSeconds;
@@ -644,13 +699,11 @@ function carryOut(world: World, u: Unit, task: ManualTask, taken: V2[]): boolean
     return true;
   }
   if (task.type !== 'move') return false;
-  // (the places beside the track, nearest to the click first: each gun its own)
-  const row = rowOf(u);
+  // (the places along the line, nearest to the click first: each gun its own)
   const near = postsOf(world).filter((q) => dist(q.p, task.dest) <= RAIL_GUN.clickM && wayM(world, u, r, q) < Infinity && !taken.some((t) => dist(t, q.p) < RAIL_GUN.apartM * 0.6));
   near.sort((a, b) => dist(a.p, task.dest) - dist(b.p, task.dest) || a.line - b.line || a.s - b.s);
   for (const q of near) {
     const heading = facing(world, u, q.p);
-    if (!standsFree(world, spurAt(world.transport!.lines[q.line], q.s, heading, row), heading, row)) continue;
     taken.push(q.p);
     go(world, u, r, { line: q.line, s: q.s, heading });
     task.dest = { ...q.p };
@@ -659,23 +712,20 @@ function carryOut(world: World, u: Unit, task: ManualTask, taken: V2[]): boolean
   return false;
 }
 
-/** It stops where it is, and is laid there if there is room beside the track (else it waits on the rails); one that is laid swings to `toward`. */
+/** It stops where it is and is laid there, on a siding or on the line (not on a bridge: there it waits); one that is laid turns its mounting to `toward`. */
 function settle(world: World, u: Unit, toward?: number): void {
   const g = u.railGun!;
-  const row = rowOf(u);
   const l = world.transport!.lines[g.line];
   if (u.setup === 'set') {
     if (toward === undefined) return;
     g.aim = null;
-    g.face = standsFree(world, spurAt(l, g.s, toward, row, u.pos), toward, row) ? toward : null;
+    g.face = toward;
     return;
   }
   const heading = toward ?? (u.setup === 'setting' && g.goal ? g.goal.heading : facing(world, u, u.pos));
-  const free = standsFree(world, spurAt(l, g.s, heading, row), heading, row);
-  if (u.setup === 'setting' && !free) return; // (it is being laid the way it was)
   halt(world, u);
-  if (!free) return;
-  g.goal = { line: g.line, s: g.s, heading };
+  if (!dryAt(world, l, g.s)) return;
+  g.goal = { line: g.line, s: g.s, heading, siding: g.at };
   if (u.setup !== 'setting') g.legs = [{ line: g.line, s: g.s }];
 }
 
@@ -687,11 +737,14 @@ function facing(world: World, u: Unit, p: V2): number {
   return best ? headingTo(p, best) : u.heading;
 }
 
-/** How many of a gun the HQ wants to stand (groupProduction.targetArmy): none without a railway at the capital; the big ones when the smaller ones stand. */
-export function railGunsWanted(world: World, f: Faction, id: string, have: (id: string) => number): number {
+/** How many of a gun the HQ wants to stand (groupProduction.targetArmy): none without a railway at the capital; the big ones when the smaller ones stand. `may`: a type that is built at all now (one he has switched off is not waited for). */
+export function railGunsWanted(world: World, f: Faction, id: string, have: (id: string) => number, may: (id: string) => boolean = () => true): number {
   const row = RAIL_GUNS[id];
   if (!row || !railYard(world, f)) return 0;
-  if (id === 'rail_gun_heavy' && have('rail_gun_light') < 1) return 0;
-  if (id === 'rail_gun_super' && have('rail_gun_heavy') < 1) return 0;
+  // (one of each first, the small one before the large; then the second ones)
+  const upTo = RAIL_GUN_IDS.indexOf(id);
+  const lacks = RAIL_GUN_IDS.filter((x) => have(x) < 1 && may(x));
+  if (lacks.some((x) => RAIL_GUN_IDS.indexOf(x) < upTo)) return 0;
+  if (lacks.length > 0) return 1;
   return Math.min(row.auto, row.most);
 }

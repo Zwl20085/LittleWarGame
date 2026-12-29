@@ -116,6 +116,15 @@ export interface TransportJobView {
   readonly progress?: number;
 }
 
+/** A piece of track beside a line, joined to it at both ends: its middle is at metre `s`, `side` +1 on the right of the way the line runs. */
+export interface Siding {
+  readonly line: number;
+  readonly s: number;
+  readonly side: -1 | 1;
+  /** The sides that know of it (bits). */
+  seenBy: number;
+}
+
 export interface TransportState {
   readonly roads: RoadNet;
   readonly stations: RailStation[];
@@ -126,6 +135,8 @@ export interface TransportState {
   readonly jobs: TransportJob[];
   /** Engineer roads laid so far (render + snapshot). */
   readonly builtRoads: BuiltRoad[];
+  /** The sidings the railway guns fire from (railGuns.ts builds them; none is ever taken up). */
+  sidings: Siding[];
   nextId: number;
   /** Main-thread mirror only: the open jobs as last reported by the worker (the worker uses `jobs`). */
   jobView?: TransportJobView[];

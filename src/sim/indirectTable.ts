@@ -25,9 +25,9 @@ const ROWS: Readonly<Record<string, IndirectRow>> = {
   home_gun: { sigma: { base: 7, perRange: 0.02 }, high: false, safeM: 35 },
   coastal_gun: { sigma: { base: 7, perRange: 0.03 }, high: false, safeM: 35 },
   // The railway guns (railGuns.ts).
-  rail_light: { sigma: { base: 8, perRange: 0.012 }, high: false, safeM: 45 },
-  rail_heavy: { sigma: { base: 10, perRange: 0.011 }, high: false, safeM: 65 },
-  rail_super: { sigma: { base: 14, perRange: 0.01 }, high: false, safeM: 115 },
+  rail_light: { sigma: { base: 8, perRange: 0.008 }, high: false, safeM: 42 },
+  rail_heavy: { sigma: { base: 9, perRange: 0.007 }, high: false, safeM: 58 },
+  rail_super: { sigma: { base: 11, perRange: 0.006 }, high: false, safeM: 110 },
   salvo_rocket: { sigma: DISPERSION.salvo_rocket, high: false, safeM: 15 },
   // (thrown up steeply; its blast reaches 90 m, and next to nothing of it the last fifteen)
   missile: { sigma: { base: 6, perRange: 0.004 }, high: true, safeM: 75 },
