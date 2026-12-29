@@ -2,6 +2,7 @@ import type { Rules } from '../data/types';
 import type { Faction } from './types';
 import { tradeIncome } from './naval/seaTrade';
 import { supplySpendPerMin } from './supplyBudget';
+import { steering } from './template';
 import { SUPPLY_ECON } from './supplyTable';
 import type { World } from './world';
 
@@ -18,12 +19,14 @@ export const freeM = (f: Faction): number => Math.max(0, f.m - (f.saving?.m ?? 0
 export const RAIL_SHARE = 0.2;
 /** The fleet's share of what units and research leave of the income, while it saves for a ship. */
 export const FLEET_SHARE = 0.3;
-/** The aircraft's share of what the fleet leaves, while there is one to buy or to refit. */
-export const AIR_SHARE = 0.3;
+/** The aircraft's share of what the fleet leaves, while there is one to buy or to refit; times the template's `air`. */
+export const AIR_SHARE = 0.45;
 /** The sea keeps its ships: this part of what trade by sea brings goes to the next ship before anything else is saved for. */
 export const TRADE_SHARE = 0.8;
 /** While a ship waits that the player has ordered, this share of the income goes to it before anything automatic is saved for. */
 export const HIS_SHIP_SHARE = 0.5;
+
+const airShare = (world: World, f: Faction): number => Math.min(0.6, AIR_SHARE * steering(world, f).air);
 
 /** Who sets income aside, in the order of precedence; supply is bought as it goes and comes before them. */
 type Saver = 'unit' | 'rail' | 'research' | 'navy' | 'air' | 'building';
@@ -64,8 +67,8 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   if (who === 'navy') return { p: sea.p + left.p * FLEET_SHARE, m: sea.m + left.m * FLEET_SHARE };
   // (the fleet takes its share only while there is a ship to be paid for)
   const rest = f.navy?.want ? 1 - FLEET_SHARE : 1;
-  if (who === 'air') return { p: left.p * rest * AIR_SHARE, m: left.m * rest * AIR_SHARE };
-  const air = f.airFund.want ? 1 - AIR_SHARE : 1;
+  if (who === 'air') return { p: left.p * rest * airShare(world, f), m: left.m * rest * airShare(world, f) };
+  const air = f.airFund.want ? 1 - airShare(world, f) : 1;
   return { p: left.p * rest * air * share, m: left.m * rest * air * share };
 }
 

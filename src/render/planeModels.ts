@@ -116,6 +116,32 @@ export function reconGeometry(): THREE.BufferGeometry {
   return k.build();
 }
 
+/** The fighter: a slim body behind a long engine, a pointed wing, a small canopy far back, a deep radiator under it. */
+export function fighterGeometry(): THREE.BufferGeometry {
+  const k = new Kit();
+  const hull = paint(1.06);
+  body(k, [[4.05, 0.3, 0.29, 0.02], [3.7, 0.44, 0.4, 0.02], [2.6, 0.58, 0.48, 0], [1.2, 0.68, 0.52, 0], [-0.2, 0.68, 0.5, 0.04], [-1.6, 0.52, 0.4, 0.1], [-3.2, 0.31, 0.24, 0.19], [-4.7, 0.12, 0.08, 0.28]], hull, 16);
+  k.geo(sphereGeo(1, 12, 8), trs(4.1, 0.02, 0, 0, 0, 0, 0.5, 0.29, 0.29), STEEL);
+  body(k, [[0.95, 0.05, 0.22, 0.62], [0.6, 0.34, 0.31, 0.68], [0, 0.4, 0.33, 0.7], [-0.7, 0.3, 0.27, 0.66], [-1.5, 0.05, 0.12, 0.56]], [GLASS, 0], 12);
+  for (const x of [0.58, 0.05, -0.55]) k.box(0.04, 0.36, 0.62, x, 0.88, 0, FRAME);
+  body(k, [[0.2, 0.05, 0.2, -0.62], [0, 0.22, 0.28, -0.72], [-1, 0.24, 0.28, -0.66], [-1.9, 0.04, 0.14, -0.42]], hull, 12);
+  k.box(0.05, 0.3, 0.44, 0.06, -0.74, 0, SOOT);
+  for (const s of [1, -1]) {
+    wing(k, [[0.2, 1.75, 2.3, -0.36, 0.3], [1.6, 1.62, 2.15, -0.24, 0.27], [3.0, 1.4, 1.75, -0.1, 0.21]], s, hull);
+    wing(k, [[3.0, 1.4, 1.75, -0.1, 0.21], [3.7, 1.24, 1.5, -0.03, 0.18]], s, BAND);
+    wing(k, [[3.7, 1.24, 1.5, -0.03, 0.18], [4.6, 0.9, 1.0, 0.06, 0.11], [5.05, 0.5, 0.45, 0.1, 0.05], [5.2, 0.2, 0.12, 0.11, 0.02]], s, hull);
+    mark(k, 0.55, -0.02, 2.35 * s, 0.48, -0.1 * s);
+    for (const z of [1.7, 2.0]) k.rod(0.035, 0.55, 6, 1.75, -0.22, z * s, STEEL);
+    for (let i = 0; i < 4; i++) k.rod(0.05, 0.16, 5, 3.3 - i * 0.32, 0.22, 0.46 * s, SOOT);
+    k.box(1.7, 0.1, 0.02, 1.6, 0.2, 0.51 * s, SOOT);
+    wing(k, [[0, -3.4, 1.05, 0.3, 0.12], [1.25, -3.65, 0.75, 0.32, 0.08], [1.6, -3.9, 0.35, 0.33, 0.02]], s, hull);
+    k.box(0.6, 0.34, 0.02, -2.3, 0.14, 0.34 * s, ...BAND, 0, -0.11 * s);
+  }
+  fin(k, [[0.25, -3.2, 1.35, 0, 0.12], [1.0, -3.75, 0.95, 0, 0.09], [1.5, -4.05, 0.5, 0, 0.03]], 0, hull);
+  k.box(0.32, 0.8, 0.09, -4.6, 0.8, 0, ...BAND, 0, 0, 0.12);
+  return k.build();
+}
+
 /** The attacker: a radial engine, a thick low wing with guns, an armoured cockpit, two bombs under it. */
 export function attackGeometry(): THREE.BufferGeometry {
   const k = new Kit();

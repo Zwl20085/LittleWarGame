@@ -57,8 +57,8 @@ export type Command =
   /** 6.1 aircraft (air.ts): the staff buys and sends them (on) or only the player; buy one; the recon aircraft's place (null: the staff's choice); a strike on a place. */
   | { type: 'setAutoAir'; on: boolean }
   | { type: 'raiseWing'; kind: PlaneKind; /** At the airfield of this place (left out: where it is best). */ placeId?: string }
-  /** Squadrons (sim/air.ts Wing): to a place, at a unit, home, to stay on the ground, back to the staff, given up, to the airfield of a place. */
-  | { type: 'wingOrder'; wingIds: number[]; order: 'go' | 'target' | 'home' | 'ground' | 'resume' | 'disband' | 'base'; pos?: V2; targetId?: number; placeId?: string }
+  /** Squadrons (sim/air.ts Wing): to a place, at a unit (fighters: over it, his or ours), fighters at the squadron of aircraft `planeId` or, if it is ours, with it, home, to stay on the ground, back to the staff, given up, to the airfield of a place. */
+  | { type: 'wingOrder'; wingIds: number[]; order: 'go' | 'target' | 'plane' | 'home' | 'ground' | 'resume' | 'disband' | 'base'; pos?: V2; targetId?: number; planeId?: number; placeId?: string }
   | { type: 'setLock'; index: number; locked: boolean }
   | { type: 'resetAlloc' }
   /**
@@ -128,7 +128,7 @@ export type CommandFail =
   | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR'
   | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF' | 'FIXED_GROUP'
   | 'PACT_OFF' | 'PACT_LIMIT' | 'PACT_NO_REASON' | 'PACT_NONE' | 'ALLY'
-  | 'NO_PLANE';
+  | 'NO_PLANE' | 'NOT_FIGHTERS';
 
 export interface CommandEnvelope {
   readonly commandId: number;

@@ -1,6 +1,6 @@
 import { AIR } from '../airTable';
-import { airfield, freeStands, fieldsOf, inReach } from '../airfields';
-import { callHome, disband, inTheAir, planesIn, raiseWing, wingsFor, type Wing } from '../air';
+import { airfield, freeStands, fieldsOf, inReach, stormed } from '../airfields';
+import { callHome, disband, inTheAir, knowsPlane, planesIn, raiseWing, wingById, wingsFor, type Wing } from '../air';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import { allyGround } from '../pactGround';
@@ -31,13 +31,16 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'raiseWin
   if (!Array.isArray(c.wingIds)) return fail('BAD_VALUE');
   const mine = wingsFor(w, f.id).filter((g) => c.wingIds.includes(g.id));
   if (mine.length === 0) return fail('NO_PLANE');
+  if (c.order === 'plane') return atPlane(w, f, mine, c.planeId);
   if (c.order === 'base') return rebase(w, f, mine, c.placeId);
   let target: Unit | null = null;
   let at: V2 | null = null;
   if (c.order === 'target') {
     target = c.targetId === undefined ? null : w.unitAlive(c.targetId);
-    if (!target || !w.isHostile(f.id, target.owner) || !w.knows(f.id, target)) return fail('STALE_TARGET');
-    if (spares(w, f.id, target.owner)) return fail('ALLY');
+    // (fighters go over men of ours too)
+    const cover = !!target && target.owner === f.id && mine.every((g) => g.kind === 'fighter');
+    if (!target || (!cover && (!w.isHostile(f.id, target.owner) || !w.knows(f.id, target)))) return fail('STALE_TARGET');
+    if (!cover && spares(w, f.id, target.owner)) return fail('ALLY');
     at = { x: target.pos.x, z: target.pos.z };
   } else if (c.order === 'go') {
     if (!c.pos || !Number.isFinite(c.pos.x) || !Number.isFinite(c.pos.z) || !w.terrain.inBounds(c.pos.x, c.pos.z)) return fail('OUT_OF_BOUNDS');
@@ -55,10 +58,25 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'raiseWin
 
 const fieldAt = (w: World, f: Faction, placeId: string | undefined): EconBuilding | null => fieldsOf(w, f.id).find((b) => b.placeId === placeId) ?? null;
 
+/** Fighters are told of aircraft: one of his is met with all that fly with it, one of ours is guarded. */
+function atPlane(w: World, f: Faction, mine: readonly Wing[], planeId: number | undefined): CommandOutcome {
+  const p = planeId === undefined ? undefined : w.planes.find((x) => x.id === planeId);
+  const fighters = mine.filter((g) => g.kind === 'fighter' && g.id !== p?.wing);
+  if (fighters.length === 0) return fail('NOT_FIGHTERS');
+  if (!p || p.hp <= 0 || (p.owner !== f.id && (!w.isHostile(f.id, p.owner) || !inTheAir(p) || !knowsPlane(w, f.id, p)))) return fail('STALE_TARGET');
+  if (p.owner !== f.id && spares(w, f.id, p.owner)) return fail('ALLY');
+  // (two that guard each other would both wait on the ground: the later word counts)
+  const his = wingById(w, p.wing);
+  if (his?.order?.kind === 'wing' && fighters.some((g) => his.order?.kind === 'wing' && his.order.id === g.id)) his.order = null;
+  for (const g of fighters) g.order = { kind: 'wing', id: p.wing, at: { x: p.x, z: p.z } };
+  return OK;
+}
+
 /** They belong to another field from now on: those on the ground fly over, the others come down there. */
 function rebase(w: World, f: Faction, mine: readonly Wing[], placeId: string | undefined): CommandOutcome {
   const b = fieldAt(w, f, placeId);
   if (!b) return fail('NO_FIELD');
+  if (stormed(w, b)) return fail('FIELD_STORMED');
   let done = 0;
   for (const g of mine) {
     if (g.ship !== null || g.base === b.id || freeStands(w, b) < g.size) continue;
@@ -86,7 +104,7 @@ function tell(w: World, f: Faction, g: Wing, order: C<'wingOrder'>['order'], tar
     default:
   }
   if (!at) return fail('BAD_VALUE');
-  if (g.kind !== 'recon' && allyGround(w, f.id, at)) return fail('ALLY');
+  if (g.kind !== 'recon' && g.kind !== 'fighter' && allyGround(w, f.id, at)) return fail('ALLY');
   if (!inReach(w, g, at)) return fail('OUT_OF_REACH');
   // (the formation needs the way to form up)
   if (g.kind === 'bomber' && ps.length > 0 && dist(airfield(w, ps[0]), at) < AIR.raid.ownM) return fail('TOO_CLOSE');

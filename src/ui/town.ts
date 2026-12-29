@@ -1,7 +1,7 @@
 import { HEAVY, HEAVY_KINDS, heavyAt } from '../sim/heavyAmmo';
 import type { EconKind } from '../data/types';
 import { buildCost, buildingsAt, canBuild, ECON_KINDS, econRules, freeEconSlot } from '../sim/econ';
-import { freeStands, isFed, isField, runwayWhole, standsOf, stormed } from '../sim/airfields';
+import { freeStands, isField, runwayWhole, standsOf, stormed } from '../sim/airfields';
 import { AIR, AIRFIELD, PLANE_KINDS } from '../sim/airTable';
 import { placeSlots } from '../sim/production';
 import { drawRadius, placeById, placeContested, placeOwner, stockCap } from '../sim/settlements';
@@ -192,7 +192,7 @@ export class TownPanel {
     const f = w.factions[this.ctx.playerId];
     return h('div', { class: 'tsec' },
       h('div', { class: 'tsec-h' }, t('town.airfield'), this.liveSpan(() => { const x = at(); return x ? t('town.stands', { n: standsOf(x) - Math.max(0, freeStands(this.ctx.match.world, x)), of: standsOf(x) }) : ''; }, 'small')),
-      h('div', {}, this.liveSpan(() => { const x = at(); return !x ? '' : !runwayWhole(x) ? t('town.runway.cratered') : !isFed(this.ctx.match.world, x) ? t('town.runway.unfed') : ''; }, 'small')),
+      h('div', {}, this.liveSpan(() => { const x = at(); return !x ? '' : !runwayWhole(x) ? t('town.runway.cratered') : this.ctx.match.supplyViews[x.owner]?.unfedFields.includes(x.id) ? t('town.runway.unfed') : ''; }, 'small')),
       ...(mine && f ? [h('div', { class: 'small' }, t('town.raiseHere')), h('div', { class: 'tadd' }, ...PLANE_KINDS.map((k) => raiseButton(w, f, this.ctx, k, b)))] : []));
   }
 

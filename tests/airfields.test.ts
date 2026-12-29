@@ -287,6 +287,7 @@ describe('airfields', () => {
     b.hp = b.maxHp * 0.48;
     run(2);
     expect([ps.every((p) => p.state === 'ready'), g.order?.kind]).toEqual([true, 'place']);
+    expect(ps.every((p) => dist(p, standAt(b, p.stand)) < 0.1)).toBe(true); // (not left on the way there)
     run(40, () => ps.every((p) => p.state === 'out'));
     expect(ps.every((p) => p.ordered)).toBe(true);
   });
@@ -300,7 +301,10 @@ describe('airfields', () => {
     const g = wing('bomber');
     for (const p of planesIn(w, g)) p.bombs = 15;
     sendRaid(w, planesIn(w, g), [{ ...b.pos }], true);
-    expect(w.log.some((l) => l.key === 'log.raidInbound' && l.faction === 1)).toBe(true);
+    const told = (): boolean => w.log.some((l) => l.key === 'log.raidInbound' && l.faction === 1);
+    expect([told(), raidsShown(w, 1).length]).toEqual([false, 0]);
+    run(40, told); // (as soon as one is in the air where he knows of it)
+    expect(told()).toBe(true);
     expect(raidsShown(w, 1).length).toBe(1);
     w.objectives[town.objIdx].owner = 0;
     econSecond(w);

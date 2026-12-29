@@ -426,7 +426,7 @@ describe('6.1 aircraft', () => {
     f.p = f.m = 0;
     f.incomeP = f.incomeM = 300;
     const at: Record<string, number> = {};
-    for (let s = 0; s < 900 && Object.keys(at).length < 2; s++) {
+    for (let s = 0; s < 900 && Object.keys(at).length < 3; s++) {
       f.p += f.incomeP / 60; f.m += f.incomeM / 60;
       f.p = Math.min(f.p, 100); f.m = Math.min(f.m, 100); // (the army spends the rest)
       w.tick += w.tickHz;
@@ -434,7 +434,8 @@ describe('6.1 aircraft', () => {
       for (const p of w.planes) if (p.owner === 0) at[p.kind] ??= w.time;
     }
     expect(at.recon).toBeLessThan(AIR.rows.recon.unlockS + 60);
-    expect(at.attack).toBeLessThan(AIR.rows.attack.unlockS + 150);
+    expect(at.fighter).toBeLessThan(AIR.rows.fighter.unlockS + 60);
+    expect(at.attack).toBeLessThan(AIR.rows.attack.unlockS + 260); // (a squadron of fighters comes first)
     f.airFund.m = 80;
     f.m = 0;
     f.air.auto = false;
@@ -513,6 +514,8 @@ describe('6.1 aircraft', () => {
     expect(stops.length).toBeGreaterThanOrEqual(2);
     expect(go(x, g, { ...airfield(w, ps[0]) })).toMatchObject({ ok: false, reason: 'TOO_CLOSE' });
     sendRaid(w, ps, stops, true);
+    expect(raidsShown(w, 1)).toEqual([]); // (nobody has seen them yet)
+    fly(x, 40, () => ps.some((p) => p.state === 'out') && w.wings.find((q) => q.id === g.id)!.warned.length > 0);
     const first = w.places.find((p) => dist(p.pos, stops[0]) < 5)!;
     w.objectives[first.objIdx].owner = 0;
     const seen = planeFor(w, 1, ps[0]).raid!.stops;
