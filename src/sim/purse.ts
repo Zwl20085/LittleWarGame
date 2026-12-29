@@ -17,6 +17,8 @@ export const freeM = (f: Faction): number => Math.max(0, f.m - (f.saving?.m ?? 0
 
 /** The railway guns' share of what the unit that is saved for leaves of the income, while one is missing: a gun comes when its time has come, and the army is made up meanwhile. */
 export const RAIL_SHARE = 0.2;
+/** They begin to save for a gun so long before it unlocks (s). */
+export const RAIL_AHEAD_S = 240;
 /** The fleet's share of what units and research leave of the income, while it saves for a ship. */
 export const FLEET_SHARE = 0.3;
 /** The aircraft's share of the income once supply is paid, while there is one to buy or to refit; times the template's `air`. */

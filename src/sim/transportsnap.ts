@@ -26,6 +26,8 @@ export interface TransportSnap {
   readonly trains: Float32Array;
   /** Open engineer jobs (review MEDIUM 11): kind and rail line for all, the worker for the observer's own. */
   readonly jobs: readonly TransportJobView[];
+  /** The sidings the observer knows of: line, metre, side (three numbers each). */
+  readonly sidings: Float32Array;
   readonly version: number;
   /** Null unless the geometry changed since the last snapshot of this cursor. */
   readonly geo: {
@@ -54,7 +56,9 @@ export function packTransport(w: World, cur: SnapshotCursor, observer = -1): Tra
   cur.transportVersion = st.version;
   const all = looksOn(w, observer); // (everybody's new track)
   const jobs = st.jobs.map((j) => ({ owner: j.owner, kind: j.kind, lineId: j.lineId, worker: j.owner === observer ? j.worker : -1, ...(j.kind === 'rail' && j.lineId < 0 && (all || j.owner === observer) ? { way: Float32Array.from(j.pts.flatMap((p) => [p.x, p.z])), progress: j.progress } : {}) }));
-  return { lineState, held, trains, jobs, version: st.version, geo };
+  const known = fog ? st.sidings.filter((x) => (x.seenBy & (1 << observer)) !== 0) : st.sidings;
+  const sidings = Float32Array.from(known.flatMap((x) => [x.line, x.s, x.side]));
+  return { lineState, held, trains, jobs, sidings, version: st.version, geo };
 }
 
 export function applyTransport(w: World, snap: TransportSnap): void {
@@ -88,6 +92,10 @@ export function applyTransport(w: World, snap: TransportSnap): void {
     st.lines[i].owner = v === LINE_CUT ? -1 : v;
   }
   st.jobView = [...(snap.jobs ?? [])];
+  if (snap.sidings.length !== 3 * st.sidings.length) {
+    st.sidings = [];
+    for (let o = 0; o < snap.sidings.length; o += 3) st.sidings.push({ line: snap.sidings[o], s: snap.sidings[o + 1], side: snap.sidings[o + 2] > 0 ? 1 : -1, seenBy: 0 });
+  }
   const b = snap.trains;
   st.trains.length = 0;
   for (let o = 0; o < b.length; o += TRAIN_STRIDE) {

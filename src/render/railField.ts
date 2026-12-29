@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain';
 import type { TransportJobView, TransportState } from '../sim/transportstate';
+import { sidingPoint } from '../sim/railGuns';
+import { RAIL_GUN } from '../sim/railGunTable';
 import type { V2 } from '../sim/vec';
 import { DIET, tileOf } from './diet';
 import { tintedMaterial } from './instancing';
@@ -87,6 +89,9 @@ export class RailField {
   /** The player's tracks under construction: the levelled bed ahead, sleepers and rails behind the crew (rebuilt as they get on). */
   private works: THREE.InstancedMesh[] = [];
   private worksKey = '';
+  /** The sidings of the railway guns: laid beside the drawn line, each when it is first known. */
+  private readonly sidingTrack: TrackField | null;
+  private sidingPts: V2[][] = [];
   /** Rails and sleepers (sub-pixel at the overview; Phase 1a hides them there and tiles them). */
   private detail: THREE.InstancedMesh[] = [];
   /** The 4.x ballast bed (hidden while the 5.0 track is shown). */
@@ -124,6 +129,8 @@ export class RailField {
     this.group.add(this.trains);
     this.art = art ? new TrainArt() : null;
     this.track = art ? new TrackField() : null;
+    this.sidingTrack = art ? new TrackField() : null;
+    if (this.sidingTrack) this.group.add(this.sidingTrack.group);
     if (this.art && this.track) {
       this.group.add(this.art.group, this.track.group);
       void this.art.load((err) => console.warn(`[trains] consist not loaded; 4.x train kept (${err instanceof Error ? err.message : String(err)})`));
@@ -149,7 +156,7 @@ export class RailField {
   readonly trackUnder = (x: number, z: number): { x: number; y: number; z: number } | null => {
     let bd = 14 * 14;
     let out: { x: number; y: number; z: number } | null = null;
-    for (const pts of this.linePts) for (let i = 1; i < pts.length; i++) {
+    for (const lines of [this.sidingPts, this.linePts]) for (const pts of lines) for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1];
       const dx = pts[i].x - a.x;
       const dz = pts[i].z - a.z;
@@ -289,6 +296,24 @@ export class RailField {
     this.applyVisibility();
   }
 
+  /** The sidings: the sim's curve, moved over as far as the drawn line lies off the sim's (its corners are rounded). */
+  private buildSidings(st: TransportState): void {
+    this.sidingPts = [];
+    const all = st.sidings.map((x) => {
+      const l = st.lines[x.line];
+      const pts: V2[] = [];
+      for (let ds = -RAIL_GUN.sidingM; ds <= RAIL_GUN.sidingM; ds += 5) {
+        const on = sidingPoint(l, x.s + ds, null);
+        const p = sidingPoint(l, x.s + ds, x);
+        const d = this.trackUnder(on.x, on.z) ?? on;
+        pts.push({ x: p.x + d.x - on.x, z: p.z + d.z - on.z });
+      }
+      return pts;
+    });
+    this.sidingPts = all;
+    this.sidingTrack?.build(all.map((pts) => ({ pts, cut: false })), { ...this.trackFns, height: (_line, _s, x, z) => this.trackBase(x, z), span: () => false, keep: () => true, taper: undefined, pull: undefined });
+  }
+
   private rebuildWorks(jobs: readonly TransportJobView[]): void {
     for (const m of this.works) {
       this.group.remove(m);
@@ -348,6 +373,7 @@ export class RailField {
   private applyVisibility(): void {
     const nt = this.newTrack;
     if (this.track) this.track.group.visible = nt;
+    if (this.sidingTrack) this.sidingTrack.group.visible = nt;
     if (this.oldBed) this.oldBed.visible = !nt;
     for (const m of this.detail) m.visible = !nt && this.detailShown;
     if (this.art) this.art.group.visible = this.artOn;
@@ -358,6 +384,7 @@ export class RailField {
   setDetail(ppm: number): void {
     this.ppm = ppm;
     this.track?.setDetail(ppm);
+    this.sidingTrack?.setDetail(ppm);
     const on = !this.diet || ppm >= DIET.railDetailBelowPpm;
     if (on === this.detailShown) return;
     this.detailShown = on;
@@ -463,7 +490,9 @@ export class RailField {
       this.version = st.version;
       this.cutKey = cutKey;
       this.rebuild(st);
+      this.sidingPts = [];
     }
+    if (this.sidingPts.length !== st.sidings.length) this.buildSidings(st);
     const jobs = st.jobView ?? [];
     let works = '';
     for (const j of jobs) if (j.way) works += `${j.way[0]},${j.way[1]},${j.way.length}:${Math.floor((j.progress ?? 0) * 40)};`;
@@ -513,6 +542,7 @@ export class RailField {
     this.trains.dispose();
     this.art?.dispose();
     this.track?.dispose();
+    this.sidingTrack?.dispose();
   }
 }
 

@@ -5,7 +5,7 @@ import { onBridgeDestroyed } from '../src/sim/bridgeCut';
 import { ledger } from '../src/sim/bridgeLedger';
 import { ownOrders, scheduleProduction } from '../src/sim/production';
 import { cutLine, pathS, pointAlong } from '../src/sim/rail';
-import { bookRail, cancelRail, orderRailFire, railCan, railDangerM, railGunSecond, railGunTick, railGunsOf, railGunsWanted, railYard } from '../src/sim/railGuns';
+import { bookRail, cancelRail, orderRailFire, railCan, railDangerM, railGunSecond, railGunTick, railGunsOf, railGunsWanted, railYard, sidingPoint } from '../src/sim/railGuns';
 import { bookRails, calledOff, PREP, type FirePrep } from '../src/sim/groups/prepPlan';
 import { RAIL_GUN, RAIL_GUN_IDS, RAIL_GUNS } from '../src/sim/railGunTable';
 import { createMatch, step, type Match } from '../src/sim/sim';
@@ -27,7 +27,13 @@ function run(w: World, s: number, each?: () => void): void {
     if (i % w.tickHz === 0) { own(w); railGunSecond(w); }
   }
 }
-const offTrack = (w: World, u: Unit): number => { const l = w.transport!.lines[u.railGun!.line]; return dist(u.pos, pointAlong(l.pts, l.cum, pathS(l.pts, l.cum, u.pos))); };
+/** How far it stands from the nearest rail, the line's or a siding's. */
+const onRails = (w: World, u: Unit): number => {
+  let d = Infinity;
+  const l = w.transport!.lines[u.railGun!.line];
+  for (let s = Math.max(0, u.railGun!.s - 5); s <= Math.min(l.len, u.railGun!.s + 5); s += 0.1) for (const x of [null, ...w.transport!.sidings.filter((q) => q.line === l.id)]) d = Math.min(d, dist(u.pos, sidingPoint(l, s, x)));
+  return d;
+};
 
 describe('railway guns', () => {
   let m: Match;
@@ -59,7 +65,7 @@ describe('railway guns', () => {
     expect(w0.map((x) => Math.round(1 / x.ammoCost))).toEqual([16, 10, 4]);
   });
 
-  it('runs along the rails to its place, swings out beside them and faces the target; a booked place is shelled from its hour on and not before', () => {
+  it('runs along the rails to its place, turns its mounting to the target and never leaves them; a booked place is shelled from its hour on and not before', () => {
     clear();
     const u = gun();
     const f = w.factions[0];
@@ -69,12 +75,12 @@ describe('railway guns', () => {
     bookRail(w, f, { id: 1, at, spread: 40, from, until: from + 60 });
     let worst = 0;
     let early = 0;
-    run(w, can.inS + 15, () => { if (u.setup === 'packed') worst = Math.max(worst, offTrack(w, u)); early = u.railGun!.fired; });
+    run(w, can.inS + 15, () => { if (w.tick % 5 === 0) worst = Math.max(worst, onRails(w, u)); early = u.railGun!.fired; });
     expect(worst).toBeLessThan(1);
     expect(early).toBe(0);
     expect(u.setup).toBe('set');
-    expect(offTrack(w, u)).toBeGreaterThan(RAIL_GUN.spurM - 1);
-    expect(Math.cos(u.heading - Math.atan2(at.z - u.pos.z, at.x - u.pos.x))).toBeGreaterThan(0.98);
+    expect(onRails(w, u)).toBeLessThan(0.2);
+    expect(Math.cos(u.turret - Math.atan2(at.z - u.pos.z, at.x - u.pos.x))).toBeGreaterThan(0.98);
     const shells = w.projectiles.length;
     run(w, 40);
     expect(w.projectiles.length - shells).toBeGreaterThanOrEqual(3);
@@ -154,7 +160,7 @@ describe('railway guns', () => {
     expect(dist(u.pos, to)).toBeLessThan(RAIL_GUN.thereM);
   });
 
-  it('told to hold on its way it stops there; told to face it swings round on its spur; an order that waits its turn comes after the first', () => {
+  it('told to hold on its way it stops there; told to face its mounting turns; an order that waits its turn comes after the first', () => {
     clear();
     const u = gun();
     const l = lineOf(u);
@@ -173,18 +179,18 @@ describe('railway guns', () => {
     expect((v.manual as { dest: V2 }).dest).toEqual(first);
     let by = Infinity;
     run(w, l.len / v.def.speed + 60, () => { by = Math.min(by, dist(v.pos, first)); });
-    expect(by).toBeLessThan(5);
+    expect(by).toBeLessThan(RAIL_GUN.sidingOffM + 1);
     expect(v.setup).toBe('set');
     expect(dist(v.pos, first)).toBeGreaterThan(100);
     // (a way it has room for)
     let turned = false;
     for (let k = 1; k < 12 && !turned; k++) {
-      const h = v.heading + k * 0.5;
+      const h = v.turret + k * 0.5;
       tell({ type: 'unitOrder', unitIds: [v.id], order: 'face', pos: { x: v.pos.x + Math.cos(h) * 300, z: v.pos.z + Math.sin(h) * 300 } });
       if (v.railGun!.face === null) continue;
       const want = v.railGun!.face;
       run(w, 50);
-      expect(Math.cos(v.heading - want)).toBeGreaterThan(0.999);
+      expect(Math.cos(v.turret - want)).toBeGreaterThan(0.999);
       turned = true;
     }
     expect(turned).toBe(true);
@@ -365,9 +371,11 @@ describe('railway guns', () => {
   it('the HQ wants none without a railway of its own, and the big ones only after the small', () => {
     const f = w.factions[0];
     own(w);
-    expect(railGunsWanted(w, f, 'rail_gun_light', () => 0)).toBe(RAIL_GUNS.rail_gun_light!.auto);
+    expect(railGunsWanted(w, f, 'rail_gun_light', () => 0)).toBe(1);
     expect(railGunsWanted(w, f, 'rail_gun_super', () => 0)).toBe(0);
     expect(railGunsWanted(w, f, 'rail_gun_super', () => 1)).toBe(1);
+    expect(railGunsWanted(w, f, 'rail_gun_light', (id) => (id === 'rail_gun_super' ? 0 : 1))).toBe(1);
+    expect(railGunsWanted(w, f, 'rail_gun_light', () => 1)).toBe(RAIL_GUNS.rail_gun_light!.auto);
     for (const l of w.transport!.lines) l.owner = -1;
     expect(railGunsWanted(w, f, 'rail_gun_light', () => 1)).toBe(0);
 
