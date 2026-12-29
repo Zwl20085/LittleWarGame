@@ -47,7 +47,7 @@ export interface Crossing { readonly from: number; readonly to: number; readonly
 /**
  * Where the route start, pts... crosses deck `b`: the leg over the river's middle within `reachM` of the axis, widened to
  * the banks (`e` along the axis from the middle) whatever angle the legs beside it have; or, for a unit already on the
- * deck, the way it leaves. Null = none.
+ * deck, the way it leaves. Null = none, or it comes back to the bank it set out from.
  */
 export function crossingOf(b: AnyDeck, start: V2, pts: readonly V2[], e: number, reachM: number = DECK_LANE.reachM): Crossing | null {
   const along = (i: number): number => (i < 0 ? alongOf(b, start.x, start.z) : alongOf(b, pts[i].x, pts[i].z));
@@ -74,6 +74,20 @@ export function crossingOf(b: AnyDeck, start: V2, pts: readonly V2[], e: number,
   while (from > 0 && along(from - 1) * dir > -e) from--;
   let to = mid;
   while (to < pts.length && along(to) * dir < e) to++;
+  const last = pts.length - 1;
+  if (to > last && (along(last) * dir < -spanOf(b) || Math.abs(across(last)) > reachM)) {
+    // It ends elsewhere than on the deck, and never goes as far as the mouth on its way. It is over once off the water ...
+    to = mid;
+    while (to <= last && along(to) * dir <= spanOf(b)) to++;
+    // ... or it turned back: a way round a bend of the bank, no crossing (it was taken for one that ends on the deck, and its
+    // goal moved into line with that). From the deck it leaves by the bank it came from.
+    if (to > last) {
+      if (!standing) return null;
+      to = mid;
+      while (to <= last && along(to) * dir > -e) to++;
+      return { from: 0, to, dir: -dir, enter: false };
+    }
+  }
   return { from, to, dir, enter: !(from === 0 && standing) };
 }
 

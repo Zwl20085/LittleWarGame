@@ -124,6 +124,17 @@ function alongWater(world: World, u: Unit, x0: number, z0: number): V2 | null {
   return dry(p) ? p : null;
 }
 
+/** How far along the axis a crossing towards `dir` ends that goes on to `next`: the mouth, or short of it where the route turns off before. */
+const offAt = (b: AnyDeck, next: V2, dir: number): number => clamp(alongOf(b, next.x, next.z) * dir, spanOf(b) + DECK_LANE.edgeM, mouthOf(b));
+
+/**
+ * How far along the axis the points on the near bank lie, for a unit at `a` (along its direction): two, since turning in up to 5 m
+ * before the first it would still be beside the deck at the water. Only those still ahead: a route planned anew between the two sent
+ * a unit that waited at the water back to the first, and with its back to the deck it stood in the column of the very one it waited
+ * for, each held by the other (seed 11: 80 s, thirty units behind them).
+ */
+const onBank = (b: AnyDeck, a: number): number[] => [-mouthOf(b), -(spanOf(b) + DECK_LANE.edgeM)].filter((x) => x > a);
+
 /** `pts` with its crossing of deck `b` laid on the deck; `pts` itself when it does not cross it. */
 function overDeck(world: World, u: Unit, b: Bridge, pts: readonly V2[], side: number): readonly V2[] {
   const e = mouthOf(b);
@@ -134,9 +145,9 @@ function overDeck(world: World, u: Unit, b: Bridge, pts: readonly V2[], side: nu
   const across = twoWay(world, u, b) ? c.dir * laneOf(world, b, u) : u.def.kind === 'vehicle' ? 0 : footLaneSide(b, pts, c, e, side) * COLUMN.footLaneM;
   const last = pts[pts.length - 1];
   // A route that ends between the banks ends on the deck, in line with its goal.
-  const end = c.to < pts.length ? at(b, c.dir * e, across) : at(b, alongOf(b, last.x, last.z), clamp(acrossOf(b, last.x, last.z), -lim, lim));
-  // Two points on the near bank: turning in up to 5 m before the first, a unit would still be beside the deck at the water.
-  const laid: V2[] = c.enter ? [at(b, -c.dir * e, across), at(b, -c.dir * (spanOf(b) + DECK_LANE.edgeM), across), end] : [end];
+  const end = c.to < pts.length ? at(b, c.dir * offAt(b, pts[c.to], c.dir), across) : at(b, alongOf(b, last.x, last.z), clamp(acrossOf(b, last.x, last.z), -lim, lim));
+  const a = c.from === 0 ? alongOf(b, u.pos.x, u.pos.z) * c.dir : -Infinity;
+  const laid: V2[] = [...(c.enter ? onBank(b, a).map((x) => at(b, c.dir * x, across)) : []), end];
   const nav = world.navFor(u);
   if (laid.some((p) => !nav.walkableXZ(p.x, p.z) || world.terrain.buildingH(p.x, p.z) > 0)) return pts;
   return [...pts.slice(0, c.from), ...laid, ...pts.slice(c.to)];
@@ -198,11 +209,11 @@ function onOwnLane(world: World, u: Unit, b: AnyDeck): V2[] | null {
   const e = mouthOf(b);
   const across = c.dir * laneOf(world, b, u);
   const a = alongOf(b, u.pos.x, u.pos.z) * c.dir;
-  // Short of the water: two points on the near bank; over it: across to the lane within shiftM.
-  const start = [-e, -(spanOf(b) + DECK_LANE.edgeM)].filter((x) => c.enter && x > a);
+  // Short of the water: onto the deck from the bank; over it: across to the lane within shiftM.
+  const start = c.enter ? onBank(b, a) : [];
   const shift = !c.enter && a + DECK_TRAFFIC.shiftM < e ? [a + DECK_TRAFFIC.shiftM] : [];
   // A route that ends between the banks keeps its end.
-  const over = [...start, ...shift, ...(c.to < rest.length ? [e] : [])].map((x) => at(b, x * c.dir, across));
+  const over = [...start, ...shift, ...(c.to < rest.length ? [offAt(b, rest[c.to], c.dir)] : [])].map((x) => at(b, x * c.dir, across));
   if (over.some((p) => !standable(world, u, p))) return null;
   const tail = c.to < rest.length ? rest.slice(c.to) : rest.slice(-1);
   return [...rest.slice(0, c.from), ...over, ...tail];
