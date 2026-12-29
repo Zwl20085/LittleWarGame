@@ -8,7 +8,7 @@ import type { World } from '../world';
 import { NAVAL_FIRE } from './navalFire';
 import { shelled } from './squads';
 import { endTask, placeOf, setTask, toBerth } from './navalExec';
-import { arrived, halt, sail, topSpeed } from './seaNav';
+import { beside, arrived, halt, sail, topSpeed } from './seaNav';
 import { SEA_SUPPLY, board, dangersFor, shipCapacity } from './seaSupply';
 import { forbidden, isSubmarine, knownShips, ownWorth, shipWorth, type ShipTask } from './ships';
 
@@ -133,7 +133,7 @@ export function liftSecond(world: World, u: Unit, t: Extract<ShipTask, { kind: '
     }
     if (togo > SEA_LIFT.lieM) s.since = world.time;
     else if (togo > SEA_LIFT.goOnM && softening(world, u, d)) { halt(u); return; }
-    if (togo > SEA_LIFT.offM) {
+    if (togo > SEA_LIFT.offM && !(togo < SEA_LIFT.goOnM && beside(world, u, d.off))) {
       if ((arrived(u) || !s.goal || dist(s.goal, d.off) > 40) && !sail(world, u, d.off, dangersFor(world, f)) && !sail(world, u, d.off, forbidden(world, f)) && togo > SEA_LIFT.goOnM) { delete g.sea; endTask(world, u); }
       return;
     }
