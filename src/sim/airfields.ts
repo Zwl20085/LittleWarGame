@@ -46,24 +46,24 @@ export function freeStands(world: World, b: EconBuilding): number {
   return n;
 }
 
-/** The field a new squadron of side `f` is raised at (null: nowhere are stands enough): the ones with a short way to go near the front, the others at the capital. */
-export function fieldFor(world: World, f: number, kind: PlaneKind): EconBuilding | null {
+/** The field a new squadron of side `f` is raised at (null: nowhere are stands enough; `fed`: one that munitions reach, asked by the simulation only): the ones with a short way to go near the front, the others at the capital. */
+export function fieldFor(world: World, f: number, kind: PlaneKind, fed = false): EconBuilding | null {
   let best: EconBuilding | null = null;
   let bs = Infinity;
   for (const b of fieldsOf(world, f)) {
-    if (freeStands(world, b) < AIR.rows[kind].wing || stormed(world, b)) continue;
+    if (freeStands(world, b) < AIR.rows[kind].wing || stormed(world, b) || (fed && !isFed(world, b))) continue;
     const s = AIR.rows[kind].radiusM < Infinity ? enemyDistance(world, f, b.pos) : isHome(b) ? 0 : dist(b.pos, world.hqPos(f));
     if (s < bs) { bs = s; best = b; }
   }
   return best;
 }
 
-/** The nearest field of side `f` with stands for `n` more; is there none, the nearest of all. `not`: any but this one. */
+/** The nearest field of side `f` with stands for `n` more and no enemy at it; is there none, the nearest of all. `not`: any but this one. */
 export function nearestField(world: World, f: number, at: V2, n = 1, not?: number): EconBuilding | null {
   let best: EconBuilding | null = null;
   let bs = Infinity;
   for (const b of fieldsOf(world, f)) {
-    const s = dist(b.pos, at) + (freeStands(world, b) >= n ? 0 : 1e6);
+    const s = dist(b.pos, at) + (freeStands(world, b) >= n ? 0 : 1e6) + (stormed(world, b) ? 2e6 : 0);
     if (b.id !== not && s < bs) { bs = s; best = b; }
   }
   return best;
@@ -175,7 +175,8 @@ export function takeoff(world: World, p: Plane): void {
     // (bombed before it got away: it waits again, and what he has ordered holds)
     const g = world.wings.find((w) => w.id === p.wing);
     if (g && !g.order && p.ordered && p.aim) g.order = p.targetId !== null ? { kind: 'unit', id: p.targetId, at: p.aim } : { kind: 'place', at: p.aim };
-    p.state = 'ready'; p.aim = null; p.raid = null; p.targetId = null; p.goal = null; p.ordered = false;
+    stand(world, p);
+    p.state = 'ready'; p.aim = null; p.raid = null; p.targetId = null; p.goal = null; p.with = null; p.ordered = false;
     return;
   }
   const head = p.dir < 0 ? r.heading + Math.PI : r.heading;
@@ -352,9 +353,8 @@ export function fieldSecond(world: World): void {
 }
 
 /** THE ONE ANSWER to what an airfield of the enemy's is worth to those who fire at it: the runway while it is whole, and the aircraft that are seen to stand there (in unit prices). `pos`: where they stand, else the runway. */
-export function fieldWorth(world: World, f: Faction | number, b: EconBuilding): { v: number; pos: V2; planes: number } {
-  const id = typeof f === 'number' ? f : f.id;
-  const seen = placeSeen(world, id, b.pos);
+export function fieldWorth(world: World, f: Faction | number, b: EconBuilding, sees: (p: V2) => boolean = (p) => placeSeen(world, typeof f === 'number' ? f : f.id, p)): { v: number; pos: V2; planes: number } {
+  const seen = sees(b.pos);
   let n = 0;
   let v = b.progress < 1 ? AIRFIELD.worth / 2 : runwayWhole(b) ? AIRFIELD.worth : isHome(b) ? 0 : AIRFIELD.worth / 3;
   let x = 0;
@@ -367,12 +367,12 @@ export function fieldWorth(world: World, f: Faction | number, b: EconBuilding): 
   return { v, pos: n > 0 ? { x: x / n, z: z / n } : { x: b.pos.x, z: b.pos.z }, planes: n };
 }
 
-/** The enemy's airfields that side `f` sees now, and what each is worth to a salvo or a sortie. */
-export function fieldTargets(world: World, f: number): { readonly b: EconBuilding; readonly v: number; readonly pos: V2; readonly planes: number }[] {
+/** The enemy's airfields that side `f` sees now, and what each is worth to a salvo or a sortie. `sees`: whose eyes count (ships have their own). */
+export function fieldTargets(world: World, f: number, sees: (p: V2) => boolean = (p) => placeSeen(world, f, p)): { readonly b: EconBuilding; readonly v: number; readonly pos: V2; readonly planes: number }[] {
   const out: { b: EconBuilding; v: number; pos: V2; planes: number }[] = [];
   for (const b of world.econ) {
-    if (!isField(b) || b.ruined || b.owner < 0 || !world.isHostile(f, b.owner) || spares(world, f, b.owner) || !placeSeen(world, f, b.pos)) continue;
-    const w = fieldWorth(world, f, b);
+    if (!isField(b) || b.ruined || b.owner < 0 || !world.isHostile(f, b.owner) || spares(world, f, b.owner) || !sees(b.pos)) continue;
+    const w = fieldWorth(world, f, b, sees);
     if (w.v > 0) out.push({ b, v: w.v, pos: w.pos, planes: w.planes });
   }
   return out;

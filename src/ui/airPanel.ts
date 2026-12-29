@@ -11,7 +11,7 @@ import { objectiveLabel } from './labels';
 /** (`unpaid`: the work on it has not begun, for want of munitions) */
 const stateOf = (p: Plane): PlaneState | 'unpaid' => (p.state === 'refit' && !p.paid ? 'unpaid' : p.state);
 /** What a squadron is doing, in one word: what the most active of its aircraft does. */
-const ACTIVE = ['over', 'out', 'takeoff', 'home', 'landing', 'taxi', 'ready', 'refit', 'unpaid'] as const;
+const ACTIVE = ['over', 'out', 'takeoff', 'home', 'landing', 'taxi', 'falling', 'ready', 'refit', 'unpaid'] as const;
 const doing = (ps: readonly Plane[]): (typeof ACTIVE)[number] | 'none' => ACTIVE.find((s) => ps.some((p) => stateOf(p) === s)) ?? 'none';
 const soon = (ps: readonly Plane[]): number => Math.ceil(Math.min(...ps.filter((p) => stateOf(p) === 'refit').map((p) => p.left)) / 5) * 5;
 const stateText = (ps: readonly Plane[]): string => { const s = doing(ps); return t(`air.state.${s}`, s === 'refit' ? { s: soon(ps) } : {}); };

@@ -7,7 +7,7 @@ import type { AirHeight } from './airHeight';
 import { hardwareSurface } from './hardwareSurface';
 import { tintedMaterial } from './instancing';
 import { drawPlaneGlyph } from './planeGlyph';
-import { attackGeometry, bombGeometry, bomberGeometry, reconGeometry } from './planeModels';
+import { attackGeometry, bombGeometry, bomberGeometry, fighterGeometry, reconGeometry } from './planeModels';
 import type { ScreenOverlay } from './screenOverlay';
 import { counterAlpha } from './units/lodTable';
 
@@ -27,10 +27,13 @@ const GROWN_M = 45;
 /** The bomber's propellers (x, y, z). */
 const BOMBER_PROPS = [[4.75, -0.05, 3.9], [4.75, -0.05, -3.9], [4.75, 0.27, 7.8], [4.75, 0.27, -7.8]] as const;
 
-/** How long the sign of an aircraft is on the screen (px). */
-const SIGN_PX: Readonly<Record<Plane['kind'], number>> = { recon: 20, attack: 21, bomber: 27 };
+/** Where the propeller of a machine with one engine turns, and how large. */
+const NOSE: Readonly<Record<Plane['kind'], { readonly x: number; readonly r: number }>> = { recon: { x: 3.85, r: 1.35 }, fighter: { x: 4.2, r: 1.5 }, attack: { x: 4.45, r: 1.75 }, bomber: { x: 0, r: 1.75 } };
 
-interface Pose { bank: number; pitch: number; heading: number; smoke: number }
+/** How long the sign of an aircraft is on the screen (px). */
+const SIGN_PX: Readonly<Record<Plane['kind'], number>> = { recon: 20, fighter: 19, attack: 21, bomber: 27 };
+
+interface Pose { bank: number; pitch: number; heading: number; smoke: number; /** Rolling as it falls (rad). */ roll: number }
 
 export class PlaneView {
   readonly group = new THREE.Group();
@@ -65,16 +68,16 @@ export class PlaneView {
       this.group.add(x);
       return x;
     };
-    this.bodies = { recon: mesh(reconGeometry(), this.mat, MAX, true), attack: mesh(attackGeometry(), this.mat, MAX, true), bomber: mesh(bomberGeometry(), this.mat, MAX, true) };
+    this.bodies = { recon: mesh(reconGeometry(), this.mat, MAX, true), fighter: mesh(fighterGeometry(), this.mat, MAX, true), attack: mesh(attackGeometry(), this.mat, MAX, true), bomber: mesh(bomberGeometry(), this.mat, MAX, true) };
     const parked = (k: Plane['kind']) => { const g = this.bodies[k].geometry; g.computeBoundingBox(); const b = g.boundingBox!; return { size: Math.min(SCALE, (STRIP.standM - 2.5) / (b.max.z - b.min.z)), wheels: -b.min.y }; };
-    this.parked = { recon: parked('recon'), attack: parked('attack'), bomber: parked('bomber') };
+    this.parked = { recon: parked('recon'), fighter: parked('fighter'), attack: parked('attack'), bomber: parked('bomber') };
     this.discs = mesh(new THREE.CircleGeometry(1, 20).rotateY(Math.PI / 2), this.discMat, MAX * 6, false);
     this.bombs = mesh(bombGeometry(), this.mat, MAX_BOMBS, false);
   }
 
   /** Every frame, between the last two ticks (`alpha`). */
   update(planes: readonly Plane[], falling: readonly Bomb[], time: number, alpha: number, dt: number): void {
-    const n = { recon: 0, attack: 0, bomber: 0 };
+    const n = { recon: 0, fighter: 0, attack: 0, bomber: 0 };
     let discs = 0;
     let bombs = 0;
     for (const b of falling) {
@@ -94,7 +97,7 @@ export class PlaneView {
       const stands = p.state === 'ready' || p.state === 'refit';
       if (n[p.kind] >= MAX || (stands && p.ship !== null)) continue; // (what stands on a deck is drawn with the ship)
       let o = this.poses.get(p.id);
-      if (!o) this.poses.set(p.id, (o = { bank: 0, pitch: 0, heading: p.heading, smoke: 0 }));
+      if (!o) this.poses.set(p.id, (o = { bank: 0, pitch: 0, heading: p.heading, smoke: 0, roll: 0 }));
       const x = p.px + (p.x - p.px) * alpha;
       const z = p.pz + (p.z - p.pz) * alpha;
       const true_ = p.py + (p.y - p.py) * alpha;
@@ -108,13 +111,14 @@ export class PlaneView {
         // the rate of turn of its row at full bank
         const rate = Math.min(1, Math.max(-1, turn / Math.max(1e-3, dt) / ((AIR.rows[p.kind].turnDegps * Math.PI) / 180)));
         o.heading = p.heading;
-        o.bank += (rate * 0.75 - o.bank) * ease;
+        o.bank += ((onGround(p) ? 0 : rate * 0.75) - o.bank) * ease;
         const way = Math.hypot(p.x - p.px, p.z - p.pz);
         o.pitch += ((way > 0.01 ? Math.atan2(p.y - p.py, way) : 0) * 0.7 - o.pitch) * ease;
+        if (p.state === 'falling') o.roll += dt * 2.6 * (p.id % 2 ? 1 : -1);
         o.smoke -= dt;
         if (p.hp < AIR.rows[p.kind].hp * 0.5 && o.smoke <= 0) { this.onSmoke?.(x - Math.cos(p.heading) * 4, y + 0.5, z - Math.sin(p.heading) * 4); o.smoke = 0.12; }
       }
-      this.e.set(o.bank, -p.heading, o.pitch, 'YZX');
+      this.e.set(o.bank + o.roll, -p.heading, o.pitch, 'YZX');
       this.q.setFromEuler(this.e);
       this.p.set(x, y, z);
       const body = this.bodies[p.kind];
@@ -122,8 +126,8 @@ export class PlaneView {
       body.setMatrixAt(i, this.m.compose(this.p, this.q, this.s.setScalar(size)));
       body.setColorAt(i, this.c.set(this.colorOf(p.owner)));
       if (stands) continue; // (its propeller stands)
-      const nose = p.kind === 'recon' ? 3.85 : 4.45;
-      const r = p.kind === 'recon' ? 1.35 : 1.75;
+      const nose = NOSE[p.kind].x;
+      const r = NOSE[p.kind].r;
       for (const [px, py, pz] of p.kind === 'bomber' ? BOMBER_PROPS : [[nose, 0, 0]]) {
         this.p.set(x, y, z).add(this.s.set(px * size, py * size, pz * size).applyQuaternion(this.q));
         this.discs.setMatrixAt(discs++, this.m.compose(this.p, this.q, this.s.setScalar(r * size)));

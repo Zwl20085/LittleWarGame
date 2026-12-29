@@ -9,12 +9,12 @@ import { knownShips, specOf } from './ships';
 
 /**
  * AIRCRAFT THAT FLY FROM SHIPS. They are aircraft like any other (air.ts flies them, anti-aircraft fire brings them down), only their field is a deck
- * (`Plane.ship`) and the ship feeds them from her magazines. A battleship has a float plane: it circles over what she shells, and so she sees it. A carrier has a scout and a flight of attackers.
+ * (`Plane.ship`) and the ship feeds them from her magazines. A battleship has a float plane: it circles over what she shells, and so she sees it. A carrier has a scout, two fighters (airPlan.sendFighters: over the fleet, and with her attackers) and two attackers.
  */
 export const SHIP_AIR = {
-  carries: { battleship: [{ kind: 'recon', n: 1 }], carrier: [{ kind: 'recon', n: 1 }, { kind: 'attack', n: 4 }] } as Readonly<Record<string, readonly { readonly kind: PlaneKind; readonly n: number }[] | undefined>>,
+  carries: { battleship: [{ kind: 'recon', n: 1 }], carrier: [{ kind: 'recon', n: 1 }, { kind: 'fighter', n: 2 }, { kind: 'attack', n: 2 }] } as Readonly<Record<string, readonly { readonly kind: PlaneKind; readonly n: number }[] | undefined>>,
   /** What a sortie takes of the ship's magazines. */
-  feed: { recon: 0.01, attack: 0.035, bomber: 0.035 } as Readonly<Record<PlaneKind, number>>,
+  feed: { recon: 0.01, fighter: 0.015, attack: 0.035, bomber: 0.035 } as Readonly<Record<PlaneKind, number>>,
   /** She sends her spotter from this near to the station she makes for (m); it goes on to a place farther than this from the last (m). */
   sendM: 900, moveM: 180,
 } as const;
@@ -59,6 +59,7 @@ export function shipAirSecond(world: World, f: Faction): void {
     const u = world.unitAlive(p.ship);
     if (!u || !isFree(world, p)) continue;
     if (p.kind === 'recon') { if (u.def.id === 'carrier') search(world, f, p); else spot(world, p, u); continue; }
+    if (p.kind === 'fighter') continue; // (airPlan.ts, with those on land)
     let k = packs.get(u.id);
     if (!k) packs.set(u.id, (k = { ready: [], has: 0 }));
     k.has++;
