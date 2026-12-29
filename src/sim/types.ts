@@ -314,6 +314,8 @@ export interface Faction {
   airMet?: boolean;
   /** Set aside for the next aircraft or refit (airPlan.ts); `want`: there is one to pay for. */
   airFund: { p: number; m: number; want: boolean };
+  /** What its aircraft have done: flights, those of others brought down by it (its guns on the ground too), its own lost. */
+  airTally: { sorties: number; downed: number; lost: number };
   /** Set aside for the next railway gun of the automatic (production.railSecond). */
   railFund: { p: number; m: number; want: string | null };
   readonly color: string;

@@ -199,6 +199,19 @@ describe('the telegrams: the reporter', () => {
     }
   });
 
+  it('tells of an aircraft that comes down burning, whose it is, and of none far off', () => {
+    const { w, own } = board(false);
+    const r = new Reporter(w, () => [0], () => 0, () => 0.5);
+    const says = (owner: number, x: number): string[] => {
+      w.planes.length = 0;
+      w.planes.push({ id: 5, owner, kind: 'fighter', state: 'falling', x, z: 0, hp: 0, foe: null } as never);
+      return r.doing(own[0]).map(([k]) => k);
+    };
+    expect(says(1, 200)).toContain('foeDown');
+    expect(says(0, 200)).toContain('ownDown');
+    expect(says(1, 900)).not.toContain('foeDown');
+  });
+
   it('a pact made and broken, and the end of an enemy, are told once each', () => {
     const { w, t } = board(false);
     const r = new Reporter(w, () => [0], () => 0, () => 0.5);

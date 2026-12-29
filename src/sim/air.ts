@@ -200,6 +200,7 @@ export function disband(world: World, g: Wing): void {
 export function sendPlane(world: World, p: Plane, aim: V2, targetId: number | null, ordered: boolean): void {
   if (p.state === 'ready') {
     p.killed = 0;
+    world.factions[p.owner].airTally.sorties++;
     p.left = AIR.rows[p.kind].fuelS;
     leave(world, p, aim);
   } else if (p.state !== 'takeoff') p.state = 'out';
@@ -304,7 +305,8 @@ export function airSecond(world: World): void {
     const p = world.planes[i];
     if (p.state === 'falling') continue;
     if (p.hp <= 0 && p.ship === null && onGround(p)) {
-      world.emit({ t: 'explosion', pos: { x: p.x, y: p.y + 1, z: p.z }, radius: 6, kind: 'he' });
+      world.emit({ t: 'explosion', pos: { x: p.x, y: p.y + 1, z: p.z }, radius: 6, kind: 'he', weapon: 'plane_crash' });
+      world.factions[p.owner].airTally.lost++;
       world.note(p.owner, 'log.planeBurnt', { plane: p.kind }, 'warn');
     }
     if (p.hp > 0 && world.factions[p.owner].alive && (p.ship === null || world.unitAlive(p.ship) !== null) && ((p.state !== 'ready' && p.state !== 'refit') || !wingById(world, p.wing)?.gone)) continue; // (a ship that sinks takes hers with her)

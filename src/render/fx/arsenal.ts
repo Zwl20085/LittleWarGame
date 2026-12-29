@@ -15,6 +15,8 @@ export interface ArmLook {
     readonly look: BlastId;
     /** 1 = a field-gun shell (a blast radius of 20 m). */
     readonly scale: number;
+    /** It goes off up there, not on the ground under it. */
+    readonly aloft?: boolean;
     /** Into water (default: `splash` at the same scale). */
     readonly water?: BlastId;
     /** So many smaller bursts all over its circle, which go off with it. */
@@ -47,6 +49,9 @@ export const TRAILS = {
   coast: smoke(0.6, 1.2, 2.4, 0.28, 17, { maxGap: 0.15 }),
   missile: smoke(4.2, 3.2, 16, 0.95, 9, { maxGap: 0.08, rise: 0.2, wind: 0.5, glow: 0.3 }),
   tactical: smoke(2.4, 2.4, 9, 0.95, 12, { maxGap: 0.08, rise: 0.2, wind: 0.5, glow: 0.22 }),
+  /** Behind an aircraft that is hit, and one that comes down burning. */
+  hurt: smoke(1.4, 1.8, 3.4, 0.55, 9, { maxGap: 0.15, wind: 0.5, dark: 0.6 }),
+  burning: smoke(4, 4, 8, 0.98, 8, { maxGap: 0.1, rise: 0.8, wind: 0.5, glow: 0.4, dark: 1 }),
   /** Bubbles just under the water. */
   torpedo: smoke(1.1, 0.5, 7, 0.85, 5, { maxGap: 0.3, rise: 0, wind: 0 }),
 } as const satisfies Record<string, TrailLook>;
@@ -84,5 +89,7 @@ export const ARSENAL: Readonly<Record<string, ArmLook>> = {
   torpedo: { flight: { head: { width: 0, stretch: 0 }, trail: TRAILS.torpedo }, burst: { look: 'charge', scale: 1.2, water: 'torpedo' } },
   // Not weapons of a unit: what else goes off.
   depth_charge: { burst: { look: 'charge', scale: 0.9, water: 'depth' } },
+  plane_hit: { burst: { look: 'aircraft', scale: 0.8, aloft: true } },
+  plane_crash: { burst: { look: 'vehicle', scale: 1.15, burns: 1, smoulders: 1 } },
   supply_dump: { burst: { look: 'ammo', scale: 1.1, burns: 1, smoulders: 1 } },
 };

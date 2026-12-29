@@ -13,7 +13,7 @@ import { FX_MARKS_ON, fxMarks } from './fxMarks';
 import { ChimneyLayer } from './chimneyLayer';
 import { FxSystem } from './fxSystem';
 import { NEVER, REC, REC_FLOATS } from './layout';
-import { ARSENAL } from './arsenal';
+import { TRAILS, ARSENAL } from './arsenal';
 import { burstScale, planExplosion, planMuzzle, SKY_M, tracerLook, type BlastKind, type Surface } from './ordnance';
 import { blastRecipe } from './recipes/blast';
 import { HOT } from './recipes/palette';
@@ -80,6 +80,9 @@ export interface FxView {
  * town fires and battlefield haze; draws shells in flight and tracers; feeds the fire lights and
  * camera shake. Purely cosmetic: reads the sim, never writes it.
  */
+/** An aircraft that has been hit: where its smoke begins. */
+export interface SmokingPlane { readonly id: number; readonly x: number; readonly y: number; readonly z: number; readonly falls: boolean }
+
 export class FxRouter {
   readonly sys: FxSystem;
   readonly group: THREE.Group;
@@ -351,9 +354,9 @@ export class FxRouter {
 
   /**
    * Shells in flight (interpolated): a hot head streak each frame, brighter on the plunge, and
-   * a smoke trail; AP shot a bright short streak and a faint trail.
+   * a smoke trail; AP shot a bright short streak and a faint trail. `smoking`: the aircraft that trail smoke (planes.ts).
    */
-  syncProjectiles(list: readonly Projectile[], alpha: number, dt: number): void {
+  syncProjectiles(list: readonly Projectile[], alpha: number, dt: number, smoking: readonly SmokingPlane[] = []): void {
     const tp = FX_MARKS_ON ? performance.now() : 0;
     const trails = this.sys.trails;
     trails.begin();
@@ -387,6 +390,8 @@ export class FxRouter {
       if (dt > 0) this.sys.spawn('streak', 'short', rec); // (paused: the last one stays, more would pile up on it)
       if (this.smokeScale > 0) trails.track(p.id, x, y, z, out ? arm.after!.trail : arm.trail, p.id);
     }
+    // (their numbers and those of the shells are two series)
+    if (this.enabled && this.smokeScale > 0) for (const p of smoking) trails.track(-1 - p.id, p.x, p.y, p.z, p.falls ? TRAILS.burning : TRAILS.hurt, p.id);
     trails.end();
     if (FX_MARKS_ON) this.markMs += performance.now() - tp;
   }

@@ -65,14 +65,19 @@ describe('air combat', () => {
     up(f, at, 0);
     sendFighters(w, of(f), at, foe, false);
     const p = of(foe)[0];
+    w.fx.length = 0;
     run(60, () => p.state === 'falling');
     expect(p.state).toBe('falling');
     expect(w.log.some((l) => l.key === 'log.planeDowned' && l.faction === 0)).toBe(true);
+    expect([w.factions[0].airTally.downed, w.factions[1].airTally.lost, w.factions[0].airTally.sorties]).toEqual([1, 1, 4]);
+    expect(w.fx.some((e) => e.t === 'explosion' && e.weapon === 'plane_hit')).toBe(true);
+    expect(w.fx.some((e) => e.t === 'muzzle' && e.weapon === 'coax_mg')).toBe(true); // (the guns are heard)
     const y = p.y;
     run(1);
     expect(p.y).toBeLessThan(y);
     run(30, () => !w.planes.includes(p));
     expect(w.planes.includes(p)).toBe(false);
+    expect(w.fx.some((e) => e.t === 'explosion' && e.weapon === 'plane_crash')).toBe(true);
     // (their work is done: they go home)
     run(3);
     expect(of(f).every((q) => q.state === 'home')).toBe(true);

@@ -199,6 +199,16 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
       }))));
   }
 
+  // In the air: flights, aircraft brought down and lost.
+  if (ids.some((id) => world.factions[id].airTally.sorties > 0)) {
+    body.append(h('table', { class: 'rep-table rep-summary' },
+      h('thead', {}, h('tr', {}, h('th', {}, t('rep.air')), ...['rep.sorties', 'rep.downed', 'rep.planesLost'].map((k) => h('th', { class: 'num' }, t(k))))),
+      h('tbody', {}, ...ids.map((id) => {
+        const n = world.factions[id].airTally;
+        return h('tr', {}, h('td', {}, sideBadge(world, id)), ...[n.sorties, n.downed, n.lost].map((v) => h('td', { class: 'num' }, String(v))));
+      }))));
+  }
+
   const sideCols = (pick: (f: FactionReport) => Readonly<Record<string, number | undefined>>): Column[] =>
     ids.map((id) => ({ head: sideBadge(world, id), get: (k: string) => pick(r.f[id])[k] ?? 0 }));
   const own = viewer !== null ? r.f[viewer] : undefined;

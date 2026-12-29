@@ -19,21 +19,21 @@ export const freeM = (f: Faction): number => Math.max(0, f.m - (f.saving?.m ?? 0
 export const RAIL_SHARE = 0.2;
 /** The fleet's share of what units and research leave of the income, while it saves for a ship. */
 export const FLEET_SHARE = 0.3;
-/** The aircraft's share of what the fleet leaves, while there is one to buy or to refit; times the template's `air`. */
-export const AIR_SHARE = 0.45;
+/** The aircraft's share of the income once supply is paid, while there is one to buy or to refit; times the template's `air`. */
+export const AIR_SHARE = 0.12;
 /** The sea keeps its ships: this part of what trade by sea brings goes to the next ship before anything else is saved for. */
 export const TRADE_SHARE = 0.8;
 /** While a ship waits that the player has ordered, this share of the income goes to it before anything automatic is saved for. */
 export const HIS_SHIP_SHARE = 0.5;
 
-const airShare = (world: World, f: Faction): number => Math.min(0.6, AIR_SHARE * steering(world, f).air);
+const airShare = (world: World, f: Faction): number => AIR_SHARE * steering(world, f).air;
 
 /** Who sets income aside, in the order of precedence; supply is bought as it goes and comes before them. */
-type Saver = 'unit' | 'rail' | 'research' | 'navy' | 'air' | 'building';
+type Saver = 'air' | 'unit' | 'rail' | 'research' | 'navy' | 'building';
 
 /**
- * P and M that `who` may set aside this second. Each takes its share of what those before it LEAVE of the income (supply, the unit
- * that is saved for, the next railway gun, research, the next ship, aircraft, buildings), so all of them together never ask for more than there is and the cheap units always
+ * P and M that `who` may set aside this second. Each takes its share of what those before it LEAVE of the income (supply, aircraft, the unit
+ * that is saved for, the next railway gun, research, the next ship, buildings), so all of them together never ask for more than there is and the cheap units always
  * have a part. `share`: of a building (econai.ts: it goes by the appetite) ; the fleet's is FLEET_SHARE, or HIS_SHIP_SHARE of the whole, before all others, for a ship the player has ordered.
  */
 export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: number; m: number } {
@@ -44,6 +44,10 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
     left.p *= 1 - HIS_SHIP_SHARE;
     left.m *= 1 - HIS_SHIP_SHARE;
   }
+  // (a small part, but a sure one: at the end of the row nothing was left for it)
+  const air = airShare(world, f);
+  if (who === 'air') return { p: left.p * air, m: left.m * air };
+  if (f.airFund.want) { left.p *= 1 - air; left.m *= 1 - air; }
   const trade = tradeIncome(f);
   const sea = f.navy?.want ? { p: Math.min(left.p, (trade.p * TRADE_SHARE) / 60), m: Math.min(left.m, (trade.m * TRADE_SHARE) / 60) } : { p: 0, m: 0 };
   left.p -= sea.p;
@@ -67,9 +71,7 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   if (who === 'navy') return { p: sea.p + left.p * FLEET_SHARE, m: sea.m + left.m * FLEET_SHARE };
   // (the fleet takes its share only while there is a ship to be paid for)
   const rest = f.navy?.want ? 1 - FLEET_SHARE : 1;
-  if (who === 'air') return { p: left.p * rest * airShare(world, f), m: left.m * rest * airShare(world, f) };
-  const air = f.airFund.want ? 1 - airShare(world, f) : 1;
-  return { p: left.p * rest * air * share, m: left.m * rest * air * share };
+  return { p: left.p * rest * share, m: left.m * rest * share };
 }
 
 /** Money that was set aside goes back to the stock, as much as the stock has room for. Returns what is left over: it stays set aside (over the cap it would be lost). */

@@ -91,6 +91,7 @@ export function planExplosion(radius: number, kind: BlastKind, surface: Surface,
   const { look, scale } = arm ?? byRadius(r, kind);
   const shake = r >= MISSILE_FROM_M ? 1.6 : r >= 10 ? Math.min(0.8, r / 25) : 0;
   const base = { scale, light: r, shake, haze: 0, townHeat: 0, groundFire: 0, smoulder: 0, around: 0 };
+  if (arm?.aloft) return { ...base, recipe: blastRecipe(look), at: 'event', scar: null, haze: scale * 0.5 };
   if (surface === 'water') return { ...base, recipe: blastRecipe(arm?.water ?? 'splash'), at: 'ground', scar: null };
   if (!arm && kind === 'he' && lift > LIFT.collapse && lift < LIFT.sky) {
     // The sim's building-collapse event (kind 'he' at the building's centre; higher up it is an aircraft shot down).

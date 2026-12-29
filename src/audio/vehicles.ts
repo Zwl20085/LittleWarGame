@@ -1,4 +1,5 @@
 import { inTheAir } from '../sim/air';
+import type { PlaneKind } from '../sim/airTable';
 import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { cutoffAt, DISTANCE, hear, newHeard, type Ear, type Heard } from './distance';
@@ -12,13 +13,15 @@ import type { SoundId } from './sounds';
  * has a fixed number of loop slots (the loop budget), reassigned to the loudest sources with
  * stickiness so a slot does not hop between neighbours.
  */
-export const LOOP_BUDGET = { tanks: 4, trucks: 2, trains: 1, planes: 2, ships: 2 } as const;
+export const LOOP_BUDGET = { tanks: 4, trucks: 2, trains: 1, planes: 3, ships: 2 } as const;
 
 const SCAN_S = 0.1;
 const TANK_CLASS: Record<string, number> = { light_tank: 0, medium_tank: 1, heavy_tank: 2 };
 const TRUCKS = new Set(['supply_truck', 'motor_inf']);
 /** Gains of each part at full level. */
 const LEVEL = { idle: 0.32, drive: 0.42, truck: 0.3, plane: 0.42, ship: 0.34, wash: 0.3, chuff: 0.4, wheels: 0.32, march: 0.4, dig: 0.38 } as const;
+/** The pitch of an aircraft's engine: the light ones scream, the bombers drone. */
+const PLANE_RATE: Record<PlaneKind, number> = { recon: 0.6, fighter: 0.82, attack: 0.66, bomber: 0.44 };
 /** Marine diesels: the truck engine turning over slowly, lower for the bigger hull. */
 const SHIP_RATE: Record<string, number> = { supply_ship: 0.55, troop_ship: 0.5, merchant_ship: 0.52, destroyer: 0.62, submarine: 0.7, battleship: 0.42, carrier: 0.4 };
 /** Train speed (m/s) at which the chuff loop plays at its recorded rate. */
@@ -120,9 +123,9 @@ export class VehicleSounds {
   private planeCandidates(w: World, ear: Ear): Candidate[] {
     const out: Candidate[] = [];
     for (const p of w.planes) {
-      if (!inTheAir(p)) continue;
+      if (!inTheAir(p) && p.state !== 'falling') continue;
       const h = hear(ear, p.x, p.z, this.heard);
-      if (h.gain >= 0.04) out.push({ id: p.id, variant: p.kind === 'recon' ? 0 : 1, gain: h.gain, pan: h.pan, cutoff: h.cutoff, speed: 1 });
+      if (h.gain >= 0.04) out.push({ id: p.id, variant: p.kind === 'recon' ? 0 : 1, gain: h.gain, pan: h.pan, cutoff: h.cutoff, speed: 1, rate: PLANE_RATE[p.kind] * (p.state === 'falling' ? 1.35 : 1) });
     }
     return out;
   }
