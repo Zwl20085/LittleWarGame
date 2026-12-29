@@ -59,8 +59,8 @@ describe('roads that meet at a river share a bridge', () => {
   });
 
   it('a short way over that leads nowhere else is left out, once and for all its copies', () => {
-    const pocket: V2[] = [{ x: -44, z: -8 }, { x: 44, z: 32 }];
-    expect(lay([flat, pocket, pocket, pocket])).toHaveLength(1);
+    const pocket: V2[] = [{ x: -28, z: -13 }, { x: 28, z: 34 }];
+    expect(shapeRoads([flat, pocket, pocket, pocket], [], { ...ground, ok: (p) => Math.abs(p.x) > 27 }).roads).toHaveLength(1);
   });
 
   it('no stretch is lost where there is no room for a road beyond the bridge', () => {
