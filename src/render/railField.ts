@@ -81,6 +81,28 @@ export interface RailCrossing {
 /** A piece of straight track or road: centre, heading, length, height, and whether it bridges water. */
 export interface Piece { readonly x: number; readonly z: number; readonly y: number; readonly h: number; readonly len: number; readonly cut: boolean; readonly bridge: boolean }
 
+const SIDINGS_A_FIELD = 6;
+/** The point of the ways nearest to (x, z), within 14 m. */
+function nearestOn(ways: readonly (readonly V2[])[], x: number, z: number): V2 | null {
+  let bd = 14 * 14;
+  let qx = NaN;
+  let qz = NaN;
+  for (const pts of ways) for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    // (most of the ways are far off)
+    if ((x < a.x - 14 && x < b.x - 14) || (x > a.x + 14 && x > b.x + 14) || (z < a.z - 14 && z < b.z - 14) || (z > a.z + 14 && z > b.z + 14)) continue;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const k = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / Math.max(1e-9, dx * dx + dz * dz)));
+    const px = a.x + dx * k;
+    const pz = a.z + dz * k;
+    const d = (px - x) * (px - x) + (pz - z) * (pz - z);
+    if (d < bd) { bd = d; qx = px; qz = pz; }
+  }
+  return Number.isNaN(qx) ? null : { x: qx, z: qz };
+}
+
 export class RailField {
   readonly group = new THREE.Group();
   private version = -1;
@@ -90,8 +112,10 @@ export class RailField {
   private works: THREE.InstancedMesh[] = [];
   private worksKey = '';
   /** The sidings of the railway guns: laid beside the drawn line, each when it is first known. */
-  private readonly sidingTrack: TrackField | null;
+  /** The sidings' track, SIDINGS_A_FIELD in each: a new one builds only the last anew. */
+  private sidingTrack: TrackField[] = [];
   private sidingPts: V2[][] = [];
+  private sidingsOf: TransportState['sidings'] | null = null;
   /** Rails and sleepers (sub-pixel at the overview; Phase 1a hides them there and tiles them). */
   private detail: THREE.InstancedMesh[] = [];
   /** The 4.x ballast bed (hidden while the 5.0 track is shown). */
@@ -129,8 +153,6 @@ export class RailField {
     this.group.add(this.trains);
     this.art = art ? new TrainArt() : null;
     this.track = art ? new TrackField() : null;
-    this.sidingTrack = art ? new TrackField() : null;
-    if (this.sidingTrack) this.group.add(this.sidingTrack.group);
     if (this.art && this.track) {
       this.group.add(this.art.group, this.track.group);
       void this.art.load((err) => console.warn(`[trains] consist not loaded; 4.x train kept (${err instanceof Error ? err.message : String(err)})`));
@@ -154,20 +176,8 @@ export class RailField {
 
   /** The drawn track nearest to (x, z), within 14 m: its middle and the height of its bed (railway guns: units/railGunView.ts). */
   readonly trackUnder = (x: number, z: number): { x: number; y: number; z: number } | null => {
-    let bd = 14 * 14;
-    let out: { x: number; y: number; z: number } | null = null;
-    for (const lines of [this.sidingPts, this.linePts]) for (const pts of lines) for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1];
-      const dx = pts[i].x - a.x;
-      const dz = pts[i].z - a.z;
-      const k = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / Math.max(1e-9, dx * dx + dz * dz)));
-      const px = a.x + dx * k;
-      const pz = a.z + dz * k;
-      const d = (px - x) * (px - x) + (pz - z) * (pz - z);
-      if (d < bd) { bd = d; out = { x: px, y: 0, z: pz }; }
-    }
-    if (out) out.y = this.bedHeight(out.x, out.z);
-    return out;
+    const p = nearestOn([...this.sidingPts, ...this.linePts], x, z);
+    return p ? { x: p.x, y: this.bedHeight(p.x, p.z), z: p.z } : null;
   };
 
   /**
@@ -298,20 +308,31 @@ export class RailField {
 
   /** The sidings: the sim's curve, moved over as far as the drawn line lies off the sim's (its corners are rounded). */
   private buildSidings(st: TransportState): void {
-    this.sidingPts = [];
-    const all = st.sidings.map((x) => {
+    let from = this.sidingsOf === st.sidings ? this.sidingPts.length : 0;
+    this.sidingsOf = st.sidings;
+    this.sidingPts.length = from;
+    for (const x of st.sidings.slice(from)) {
       const l = st.lines[x.line];
       const pts: V2[] = [];
       for (let ds = -RAIL_GUN.sidingM; ds <= RAIL_GUN.sidingM; ds += 5) {
         const on = sidingPoint(l, x.s + ds, null);
         const p = sidingPoint(l, x.s + ds, x);
-        const d = this.trackUnder(on.x, on.z) ?? on;
+        const d = nearestOn([this.linePts[x.line]], on.x, on.z) ?? on;
         pts.push({ x: p.x + d.x - on.x, z: p.z + d.z - on.z });
       }
-      return pts;
-    });
-    this.sidingPts = all;
-    this.sidingTrack?.build(all.map((pts) => ({ pts, cut: false })), { ...this.trackFns, height: (_line, _s, x, z) => this.trackBase(x, z), span: () => false, keep: () => true, taper: undefined, pull: undefined });
+      this.sidingPts.push(pts);
+    }
+    if (!this.track) return;
+    from = Math.floor(from / SIDINGS_A_FIELD);
+    for (const f of this.sidingTrack.splice(from)) { this.group.remove(f.group); f.dispose(); }
+    for (let i = from * SIDINGS_A_FIELD; i < this.sidingPts.length; i += SIDINGS_A_FIELD) {
+      const f = new TrackField();
+      f.setDetail(this.ppm);
+      f.build(this.sidingPts.slice(i, i + SIDINGS_A_FIELD).map((pts) => ({ pts, cut: false })), { ...this.trackFns, height: (_line, _s, x, z) => this.trackBase(x, z), span: () => false, keep: () => true, taper: undefined, pull: undefined });
+      f.group.visible = this.newTrack;
+      this.sidingTrack.push(f);
+      this.group.add(f.group);
+    }
   }
 
   private rebuildWorks(jobs: readonly TransportJobView[]): void {
@@ -373,7 +394,7 @@ export class RailField {
   private applyVisibility(): void {
     const nt = this.newTrack;
     if (this.track) this.track.group.visible = nt;
-    if (this.sidingTrack) this.sidingTrack.group.visible = nt;
+    for (const f of this.sidingTrack) f.group.visible = nt;
     if (this.oldBed) this.oldBed.visible = !nt;
     for (const m of this.detail) m.visible = !nt && this.detailShown;
     if (this.art) this.art.group.visible = this.artOn;
@@ -384,7 +405,7 @@ export class RailField {
   setDetail(ppm: number): void {
     this.ppm = ppm;
     this.track?.setDetail(ppm);
-    this.sidingTrack?.setDetail(ppm);
+    for (const f of this.sidingTrack) f.setDetail(ppm);
     const on = !this.diet || ppm >= DIET.railDetailBelowPpm;
     if (on === this.detailShown) return;
     this.detailShown = on;
@@ -490,9 +511,9 @@ export class RailField {
       this.version = st.version;
       this.cutKey = cutKey;
       this.rebuild(st);
-      this.sidingPts = [];
+      this.sidingsOf = null;
     }
-    if (this.sidingPts.length !== st.sidings.length) this.buildSidings(st);
+    if (this.sidingsOf !== st.sidings || this.sidingPts.length !== st.sidings.length) this.buildSidings(st);
     const jobs = st.jobView ?? [];
     let works = '';
     for (const j of jobs) if (j.way) works += `${j.way[0]},${j.way[1]},${j.way.length}:${Math.floor((j.progress ?? 0) * 40)};`;
@@ -542,7 +563,7 @@ export class RailField {
     this.trains.dispose();
     this.art?.dispose();
     this.track?.dispose();
-    this.sidingTrack?.dispose();
+    for (const f of this.sidingTrack) f.dispose();
   }
 }
 

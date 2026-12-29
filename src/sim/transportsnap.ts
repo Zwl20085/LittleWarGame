@@ -92,7 +92,7 @@ export function applyTransport(w: World, snap: TransportSnap): void {
     st.lines[i].owner = v === LINE_CUT ? -1 : v;
   }
   st.jobView = [...(snap.jobs ?? [])];
-  if (snap.sidings.length !== 3 * st.sidings.length) {
+  if (snap.sidings.length !== 3 * st.sidings.length || st.sidings.some((x, i) => x.line !== snap.sidings[3 * i] || x.s !== snap.sidings[3 * i + 1])) {
     st.sidings = [];
     for (let o = 0; o < snap.sidings.length; o += 3) st.sidings.push({ line: snap.sidings[o], s: snap.sidings[o + 1], side: snap.sidings[o + 2] > 0 ? 1 : -1, seenBy: 0 });
   }

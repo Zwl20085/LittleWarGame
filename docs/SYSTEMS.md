@@ -75,7 +75,7 @@
 | 火箭炮和导弹的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
 | 铁路线断在哪（`RailLine.cut`、`cutS`） | `rail.ts` `cutLine`；修好：`transportjobs.ts` | |
 | 进攻前的炮火准备（`Faction.prep`） | `groups/prepPlan.ts`（玩家取消炮火经 `calledOff`） | |
-| 列车炮的位置、朝向、开火（`Unit.railGun`）和炮击预约（`Faction.railBooks`） | `railGuns.ts`；别处只经 `bookRail`、`cancelRail`、`orderRailGuns` | |
+| 列车炮的位置、朝向、开火（`Unit.railGun`）、岔线（`TransportState.sidings`）和炮击预约（`Faction.railBooks`） | `railGuns.ts`；别处只经 `bookRail`、`cancelRail`、`orderRailGuns` | |
 | 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修桥、浮桥、炸桥、修铁路、修路各自只报“要几个人、在哪”，由 `dealErrands` 按玩家给的级别、再按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |
 | 海上贸易：商船和货物（`Navy.goods`、`Navy.nextTrade`） | `naval/seaTrade.ts`；收入经 `sim.economySecond` | |

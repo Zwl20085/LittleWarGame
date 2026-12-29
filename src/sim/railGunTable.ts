@@ -30,8 +30,8 @@ export interface RailGunRow {
   readonly muzzleUpM: number;
 }
 export const RAIL_GUNS: Readonly<Record<string, RailGunRow>> = {
-  rail_gun_light: { most: 4, auto: 2, shellM: 10, enemyM: 260, volley: 9, lossShare: 0.7, armourShare: 0.2, fullM: 16, noneM: 26, minWorth: 25, aheadS: 12, swingDeg: 16, tells: false, lengthM: 17, muzzleM: 7.5, muzzleUpM: 11 },
-  rail_gun_heavy: { most: 3, auto: 2, shellM: 25, enemyM: 420, volley: 6, lossShare: 0.8, armourShare: 0.35, fullM: 28, noneM: 45, minWorth: 50, aheadS: 16, swingDeg: 10, tells: true, lengthM: 27, muzzleM: 13, muzzleUpM: 18 },
+  rail_gun_light: { most: 4, auto: 2, shellM: 10, enemyM: 260, volley: 9, lossShare: 0.7, armourShare: 0.2, fullM: 16, noneM: 26, minWorth: 25, aheadS: 14, swingDeg: 16, tells: false, lengthM: 17, muzzleM: 7.5, muzzleUpM: 11 },
+  rail_gun_heavy: { most: 3, auto: 2, shellM: 25, enemyM: 420, volley: 6, lossShare: 0.8, armourShare: 0.35, fullM: 28, noneM: 45, minWorth: 50, aheadS: 18, swingDeg: 10, tells: true, lengthM: 27, muzzleM: 13, muzzleUpM: 18 },
   rail_gun_super: { most: 1, auto: 1, shellM: 120, enemyM: 600, volley: 4, lossShare: 0.9, armourShare: 0.6, fullM: 80, noneM: 120, minWorth: 160, aheadS: 20, swingDeg: 6, tells: true, lengthM: 42, muzzleM: 19, muzzleUpM: 29 },
 };
 export const RAIL_GUN_IDS = Object.keys(RAIL_GUNS);
