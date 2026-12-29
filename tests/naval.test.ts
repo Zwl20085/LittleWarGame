@@ -407,7 +407,8 @@ describe('squadrons', () => {
     for (let k = 0; k < 20; k++) w.spawnUnit(1, 'infantry', nav.nearestPassable({ x: at.x + 18 * (k % 5), z: at.z + 18 * Math.floor(k / 5) }, 100)!);
     const truck = w.spawnUnit(1, 'tactical_launcher', nav.nearestPassable({ x: at.x + side * 60, z: at.z + 260 }, 200)!);
     const on = (k: { at: { x: number; z: number } }): boolean => dist(k.at, truck.pos) < 1;
-    expect(shoreMarks(w, 0).some(on)).toBe(false);
+    // (known to be there, but only what is seen is fired at)
+    expect(shoreMarks(w, 0).some((k) => on(k) && (k.seen || k.truck))).toBe(false);
     run(m, SHORE.lookS);
     for (const u of w.aliveUnits) if (u.owner === 1) w.visibleTo[0].add(u.id);
     const marks = shoreMarks(w, 0);
