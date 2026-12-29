@@ -1,6 +1,6 @@
 import { AIR, type PlaneKind } from './airTable';
 import { dived } from './naval/ships';
-import { aaOver, airfield, fillWing, friendsNear, isFree, mostWings, nearestReady, planesIn, planesOf, raiseWing, sendPlane, sendRaid, shortWing, turnRaid, wingsFor, wingsOf, type Plane, type Wing } from './air';
+import { aaOver, airfield, canRaise, fillWing, friendsNear, inTheAir, isFree, nearestReady, planesIn, planesOf, raiseWing, sendPlane, sendRaid, shortWing, turnRaid, wingsFor, wingsOf, type Plane, type Wing } from './air';
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
@@ -61,13 +61,18 @@ const scouts = (world: World, f: Faction): Plane[] => planesOf(world, f.id, 'rec
 
 /**
  * What the player has ordered. A recon aircraft goes there again after every refit, until he hands it back. An attack or a raid is one sortie: those on their way with their bombs
- * turn to it, else the squadron goes as soon as it is ready; then the order is done.
+ * turn to it if they are the half of it, else the whole squadron goes as soon as all of it is ready; then the order is done.
  */
 function obey(world: World, f: Faction, g: Wing): void {
   const o = g.order!;
   const all = planesIn(world, g);
   if (o.kind === 'ground') {
     for (const p of all) if (p.state === 'out' || p.state === 'over') p.state = 'home';
+    return;
+  }
+  if (o.kind === 'home') {
+    for (const p of all) if (p.state === 'out' || p.state === 'over') p.state = 'home';
+    if (!all.some(inTheAir)) g.order = null;
     return;
   }
   let target: Unit | null = null;
@@ -88,20 +93,23 @@ function obey(world: World, f: Faction, g: Wing): void {
   const ready = all.filter((p) => p.state === 'ready');
   if (g.kind === 'bomber') {
     const out = all.filter((p) => p.state === 'out' && p.raid && p.raid.leg === 0 && p.raid.let === 0);
-    if (out.length > 0) turnRaid(world, out, raidRoute(world, f, at, out[0]));
-    else if (ready.length > 0 && ready.length >= all.length) sendRaid(world, ready, raidRoute(world, f, at, airfield(world, ready[0])), true);
+    if (out.length * 2 >= all.length && out.length > 0) {
+      // (too near to come onto a line over it: they do what they are at, and go there next)
+      if (dist(out[0], at) < AIR.raid.ownM) return;
+      turnRaid(world, out, raidRoute(world, f, at, out[0]));
+    } else if (ready.length >= Math.min(g.size, AIR.raid.least) && ready.length >= all.length) sendRaid(world, ready, raidRoute(world, f, at, airfield(world, ready[0])), true);
     else return;
     g.order = null;
     return;
   }
   const out = all.filter((p) => p.state === 'out' && p.bombs > 0);
-  if (out.length === 0 && (ready.length === 0 || ready.length < Math.min(AIR.plan.packN, all.length))) return;
+  if (all.length === 0 || (out.length * 2 < all.length && ready.length < all.length)) return;
   const go = [...out, ...ready];
   go.forEach((p, i) => {
     // (all on the one he named; at a place each beside the last)
     const side = target ? 0 : (i - (go.length - 1) / 2) * AIR.besideM;
     const h = headingTo(p, at) + Math.PI / 2;
-    sendPlane(p, { x: at.x + Math.cos(h) * side, z: at.z + Math.sin(h) * side }, target?.id ?? null, !target);
+    sendPlane(p, { x: at.x + Math.cos(h) * side, z: at.z + Math.sin(h) * side }, target?.id ?? null, true);
   });
   g.order = null;
 }
@@ -207,7 +215,7 @@ function wanted(world: World, f: Faction): { kind: PlaneKind; wing: Wing | null 
   const short = shortWing(world, f.id);
   if (short) return { kind: short.kind, wing: short };
   const n = (k: PlaneKind): number => wingsOf(world, f.id, k).length;
-  const can = (k: PlaneKind, most: number): boolean => n(k) < Math.min(most, mostWings(world, f.id, k)) && world.time >= AIR.rows[k].unlockS - AIR.plan.saveS;
+  const can = (k: PlaneKind, most: number): boolean => !f.air.without.includes(k) && n(k) < most && canRaise(world, f.id, k) && world.time >= AIR.rows[k].unlockS - AIR.plan.saveS;
   if (can('recon', 1)) return { kind: 'recon', wing: null };
   for (const kind of ['attack', 'bomber', 'recon'] as const) if (can(kind, AIR.rows[kind].staff)) return { kind, wing: null };
   return null;

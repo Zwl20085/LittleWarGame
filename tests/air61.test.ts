@@ -24,7 +24,7 @@ function empty(): Match {
   for (const u of x.world.aliveUnits) u.hp = 0;
   x.world.removeDead();
   x.world.tick = (AIR.rows.attack.unlockS + 1) * x.world.tickHz;
-  for (const f of x.world.factions) { f.p = 5000; f.m = 5000; f.air = { auto: false }; }
+  for (const f of x.world.factions) { f.p = 5000; f.m = 5000; f.air = { auto: false, without: [] }; }
   return x;
 }
 const open = (x: Match): V2 => {
@@ -156,6 +156,64 @@ describe('6.1 aircraft', () => {
     let sent = false;
     fly(x, 200, () => (sent = planesIn(w, g).some((p) => p.state === 'out' && !p.ordered)));
     expect(sent).toBe(true);
+  });
+
+  it('whom he has named is bombed where he was last seen, by the whole squadron once all of it is ready, on his word till it is down', () => {
+    const x = fresh();
+    const w = x.world;
+    const foe = put(x, 1, 'infantry', field);
+    const g = wing(x, 'attack');
+    planesIn(w, g).forEach((p, i) => { p.state = 'refit'; p.paid = true; p.left = [2, 2, 5, 9][i]; });
+    expect(cmd(x, { type: 'wingOrder', wingIds: [g.id], order: 'target', targetId: foe.id }).ok).toBe(true);
+    fly(x, 6);
+    expect(planesIn(w, g).some((p) => p.state === 'out')).toBe(false);
+    expect(g.order).not.toBeNull();
+    fly(x, 5);
+    expect(planesIn(w, g).map((p) => [p.state, p.ordered])).toEqual(Array(4).fill(['out', true]));
+    fly(x, 80, () => foe.hp < foe.def.maxHp);
+    expect(foe.hp).toBeLessThan(foe.def.maxHp);
+  });
+
+  it('called home, it is his until all of it is down; given up, the staff raises none of its kind till he does or lets it', () => {
+    const x = fresh();
+    const w = x.world;
+    const f = w.factions[0];
+    const g = wing(x, 'attack');
+    f.air.auto = true;
+    f.p = f.m = 1e5;
+    sendPlane(planesIn(w, g)[0], field, null, true);
+    fly(x, 5);
+    expect(cmd(x, { type: 'wingOrder', wingIds: [g.id], order: 'home' }).ok).toBe(true);
+    fly(x, 1.1);
+    expect([g.order, planesIn(w, g).filter((p) => p.state === 'ready').length]).toEqual([{ kind: 'home' }, 3]);
+    fly(x, 60, () => g.order === null);
+    expect(g.order).toBeNull();
+    expect(cmd(x, { type: 'wingOrder', wingIds: [g.id], order: 'disband' }).ok).toBe(true);
+    fly(x, 30);
+    expect(wingsOf(w, 0, 'attack').length).toBe(0);
+    expect(cmd(x, { type: 'raiseWing', kind: 'attack' }).ok).toBe(true);
+    expect(f.air.without).toEqual([]);
+  });
+
+  it('bombers wait until there are enough of them, and one that is too near a new place does not drop beside it', () => {
+    const x = fresh();
+    const w = x.world;
+    w.tick = (AIR.rows.bomber.unlockS + 1) * w.tickHz;
+    w.factions[0].m = AIR.rows.bomber.buyM;
+    expect(cmd(x, { type: 'raiseWing', kind: 'bomber' }).ok).toBe(true);
+    const g = wingsOf(w, 0, 'bomber')[0];
+    expect(go(x, g, field).ok).toBe(true);
+    fly(x, 100);
+    expect([planesIn(w, g).map((p) => p.state), g.order?.kind]).toEqual([['ready'], 'place']);
+    w.factions[0].m = 5000;
+    fly(x, 100, () => g.order === null);
+    expect(planesIn(w, g).map((p) => p.state)).toEqual(Array(6).fill('out'));
+    fly(x, 5);
+    const lead = planesIn(w, g)[0];
+    const beside = { x: lead.x - Math.sin(lead.heading) * 100, z: lead.z + Math.cos(lead.heading) * 100 };
+    g.order = { kind: 'place', at: beside };
+    fly(x, 4);
+    expect([w.bombs.length, g.order, lead.raid!.stops[0]]).toEqual([0, { kind: 'place', at: beside }, field]);
   });
 
   it('a recon aircraft shows its side what stands under it, and the guns may fire at it, as long as it is there', () => {
@@ -311,7 +369,7 @@ describe('6.1 aircraft', () => {
     const guns = [0, 1, 2, 3].map((i) => put(x, 1, 'howitzer', field, i * 15, 0));
     const p = ready(x, 'attack');
     f.p = f.m = f.incomeP = f.incomeM = 100000;
-    f.air = { auto: true };
+    f.air = { auto: true, without: [] };
     always = guns.map((g) => g.id);
     fly(x, 3, () => p.state === 'out');
     expect(p.ordered).toBe(false);
@@ -492,7 +550,7 @@ describe('6.1 aircraft', () => {
     expect(planesOf(w, 0).length).toBe(0);
     expect(dist(hiddenPlace(w, f)!, field)).toBeLessThan(60);
     f.incomeP = f.incomeM = 100000;
-    f.air = { auto: true };
+    f.air = { auto: true, without: [] };
     const kinds = new Set<string>();
     fly(x, 200, () => { for (const p of w.planes) if (inTheAir(p)) kinds.add(p.kind); return kinds.size === 2; });
     expect([...kinds].sort()).toEqual(['attack', 'recon']);

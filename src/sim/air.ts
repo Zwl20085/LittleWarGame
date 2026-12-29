@@ -70,8 +70,8 @@ export interface Plane {
   ordered: boolean;
 }
 
-/** What the player has told a squadron: a place, a unit he goes for (`at`: where it was last seen), or to stay on the ground. */
-export type WingOrder = { readonly kind: 'place'; readonly at: V2 } | { readonly kind: 'unit'; readonly id: number; at: V2 } | { readonly kind: 'ground' };
+/** What the player has told a squadron: a place, a unit it goes for (`at`: where it was last seen), to stay on the ground, or to come home and be the staff's again. */
+export type WingOrder = { readonly kind: 'home' } | { readonly kind: 'place'; readonly at: V2 } | { readonly kind: 'unit'; readonly id: number; at: V2 } | { readonly kind: 'ground' };
 
 /**
  * A SQUADRON: the aircraft that are ordered about together. It keeps its place in the side's list while it is made good after losses. Who decides, the first that has something
@@ -91,10 +91,10 @@ export interface Wing {
   gone: boolean;
 }
 
-/** What a side has said about its aircraft. `auto`: the staff raises squadrons and sends them (default); off: only the player does. */
-export interface AirOrders { auto: boolean }
+/** What a side has said about its aircraft. `auto`: the staff raises squadrons and sends them (default); off: only the player does. `without`: the kinds he has given up, which the staff does not raise again. */
+export interface AirOrders { auto: boolean; without: PlaneKind[] }
 
-export const newAirOrders = (): AirOrders => ({ auto: true });
+export const newAirOrders = (): AirOrders => ({ auto: true, without: [] });
 
 const airborne = (p: Plane): boolean => p.state === 'out' || p.state === 'over' || p.state === 'home';
 export const inTheAir = airborne;
@@ -165,10 +165,13 @@ function payPlane(f: Faction, kind: PlaneKind, purse?: { p: number; m: number })
   return null;
 }
 
+/** May it raise one more of a kind? (One that was given up counts till it is down.) */
+export const canRaise = (world: World, f: number, kind: PlaneKind): boolean => world.wings.filter((g) => g.owner === f && g.ship === null && g.kind === kind).length < mostWings(world, f, kind);
+
 /** Raises a squadron with its first aircraft; the others follow as they can be paid (fillWing). */
 export function raiseWing(world: World, f: Faction, kind: PlaneKind, purse?: { p: number; m: number }): AirFail | null {
   if (world.time < AIR.rows[kind].unlockS) return 'LOCKED';
-  if (wingsOf(world, f.id, kind).length >= mostWings(world, f.id, kind)) return 'MAX_LEVEL';
+  if (!canRaise(world, f.id, kind)) return 'MAX_LEVEL';
   const no = payPlane(f, kind, purse);
   if (!no) newPlane(world, newWing(world, f.id, kind, null, AIR.rows[kind].wing));
   return no;
@@ -379,15 +382,22 @@ export function friendsNear(world: World, f: number, at: V2): boolean {
 /** An attacker on its way in: returns the point it flies to; lets the bombs go when they will fall on the aim. */
 function attack(world: World, p: Plane): V2 {
   const aim = p.aim!;
-  const r = AIR.rows.attack;
-  if (!p.ordered && (world.tick + p.id) % 10 === 0 && !dumpThere(world, p)) {
+  if ((!p.ordered || p.targetId !== null) && (world.tick + p.id) % 10 === 0 && !dumpThere(world, p)) {
     p.dump = null;
+    // (whom the player has named is looked for where he was last seen; the staff's aircraft turn back when nobody is in sight there)
+    const his = p.ordered ? world.unitAlive(p.targetId) : null;
+    if (his && world.isHostile(p.owner, his.owner) && !spares(world, p.owner, his.owner) && !world.visibleTo[p.owner].has(his.id)) return onto(world, p, aim);
     const u = stillThere(world, p);
     if (!u) { p.state = 'home'; return aim; }
     p.targetId = u.id;
     aim.x = u.pos.x;
     aim.z = u.pos.z;
   }
+  return onto(world, p, aim);
+}
+
+function onto(world: World, p: Plane, aim: V2): V2 {
+  const r = AIR.rows.attack;
   const d = dist(p, aim);
   const lead = r.speed * AIR.bombFallS;
   const off = Math.abs(angleDiff(p.heading, headingTo(p, aim)));

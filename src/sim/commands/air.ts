@@ -16,12 +16,13 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'raiseWin
   const w = match.world;
   if (c.type === 'setAutoAir') {
     if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
-    f.air = { auto: c.on };
+    f.air = { auto: c.on, without: [] };
     return OK;
   }
   if (c.type === 'raiseWing') {
     if (!(c.kind in AIR.rows)) return fail('BAD_VALUE');
     const no = raiseWing(w, f, c.kind);
+    if (!no) f.air.without = f.air.without.filter((k) => k !== c.kind);
     return no ? fail(no) : OK;
   }
   if (!Array.isArray(c.wingIds)) return fail('BAD_VALUE');
@@ -56,11 +57,12 @@ function tell(w: World, f: Faction, g: Wing, order: C<'wingOrder'>['order'], tar
       g.order = null;
       for (const p of ps) p.ordered = false;
       return OK;
-    case 'home': g.order = null; home(); return OK;
+    case 'home': g.order = { kind: 'home' }; home(); return OK;
     case 'ground': g.order = { kind: 'ground' }; home(); return OK;
     case 'disband':
       if (g.ship !== null) return fail('BAD_VALUE'); // (a carrier's belong to her)
       disband(w, g);
+      if (!f.air.without.includes(g.kind)) f.air.without.push(g.kind);
       return OK;
     default:
   }

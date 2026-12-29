@@ -633,7 +633,7 @@ describe('aircraft over the sea', () => {
     alone(m);
     plain(m);
     const w = m.world;
-    for (const f of w.factions) f.air = { auto: false };
+    for (const f of w.factions) f.air = { auto: false, without: [] };
     w.tick = (AIR.rows.attack.unlockS + 1) * w.tickHz;
     for (const f of w.factions) { f.p = 5000; f.m = 5000; }
     const at = off(m, 700);

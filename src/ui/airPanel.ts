@@ -1,4 +1,4 @@
-import { inTheAir, mostWings, planesIn, raidsShown, wingsFor, wingsOf, type Plane, type PlaneState, type Wing } from '../sim/air';
+import { canRaise, inTheAir, planesIn, raidsShown, wingsFor, type Plane, type PlaneState, type Wing } from '../sim/air';
 import { AIR, PLANE_KINDS, type PlaneKind } from '../sim/airTable';
 import type { Faction } from '../sim/types';
 import type { World } from '../sim/world';
@@ -16,11 +16,9 @@ const stateText = (ps: readonly Plane[]): string => { const s = doing(ps); retur
 /** The player's: he has an order for it, or aircraft of it are out on his word. */
 const isHis = (g: Wing, ps: readonly Plane[]): boolean => g.order !== null || ps.some((p) => p.ordered && inTheAir(p));
 
-const canRaise = (w: World, f: Faction, k: PlaneKind): boolean => wingsOf(w, f.id, k).length < mostWings(w, f.id, k);
-
 /** What the rows of the aircraft show (the HQ card redraws when this changes). */
 export function airSig(w: World, f: Faction, ctx: GameContext): unknown[] {
-  return [f.air, [...ctx.renderer.planes.selected], PLANE_KINDS.map((k) => [w.time >= AIR.rows[k].unlockS, canRaise(w, f, k), f.p >= AIR.rows[k].buyP && f.m >= AIR.rows[k].buyM]),
+  return [f.air, [...ctx.renderer.planes.selected], PLANE_KINDS.map((k) => [w.time >= AIR.rows[k].unlockS, canRaise(w, f.id, k), f.p >= AIR.rows[k].buyP && f.m >= AIR.rows[k].buyM]),
     wingsFor(w, f.id).map((g) => { const ps = planesIn(w, g); return [g.id, ps.length, stateText(ps), isHis(g, ps)]; })];
 }
 
@@ -32,7 +30,7 @@ export function airRow(w: World, f: Faction, ctx: GameContext): HTMLElement {
       class: `btn ${auto ? 'on' : ''}`, 'aria-pressed': String(auto), title: t('air.autoTip'), onclick: () => ctx.issue({ type: 'setAutoAir', on: !auto }),
     }, t(auto ? 'air.auto' : 'air.manual'))),
     ...wingsFor(w, f.id).map((g) => wingButton(w, g, ctx)),
-    h('div', { class: 'row hq-toggles' }, ...PLANE_KINDS.filter((k) => canRaise(w, f, k)).map((k) => raiseButton(w, f, ctx, k))));
+    h('div', { class: 'row hq-toggles' }, ...PLANE_KINDS.filter((k) => canRaise(w, f.id, k)).map((k) => raiseButton(w, f, ctx, k))));
 }
 
 function wingButton(w: World, g: Wing, ctx: GameContext): HTMLElement {
