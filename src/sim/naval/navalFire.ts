@@ -66,7 +66,7 @@ function lead(t: Unit, from: V2, speed: number): V2 {
 }
 
 /** What a ship's guns are laid on: a ship, the place its task names (`told`), or a battery or mark on land within reach. */
-interface Aim { readonly at: V2; readonly ship: Unit | null; readonly told: boolean }
+interface Aim { readonly at: V2; readonly ship: Unit | null; readonly battery: boolean; readonly told: boolean }
 /** Places a ship had no line of fire to: left alone for a while. */
 interface Mute { readonly at: V2; readonly until: number }
 
@@ -102,25 +102,25 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
     const v = (t.id === told ? 1000 : 0) + specOf(t).worth * 60 + (t.id === u.targetId ? 80 : 0) + (1 - t.hp / t.def.maxHp) * 60 - d * 0.15;
     if (v > bs) { bs = v; best = t; }
   }
-  if (best) return { at: lead(best, u.pos, w.muzzleSpeed), ship: best, told: false };
+  if (best) return { at: lead(best, u.pos, w.muzzleSpeed), ship: best, battery: false, told: false };
   const clear = (at: V2): boolean => dist(u.pos, at) <= w.range && !nearHq(world, u.owner, at) && !friendWithin(world, u.owner, at, w.blastRadius + indirectRow(w.id).safeM, true);
   const free = (at: V2): boolean => !mute.some((q) => dist(q.at, at) < NAVAL_FIRE.muteM) && clear(at);
-  const place: Aim | null = s.task.kind === 'bombard' && clear(s.task.at) ? { at: s.task.at, ship: null, told: true } : null;
+  const place: Aim | null = s.task.kind === 'bombard' && clear(s.task.at) ? { at: s.task.at, ship: null, battery: false, told: true } : null;
   if (place && s.player) return place;
   // (what is left in the magazines is for ships; only the player's own word spends it on the land)
   if (u.ammo <= NAVAL_FIRE.keepAmmo) return null;
   // (before a battery too, and before what the staff sent her for: it is seen for a moment only)
-  for (const k of shoreMarks(world, u.owner)) if (k.truck && dist(u.pos, k.at) >= w.minRange && free(k.at)) return { at: k.at, ship: null, told: false };
+  for (const k of shoreMarks(world, u.owner)) if (k.truck && dist(u.pos, k.at) >= w.minRange && free(k.at)) return { at: k.at, ship: null, battery: false, told: false };
   for (const h of world.map.sea?.harbours ?? []) {
     if (dist(h.quay, u.pos) > w.range) continue;
     const p = world.places.find((q) => q.id === h.place);
-    if (p && batteryAgainst(world, u.owner, p, placeOwner(world, p)) && free(h.quay)) return { at: h.quay, ship: null, told: false };
+    if (p && batteryAgainst(world, u.owner, p, placeOwner(world, p)) && free(h.quay)) return { at: h.quay, ship: null, battery: true, told: false };
   }
   if (place) return place;
   const t = s.task;
-  if (t.kind === 'support' && t.shots === 0 && free(t.at) && shoreMarks(world, u.owner).some((k) => k.seen && dist(k.at, t.at) < NAVAL_FIRE.muteM)) return { at: t.at, ship: null, told: false };
+  if (t.kind === 'support' && t.shots === 0 && free(t.at) && shoreMarks(world, u.owner).some((k) => k.seen && dist(k.at, t.at) < NAVAL_FIRE.muteM)) return { at: t.at, ship: null, battery: false, told: false };
   // On any other task: the best of what lies within reach (a ship that waits before a port, or passes the front, does not hold her fire).
-  for (const k of shoreMarks(world, u.owner)) if (k.seen && dist(u.pos, k.at) >= w.minRange && free(k.at)) return { at: k.at, ship: null, told: false };
+  for (const k of shoreMarks(world, u.owner)) if (k.seen && dist(u.pos, k.at) >= w.minRange && free(k.at)) return { at: k.at, ship: null, battery: false, told: false };
   return null;
 }
 
@@ -153,6 +153,8 @@ export function shipGuns(world: World, u: Unit): void {
   u.turret = turnToward(u.turret, want, u.def.turretTurnDegps * DEG * world.dt);
   if (u.cooldown1 > 0 || u.ammo + 1e-9 < w.ammoCost || Math.abs(angleDiff(u.turret, want)) > NAVAL_FIRE.laidDeg * DEG) return;
   const s = specOf(u);
+  // (at troops ashore she fires slower; for a ship that comes up she is ready after the plain interval)
+  if (!a.ship && !a.battery && world.time - u.lastFiredAt < w.interval * s.ashore) return;
   const d = dist(u.pos, at);
   // (a fast ship is harder to hit, however well it is led)
   const sigma = sigmaAt(w.id, d) * (1 + (a.ship ? Math.abs(a.ship.speedNow) * NAVAL_FIRE.dodge : 0)) * NAVAL_FIRE.spread[Math.min(u.ship!.ranged, NAVAL_FIRE.spread.length - 1)];

@@ -241,6 +241,26 @@ describe('ships', () => {
     expect(strength()).toBeLessThan(had * 0.5);
   }, 90000);
 
+  it('of a battleship at troops ashore come slower than at a ship, and a ship that comes up does not wait for them', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const h = harbourOf(w, portOf(m, 0))!;
+    const at = w.nav(true, 25).nearestPassable({ x: h.quay.x + 60, z: h.quay.z + 60 }, 200)!;
+    const b = put(m, 0, 'battleship', off(m, 200));
+    setTask(w, b, { kind: 'bombard', at: { ...at }, from: { ...b.pos }, shots: 0 }, true);
+    const shots: number[] = [];
+    run(m, 100, () => { if (b.lastFiredAt > (shots[shots.length - 1] ?? 0)) shots.push(b.lastFiredAt); return shots.length === 3; });
+    expect(shots[2] - shots[1]).toBeCloseTo(b.primary!.interval * 1.5, 0);
+    const t0 = w.time;
+    const foe = put(m, 1, 'battleship', nearestWater(w, b.pos, 700, 24, (q) => dist(q, b.pos) > 300)!);
+    setTask(w, foe, { kind: 'hold' }, true);
+    foe.ammo = 0;
+    setTask(w, b, { kind: 'attack', target: foe.id }, true);
+    run(m, 60, () => b.lastFiredAt > t0 && b.targetId === foe.id);
+    expect(b.lastFiredAt - t0).toBeLessThan(b.primary!.interval + 8);
+  }, 60000);
+
   it('fire at a missile truck in sight before the battery of the port', () => {
     const m = match();
     const w = m.world;
