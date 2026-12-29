@@ -1,4 +1,5 @@
 import { erodeMassif } from './massif';
+import { crossed as wayOnStrip, findStrip, offStrip, overStrip, STRIP, waysNear, type Strip } from './airstrip';
 import { capitalGrowM } from './capitalSize';
 import type { CityDef, MapDef, MapFeature, ObjectiveDef, RiverDef } from './mapdef';
 import { CAPITAL_ROADS, CAPITAL_HOUSES, CAPITAL_CITY_R, capitalEdgeM, planCapitalRoads, type CapitalRing } from './capitalRoads';
@@ -790,6 +791,27 @@ export function generateMap(opt: GenOptions): MapDef {
     }
   }
 
+  // --- the capitals' airfields: outside the outermost ring road, nearest to it, rather behind the city than before it ---
+  const ways = [...roads, ...railNet.rails.map((l) => l.pts)];
+  const strips = capitals.map((c, k): Strip | undefined => {
+    const edge = capitalEdgeM({ ring: rings[k] ?? undefined }, CAPITAL_CITY_R);
+    const r0 = edge + STRIP.capitalW + STRIP.capitalOut[0];
+    const near = waysNear(c, edge + STRIP.capitalOut[2] + 200, ways);
+    const toward = Math.atan2(cz - c.z, cx - c.x);
+    const site = (out: number, risesM: number): Strip | null => findStrip(c, r0, edge + STRIP.capitalW + out, (s) => {
+      let lo = Infinity;
+      let hi = -Infinity;
+      const free = overStrip(s, STRIP.capitalW, 10, 15, (p) => {
+        const h = hAt(p.x, p.z);
+        lo = Math.min(lo, h); hi = Math.max(hi, h);
+        return hi - lo < risesM && shoreAt(p) > 25 && nearWater(p) > 20 && dist(p, c) > edge + 12 && offWonder(p) > 20 && !towns.some((t) => dist(t, p) < t.r + 12) && p.x > 20 && p.z > 20 && p.x < W - 20 && p.z < D - 20;
+      });
+      if (!free || wayOnStrip(s, STRIP.capitalW, STRIP.wayM, near)) return Infinity;
+      return 60 * Math.cos(Math.atan2(s.z - c.z, s.x - c.x) - toward) + 60 + 8 * (hi - lo);
+    });
+    return site(STRIP.capitalOut[1], 14) ?? site(STRIP.capitalOut[2], 26) ?? undefined;
+  });
+
   // --- forests ---
   const forests: { x: number; z: number; r: number }[] = [];
   const fnoise = new ValueNoise(opt.seed + 404);
@@ -799,7 +821,7 @@ export function generateMap(opt: GenOptions): MapDef {
       if (v < 0.58) continue;
       const p = { x: x + rng.range(-10, 10), z: z + rng.range(-10, 10) };
       if (shoreAt(p) < 34 || nearCapital(p, CAPITAL_GROUND.forestM) || nearWater(p) < 18 || slopeAt(p.x, p.z) > 26) continue;
-      if (towns.some((t) => dist(t, p) < t.r + 25) || offWonder(p) < 24) continue;
+      if (towns.some((t) => dist(t, p) < t.r + 25) || offWonder(p) < 24 || strips.some((s) => s && offStrip(s, STRIP.capitalW, p) < 34)) continue;
       if (roadMask[clamp(Math.round(p.z / RQ), 0, qnz - 1) * qnx + clamp(Math.round(p.x / RQ), 0, qnx - 1)]) continue;
       forests.push({ x: p.x, z: p.z, r: 24 });
     }
@@ -838,7 +860,7 @@ export function generateMap(opt: GenOptions): MapDef {
       name: cityNames[k], hq: c, exit: at(70), truck: at(190),
       vanguard: [at(330 + grow, -70), at(330 + grow, 0), at(330 + grow, 70)], recon: at(300 + grow, -120),
       strongpoints: [{ pos: at(110, -60), facingDeg: (toward * 180) / Math.PI }, { pos: at(110, 60), facingDeg: (toward * 180) / Math.PI }],
-      forwardDeg: (toward * 180) / Math.PI, ring: rings[k] ?? undefined,
+      forwardDeg: (toward * 180) / Math.PI, ring: rings[k] ?? undefined, strip: strips[k],
     };
   });
   const capitalTowns = capitals.map((c, k) => {

@@ -647,7 +647,7 @@ describe('aircraft over the sea', () => {
     w.visibleTo[0].add(foe.id);
     expect(strikeTarget(w, w.factions[0], p)).toBe(foe);
     const hp = foe.hp;
-    sendPlane(p, foe.pos, foe.id, true);
+    sendPlane(w, p, foe.pos, foe.id, true);
     run(m, 120, () => foe.hp < hp - 1000);
     expect(foe.hp).toBeLessThan(hp - 1000);
     // a destroyer below shoots the next one down, or turns it into a wreck of itself

@@ -46,9 +46,9 @@ const best = <D>(of: D[], v: (d: D) => number): D => {
 
 /** The bridge with the most open ground round both its ends. */
 export const openBridge = (w: World, o: DeckWish): Bridge => best(wanted(w, w.terrain.bridges, o), (d) => openness(w, d));
-/** The bridge whose road runs straight on the farthest over both banks, passable for tanks 160 m out. */
+/** The bridge whose road runs straight on the farthest over both banks, passable for tanks 160 m out (a single tree on the spot does not count). */
 export const straightBridge = (w: World, o: DeckWish): Bridge =>
-  best(wanted(w, w.terrain.bridges, o).filter((d) => [-160, 160].every((s) => w.nav(true, 18).passable(at(d, s))) && [-1, 1].every((s) => !o.standM || w.nav(false, 35).nearestPassable(at(d, s * o.standM), 30))), (d) => straightRoad(w, d));
+  best(wanted(w, w.terrain.bridges, o).filter((d) => [-160, 160].every((s) => w.nav(true, 18).nearestPassable(at(d, s), 12) !== null) && [-1, 1].every((s) => !o.standM || w.nav(false, 35).nearestPassable(at(d, s * o.standM), 30))), (d) => straightRoad(w, d));
 /** The ford with the most open ground round both its ends, no bridge within `bridgeM`. */
 export const openFord = (w: World, bridgeM: number, capM: number): Deck =>
   best(wanted(w, fordDecks(w), { apartM: 0, capM }).filter((d) => w.terrain.bridges.every((b) => dist(b, d) >= bridgeM)), (d) => openness(w, d));

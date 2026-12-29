@@ -1,4 +1,5 @@
 import type { Wonder } from './wonder';
+import type { Strip } from './airstrip';
 import type { CapitalRing } from './capitalRoads';
 import type { SeaDef } from './naval/coast';
 import type { V2 } from './vec';
@@ -33,6 +34,8 @@ export interface CityDef {
   readonly forwardDeg: number;
   /** 6.0 the capital's ring roads and gates (capitalRoads.ts; the roads themselves are in MapDef.roads). Absent: a map without them (labs, tests). */
   readonly ring?: CapitalRing;
+  /** The ground of the capital's airfield (airstrip.ts), level and kept free. Absent on a map made by hand. */
+  readonly strip?: Strip;
 }
 
 export interface ObjectiveDef {

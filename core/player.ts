@@ -19,11 +19,11 @@ export function player(seed: number): (w: World) => Command {
     const p = at();
     const any = one<() => Command>([
       () => ({ type: 'setWeight', unitId, weight: Math.floor(r() * 5) }), () => ({ type: 'setCap', unitId, cap: Math.floor(r() * 30) }), () => ({ type: 'togglePause', unitId }),
-      () => ({ type: 'queueUnit', unitId, ...(yes() ? { placeId } : {}) }), () => ({ type: 'buildEcon', placeId, kind: 'factory' as never }), () => ({ type: 'resetProduction', ...(yes() ? { unitId } : {}) }),
+      () => ({ type: 'queueUnit', unitId, ...(yes() ? { placeId } : {}) }), () => ({ type: 'buildEcon', placeId, kind: one(['factory', 'airfield'] as const) as never }), () => ({ type: 'resetProduction', ...(yes() ? { unitId } : {}) }),
       () => ({ type: 'cancelOrder', orderId: f.orders[0]?.id ?? 1 }), () => ({ type: 'cancelQueued', queueId: Math.floor(r() * 5) }), () => ({ type: 'setAlloc', alloc: [0.5, 0.3, 0.2] }),
       () => ({ type: one(['setAuto', 'setAutoInvest', 'setAutoResearch', 'setAutoEngineering', 'setAutoCommand', 'setAutoAir', 'setAutoArtillery', 'setAutoFleet'] as const), on: yes(0.8) }),
-      () => ({ type: 'setRaidGroups', n: yes() ? null : 2 }), () => ({ type: 'setSalvoGroups', n: yes() ? null : 1, arm: one(['salvo', 'missile', undefined] as const) }), () => ({ type: 'raiseWing', kind: one(['recon', 'attack', 'bomber'] as const) }),
-      ...Array.from({ length: 2 }, () => (): Command => ({ type: 'wingOrder', wingIds: w.wings.length ? [one(w.wings).id] : [1], order: one(['go', 'go', 'target', 'target', 'home', 'ground', 'resume', 'disband'] as const), ...(yes(0.9) ? { pos: p } : {}), ...(yes(0.8) && foe.length ? { targetId: one(yes(0.7) ? foe : own.length ? own : foe).id } : {}) })),
+      () => ({ type: 'setRaidGroups', n: yes() ? null : 2 }), () => ({ type: 'setSalvoGroups', n: yes() ? null : 1, arm: one(['salvo', 'missile', undefined] as const) }), () => ({ type: 'raiseWing', kind: one(['recon', 'attack', 'bomber'] as const), ...(yes(0.3) ? { placeId } : {}) }),
+      ...Array.from({ length: 2 }, () => (): Command => ({ type: 'wingOrder', wingIds: w.wings.length ? [one(w.wings).id] : [1], order: one(['go', 'go', 'target', 'target', 'home', 'ground', 'resume', 'disband', 'base'] as const), ...(yes(0.9) ? { pos: p } : {}), ...(yes() ? { placeId: one(w.econ).placeId } : {}), ...(yes(0.8) && foe.length ? { targetId: one(yes(0.7) ? foe : own.length ? own : foe).id } : {}) })),
       () => ({ type: 'setLock', index: 1, locked: on }), () => ({ type: 'resetAlloc' }),
       () => ({ type: 'setDirective', kind: one(['offensive', 'advance', 'defend', 'contract'] as const), ...(yes() ? { axis: p } : {}), ...(yes(0.3) ? { force: on } : {}) }),
       ...Array.from({ length: 6 }, () => (): Command => ({ type: 'unitOrder', unitIds: some(), order: one(['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'face', 'resume'] as const), ...(yes(0.9) ? { pos: p } : {}), ...(yes(0.3) ? { queue: true } : {}) })),

@@ -1,10 +1,11 @@
 import { AIR } from '../airTable';
-import { airfield, disband, planesIn, raiseWing, wingsFor, type Wing } from '../air';
+import { airfield, freeStands, fieldsOf, inReach } from '../airfields';
+import { callHome, disband, inTheAir, planesIn, raiseWing, wingsFor, type Wing } from '../air';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import { allyGround } from '../pactGround';
 import { spares } from '../pactRules';
-import type { Faction, Unit } from '../types';
+import type { EconBuilding, Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { OK, fail } from './shared';
@@ -21,13 +22,16 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'raiseWin
   }
   if (c.type === 'raiseWing') {
     if (!(c.kind in AIR.rows)) return fail('BAD_VALUE');
-    const no = raiseWing(w, f, c.kind);
+    const at = fieldAt(w, f, c.placeId) ?? undefined;
+    if (c.placeId !== undefined && !at) return fail('NO_FIELD');
+    const no = raiseWing(w, f, c.kind, undefined, at);
     if (!no) f.air.without = f.air.without.filter((k) => k !== c.kind);
     return no ? fail(no) : OK;
   }
   if (!Array.isArray(c.wingIds)) return fail('BAD_VALUE');
   const mine = wingsFor(w, f.id).filter((g) => c.wingIds.includes(g.id));
   if (mine.length === 0) return fail('NO_PLANE');
+  if (c.order === 'base') return rebase(w, f, mine, c.placeId);
   let target: Unit | null = null;
   let at: V2 | null = null;
   if (c.order === 'target') {
@@ -49,9 +53,24 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'raiseWin
   return done > 0 || !no ? OK : no;
 }
 
+const fieldAt = (w: World, f: Faction, placeId: string | undefined): EconBuilding | null => fieldsOf(w, f.id).find((b) => b.placeId === placeId) ?? null;
+
+/** They belong to another field from now on: those on the ground fly over, the others come down there. */
+function rebase(w: World, f: Faction, mine: readonly Wing[], placeId: string | undefined): CommandOutcome {
+  const b = fieldAt(w, f, placeId);
+  if (!b) return fail('NO_FIELD');
+  let done = 0;
+  for (const g of mine) {
+    if (g.ship !== null || g.base === b.id || freeStands(w, b) < g.size) continue;
+    g.base = b.id;
+    done++;
+  }
+  return done > 0 ? OK : fail('NO_STANDS');
+}
+
 function tell(w: World, f: Faction, g: Wing, order: C<'wingOrder'>['order'], target: Unit | null, at: V2 | null): CommandOutcome {
   const ps = planesIn(w, g);
-  const home = (): void => { for (const p of ps) if (p.state === 'out' || p.state === 'over') { p.state = 'home'; p.ordered = true; } };
+  const home = (): void => { for (const p of ps) { if (inTheAir(p)) p.ordered = true; callHome(w, p); } };
   switch (order) {
     case 'resume':
       g.order = null;
@@ -68,6 +87,7 @@ function tell(w: World, f: Faction, g: Wing, order: C<'wingOrder'>['order'], tar
   }
   if (!at) return fail('BAD_VALUE');
   if (g.kind !== 'recon' && allyGround(w, f.id, at)) return fail('ALLY');
+  if (!inReach(w, g, at)) return fail('OUT_OF_REACH');
   // (the formation needs the way to form up)
   if (g.kind === 'bomber' && ps.length > 0 && dist(airfield(w, ps[0]), at) < AIR.raid.ownM) return fail('TOO_CLOSE');
   g.order = target ? { kind: 'unit', id: target.id, at } : { kind: 'place', at };

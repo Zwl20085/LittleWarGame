@@ -85,7 +85,7 @@ export function applyBuildEcon(match: Match, f: Faction, c: C<'buildEcon'>): Com
   if (!ECON_KINDS.includes(c.kind)) return fail('BAD_VALUE');
   const r = startBuilding(match.world, f, c.placeId, c.kind);
   if (typeof r !== 'string') return OK;
-  return fail(r === 'INSUFFICIENT_P' || r === 'INSUFFICIENT_M' || r === 'NOT_OWNER' || r === 'NO_SLOT' ? r : r === 'CONTESTED' ? 'CONTESTED' : 'BAD_VALUE');
+  return fail(r === 'INSUFFICIENT_P' || r === 'INSUFFICIENT_M' || r === 'NOT_OWNER' || r === 'NO_SLOT' || r === 'NO_STRIP' || r === 'MOST_FIELDS' ? r : r === 'CONTESTED' ? 'CONTESTED' : 'BAD_VALUE');
 }
 
 export function applyCancelOrder(match: Match, f: Faction, c: C<'cancelOrder'>): CommandOutcome {

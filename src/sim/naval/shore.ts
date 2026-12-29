@@ -1,3 +1,5 @@
+import { fieldTargets, isField } from '../airfields';
+import { AIRFIELD } from '../airTable';
 import { pointSeen } from '../fogview';
 import { isMissile } from '../indirectTable';
 import { shellable } from '../observation';
@@ -65,7 +67,8 @@ function look(world: World, f: number): Mark[] {
     if (e) { e.x += p.x * v; e.z += p.z * v; e.v += v; e.n++; } else cells.set(k, { x: p.x * v, z: p.z * v, v, n: 1, seen: sees });
   }
   for (const e of cells.values()) if (e.n >= SHORE.least && e.v >= SHORE.worth && free({ x: e.x / e.v, z: e.z / e.v })) out.push({ at: { x: e.x / e.v, z: e.z / e.v }, worth: e.v, fixed: false, seen: e.seen, truck: false });
-  for (const b of world.econ) if (!b.ruined && b.hp > 0 && b.owner >= 0 && world.isHostile(f, b.owner) && !inland(b.pos) && free(b.pos) && inSight(b.pos)) out.push({ at: { x: b.pos.x, z: b.pos.z }, worth: SHORE.works, fixed: true, seen: true, truck: false });
+  for (const b of world.econ) if (!isField(b) && !b.ruined && b.hp > 0 && b.owner >= 0 && world.isHostile(f, b.owner) && !inland(b.pos) && free(b.pos) && inSight(b.pos)) out.push({ at: { x: b.pos.x, z: b.pos.z }, worth: SHORE.works, fixed: true, seen: true, truck: false });
+  for (const w of fieldTargets(world, f)) if (!inland(w.pos) && free(w.pos)) out.push({ at: { x: w.pos.x, z: w.pos.z }, worth: (SHORE.works * w.v) / AIRFIELD.worth, fixed: true, seen: true, truck: false });
   out.sort((a, b) => b.worth - a.worth);
   // (what nobody sees now does not crowd out what can be fired at)
   return [...trucks, ...out.filter((k) => k.seen).slice(0, SHORE.most), ...out.filter((k) => !k.seen).slice(0, SHORE.most)];

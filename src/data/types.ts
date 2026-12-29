@@ -132,7 +132,7 @@ export interface DefensiveRules {
 }
 
 export type PlaceKind = 'capital' | 'city' | 'town';
-export type EconKind = 'factory' | 'recruit' | 'depot';
+export type EconKind = 'factory' | 'recruit' | 'depot' | 'airfield';
 
 export interface LogisticsRules {
   readonly ammo_cost_multiplier: number;

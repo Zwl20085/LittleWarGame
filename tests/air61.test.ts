@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { airSecond, airTick, airfield, inTheAir, observePlanes, planeFor, planesIn, planesOf, raidsShown, sendRaid, sendPlane, wingsOf, type Plane, type Wing } from '../src/sim/air';
+import { airSecond, airTick, inTheAir, observePlanes, planeFor, planesIn, planesOf, raidsShown, sendRaid, sendPlane, wingsOf, type Plane, type Wing } from '../src/sim/air';
 import { dumpCap } from '../src/sim/convoy';
 import { dumpAt, dumpsOf } from '../src/sim/supplyDumps';
-import { hiddenPlace, raidTarget, strikeTarget, thinkAir } from '../src/sim/airPlan';
-import { AIR, type PlaneKind } from '../src/sim/airTable';
+import { hiddenPlace, raidRoute, raidTarget, strikeTarget, thinkAir } from '../src/sim/airPlan';
+import { airfield } from '../src/sim/airfields';
+import { AIR, AIRFIELD, type PlaneKind } from '../src/sim/airTable';
 import { targetArmy } from '../src/sim/groups/groupProduction';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
 import { placeSeen } from '../src/sim/fireMission';
@@ -17,6 +18,10 @@ import { dist, type V2 } from '../src/sim/vec';
 const data = loadGameData();
 let m: Match;
 let field: V2;
+/** On its way out: rolling to the runway, or in the air. */
+const gone = (p: Plane): boolean => p.state === 'takeoff' || p.state === 'out';
+/** On the ground again. */
+const landed = (p: Plane): boolean => p.state === 'refit' || p.state === 'ready';
 
 /** An empty war (nobody but who is put there), the clock past the unlock, and an open place far from both capitals. */
 function empty(): Match {
@@ -99,10 +104,15 @@ describe('6.1 aircraft', () => {
     x.world.tick = (AIR.rows.attack.unlockS + 1) * x.world.tickHz;
     expect(raise('recon').ok).toBe(true);
     expect(f.m).toBeCloseTo(5000 - AIR.rows.recon.buyM, 6);
-    for (let n = 1; n < AIR.rows.recon.most; n++) expect(raise('recon').ok).toBe(true);
-    expect(raise('recon')).toMatchObject({ ok: false, reason: 'MAX_LEVEL' });
+    for (let n = 1; n < AIRFIELD.capitalStands; n++) { f.m = 5000; expect(raise('recon').ok).toBe(true); }
+    expect(raise('recon')).toMatchObject({ ok: false, reason: 'NO_STANDS' });
+    x.world.wings.pop();
+    expect(raise('attack')).toMatchObject({ ok: false, reason: 'NO_STANDS' }); // (there must be stands for all of it)
+    x.world.wings.length = 0;
     f.m = 0;
     expect(raise('attack')).toMatchObject({ ok: false, reason: 'INSUFFICIENT_M' });
+    f.m = 5000;
+    expect(raise('recon').ok).toBe(true);
     const g = wingsOf(x.world, 0, 'recon')[0];
     expect(go(x, g, { x: -5, z: 9 })).toMatchObject({ ok: false, reason: 'OUT_OF_BOUNDS' });
     x.world.wings.length = 0;
@@ -121,12 +131,12 @@ describe('6.1 aircraft', () => {
     w.factions[0].m = 5000;
     fly(x, 1.1);
     expect(planesIn(w, g).length).toBe(4);
-    sendPlane(planesIn(w, g)[0], field, null, true);
-    fly(x, 3);
+    sendPlane(x.world, planesIn(w, g)[0], field, null, true);
+    fly(x, 15);
     expect(cmd(x, { type: 'wingOrder', wingIds: [g.id], order: 'disband' }).ok).toBe(true);
     fly(x, 1.1);
     expect(planesIn(w, g).map((p) => p.state)).toEqual(['home']);
-    fly(x, 60, () => w.wings.length === 0);
+    fly(x, 120, () => w.wings.length === 0);
     expect([w.wings.length, w.planes.length]).toEqual([0, 0]);
   });
 
@@ -144,17 +154,18 @@ describe('6.1 aircraft', () => {
     const mine = { x: field.x + 120, z: field.z };
     expect(go(x, g, mine).ok).toBe(true);
     fly(x, 1.1);
-    expect(planesIn(w, g).every((p) => p.state === 'out' && p.ordered && dist(p.aim!, mine) < 60)).toBe(true);
+    expect(planesIn(w, g).every((p) => gone(p) && p.ordered && dist(p.aim!, mine) < 60)).toBe(true);
     // (their aims lie side by side)
     expect(new Set(planesIn(w, g).map((p) => Math.round(p.aim!.x * 10) * 1e5 + Math.round(p.aim!.z * 10))).size).toBe(4);
     expect(g.order).toBeNull();
     expect(cmd(x, { type: 'wingOrder', wingIds: [g.id], order: 'target', targetId: guns[4].id }).ok).toBe(true);
     fly(x, 1.1);
     expect(planesIn(w, g).every((p) => p.targetId === guns[4].id)).toBe(true);
+    fly(x, 60, () => planesIn(w, g).every((p) => p.state === 'out'));
     expect(cmd(x, { type: 'wingOrder', wingIds: [g.id], order: 'home' }).ok).toBe(true);
     expect(planesIn(w, g).every((p) => p.state === 'home' && p.bombs === AIR.bombs)).toBe(true);
     let sent = false;
-    fly(x, 200, () => (sent = planesIn(w, g).some((p) => p.state === 'out' && !p.ordered)));
+    fly(x, 300, () => (sent = planesIn(w, g).some((p) => gone(p) && !p.ordered)));
     expect(sent).toBe(true);
   });
 
@@ -166,11 +177,11 @@ describe('6.1 aircraft', () => {
     planesIn(w, g).forEach((p, i) => { p.state = 'refit'; p.paid = true; p.left = [2, 2, 5, 9][i]; });
     expect(cmd(x, { type: 'wingOrder', wingIds: [g.id], order: 'target', targetId: foe.id }).ok).toBe(true);
     fly(x, 6);
-    expect(planesIn(w, g).some((p) => p.state === 'out')).toBe(false);
+    expect(planesIn(w, g).some(gone)).toBe(false);
     expect(g.order).not.toBeNull();
     fly(x, 5);
-    expect(planesIn(w, g).map((p) => [p.state, p.ordered])).toEqual(Array(4).fill(['out', true]));
-    fly(x, 80, () => foe.hp < foe.def.maxHp);
+    expect(planesIn(w, g).map((p) => [gone(p), p.ordered])).toEqual(Array(4).fill([true, true]));
+    fly(x, 100, () => foe.hp < foe.def.maxHp);
     expect(foe.hp).toBeLessThan(foe.def.maxHp);
   });
 
@@ -181,7 +192,7 @@ describe('6.1 aircraft', () => {
     const g = wing(x, 'attack');
     f.air.auto = true;
     f.p = f.m = 1e5;
-    sendPlane(planesIn(w, g)[0], field, null, true);
+    sendPlane(x.world, planesIn(w, g)[0], field, null, true);
     fly(x, 5);
     expect(cmd(x, { type: 'wingOrder', wingIds: [g.id], order: 'home' }).ok).toBe(true);
     fly(x, 1.1);
@@ -207,9 +218,9 @@ describe('6.1 aircraft', () => {
     expect([planesIn(w, g).map((p) => p.state), g.order?.kind]).toEqual([['ready'], 'place']);
     w.factions[0].m = 5000;
     fly(x, 100, () => g.order === null);
-    expect(planesIn(w, g).map((p) => p.state)).toEqual(Array(6).fill('out'));
-    fly(x, 5);
+    expect(planesIn(w, g).every(gone)).toBe(true);
     const lead = planesIn(w, g)[0];
+    fly(x, 80, () => lead.raid!.formed);
     const beside = { x: lead.x - Math.sin(lead.heading) * 100, z: lead.z + Math.cos(lead.heading) * 100 };
     g.order = { kind: 'place', at: beside };
     fly(x, 4);
@@ -239,7 +250,8 @@ describe('6.1 aircraft', () => {
     fly(x, 120, () => p.state === 'refit');
     expect(p.state).toBe('refit');
     expect(p.left).toBeLessThanOrEqual(AIR.rows.recon.refitS);
-    expect(dist(p, airfield(w, { id: 0, owner: 0, ship: null }))).toBeLessThan(1);
+    expect(dist(p, airfield(w, p))).toBeLessThan(90);
+    expect(p.y).toBeCloseTo(w.terrain.heightAt(p.x, p.z), 3);
     expect(placeSeen(w, 0, field)).toBe(false);
   });
 
@@ -253,7 +265,7 @@ describe('6.1 aircraft', () => {
     fly(x, 1);
     const t = strikeTarget(w, w.factions[0], p)!;
     expect(always).toContain(t.id);
-    sendPlane(p, t.pos, t.id, false);
+    sendPlane(x.world, p, t.pos, t.id, false);
     const before = guns.reduce((n, g) => n + g.hp, 0);
     fly(x, 100, () => p.state === 'refit' && p.paid);
     expect(guns.reduce((n, g) => n + Math.max(0, g.hp), 0)).toBeLessThan(before * 0.6);
@@ -293,10 +305,10 @@ describe('6.1 aircraft', () => {
       w.spatial.rebuild(w.aliveUnits);
     }
     expect(placeSeen(w, 0, field)).toBe(true);
-    expect(strikeTarget(w, w.factions[0], p)).toBe(d);
+    expect(strikeTarget(w, w.factions[0], p)).toMatchObject({ what: 'dump', id: d.id });
     w.factions[0].air.auto = true;
     thinkAir(w, w.factions[0]);
-    expect([p.state, p.dump]).toEqual(['out', d.id]);
+    expect([p.state, p.goal]).toEqual(['takeoff', { what: 'dump', id: d.id }]);
     fly(x, 100, () => p.state === 'refit');
     expect(dumpsOf(w)).toEqual([]);
   });
@@ -315,14 +327,14 @@ describe('6.1 aircraft', () => {
       }
       w.factions[0].air.auto = true;
       thinkAir(w, w.factions[0]);
-      expect([p, q].map((a) => a.state).sort(), how).toEqual(['out', 'ready']);
+      expect([p, q].map((a) => a.state).sort(), how).toEqual(['ready', 'takeoff']);
       w.factions[0].air.auto = false;
       if (how === 'unseen') for (const u of w.unitsOf(0)) u.hp = 0;
       else if (how === 'empty') d.stock = 0;
       else w.hostile[0][1] = w.hostile[1][0] = false;
-      const up = p.state === 'out' ? p : q;
-      fly(x, 100, () => up.state === 'refit' || up.state === 'home');
-      expect([up.state === 'out', up.bombs, dumpsOf(w).length], how).toEqual([false, AIR.bombs, 1]);
+      const up = gone(p) ? p : q;
+      fly(x, 130, () => up.state === 'refit' || up.state === 'home');
+      expect([gone(up), up.bombs, dumpsOf(w).length], how).toEqual([false, AIR.bombs, 1]);
     }
   }, 60_000);
 
@@ -331,7 +343,7 @@ describe('6.1 aircraft', () => {
     const w = x.world;
     const foe = put(x, 1, 'medium_tank', field);
     const p = ready(x, 'attack');
-    sendPlane(p, field, foe.id, false); // (nobody sees him)
+    sendPlane(x.world, p, field, foe.id, false); // (nobody sees him)
     fly(x, 60, () => p.state === 'home');
     expect(p.bombs).toBe(AIR.bombs);
     fly(x, 200, () => p.state === 'ready');
@@ -339,7 +351,7 @@ describe('6.1 aircraft', () => {
     put(x, 0, 'infantry', field, 30, 0);
     fly(x, 1);
     expect(strikeTarget(w, w.factions[0], p)).toBeNull();
-    sendPlane(p, field, foe.id, false);
+    sendPlane(x.world, p, field, foe.id, false);
     fly(x, 60, () => p.state === 'home');
     expect(p.bombs).toBe(AIR.bombs);
     expect(foe.hp).toBe(foe.def.maxHp);
@@ -371,8 +383,8 @@ describe('6.1 aircraft', () => {
     f.p = f.m = f.incomeP = f.incomeM = 100000;
     f.air = { auto: true, without: [] };
     always = guns.map((g) => g.id);
-    fly(x, 3, () => p.state === 'out');
-    expect(p.ordered).toBe(false);
+    fly(x, 30, () => p.state === 'out');
+    expect([p.state, p.ordered]).toEqual(['out', false]);
     const mine = { x: field.x + 200, z: field.z };
     expect(go(x, p, mine).ok).toBe(true);
     fly(x, 1.1);
@@ -383,7 +395,7 @@ describe('6.1 aircraft', () => {
     expect(go(x, p, field).ok).toBe(true);
     fly(x, 1.1);
     expect(g.order).toEqual({ kind: 'place', at: field }); // (it waits till the squadron is ready)
-    fly(x, 200, () => p.state === 'out');
+    fly(x, 300, () => gone(p));
     expect([p.ordered, p.aim, g.order]).toEqual([true, field, null]);
   });
 
@@ -397,7 +409,7 @@ describe('6.1 aircraft', () => {
     const p = ready(x, 'attack');
     go(x, p, field);
     fly(x, 1.1);
-    fly(x, 80, () => p.state !== 'out');
+    fly(x, 120, () => !gone(p));
     expect(p.hp).toBeLessThan(AIR.rows.attack.hp * 0.8);
     expect(guns[0].ammo).toBeLessThan(1);
     expect(f.airMet).toBe(true);
@@ -448,8 +460,9 @@ describe('6.1 aircraft', () => {
     expect(go(x, g, stops[0]).ok).toBe(true);
     const fell: V2[] = [];
     const seen = new Set<unknown>();
-    fly(x, 330, () => { for (const b of w.bombs) if (!seen.has(b)) { seen.add(b); fell.push(b); } return ps.every((p) => p.state === 'refit'); });
-    expect(ps.every((p) => p.state === 'refit' && p.raid === null)).toBe(true);
+    fly(x, 1.1);
+    fly(x, 420, () => { for (const b of w.bombs) if (!seen.has(b)) { seen.add(b); fell.push(b); } return ps.every(landed); });
+    expect(ps.every((p) => landed(p) && p.raid === null)).toBe(true);
     const at = (s: V2): number => fell.filter((b) => dist(b, s) < 200).length;
     expect(at(stops[0])).toBeGreaterThanOrEqual(20);
     expect(fell.every((b) => dist(b, ours.pos) > AIR.safeM - 20)).toBe(true);
@@ -466,10 +479,10 @@ describe('6.1 aircraft', () => {
     const p = ready(x, 'recon');
     expect(go(x, p, field).ok).toBe(true);
     airSecond(w);
-    expect([p.state, p.ordered]).toEqual(['out', true]);
+    expect([p.state, p.ordered]).toEqual(['takeoff', true]);
     p.state = 'refit'; p.left = 1; p.paid = true;
     airSecond(w);
-    expect([p.state, p.aim]).toEqual(['out', field]);
+    expect([p.state, p.aim]).toEqual(['takeoff', field]);
     go(x, p, null);
     p.state = 'refit'; p.left = 1; p.paid = true;
     airSecond(w);
@@ -494,8 +507,11 @@ describe('6.1 aircraft', () => {
     for (const p of w.places) if (p.objIdx >= 0) w.objectives[p.objIdx].owner = 1;
     const g = wing(x, 'bomber');
     const ps = planesOf(w, 0, 'bomber');
-    const stops = raidTarget(w, w.factions[0], ps.length)!;
-    expect(go(x, g, { ...w.cityOf(0).exit })).toMatchObject({ ok: false, reason: 'TOO_CLOSE' });
+    const from = airfield(w, ps[0]);
+    const near = w.places.filter((p) => p.objIdx >= 0 && dist(p.pos, from) > 1200).sort((a, b) => dist(a.pos, from) - dist(b.pos, from))[0];
+    const stops = raidRoute(w, w.factions[0], near.pos, from);
+    expect(stops.length).toBeGreaterThanOrEqual(2);
+    expect(go(x, g, { ...airfield(w, ps[0]) })).toMatchObject({ ok: false, reason: 'TOO_CLOSE' });
     sendRaid(w, ps, stops, true);
     const first = w.places.find((p) => dist(p.pos, stops[0]) < 5)!;
     w.objectives[first.objIdx].owner = 0;
@@ -504,7 +520,7 @@ describe('6.1 aircraft', () => {
     expect(raidsShown(w, 1)[0]?.stops.length ?? 0).toBe(stops.length - 1);
     expect(raidsShown(w, 0)[0].stops.length).toBe(stops.length);
     const fell: V2[] = [];
-    fly(x, 200, () => { for (const b of w.bombs) if (!fell.includes(b)) fell.push(b); return ps.every((p) => p.state === 'refit'); });
+    fly(x, 420, () => { for (const b of w.bombs) if (!fell.includes(b)) fell.push(b); return ps.every(landed); });
     expect(fell.length).toBeGreaterThan(20);
     expect(fell.every((b) => dist(b, stops[0]) > 130)).toBe(true);
   }, 60_000);
