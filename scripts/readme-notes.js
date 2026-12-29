@@ -47,6 +47,19 @@
       seen.add(key);
       events.push({ k: 'raid', t, owner: p.owner, x: stop.x, z: stop.z, heading: p.heading, n: w.planes.filter((o) => o.owner === p.owner && o.kind === 'bomber' && o.state === 'out').length });
     }
+    // Aircraft taking off one behind the other, and fighters among the aircraft of an enemy: the most of them at one time.
+    for (const p of w.planes) {
+      const up = p.state === 'takeoff' && p.ship === null;
+      if (!up && !(p.kind === 'fighter' && (p.state === 'out' || p.state === 'over'))) continue;
+      const near = w.planes.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < (up ? 200 : 140) && (up ? o.owner === p.owner && o.state === 'takeoff' : o.state !== 'takeoff' && o.state !== 'ready' && o.state !== 'refit' && o.state !== 'landing' && o.state !== 'taxi'));
+      const n = near.length;
+      if (up ? n < 2 : !near.some((o) => w.isHostile(o.owner, p.owner))) continue;
+      const k = up ? 'takeoff' : 'dogfight';
+      const last = events.findLast((e) => e.k === k && t - e.last < 6 && Math.hypot(e.x - p.x, e.z - p.z) < 400);
+      if (last) { last.last = t; if (n > last.n) last.n = n; continue; }
+      const field = up && w.econ.find((b) => b.id === p.base);
+      events.push({ k, t, last: t, owner: p.owner, x: field ? field.pos.x : p.x, z: field ? field.pos.z : p.z, heading: field ? field.facing : p.heading, n, plane: p.id });
+    }
     if (t < nextFight) return;
     nextFight = t + 5;
     // Fights: where most squads, guns and tanks of two sides have just fired, by the ground they are on.
