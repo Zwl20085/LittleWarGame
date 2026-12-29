@@ -265,13 +265,13 @@ function followers(world: World, q: Squad, known: readonly KnownShip[], never: r
   }
 }
 
-/** A submarine: merchant and supply ships, then the big warships, whatever covers them; hunted, or with no torpedoes left, she goes home; without a target she lies in wait on a hostile port. Of an outmatched fleet (`base`: its home port) she waits at home, and goes for what she `dares`. */
-function prowl(world: World, f: Faction, u: Unit, ships: readonly Unit[], known: readonly KnownShip[], never: readonly Danger[], base: Place | null, dares: (k: KnownShip) => boolean): void {
+/** A submarine: merchant and supply ships, then the big warships, whatever covers them; hunted, or with no torpedoes left, she goes home; without a target she lies in wait on a hostile port. Of an outmatched fleet she goes only for what she `dares`, and lies in the home port else (`rest`). */
+function prowl(world: World, f: Faction, u: Unit, ships: readonly Unit[], known: readonly KnownShip[], never: readonly Danger[], rest: (() => void) | null, dares: (k: KnownShip) => boolean): void {
   const s = u.ship!;
   const t = s.task;
-  const p = base ?? havenFor(world, f.id, u.pos);
+  const p = havenFor(world, f.id, u.pos);
   if (t.kind === 'port' && (s.fish < loadsOf(u) || u.hp < u.def.maxHp * FLEET.fit)) return;
-  if (s.fish === 0 || u.hp < u.def.maxHp * FLEET.tired) { if (p && (t.kind !== 'port' || t.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id }); return; }
+  if (s.fish === 0 || u.hp < u.def.maxHp * FLEET.tired) { if (rest) rest(); else if (p && (t.kind !== 'port' || t.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id }); return; }
   const open = (a: V2): boolean => !never.some((h) => dist(h.pos, a) < h.r || segDist(h.pos, u.pos, a) < h.r);
   let best: KnownShip | null = null;
   let bs = 0;
@@ -283,7 +283,7 @@ function prowl(world: World, f: Faction, u: Unit, ships: readonly Unit[], known:
     if (v > bs) { bs = v; best = k; }
   }
   if (best) { if (t.kind !== 'attack' || t.target !== best.u.id) setTask(world, u, { kind: 'attack', target: best.u.id }); return; }
-  if (base) { if (t.kind !== 'port' || t.place !== base.id) setTask(world, u, { kind: 'port', place: base.id }); return; }
+  if (rest) { rest(); return; }
   if (t.kind === 'blockade') { const q = placeOf(world, t.place); if (q && world.isHostile(f.id, placeOwner(world, q)) && open(t.at)) return; }
   let at: { place: string; at: V2 } | null = null;
   let bd = Infinity;
@@ -333,8 +333,10 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   const against = (u: Unit, k: KnownShip): number => underGuns(never, u.pos, k.pos) ? Infinity : foesAt(known, k.pos, FLEET.fightM, sallies(k) ? 1 : FLEET.found) * (sallies(k) ? FLEET.shelter.sally : 1) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
   const withHer = (u: Unit, k: KnownShip): number => ownWorth(world, f.id, u.pos, FLEET.mateM) + ships.reduce((a, o) => a + (o !== u && o.ship!.task.kind === 'attack' && o.ship!.task.target === k.u.id && dist(o.pos, u.pos) > FLEET.mateM ? shipWorth(o) : 0), 0)
     + (port && dist(port, k.pos) < reach ? FLEET.homeWorth : 0);
-  /** Is she, with those by her, `m` times as strong as what stands there (and is it near enough to home, for a fleet that shelters)? */
-  const dares = (u: Unit, k: KnownShip, m: number): boolean => !(n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM) && withHer(u, k) >= against(u, k) * m;
+  /** Is it near enough to home for a fleet that shelters? */
+  const nearHome = (k: KnownShip): boolean => !(n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM);
+  /** Is she, with those by her, `m` times as strong as what stands there (and is it `nearHome`)? */
+  const dares = (u: Unit, k: KnownShip, m: number): boolean => nearHome(k) && withHer(u, k) >= against(u, k) * m;
   const marks = landMarks(world, f.id, FLEET.batteryWorth);
   const tired = (u: Unit): boolean => u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (u.ship!.task.kind === 'port' && (u.hp < u.def.maxHp * FLEET.fit || u.ammo < FLEET.fit));
   // A landing sails with destroyers of its own (`ward`), from the squadrons if need be, till her craft are ashore: the battleships go on shelling.
@@ -364,7 +366,14 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   for (const u of ships) {
     const s = u.ship!;
     if (s.player) continue;
-    if (isSubmarine(u)) { prowl(world, f, u, ships, known, never, n.shelter ? base : null, (k) => dares(u, k, FLEET.dare)); continue; }
+    const home = (): void => {
+      // (while the town is fought over nobody lies at its quay, but the guns still cover the water before it)
+      if (n.shelter && base && haven && placeContested(world, base)) { if (dist(u.pos, haven.exit) > 250 && s.task.kind !== 'move') setTask(world, u, { kind: 'move', at: haven.exit }); return; }
+      const p = n.shelter ? base : havenFor(world, f.id, u.pos);
+      if (p && (s.task.kind !== 'port' || s.task.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id });
+    };
+    // (a submarine on her way does not turn back because her friends are out of reach: only when the mark is too far from home)
+    if (isSubmarine(u)) { prowl(world, f, u, ships, known, never, n.shelter ? home : null, (k) => !n.shelter || (s.task.kind === 'attack' && s.task.target === k.u.id ? nearHome(k) : dares(u, k, FLEET.dare))); continue; }
     const squad = squadOf(f, u.id);
     if (squad && squad.ships[0] !== u.id) continue; // (followers)
     if (u.def.id === 'carrier') { const p = havenFor(world, f.id, u.pos); if (p && (s.task.kind !== 'port' || s.task.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id }); continue; } // (she waits for battleships to go with)
@@ -372,12 +381,6 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     const t = s.task;
     let rank = RANK[t.kind] ?? 0;
     let beach: V2 | null = null;
-    const home = (): void => {
-      // (while the town is fought over nobody lies at its quay, but the guns still cover the water before it)
-      if (n.shelter && base && haven && placeContested(world, base)) { if (dist(u.pos, haven.exit) > 250 && s.task.kind !== 'move') setTask(world, u, { kind: 'move', at: haven.exit }); return; }
-      const p = n.shelter ? base : havenFor(world, f.id, u.pos);
-      if (p && (s.task.kind !== 'port' || s.task.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id });
-    };
     // Tired, dry, or outmatched: home, until it is fit again.
     if (u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (rank < 3 && t.kind !== 'port' && u.ammo < NAVAL_FIRE.keepAmmo + 0.02)) { home(); continue; }
     if (t.kind === 'port' && (u.hp < u.def.maxHp * FLEET.fit || u.ammo < FLEET.fit) && (placeOf(world, t.place)!.stock > 5 || u.ammo < NAVAL_FIRE.keepAmmo)) continue;

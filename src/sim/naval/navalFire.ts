@@ -101,7 +101,7 @@ function liesAtHome(world: World, t: Unit): boolean {
   for (const h of world.map.sea?.harbours ?? []) {
     if (dist(h.quay, t.pos) > NAVAL_FIRE.homeM) continue;
     const p = world.places.find((q) => q.id === h.place);
-    if (p && homeWorks(p, t.owner)) return true;
+    if (p && placeOwner(world, p) === t.owner && homeWorks(p, t.owner)) return true;
   }
   return false;
 }
