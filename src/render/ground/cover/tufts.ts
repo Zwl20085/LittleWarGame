@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { trs } from '../../instancing';
 import { tuftPoints } from './coverPlace';
-import { markRange } from './uploadRange';
+import { markRange } from '../../gl/uploadRange';
 
 /** Grass tufts close in: rebuilt around the camera in square cells when it moves a cell. */
 export const TUFTS = { cell: 16, radiusCells: 6, fromPpm: 4, fullPpm: 7, cap: 24000, seed: 0x7f4a } as const;

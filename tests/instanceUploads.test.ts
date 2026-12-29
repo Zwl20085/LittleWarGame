@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { DiffBatch } from '../src/render/diffBatch';
 import { InstanceLayer } from '../src/render/units/instanceLayer';
 import type { Slot } from '../src/render/units/slotRegion';
 import { DeadField } from '../src/render/units/deadField';
@@ -40,11 +41,33 @@ function rng(seed: number): () => number {
   };
 }
 
+describe('a DiffBatch refilled several times before one picture', () => {
+  it('sends the changes of every refill', () => {
+    const b = new DiffBatch(new THREE.Group(), new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial(), 8);
+    const mm: Mirror = { attr: null, gpu: new Float32Array(0), uploaded: 0 };
+    const c = new THREE.Color(1, 1, 1);
+    const fill = (xs: readonly number[]): void => {
+      b.begin();
+      for (const x of xs) b.push(new THREE.Matrix4().makeTranslation(x, 0, 0), c);
+      b.end();
+    };
+    fill([1, 2, 3, 4]);
+    sync(mm, b.mesh.instanceMatrix);
+    fill([9, 2, 3, 4]);
+    fill([9, 2, 3, 8]);
+    fill([9, 2, 3, 8]);
+    sync(mm, b.mesh.instanceMatrix);
+    expect([0, 1, 2, 3].map((i) => mm.gpu[i * 16 + 12])).toEqual([9, 2, 3, 8]);
+  });
+});
+
 describe('instance uploads (units stage 12)', () => {
   const make = () => new InstanceLayer(new THREE.Group(), new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial(), null, [{ name: 'iA', size: 3 }], 16);
   const attrOf = (l: InstanceLayer) => l.geometry.getAttribute('iA') as THREE.BufferAttribute;
 
-  it('the GPU copy equals the CPU data after every frame of random keeps, releases and appends', () => {
+  // Drawn every frame; or once in five: a hidden layer, houses put up over several refills before one picture
+  // (roofs were missing from the start-screen film).
+  it.each([1, 5])('the GPU copy equals the CPU data after random keeps, releases and appends, drawn every %i. refill', (every) => {
     const layer = make();
     const mm: Mirror = { attr: null, gpu: new Float32Array(0), uploaded: 0 };
     const ma: Mirror = { attr: null, gpu: new Float32Array(0), uploaded: 0 };
@@ -65,6 +88,7 @@ describe('instance uploads (units stage 12)', () => {
         if (r() < 0.5) kept.push(layer.keep(i));
       }
       layer.end();
+      if (f % every !== every - 1) continue;
       sync(mm, layer.mesh.instanceMatrix);
       sync(ma, attrOf(layer));
       const n = layer.mesh.count;
