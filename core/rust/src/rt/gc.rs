@@ -105,7 +105,9 @@ pub fn new<T: Obj>(v: T) -> P<T> {
         e.1 += v.bytes();
         NAMES.insert(trace_of::<T> as usize, std::any::type_name::<T>());
     }
-    let size = (std::mem::size_of::<T>() + HEAD + STEP - 1) / STEP * STEP;
+    // (room for the link of the free list even where the object is empty, as what a closure holds may be: else the link of a free cell
+    // is written over the head of the cell behind it)
+    let size = (std::mem::size_of::<T>().max(std::mem::size_of::<*mut Head>()) + HEAD + STEP - 1) / STEP * STEP;
     let class = size / STEP;
     let h = heap();
     h.fresh += size;
