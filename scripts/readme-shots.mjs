@@ -73,7 +73,7 @@ export const WARS = [
         const next = n.events.find((p) => p.k === 'fleet' && p.unit === o.unit && p.t > o.t && p.t < o.t + 6); // (under way, not lying in the roads)
         return (o.id === 'battleship' || o.id === 'carrier') && o.t > 400 && o.n <= 7 && Math.min(o.x, o.z, n.map.w - o.x, n.map.d - o.z) > 300 && next && Math.hypot(next.x - o.x, next.z - o.z) > 14 ? o.n : 0;
       }); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 1.5, elev: 26, yaw: behind(e.heading, 0.7), secs: 6 }; },
-      airfield: (n) => { const e = best(n, 'takeoff', (o) => o.n); return e && { at: e.t - 1, x: e.x, z: e.z, zoom: 2.4, elev: 28, yaw: behind(e.heading, 0.9), secs: 10 }; },
+      airfield: (n) => { const e = best(n, 'takeoff', (o) => o.n); return e && { at: e.t + 5, x: e.x, z: e.z, zoom: 2.4, elev: 28, yaw: behind(e.heading, 0.9), secs: 10 }; },
       dogfight: (n) => { // (best with an aircraft shot down in it: follow that one)
         const fell = (o) => n.events.filter((f) => f.k === 'shotdown' && f.t > o.t && f.t < o.last + 8 && Math.hypot(f.x - o.x, f.z - o.z) < 600).sort((a, b) => b.n - a.n)[0];
         const e = best(n, 'dogfight', (o) => o.n * (1 + (fell(o)?.n ?? 0)));
