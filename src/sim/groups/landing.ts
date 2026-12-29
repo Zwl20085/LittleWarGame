@@ -9,7 +9,7 @@ import { placeContested, placeOwner } from '../settlements';
 import { hostileMask } from '../spatial';
 import { isMissile } from '../indirectTable';
 import { unitValue } from '../strength';
-import { enemyNear } from '../theatreq';
+import { enemyWorthNear } from '../theatreq';
 import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
@@ -95,7 +95,7 @@ function launchersAt(world: World, f: number, at: V2, r: number): number {
   return n;
 }
 /** What is known within `r` of `at` that would fight a landing. */
-const defence = (world: World, f: number, at: V2, r: number): number => enemyNear(world, f, at, r) - launchersAt(world, f, at, r);
+const defence = (world: World, f: number, at: V2, r: number): number => enemyWorthNear(world, f, at, r) - launchersAt(world, f, at, r);
 /** What a landing for `at` has to beat: who stands there, and some of those who can soon be there, less what the side's own army keeps busy. */
 function foeAt(world: World, f: number, at: V2): number {
   let own = 0;

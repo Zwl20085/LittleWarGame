@@ -9,6 +9,7 @@ import { bombAtSea, ownHullNear, seaAaOver, seenHull, shipsUnder } from './naval
 import { DECK_M, deckFeeds } from './naval/shipAir';
 import { dived } from './naval/ships';
 import { spares } from './pactRules';
+import { friendWithin } from './shellFire';
 import { allyGround } from './pactGround';
 import { placeOwner } from './settlements';
 import { dumpTargets } from './dumpTargets';
@@ -440,8 +441,7 @@ function stillThere(world: World, p: Plane): Unit | null {
 
 /** Is somebody of ours, or of a side that is no enemy, too near to the aim? (Also of one that this side leaves alone for now.) */
 export function friendsNear(world: World, f: number, at: V2): boolean {
-  for (const u of world.spatial.query(at.x, at.z, AIR.safeM, SC)) if (u.hp > 0 && (!world.isHostile(f, u.owner) || spares(world, f, u.owner))) return true;
-  return ownHullNear(world, f, at);
+  return friendWithin(world, f, at, AIR.safeM, true, true) !== null || ownHullNear(world, f, at);
 }
 
 /** Is it known that whom it was sent for is no longer to be had, wherever he is: down, gone, ours, or of a side that is let be? (Else he is only out of sight.) */

@@ -44,9 +44,9 @@ export function armyGuess(t: ArmyTally, us: OwnFigures, e: number, seen: number,
 }
 
 /** Does he count in an army's worth? */
-const fights = (u: Unit): boolean => !u.fixed && u.primary !== null && !isCommander(u.def);
+const isArmy = (u: Unit): boolean => !u.fixed && u.primary !== null && !isCommander(u.def);
 const whole = (u: Unit): number => fullValue(u.def);
-const standing = (w: World, f: number, v: (u: Unit) => number): number => w.unitsOf(f).reduce((n, u) => n + (u.hp > 0 && fights(u) ? v(u) : 0), 0);
+const standing = (w: World, f: number, v: (u: Unit) => number): number => w.unitsOf(f).reduce((n, u) => n + (u.hp > 0 && isArmy(u) ? v(u) : 0), 0);
 
 /** Means a minute from the capital and the places a side holds, by the public tables; what it makes of them is its own affair. */
 function meansPerMin(w: World, f: number): number {
@@ -72,7 +72,7 @@ export function tallyDead(w: World): void {
   const t = w.tally;
   if (!t) return;
   for (const u of w.aliveUnits) {
-    if (u.hp > 0 || !fights(u)) continue;
+    if (u.hp > 0 || !isArmy(u)) continue;
     let mask = 1 << u.owner;
     for (const f of w.factions) if (w.knows(f.id, u)) mask |= 1 << f.id;
     t.dead[u.owner][mask] += whole(u);
@@ -89,7 +89,7 @@ export function worthBy(w: World, us: readonly number[]): number[] {
   for (const s of us) { const k = w.factions[s].command.defence?.known ?? {}; for (const id in k) known[id] = Math.max(known[id] ?? 0, k[id].v); }
   const seen = w.factions.map(() => 0);
   const cost = w.factions.map(() => 0);
-  for (const id in known) { const u = w.unitAlive(Number(id)); if (u && fights(u)) { seen[u.owner] += known[id]; cost[u.owner] += whole(u); } }
+  for (const id in known) { const u = w.unitAlive(Number(id)); if (u && isArmy(u)) { seen[u.owner] += known[id]; cost[u.owner] += whole(u); } }
   const all = (v: (u: Unit) => number): number => (t ? us.reduce((n, s) => n + standing(w, s, v), 0) : 0);
   const own = { sides: us, standing: all(whole), worth: all(unitValue) };
   return w.factions.map((e) => (!e.alive ? 0 : us.includes(e.id) ? standing(w, e.id, unitValue) : t ? armyGuess(t, own, e.id, seen[e.id], cost[e.id]) : seen[e.id]));

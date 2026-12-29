@@ -2,7 +2,7 @@ import { indirectRow } from './indirectTable';
 import type { WeaponDef } from '../data/types';
 import { coveredPenalty } from './infantryFire';
 import { groupBias } from './fireGroups';
-import { hostileMask } from './spatial';
+import { friendWithin } from './shellFire';
 import { armoured, flankShot } from './tacticsSense';
 import { sidePrefOn, sideShotBias } from './armourFacing';
 import { maskedLong, maskedPenalty } from './lineOfFire';
@@ -62,15 +62,10 @@ export function committedOn(world: World, t: Unit): number {
   return ledger(world).prev.get(t.id) ?? 0;
 }
 
-function friendNear(world: World, u: Unit, t: Unit, r: number): boolean {
-  const mask = ((1 << world.factions.length) - 1) & ~hostileMask(world, u.owner);
-  return world.spatial.findOwner(t.pos.x, t.pos.z, r, mask, (o) => o.hp > 0 && o.rail?.stage !== 'aboard') !== null;
-}
-
 /** Do our own stand too near `t` for a shell of `w`? 5.1: the distance kept grows by what the splash scale adds to the burst (data/artySplash.ts). */
 export function shellTooNear(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
   const wider = w.blastRadius * (1 - 1 / (world.data.artySplash ?? 1));
-  return friendNear(world, u, t, indirectRow(w.id).safeM + wider);
+  return friendWithin(world, u.owner, t.pos, indirectRow(w.id).safeM + wider) !== null;
 }
 
 /** Score bias for `u` (weapon `w`) engaging `t` (combat.selectTarget hook); VETO = never. */

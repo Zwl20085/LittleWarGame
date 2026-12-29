@@ -3,7 +3,7 @@ import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import type { Danger } from './seaNav';
 import { nearestWater, sameSea, seaMiles } from './seaNav';
-import { ownNear } from './navalFire';
+import { friendWithin } from '../shellFire';
 import { batteryAgainst, isSubmarine, navyOf, ownWorth, shipWorth, type Squad } from './ships';
 import { spotterOf } from './shipAir';
 import { shoreMarks, type Mark } from './shore';
@@ -100,7 +100,7 @@ export interface Station { readonly from: V2; readonly at: V2; readonly worth: n
 export function bestStation(world: World, u: Unit, marks: readonly Mark[], hot: readonly Danger[], o: { least: number; beaches: readonly V2[]; frontMul: number; frontM: number; far: number; barred: (a: V2, b: V2) => boolean; taken: readonly V2[] }): Station | null {
   const w = u.primary!;
   const flies = spotterOf(world, u) !== null;
-  const clear = marks.filter((k) => (k.seen || flies) && !ownNear(world, u.owner, k.at, w.blastRadius + 40));
+  const clear = marks.filter((k) => (k.seen || flies) && !friendWithin(world, u.owner, k.at, w.blastRadius + 40, true));
   const worth = clear.map((k) => k.worth * (o.beaches.some((b) => dist(b, k.at) < SQUAD.beachM) ? SQUAD.beachMul : 1) * (world.spatial.findOwner(k.at.x, k.at.z, o.frontM, 1 << u.owner, (q) => q.hp > 0 && q.primary !== null) !== null ? o.frontMul : 1));
   const call = clear.map((k, i) => worth[i] / (1 + (seaMiles(world, k.at, u.pos) / STATION_FAR_M) ** 2));
   const order = clear.map((_, i) => i).filter((i) => clear[i].fixed || dist(clear[i].at, u.pos) < o.far).sort((a, b) => call[b] - call[a]);

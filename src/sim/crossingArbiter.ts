@@ -198,9 +198,8 @@ const bankOf = (d: Door, side: number): Bank => d.banks[side > 0 ? 1 : 0];
 /** The deck's end on bank `side`. */
 const endOf = (b: Deck, side: number): V2 => ({ x: b.x + Math.cos(b.angle) * side * (b.length / 2), z: b.z + Math.sin(b.angle) * side * (b.length / 2) });
 const kindOf = (deck: number, b: Deck): DeckKind => (isFord(deck) ? 'ford' : (b as AnyDeck).kind === 'pontoon' ? 'pontoon' : 'bridge');
-const isTruck = (u: Unit): boolean => isSupplyTruck(u.def);
 /** A vehicle for the lanes (a squad riding its trucks too). */
-const isVeh = (u: Unit): boolean => u.def.kind === 'vehicle' || u.mounted;
+const takesVehicleLane = (u: Unit): boolean => u.def.kind === 'vehicle' || u.mounted;
 const clock = (world: World, s: number): number => s * moveScale(world);
 
 const newBank = (): Bank => ({ slots: null, queue: new Map(), transit: new Map(), trucks: new Set(), bound: new Map(), nextAt: -1e9, checked: -1, pruned: -1, far: { tick: -1e9, blocked: false, since: 0 } });
@@ -216,7 +215,7 @@ function doorOf(world: World, owner: number, deck: number): Door {
 const doorAt = (world: World, owner: number, deck: number): Door | undefined => doorsOf.get(world)?.get(deck * 64 + owner);
 
 /** Who asks the door on its own route: not a fixed post, a unit on a train or a tank, nor a loaded truck (crossingTraffic.ts asks for it). */
-const subject = (u: Unit): boolean => !u.fixed && !u.rail && u.ridingTankId == null && !(isTruck(u) && (u.truckState === 'out' || u.truckState === 'unload'));
+const subject = (u: Unit): boolean => !u.fixed && !u.rail && u.ridingTankId == null && !(isSupplyTruck(u.def) && (u.truckState === 'out' || u.truckState === 'unload'));
 
 /**
  * 6.0 command structure: a battle group on the march is a party (its men, then its towed pieces, then its vehicles).
@@ -230,13 +229,13 @@ const missionOf = (u: Unit): number => GROUP_PARTY.of?.(u) ?? -1;
 export function rowOf(u: Unit): Row {
   if (u.manual) return 'player';
   if (u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate') return 'retreat';
-  if (GROUP_PARTY.of && !isTruck(u) && GROUP_PARTY.of(u) != null) return 'party';
-  return isTruck(u) ? 'supply' : 'other';
+  if (GROUP_PARTY.of && !isSupplyTruck(u.def) && GROUP_PARTY.of(u) != null) return 'party';
+  return isSupplyTruck(u.def) ? 'supply' : 'other';
 }
 
 function reqOf(world: World, u: Unit): Req {
   const row = rowOf(u);
-  const veh = isVeh(u);
+  const veh = takesVehicleLane(u);
   const sub = row !== 'party' ? 0 : veh ? ARBITER.partyOrder.vehicle : u.def.towed ? ARBITER.partyOrder.towed : ARBITER.partyOrder.foot;
   const storm = storming(world, u);
   return { row: ARBITER.priority[row], sub, since: world.time, mission: row === 'party' ? missionOf(u) : -1, veh, storm, press: storm };
@@ -478,7 +477,7 @@ function menComing(world: World, d: Door, b: Deck, side: number, mission: number
   for (const [id, m] of k.bound) {
     if (m !== mission) continue;
     const o = world.units.get(id);
-    if (!o || o.hp <= 0 || isVeh(o) || along(b, o.pos) * side <= b.length / 2 - 1) continue;
+    if (!o || o.hp <= 0 || takesVehicleLane(o) || along(b, o.pos) * side <= b.length / 2 - 1) continue;
     if (k.queue.has(id) || (o.path.length > o.pathIdx && dist(o.pos, e) <= ARBITER.partyPhaseM)) return true;
   }
   return false;
@@ -557,7 +556,7 @@ function release(world: World, d: Door, b: Deck, side: number): void {
     const u = o.u;
     // What it is NOW, not when it was staged: a squad got onto its trucks, a gun was limbered or unhitched meanwhile (its lane, its place in a party).
     let r = o.r;
-    if (r.veh !== isVeh(u)) {
+    if (r.veh !== takesVehicleLane(u)) {
       const now = reqOf(world, u);
       r = { ...r, veh: now.veh, sub: now.sub };
       k.queue.set(u.id, r);

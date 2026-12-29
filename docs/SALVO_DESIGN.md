@@ -24,7 +24,7 @@
 
 **命名用 `salvo`，不用 `rocket`。** `rocket`、`rockets`、`ROCKET`、`rocket_launcher` 已经是步兵火箭筒（`rocketTeam.ts`、`rounds.ts`、战报原因 `rocket`）。中文界面：火箭炮 / 火箭筒。
 
-**它是车拖的炮（`kind: crew`），不是自行的车。** 拖车、架设、收炮、过桥、挨打的倍数都已经有了，只要登记两处：`TOW.rows`（挂车 5 s，速度 0.85，`unlimberEnemyM` 170；照抄榴弹炮的 450，它打完后会因附近有敌人而不肯挂车）和 `units.csv` 的 `towed` 一列（否则会下水）。若做成自行车辆（`kind: vehicle`），`groups/unitContext.ts:83` 的 `isTank` 就是“是车辆”，它会按坦克去冲锋，也会被对方当坦克分派反坦克炮；`src/sim` 里还有 118 处按“是不是车辆”判断。画面上是一辆卡车拖着多管发射架。以后想要卡车直接背着发射架的样子，只换模型，不改 `kind`。
+**它是车拖的炮（`kind: crew`），不是自行的车。** 拖车、架设、收炮、过桥、挨打的倍数都已经有了，只要登记两处：`TOW.rows`（挂车 5 s，速度 0.85，`unlimberEnemyM` 170；照抄榴弹炮的 450，它打完后会因附近有敌人而不肯挂车）和 `units.csv` 的 `towed` 一列（否则会下水）。若做成自行车辆（`kind: vehicle`），`groups/unitContext.ts` 的 `isVehicle` 就是“是车辆”，它会按坦克去冲锋，也会被对方当坦克分派反坦克炮；`src/sim` 里还有 118 处按“是不是车辆”判断。画面上是一辆卡车拖着多管发射架。以后想要卡车直接背着发射架的样子，只换模型，不改 `kind`。
 
 **它自成一种战斗群 `salvo`，不进 `artillery`。** 炮兵群每秒被 `gunsDeal.ts` 分去支援某一段，进攻还会等它的火力准备（`preparationOf`）。火箭炮一次打光就走，放进去会让进攻白等，也会占掉榴弹炮的名额。做法照袭扰队：计划只抄录它自己的打算，不把它算进守、攻、预备队。
 

@@ -94,10 +94,8 @@ export const aims = (id: number | null): { targetId?: number; holdsFire?: boolea
 const AHEAD_M = 250;
 export const middle = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
 export const isFoot = (o: Unit | null): o is Unit => o !== null && o.def.kind !== 'vehicle';
-export const isTank = (u: Unit): boolean => u.def.kind === 'vehicle';
+export const isVehicle = (u: Unit): boolean => u.def.kind === 'vehicle';
 export const isCrew = (u: Unit): boolean => u.def.arm === 'mg' || u.def.arm === 'at_gun';
-/** It shoots indirectly at targets of its own choosing (a rocket launcher never chooses: groups/salvoPlan.ts). */
-export const isGun = (u: Unit): boolean => isTube(u.def);
 
 export function look(world: World, u: Unit): Ctx {
   const act = u.act6 ?? null;
@@ -111,7 +109,7 @@ export function look(world: World, u: Unit): Ctx {
   const mid = middle(area);
   const inside = inArea(u.pos, area);
   const purpose = task?.purpose ?? 'hold';
-  if (u.routing || u.mounted || (!sn.contact && !sn.quarry && !isGun(u))) u.targetId = null;
+  if (u.routing || u.mounted || (!sn.contact && !sn.quarry && !isTube(u.def))) u.targetId = null;
   else selectTarget(world, u, purpose === 'take' ? mid : null);
   const target = world.unitAlive(u.targetId);
   const role = purpose === 'take' ? ROLES.spearhead : ROLES.hold;

@@ -7,7 +7,7 @@ import { fillRounds } from '../../../src/sim/rounds';
 import { groupsOf, setTask } from '../../../src/sim/groups/battleGroups';
 import { firingArea, preparationOf } from '../../../src/sim/groups/groupFires';
 import { type BattleGroup } from '../../../src/sim/groups/contracts';
-import { enemyNear } from '../../../src/sim/theatreq';
+import { enemyWorthNear } from '../../../src/sim/theatreq';
 import { EXEC_RULES, EXEC_STATS, groupPhase, inArea } from '../../../src/sim/groups/groupExec';
 import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
 import { step, type Match } from '../../../src/sim/sim';
@@ -615,7 +615,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     for (const u of A) if (alive(u) && u.def.id === 'infantry') { squads.s++; if (w.time - u.lastFiredAt <= 3) squads.fire++; }
     for (const x of groupsOf(w, 0)) {
       if (groupPhase(x) !== 'assault' || !x.task) continue;
-      const still = enemyNear(w, 0, { x: (x.task.area.a.x + x.task.area.b.x) / 2, z: (x.task.area.a.z + x.task.area.b.z) / 2 }, 500) > 0; // (known enemy within 500 m of the objective's middle: the line before it included)
+      const still = enemyWorthNear(w, 0, { x: (x.task.area.a.x + x.task.area.b.x) / 2, z: (x.task.area.a.z + x.task.area.b.z) / 2 }, 500) > 0; // (known enemy within 500 m of the objective's middle: the line before it included)
       for (const id of x.members) {
         const u = w.units.get(id);
         if (!u || u.hp <= 0 || !u.order6) continue;
@@ -635,7 +635,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
         }
         if (u.order6.role !== 'assault') continue;
         idle.assaultS++;
-        if (still && inArea(u.pos, u.order6.area) && enemyNear(w, 0, u.pos, 150) <= 0) { idle.clearS++; if (!fired) idle.clearSilentS++; }
+        if (still && inArea(u.pos, u.order6.area) && enemyWorthNear(w, 0, u.pos, 150) <= 0) { idle.clearS++; if (!fired) idle.clearSilentS++; }
       }
     }
     // (a blocked group gets its attack again as the plan gives it: when the echelon is FED, another attacking group that is not itself blocked or

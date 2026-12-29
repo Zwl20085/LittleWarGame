@@ -378,7 +378,7 @@ function automatic(world: World, f: Faction, claim: Claim | null): void {
   let pop = populationSum(world, f);
   const foes = new Map<string, boolean>();
   const isLocked = (id: string): boolean => !unlocked(world, world.data.units.get(id)!);
-  const isGun = (id: string): boolean => world.data.units.get(id)!.arm === 'howitzer';
+  const isHowitzer = (id: string): boolean => world.data.units.get(id)!.arm === 'howitzer';
   let spare = spareP(world, f);
   for (let pass = 0; pass < maxPerFac; pass++) {
     // (the type furthest below its number first; one that has it is not built)
@@ -388,7 +388,7 @@ function automatic(world: World, f: Faction, claim: Claim | null): void {
       // (room that nobody below his number will need is used now, by more of what an infantry group is made of)
       .filter((c) => c.missing > 0 || surplus(world, f, c.id, army, have))
       // (the slot he has just freed by a cancellation goes to another type first; of equal need the one that can be ordered now, and the guns after the army they go with)
-      .sort((a, b) => Number(a.id === f.passOver) - Number(b.id === f.passOver) || b.short - a.short || Number(isLocked(a.id)) - Number(isLocked(b.id)) || Number(isGun(a.id)) - Number(isGun(b.id)) || (a.id < b.id ? -1 : 1));
+      .sort((a, b) => Number(a.id === f.passOver) - Number(b.id === f.passOver) || b.short - a.short || Number(isLocked(a.id)) - Number(isLocked(b.id)) || Number(isHowitzer(a.id)) - Number(isHowitzer(b.id)) || (a.id < b.id ? -1 : 1));
     let startedAny = false;
     let waits = missingUnits(world, f, ranked);
     for (const [i, cand] of ranked.entries()) {
@@ -439,7 +439,7 @@ function automatic(world: World, f: Faction, claim: Claim | null): void {
     const def = world.data.units.get(id)!;
     if (why[id] || !def.producible || f.paused[id]) continue;
     why[id] = { k: !unlocked(world, def) ? 'locked' : !isSupplyTruck(def) && !(weightMul(world, id, f.weights[id] ?? 0) > 0) ? 'off' : f.declined?.[id] !== undefined ? 'declined'
-      : (have.get(id) ?? 0) >= (f.caps[id] ?? Infinity) ? 'cap' : isGun(id) && Math.round(army.get(id) ?? 0) <= 0 ? 'guns' : 'enough' };
+      : (have.get(id) ?? 0) >= (f.caps[id] ?? Infinity) ? 'cap' : isHowitzer(id) && Math.round(army.get(id) ?? 0) <= 0 ? 'guns' : 'enough' };
   }
   if ((f.caps.supply_truck ?? Infinity) < Math.floor(trucksNeeded(world, f)) && why.supply_truck?.k === 'cap') why.supply_truck = { k: 'truckCap' };
   f.why = why;

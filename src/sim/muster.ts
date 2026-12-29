@@ -99,7 +99,7 @@ function towardOf(world: World, f: Faction, unitId: string): V2 {
   return to ?? world.cityOf(f.id).vanguard[1] ?? world.cityOf(f.id).exit;
 }
 
-function enemyNear(world: World, f: number, p: V2, r: number): boolean {
+function gateThreatened(world: World, f: number, p: V2, r: number): boolean {
   return world.spatial.findOwner(p.x, p.z, r, hostileMask(world, f), (u) => isArmedThreat(world, f, u)) !== null;
 }
 
@@ -113,7 +113,7 @@ export function pickGate(world: World, f: number, gates: readonly CapitalGate[],
   let clear = -1;
   for (const { i, shut } of order) {
     if (shut && clear >= 0) break;
-    if (enemyNear(world, f, gates[i].pos, m.gate_enemy_clear_m)) continue;
+    if (gateThreatened(world, f, gates[i].pos, m.gate_enemy_clear_m)) continue;
     if (clear < 0) clear = i;
     if ((queued[i] ?? 0) < m.max_queue_per_gate) return i;
   }
