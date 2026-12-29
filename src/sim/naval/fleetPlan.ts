@@ -45,8 +45,8 @@ export const FLEET = {
   batteryShips: 1.2, batteryWorth: 24,
   /** The destroyers of a squadron go in against an enemy within this distance (m). */
   chargeM: 1300,
-  /** A fleet worth less than `below` of the strongest enemy fleet it knows of stays at its home port and goes only for what comes within `roamM` of it, outside its guns only `sally` times as strong as what is there, submarines counted in full; at `above` it puts to sea again. It builds `guard` destroyers before anything dearer. The heavy guns there count as `homeWorth` destroyers in a fight under them. */
-  shelter: { below: 0.5, above: 0.75, roamM: 1500, sally: 3, guard: 4 }, homeWorth: 8,
+  /** A fleet worth less than `below` of the strongest enemy fleet it knows of stays at its home port and goes only for what comes within `roamM` of it, outside its guns only with `band` destroyers fit for sea and `sally` times as strong as what is there, submarines counted in full; at `above` it puts to sea again. It builds `guard` destroyers before anything dearer. The heavy guns there count as `homeWorth` destroyers in a fight under them. */
+  shelter: { below: 0.5, above: 0.75, roamM: 1500, sally: 3, band: 3, guard: 4 }, homeWorth: 8,
 } as const;
 /** What stands within this of the place a ship is shelling belongs to it (m). */
 const SPOT_M = 260;
@@ -328,9 +328,10 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   /** Is the way from `a` to `b` barred by the guns of a hostile home port? */
   const barred = (a: V2, b: V2): boolean => never.some((h) => segDist(h.pos, a, b) < h.r);
   /** Has a fleet that shelters to come out from under its guns for it? */
+  const band = ships.reduce((a, u) => a + (u.def.id === 'destroyer' && u.hp >= u.def.maxHp * FLEET.tired && u.ammo >= FLEET.dryAmmo ? 1 : 0), 0);
   const sallies = (k: KnownShip): boolean => n.shelter && port !== null && dist(port, k.pos) >= reach;
   // (nor is a ship chased to the edge of those guns: who has way on her does not stop there)
-  const against = (u: Unit, k: KnownShip): number => underGuns(never, u.pos, k.pos) ? Infinity : foesAt(known, k.pos, FLEET.fightM, sallies(k) ? 1 : FLEET.found) * (sallies(k) ? FLEET.shelter.sally : 1) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
+  const against = (u: Unit, k: KnownShip): number => underGuns(never, u.pos, k.pos) || (sallies(k) && band < FLEET.shelter.band) ? Infinity : foesAt(known, k.pos, FLEET.fightM, sallies(k) ? 1 : FLEET.found) * (sallies(k) ? FLEET.shelter.sally : 1) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
   const withHer = (u: Unit, k: KnownShip): number => ownWorth(world, f.id, u.pos, FLEET.mateM) + ships.reduce((a, o) => a + (o !== u && o.ship!.task.kind === 'attack' && o.ship!.task.target === k.u.id && dist(o.pos, u.pos) > FLEET.mateM ? shipWorth(o) : 0), 0)
     + (port && dist(port, k.pos) < reach ? FLEET.homeWorth : 0);
   /** Is it near enough to home for a fleet that shelters? */
