@@ -70,6 +70,9 @@ export const AIR = {
   orbitM: 130,
   sightM: 330,
   forestSightM: 140,
+  /** The pilot of an attacker sees so far, he has other things to do: enough to find on the spot whom he was sent for. */
+  pilotSightM: 250,
+  pilotForestM: 100,
   /** Bombs of one sortie: let go one after the other, so many m apart along the way in; `fallS` in the air. */
   bombs: 4,
   bombGapM: 15,

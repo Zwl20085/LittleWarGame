@@ -291,7 +291,7 @@ export function strikeTogether(world: World, f: Faction, pack: readonly Plane[],
     if (u) sendAt(world, p, u);
   }
 }
-function sendAt(world: World, p: Plane, t: Unit | Goal): void {
+export function sendAt(world: World, p: Plane, t: Unit | Goal): void {
   const thing = 'what' in t;
   sendPlane(world, p, t.pos, thing ? null : t.id, false);
   if (thing) p.goal = { what: t.what, id: t.id };
