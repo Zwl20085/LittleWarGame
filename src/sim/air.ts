@@ -1,3 +1,4 @@
+import { payFrom, type Money } from './purse';
 import { AIR, AIRFIELD, type PlaneKind } from './airTable';
 import { airfield, approach, canGo, fieldFor, fieldOn, fieldSecond, fieldTargets, freeStands, isField, isFed, fieldById, isFloat, landing, leave, onGround, park, stand, stormed, takeoff, taxi } from './airfields';
 import { sendAt, strikeTarget, thinkAir } from './airPlan';
@@ -159,21 +160,17 @@ export function newPlane(world: World, g: Wing): Plane {
 }
 
 /** Pays for one aircraft out of `purse` (the side itself, or what its staff has set aside). */
-function payPlane(f: Faction, kind: PlaneKind, purse?: { p: number; m: number }): AirFail | null {
+function payPlane(f: Faction, kind: PlaneKind, purse?: Money): AirFail | null {
   const r = AIR.rows[kind];
   if (!purse) {
     const paid = trySpend(f, r.buyP, r.buyM);
     return paid.ok ? null : paid.reason;
   }
-  if (purse.p + 1e-6 < r.buyP) return 'INSUFFICIENT_P';
-  if (purse.m + 1e-6 < r.buyM) return 'INSUFFICIENT_M';
-  purse.p -= r.buyP; purse.m -= r.buyM;
-  f.spentTotalP += r.buyP; f.spentTotalM += r.buyM;
-  return null;
+  return payFrom(f, purse, { p: r.buyP, m: r.buyM }) ? null : 'INSUFFICIENT_M';
 }
 
 /** Raises a squadron with its first aircraft, at field `at` or where it is best (airfields.fieldFor); the others follow as they can be paid (fillWing). */
-export function raiseWing(world: World, f: Faction, kind: PlaneKind, purse?: { p: number; m: number }, at?: EconBuilding): AirFail | null {
+export function raiseWing(world: World, f: Faction, kind: PlaneKind, purse?: Money, at?: EconBuilding): AirFail | null {
   if (world.time < AIR.rows[kind].unlockS) return 'LOCKED';
   const b = at ?? fieldFor(world, f.id, kind, (x) => isFed(world, x));
   if (!b || freeStands(world, b) < AIR.rows[kind].wing) return 'NO_STANDS';
@@ -186,7 +183,7 @@ export function raiseWing(world: World, f: Faction, kind: PlaneKind, purse?: { p
 /** The squadron of the headquarters that lacks an aircraft (null: all are complete). */
 export const shortWing = (world: World, f: number): Wing | null => wingsOf(world, f).find((g) => { const b = fieldById(world, g.base); return planesIn(world, g).length < g.size && !!b && isFed(world, b) && !stormed(world, b) && freeStands(world, b) >= 0; }) ?? null;
 /** One more aircraft for it, if it can be paid. */
-export function fillWing(world: World, f: Faction, g: Wing, purse?: { p: number; m: number }): void {
+export function fillWing(world: World, f: Faction, g: Wing, purse?: Money): void {
   if (!payPlane(f, g.kind, purse)) newPlane(world, g);
 }
 
@@ -333,7 +330,7 @@ function refit(world: World, f: Faction, p: Plane): void {
     if (p.ship !== null) p.paid = deckFeeds(world, p);
     else if (!isFed(world, fieldById(world, p.base)!)) return;
     else if (!f.air.auto) p.paid = trySpend(f, 0, r.refitM).ok;
-    else if (f.airFund.m + 1e-6 >= r.refitM) { f.airFund.m -= r.refitM; f.spentTotalM += r.refitM; p.paid = true; }
+    else p.paid = payFrom(f, f.airFund, { p: 0, m: r.refitM });
     if (!p.paid) return;
   }
   p.left -= 1;

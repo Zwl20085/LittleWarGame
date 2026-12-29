@@ -11,7 +11,7 @@ import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
 import { isMissile, isSalvo } from './indirectTable';
 import { spares } from './pactRules';
-import { backToStock, freeM, freeP, setAside } from './purse';
+import { freeM, giveBack, saveUp, setAside } from './purse';
 import { unitValue } from './strength';
 import { allCircles, openCircles } from './groups/prepPlan';
 import { beforeMain, lookSent, missileLook } from './groups/salvoPlan';
@@ -409,14 +409,11 @@ function payFor(world: World, f: Faction): void {
   const price = !next ? { p: 0, m: 0 } : 'at' in next ? buildCost(world, next.at, 'airfield', TOWN_FIELD) : { p: AIR.rows[next.kind].buyP, m: AIR.rows[next.kind].buyM };
   const need = { p: price.p, m: back + price.m };
   fund.want = fund.p < need.p || fund.m < need.m;
-  if (!need.m && (fund.p > 0 || fund.m > 0)) Object.assign(fund, backToStock(f, fund.p, fund.m, world.data.rules));
+  if (!need.m) giveBack(f, fund, world.data.rules);
   if (fund.want) {
     const a = setAside(world, f, 'air');
-    const p = Math.min(a.p, freeP(f), Math.max(0, need.p - fund.p));
     // (what lies in the stock beyond what the army needs at hand is not waited for)
-    const m = Math.min(Math.max(a.m, freeM(f) - AIR.plan.stockM), freeM(f), Math.max(0, need.m - fund.m));
-    f.p -= p; f.m -= m;
-    fund.p += p; fund.m += m;
+    saveUp(f, fund, need, { p: a.p, m: Math.max(a.m, freeM(f) - AIR.plan.stockM) });
   }
   if (!next || back) return;
   if ('at' in next) startBuilding(world, f, next.at.id, 'airfield', fund);

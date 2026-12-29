@@ -161,7 +161,7 @@ describe('3.0 unit upgrades', () => {
     const w = m.world;
     const f = w.factions[1];
     expect(nextWanted(f, data.rules.upgrades!)).toBe(f.template.upgrades[0]);
-    expect(incomeSteady({ owned: 0, research: null, aiAt: 0, incomeSamples: [100, 80], want: null, fundP: 0, fundM: 0 }, 0.15)).toBe(false);
+    expect(incomeSteady({ owned: 0, research: null, aiAt: 0, incomeSamples: [100, 80], want: null, fund: { p: 0, m: 0 } }, 0.15)).toBe(false);
     // Rich and safe after the start delay: it ends up researching.
     for (let i = 0; i < (data.rules.upgrades!.ai.start_s + 5) * w.tickHz; i++) step(m);
     f.incomeP = 2000;

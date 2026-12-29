@@ -83,11 +83,49 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   return { p: left.p * rest * share, m: left.m * rest * share };
 }
 
-/** Money that was set aside goes back to the stock, as much as the stock has room for. Returns what is left over: it stays set aside (over the cap it would be lost). */
-export function backToStock(f: Faction, p: number, m: number, rules: Rules): { p: number; m: number } {
-  const dp = Math.min(p, Math.max(0, rules.economy.cap_p - f.p));
-  const dm = Math.min(m, Math.max(0, rules.economy.cap_m - f.m));
-  f.p += dp;
-  f.m += dm;
-  return { p: p - dp, m: m - dm };
+/** A sum of P and M: a price, or what has been set aside for one. */
+export interface Money { p: number; m: number }
+export const priceOf = (def: { readonly costP: number; readonly costM: number }): Money => ({ p: def.costP, m: def.costM });
+
+/*
+ * SAVING UP, the same for all who do it: aircraft (airPlan.ts), ships (naval/fleetPlan.ts), the next railway gun (production.ts), buildings (econai.ts) and
+ * research (upgrades.ts). A second's `saveUp`, `payFrom` when the fund `covers` the price, `giveBack` when nothing is wanted any more. What differs
+ * between them is what they want and how much they may set aside (`setAside`). (What is saved for a unit, `Faction.saving`, stays in the stock and is only marked.)
+ */
+
+/** Sets aside for `price`: at most `put` now, what is free in the stock, and what is still missing. */
+export function saveUp(f: Faction, fund: Money, price: Money, put: Money): void {
+  const p = Math.min(put.p, freeP(f), Math.max(0, price.p - fund.p));
+  const m = Math.min(put.m, freeM(f), Math.max(0, price.m - fund.m));
+  f.p -= p; f.m -= m;
+  fund.p += p; fund.m += m;
+}
+
+/** Is the price there? */
+export const covers = (fund: Money, price: Money): boolean => fund.p + 1e-6 >= price.p && fund.m + 1e-6 >= price.m;
+
+/** Pays `price` out of the fund, if it is there. */
+export function payFrom(f: Faction, fund: Money, price: Money): boolean {
+  if (!covers(fund, price)) return false;
+  fund.p = Math.max(0, fund.p - price.p); fund.m = Math.max(0, fund.m - price.m);
+  f.spentTotalP += price.p; f.spentTotalM += price.m;
+  return true;
+}
+
+/** Fund and stock pay together: the whole fund goes into the stock, whatever its cap, for the purchase `buys`, and comes out again if nothing was bought. */
+export function payWithStock(f: Faction, fund: Money, buys: () => boolean): boolean {
+  const { p, m } = fund;
+  f.p += p; f.m += m;
+  const done = buys();
+  if (done) fund.p = fund.m = 0;
+  else { f.p -= p; f.m -= m; }
+  return done;
+}
+
+/** What was set aside goes back to the stock, as much as the stock has room for. The rest stays set aside (over the cap it would be lost). */
+export function giveBack(f: Faction, fund: Money, rules: Rules): void {
+  const p = Math.min(fund.p, Math.max(0, rules.economy.cap_p - f.p));
+  const m = Math.min(fund.m, Math.max(0, rules.economy.cap_m - f.m));
+  f.p += p; f.m += m;
+  fund.p -= p; fund.m -= m;
 }

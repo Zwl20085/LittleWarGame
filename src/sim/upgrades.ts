@@ -1,4 +1,4 @@
-import { backToStock, freeM, freeP, setAside } from './purse';
+import { freeM, freeP, giveBack, payWithStock, saveUp, setAside } from './purse';
 import { supplyReserveM } from './supplyBudget';
 import type { UpgradeRules } from '../data/upgradeRules';
 import { refund, trySpend } from './economy';
@@ -16,7 +16,7 @@ import type { World } from './world';
 
 export { UPGRADE_IDS, type UpgradeId } from './upgradestats';
 
-export const newUpgradeState = (): UpgradeState => ({ owned: 0, research: null, aiAt: 0, incomeSamples: [], want: null, fundP: 0, fundM: 0 });
+export const newUpgradeState = (): UpgradeState => ({ owned: 0, research: null, aiAt: 0, incomeSamples: [], want: null, fund: { p: 0, m: 0 } });
 
 /** Cost scale: rules prices are per army_scale × army_scale_income_factor = 1 (like income). */
 function costScale(world: World): number {
@@ -111,7 +111,7 @@ export function upgradeSecond(world: World, f: Faction): void {
   }
   // 3.0.1: the player's HQ staff buy too while Auto-research is on (a manual purchase leaves it on).
   if (!f.isPlayer || f.autoResearch) aiBuy(world, f, r);
-  else releaseUpgradeFund(world, f); // (what had no room in the stock when he switched it off)
+  else giveBack(f, f.upgrades.fund, world.data.rules); // (what had no room in the stock when he switched it off)
 }
 
 // ------------------------------------------------------------------ AI
@@ -132,14 +132,6 @@ export function incomeSteady(s: UpgradeState, dropShare: number): boolean {
   return xs[xs.length - 1] >= xs[0] * (1 - dropShare);
 }
 
-/** Return the AI's upgrade fund to the stock (threat, falling income, nothing left to buy). */
-function releaseUpgradeFund(world: World, f: Faction): void {
-  const s = f.upgrades;
-  const left = backToStock(f, s.fundP, s.fundM, world.data.rules);
-  s.fundP = left.p;
-  s.fundM = left.m;
-}
-
 /** Every think_seconds: income trend sample, eligibility and the item to save for. */
 function aiThink(world: World, f: Faction, r: UpgradeRules): void {
   const ai = r.ai;
@@ -152,7 +144,7 @@ function aiThink(world: World, f: Faction, r: UpgradeRules): void {
   const eligible = !s.research && world.time >= ai.start_s && !f.command.homeThreat.alert
     && f.incomeP + f.incomeM >= ai.income_floor_k * k && incomeSteady(s, ai.trend_drop);
   s.want = eligible ? nextWanted(f, r) : null;
-  if (!s.want && !s.research) releaseUpgradeFund(world, f);
+  if (!s.want && !s.research) giveBack(f, f.upgrades.fund, world.data.rules);
 }
 
 /**
@@ -167,34 +159,17 @@ function aiBuy(world: World, f: Faction, r: UpgradeRules): void {
   if (world.time >= s.aiAt) aiThink(world, f, r);
   if (!s.want || s.research) return;
   const c = upgradeCost(world, f, s.want as UpgradeId);
-  const put = setAside(world, f, 'research');
-  const dp = Math.min(Math.max(0, c.p - s.fundP), freeP(f), put.p);
-  const dm = Math.min(Math.max(0, c.m - s.fundM), freeM(f), put.m);
-  f.p -= dp;
-  f.m -= dm;
-  s.fundP += dp;
-  s.fundM += dm;
+  saveUp(f, s.fund, c, setAside(world, f, 'research'));
   const k = costScale(world);
-  const needP = Math.max(0, c.p - s.fundP);
-  const needM = Math.max(0, c.m - s.fundM);
+  const needP = Math.max(0, c.p - s.fund.p);
+  const needM = Math.max(0, c.m - s.fund.m);
   if ((needP > 0 && freeP(f) - needP < ai.reserve_p_k * k) || (needM > 0 && freeM(f) - needM < ai.reserve_m_k * k + supplyReserveM(f))) return;
   const id = s.want;
-  // (fund and stock pay together: the fund goes in for the atomic spend, whatever the stock's cap, and comes back out if nothing was started)
-  const { fundP, fundM } = s;
-  f.p += fundP;
-  f.m += fundM;
-  if (startResearch(world, f, id) === null) {
-    s.want = null;
-    s.fundP = 0;
-    s.fundM = 0;
-  } else {
-    f.p -= fundP;
-    f.m -= fundM;
-  }
+  if (payWithStock(f, s.fund, () => startResearch(world, f, id) === null)) s.want = null;
 }
 
 /** 3.0.1 Auto-research off: the fund set aside goes back to the stock and nothing more is saved for. */
 export function stopAutoResearch(world: World, f: Faction): void {
-  releaseUpgradeFund(world, f);
+  giveBack(f, f.upgrades.fund, world.data.rules);
   f.upgrades.want = null;
 }

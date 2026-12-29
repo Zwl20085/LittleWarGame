@@ -87,7 +87,7 @@ describe('3.0.1 full auto: a hands-off player', () => {
       if (w.time < start_s + think_seconds) return;
       sieged++;
       expect(f.upgrades.want).toBeNull();
-      expect(f.upgrades.fundP + f.upgrades.fundM).toBe(0);
+      expect(f.upgrades.fund.p + f.upgrades.fund.m).toBe(0);
     });
     expect(sieged).toBeGreaterThan(30);
     expect(researched(f)).toBe(false);
@@ -95,7 +95,7 @@ describe('3.0.1 full auto: a hands-off player', () => {
     run(m, think_seconds + 1);
     expect(f.command.homeThreat.alert).toBe(false);
     expect(f.upgrades.want).not.toBeNull();
-    expect(f.upgrades.fundP + f.upgrades.fundM).toBeGreaterThan(0);
+    expect(f.upgrades.fund.p + f.upgrades.fund.m).toBeGreaterThan(0);
   }, 120_000);
 
   it('toggles off: no research, no engineering think, the directive stays the player\'s', () => {
@@ -106,7 +106,7 @@ describe('3.0.1 full auto: a hands-off player', () => {
     const seen = run(m, 8 * 60, off.map((cmd) => ({ at: 0, cmd })));
     expect([f.autoResearch, f.autoEngineering, f.autoCommand]).toEqual([false, false, false]);
     expect(researched(f)).toBe(false);
-    expect(f.upgrades.fundP + f.upgrades.fundM).toBe(0);
+    expect(f.upgrades.fund.p + f.upgrades.fund.m).toBe(0);
     expect(seen.jobs).toBe(0);
     expect(seen.reasons.size).toBe(0);
     expect(seen.autoDirs.size).toBe(0);
@@ -116,13 +116,13 @@ describe('3.0.1 full auto: a hands-off player', () => {
   it('Auto-research off returns the fund set aside; a manual purchase leaves it on', () => {
     const m = makeMatch();
     const f = m.world.factions[0];
-    f.upgrades.fundP = 40;
-    f.upgrades.fundM = 60;
+    f.upgrades.fund.p = 40;
+    f.upgrades.fund.m = 60;
     const before = { p: f.p, m: f.m };
     const bus = new CommandBus();
     bus.issue(m, 0, { type: 'setAutoResearch', on: false });
     bus.flush(m);
-    expect(f.upgrades.fundP + f.upgrades.fundM).toBe(0);
+    expect(f.upgrades.fund.p + f.upgrades.fund.m).toBe(0);
     expect(f.p).toBeCloseTo(before.p + 40, 6);
     expect(f.m).toBeCloseTo(before.m + 60, 6);
     const m2 = makeMatch();
@@ -182,7 +182,7 @@ describe('3.0.1 full auto: a hands-off player', () => {
       run(m, 300, [], (t) => {
         if (t % 10 !== 0) return;
         for (const u of w.units.values()) { mix(u.id); mix(u.pos.x); mix(u.pos.z); mix(u.hp); }
-        for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.upgrades.owned); mix(f.upgrades.fundP); }
+        for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.upgrades.owned); mix(f.upgrades.fund.p); }
       });
       return `${h.toString(16)}:${w.factions[0].directive.kind}`;
     };

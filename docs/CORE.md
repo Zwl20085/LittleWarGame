@@ -14,4 +14,5 @@
 - `Object.assign(a, b)`：`b` 要是完整的对象，它没有的字段在 `a` 上会一起清掉。来源是 `Partial` 会报错。展开 `{ ...a, ...b }` 时 `b` 里为 `undefined` 的字段不盖掉 `a` 的值，要清掉就单独写 `k: undefined`。
 - 用变量当字段名的解构和字面量（`{ [k]: v }`、`const { [k]: _, ...rest } = x`）；复制后 `delete`，或把几种情况写开。
 - 函数的类型说一定有值，实际可能没有（例如查表 `TABLE[id]` 却返回 `X`）。TypeScript 里悄悄得到 `undefined`，Rust 里会报错停下；把返回类型写成 `X | undefined`，或先问 `id in TABLE`。
+- 直接把 `条件 ? 某对象 : undefined` 传给参数，而参数的类型比这个对象的字段少，函数又要改它：在 Rust 里传过去的是一份抄件，原件不变，也不报错（`core:check` 会比出来）。先 `const x = 条件 ? 某对象 : undefined`，再传 `x`。
 - 正则和字符串只支持用到过的几种；少了就在 `core/compiler/lib.ts` 和 `core/rust/src/rt` 加。

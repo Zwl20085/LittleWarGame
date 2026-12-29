@@ -10,7 +10,7 @@ import { recordBuilt } from './stats';
 import { gateRollOut, musterRules, registerMuster } from './muster';
 import { isSupplyTruck } from './formulas';
 import { isThreat } from './threat';
-import { backToStock, freeM, freeP, setAside } from './purse';
+import { covers, giveBack, payWithStock, priceOf, saveUp, setAside } from './purse';
 import { fillRounds } from './rounds';
 import { PRODUCTION6, standing, surplus, targetArmy, trucksNeeded, weightMul } from './groups/groupProduction';
 import { trucksAsked } from './convoy';
@@ -344,22 +344,16 @@ function railSecond(world: World, f: Faction, army: ReadonlyMap<string, number>,
   // (the one it has begun with, else the smallest)
   const id = fund.want !== null && open.includes(fund.want) ? fund.want : open[0];
   fund.want = id ?? null;
-  if (id === undefined) { if (fund.p > 0 || fund.m > 0) Object.assign(fund, backToStock(f, fund.p, fund.m, world.data.rules)); return; }
+  if (id === undefined) { giveBack(f, fund, world.data.rules); return; }
   for (const o of open) if (o !== id) tell(o, 'savingFor', id);
   const def = world.data.units.get(id)!;
-  const a = setAside(world, f, 'rail');
-  const p = Math.min(a.p, freeP(f), Math.max(0, def.costP - fund.p));
-  const m = Math.min(a.m, freeM(f), Math.max(0, def.costM - fund.m));
-  f.p -= p; f.m -= m;
-  fund.p += p; fund.m += m;
-  if (fund.p + 1e-6 < def.costP || fund.m + 1e-6 < def.costM) { tell(id, 'saving'); return; }
+  saveUp(f, fund, priceOf(def), setAside(world, f, 'rail'));
+  if (!covers(fund, priceOf(def))) { tell(id, 'saving'); return; }
   const at = pickPlace(world, f, def.facility);
   if (!at) { tell(id, noPlace(world, f, def)); return; }
   const block = canStart(world, f, def, false, undefined, claim?.pop ?? 0, undefined, true);
   if (block !== null) { tell(id, block === 'CAP' ? 'cap' : 'room', claim?.unitId); return; }
-  f.p += fund.p; f.m += fund.m;
-  fund.p = fund.m = 0;
-  buy(world, f, def, at, false);
+  if (!payWithStock(f, fund, () => buy(world, f, def, at, false))) return;
   have.set(id, (have.get(id) ?? 0) + 1);
   tell(id, 'start');
 }

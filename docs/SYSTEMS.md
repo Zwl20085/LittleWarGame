@@ -40,7 +40,7 @@
 | 打哪里、什么时候打 | `groups/forcePlan.ts`；打谁只由战争目标 `groups/campaignGoal.ts` 定 | |
 | 上面的命令是什么（玩家的方针或总部的立场） | `groups/directiveName.ts` `leading`；立场由 `groups/stance.ts` 定 | |
 | 一方按什么参数指挥（出兵、优势、预备队、合围、袭扰、投资、研究） | `template.ts` `steering`、`Faction.template`；数值在 `rules.json` `templates` | |
-| 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`、`backToStock` | |
+| 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`；攒、付、退：`saveUp`、`payFrom`、`giveBack` | |
 | 屋里的班组朝哪边、从哪边来的火被墙挡住 | `shelter.ts` `atWindows` | |
 | 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算）；朝哪边、街区多宽：`roadShape.ts` | |
 | 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城）：`roadShape.ts` `shapeRoads` | |

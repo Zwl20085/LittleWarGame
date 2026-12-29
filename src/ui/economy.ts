@@ -44,7 +44,7 @@ export class EconomyPanel {
       return;
     }
     this.el.style.display = '';
-    const sig = JSON.stringify([f.alloc.map((a) => Math.round(a * 100)), f.locks, f.autoEconomy, f.autoInvest, f.autoResearch, f.upgrades?.want, Math.round((f.upgrades?.fundP ?? 0) + (f.upgrades?.fundM ?? 0)), Math.round(f.econFund.p), Math.round(f.econFund.m), f.stewardReason, f.stewardParams, Math.round(f.incomeP), Math.round(f.incomeM), Math.round(f.econP), Math.round(f.econM), Math.round(f.depot / 10), econCounts(w, f.id)]);
+    const sig = JSON.stringify([f.alloc.map((a) => Math.round(a * 100)), f.locks, f.autoEconomy, f.autoInvest, f.autoResearch, f.upgrades?.want, Math.round((f.upgrades?.fund.p ?? 0) + (f.upgrades?.fund.m ?? 0)), Math.round(f.econFund.p), Math.round(f.econFund.m), f.stewardReason, f.stewardParams, Math.round(f.incomeP), Math.round(f.incomeM), Math.round(f.econP), Math.round(f.econM), Math.round(f.depot / 10), econCounts(w, f.id)]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
     const rates = economyRates(f.alloc, w.data.rules);

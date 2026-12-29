@@ -1,3 +1,4 @@
+import { payFrom, type Money } from './purse';
 import { CAPITAL_FIELD, hitParked, isField, isHome, offField, TOWN_FIELD } from './airfields';
 import { STRIP } from './airstrip';
 import { AIRFIELD } from './airTable';
@@ -46,7 +47,7 @@ export function freeEconSlot(world: World, p: Place, kind: EconKind = 'factory')
 }
 
 /** Why `f` cannot build `kind` at `p` now (null = it can). */
-export function canBuild(world: World, f: Faction, p: Place | undefined, kind: EconKind, purse?: { p: number; m: number }): BuildFail | null {
+export function canBuild(world: World, f: Faction, p: Place | undefined, kind: EconKind, purse?: Money): BuildFail | null {
   const r = econRules(world);
   if (!r) return 'NO_RULES';
   if (!p || p.capitalOf >= 0 || (kind !== 'airfield' && p.slotPos.length === 0)) return 'NO_PLACE';
@@ -64,7 +65,7 @@ export function canBuild(world: World, f: Faction, p: Place | undefined, kind: E
 }
 
 /** Pay (out of `purse`, else the stock) and lay out a building (or rebuild a ruin). Returns the building, or the failure reason. */
-export function startBuilding(world: World, f: Faction, placeId: string, kind: EconKind, purse?: { p: number; m: number }): EconBuilding | BuildFail {
+export function startBuilding(world: World, f: Faction, placeId: string, kind: EconKind, purse?: Money): EconBuilding | BuildFail {
   const p = placeById(world, placeId);
   const fail = canBuild(world, f, p, kind, purse);
   if (fail) return fail;
@@ -72,8 +73,7 @@ export function startBuilding(world: World, f: Faction, placeId: string, kind: E
   const slot = freeEconSlot(world, p!, kind);
   const c = buildCost(world, p!, kind, slot);
   if (purse) {
-    purse.p -= c.p; purse.m -= c.m;
-    f.spentTotalP += c.p; f.spentTotalM += c.m;
+    payFrom(f, purse, c);
   } else {
     const res = trySpend(f, c.p, c.m);
     if (!res.ok) return res.reason;
