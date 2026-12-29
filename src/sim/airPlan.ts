@@ -27,7 +27,7 @@ import type { World } from './world';
  *
  *   recon    over the ground our attack is to go into (groups/prepPlan.ts), then where a loaded missile looks for a crowd (salvoPlan.missileLook), else over the place where
  *            the most is known to stand that nobody sees now, places its own guns can reach first (that is what it is for: guns fire only at what is seen)
- *   attack   at the enemy that is SEEN now, where its bombs take more than the sortie costs; nobody of ours beside him
+ *   attack   at the enemy that is SEEN now, where its bombs take more than the sortie costs; nobody of ours beside him. Out of sight by then, he is looked for on the spot, and another is chosen from the air (air.elsewhere)
  *
  *   raid     over two or three of his towns on one way, all bombers together: where the most is known to stand, those before our main attack first
  *
@@ -291,7 +291,7 @@ export function strikeTogether(world: World, f: Faction, pack: readonly Plane[],
     if (u) sendAt(world, p, u);
   }
 }
-function sendAt(world: World, p: Plane, t: Unit | Goal): void {
+export function sendAt(world: World, p: Plane, t: Unit | Goal): void {
   const thing = 'what' in t;
   sendPlane(world, p, t.pos, thing ? null : t.id, false);
   if (thing) p.goal = { what: t.what, id: t.id };
@@ -486,6 +486,8 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
   let bv = AIR.rows.attack.refitM * P.paysMul;
   const sky = fightersKnown(world, f.id);
   const going = world.planes.filter((o) => o !== p && o.owner === f.id && o.kind === 'attack' && (o.state === 'out' || o.state === 'takeoff') && o.aim);
+  const falls = world.bombs.filter((b) => b.owner === f.id); // (what is about to be hit needs no second load)
+  const taken = (at: V2): boolean => going.some((o) => dist(o.aim!, at) < AIR.aimReachM) || falls.some((b) => dist(b, at) < AIR.aimReachM);
   // where the most stands together, roughly; only there it is worth looking closely
   const cells = new Map<number, { key: number; v: number; units: Unit[] }>();
   for (const id of world.visibleTo[f.id]) {
@@ -498,7 +500,7 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
     c.units.push(u);
   }
   for (const u of [...cells.values()].sort((a, b) => b.v - a.v || a.key - b.key).slice(0, P.strikeCells).flatMap((c) => c.units)) {
-    if (going.some((o) => dist(o.aim!, u.pos) < AIR.aimReachM)) continue;
+    if (taken(u.pos)) continue;
     let v = takes(world, f.id, u.pos) + (u.ship ? takesHull(world, u) : isMissile(u) ? unitValue(u) * P.takes * (P.worth.launcher - P.worth.gun) : 0); // (what is more in a missile truck counts for the bombs laid on it, not beside it)
     if (v <= bv) continue;
     v *= Math.pow(P.aaMul, aaOver(world, f.id, u.pos)) * skyMul(sky, u.pos);
@@ -509,7 +511,7 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
     ...fieldTargets(world, f.id).map((w) => ({ what: 'field' as const, id: w.b.id, pos: w.pos, v: w.v })),
   ];
   for (const d of things) {
-    if ((near && dist(near, d.pos) > P.packM) || !inReach(world, reach, d.pos) || going.some((o) => dist(o.aim!, d.pos) < AIR.aimReachM)) continue;
+    if ((near && dist(near, d.pos) > P.packM) || !inReach(world, reach, d.pos) || taken(d.pos)) continue;
     const s = (d.v + takes(world, f.id, d.pos)) * Math.pow(P.aaMul, aaOver(world, f.id, d.pos)) * skyMul(sky, d.pos);
     if (s > bv && !friendsNear(world, f.id, d.pos)) { bv = s; best = d; }
   }

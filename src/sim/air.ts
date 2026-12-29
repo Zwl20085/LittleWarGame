@@ -1,6 +1,6 @@
 import { AIR, AIRFIELD, type PlaneKind } from './airTable';
 import { airfield, approach, canGo, fieldFor, fieldOn, fieldSecond, fieldTargets, freeStands, isField, isFed, fieldById, isFloat, landing, leave, onGround, park, stand, stormed, takeoff, taxi } from './airfields';
-import { thinkAir } from './airPlan';
+import { sendAt, strikeTarget, thinkAir } from './airPlan';
 import { chased, falling, hunt, pilot, rearGuns, strike } from './airCombat';
 import { addSuppression, applyDamage, resolveBlast } from './damage';
 import { trySpend } from './economy';
@@ -11,6 +11,7 @@ import { spares } from './pactRules';
 import { allyGround } from './pactGround';
 import { placeOwner } from './settlements';
 import { dumpTargets } from './dumpTargets';
+import { dumpsOf } from './supplyDumps';
 import { Ground } from './terrain';
 import { placeSeen } from './fireMission';
 import type { EconBuilding, Faction, Unit } from './types';
@@ -25,13 +26,13 @@ import type { World } from './world';
  *   refit   paid for (refitM), then worked on: ready after refitS
  *   ready   waits for a place to go to (airPlan.ts, or the player's order)
  *   takeoff to the runway and along it, one aircraft after the other
- *   out     on its way; an attacker lets its bombs go over the aim, or finds nobody there and turns back with them
+ *   out     on its way; an attacker lets its bombs go over the aim, or finds nobody there and takes another target; none: home with them
  *   over    a recon aircraft or a fighter on patrol circles its place while the fuel lasts (how fighters fight: airCombat.ts)
  *   home    on its way back
  *   falling shot down: it can do nothing any more, and is gone when it hits the ground
  *   landing down onto the runway, then `taxi`: it runs out and rolls to its stand, and is refitted
  *
- * It is lost by anti-aircraft fire or to a fighter, or on the ground by what falls on its field. What a recon aircraft sees, its side sees (sim.updateVisibility, fireMission.placeSeen).
+ * It is lost by anti-aircraft fire or to a fighter, or on the ground by what falls on its field. What a recon aircraft or an attacker sees, its side sees (sim.updateVisibility, fireMission.placeSeen).
  */
 export type PlaneState = 'refit' | 'ready' | 'takeoff' | 'out' | 'over' | 'home' | 'landing' | 'taxi' | 'falling';
 
@@ -362,7 +363,7 @@ function fly(world: World, p: Plane): void {
     const s = hunt(world, p);
     to = s.to; v = s.v; level = s.y;
   } else if ((p.kind === 'recon' || (p.kind === 'attack' && !p.ordered && !!p.aim && dist(p, p.aim) > AIR.fight.throughM)) && (p.state === 'out' || p.state === 'over') && (world.tick + p.id) % AIR.fight.thinkTicks === 0 && chased(world, p, p.kind === 'recon' && !p.ordered ? AIR.fight.scoutFleeM : AIR.fight.fleeM)) p.state = 'home';
-  if (p.kind === 'recon' && (p.state === 'out' || p.state === 'over') && p.hp < r.hp * AIR.fight.scoutHp) p.state = 'home';
+  if (p.kind === 'recon' && (p.state === 'out' || p.state === 'over') && p.hp < r.hp * AIR.fight.hurtHp) p.state = 'home';
   if (p.state === 'out' && p.aim && p.kind !== 'fighter') {
     if (p.kind === 'recon') {
       if (dist(p, p.aim) <= AIR.orbitM * 1.3) { p.state = 'over'; tellFound(world, p); }
@@ -435,7 +436,7 @@ function stillThere(world: World, p: Plane): Unit | null {
   let bd = AIR.aimReachM as number;
   for (const u of world.spatial.query(p.aim!.x, p.aim!.z, AIR.aimReachM, SC)) {
     const d = dist(u.pos, p.aim!);
-    if (d < bd && sees(u)) { best = u; bd = d; }
+    if (d < bd && !u.fixed && sees(u)) { best = u; bd = d; }
   }
   return best ?? seenHull(world, p.owner, p.aim!);
 }
@@ -446,16 +447,38 @@ export function friendsNear(world: World, f: number, at: V2): boolean {
   return ownHullNear(world, f, at);
 }
 
-/** An attacker on its way in: returns the point it flies to; lets the bombs go when they will fall on the aim. */
+/** Is it known that whom it was sent for is no longer to be had, wherever he is: down, gone, ours, or of a side that is let be? (Else he is only out of sight.) */
+function noMore(world: World, p: Plane): boolean {
+  const his = (o: number): boolean => o >= 0 && world.isHostile(p.owner, o) && !spares(world, p.owner, o);
+  const g = p.goal;
+  if (g) return g.what === 'dump' ? !dumpsOf(world).some((d) => d.id === g.id && his(d.owner)) : !world.econ.some((b) => b.id === g.id && !b.ruined && his(b.owner));
+  const u = world.unitAlive(p.targetId);
+  return !u || !his(u.owner);
+}
+
+/** Nothing is to be bombed at its aim: another target near there, else anywhere, if it is the staff's to send and not badly hit; none: home. */
+function elsewhere(world: World, p: Plane): V2 {
+  const f = world.factions[p.owner];
+  const free = isFree(world, p) && f.air.auto && !p.ordered && p.hp >= AIR.rows.attack.hp * AIR.fight.hurtHp;
+  const t = !free ? null : strikeTarget(world, f, p, p.aim!) ?? strikeTarget(world, f, p);
+  if (t) sendAt(world, p, t);
+  else p.state = 'home';
+  return p.aim!;
+}
+
+/** How near to its aim the bombs are let go. */
+const letGoM = (): number => AIR.rows.attack.speed * AIR.bombFallS;
+
+/** An attacker on its way in: returns the point it flies to; lets the bombs go when they will fall on the aim. Whom nobody sees any more is looked for where he was seen last. */
 function attack(world: World, p: Plane): V2 {
   const aim = p.aim!;
-  if ((!p.ordered || p.targetId !== null) && (world.tick + p.id) % 10 === 0 && !goalThere(world, p)) {
-    p.goal = null;
-    // (whom the player has named is looked for where he was last seen; the staff's aircraft turn back when nobody is in sight there)
+  if ((!p.ordered || p.targetId !== null) && ((world.tick + p.id) % 10 === 0 || dist(p, aim) <= AIR.guns.fromM) && !goalThere(world, p)) {
+    // (whom the player has named is bombed where he was last seen; the staff's aircraft bomb only whom they find)
     const his = p.ordered ? world.unitAlive(p.targetId) : null;
     if (his && world.isHostile(p.owner, his.owner) && !spares(world, p.owner, his.owner) && !world.visibleTo[p.owner].has(his.id)) return onto(world, p, aim);
     const u = stillThere(world, p);
-    if (!u) { p.state = 'home'; return aim; }
+    if (!u) return dist(p, aim) > letGoM() && !noMore(world, p) ? round(p, aim) : elsewhere(world, p);
+    p.goal = null;
     p.targetId = u.id;
     aim.x = u.pos.x;
     aim.z = u.pos.z;
@@ -463,17 +486,25 @@ function attack(world: World, p: Plane): V2 {
   return onto(world, p, aim);
 }
 
-function onto(world: World, p: Plane, aim: V2): V2 {
+/** Straight at it; too near to turn onto it any more: straight on, and round again from farther out. */
+function round(p: Plane, aim: V2): V2 {
   const r = AIR.rows.attack;
   const d = dist(p, aim);
-  const lead = r.speed * AIR.bombFallS;
+  const off = Math.abs(angleDiff(p.heading, headingTo(p, aim)));
+  const circle = (2 * r.speed) / (r.turnDegps * DEG);
+  // (and, once past it, far enough out that the turn back ends in front of it)
+  if ((d < circle && off > 0.35) || (d < circle * 1.8 && off > 1.2)) return { x: p.x + Math.cos(p.heading) * 100, z: p.z + Math.sin(p.heading) * 100 };
+  return aim;
+}
+
+function onto(world: World, p: Plane, aim: V2): V2 {
+  const d = dist(p, aim);
   const off = Math.abs(angleDiff(p.heading, headingTo(p, aim)));
   if (d <= AIR.guns.fromM && off <= 0.12 && (world.tick + p.id) % AIR.guns.everyTicks === 0) rake(world, p);
-  if (d <= lead && off <= 0.35) {
+  if (d <= letGoM() && off <= 0.35) {
     if (friendsNear(world, p.owner, aim)) {
       if (p.ordered) world.note(p.owner, 'log.bombsHeld', { x: Math.round(aim.x), z: Math.round(aim.z) }, 'warn');
-      p.state = 'home';
-      return aim;
+      return elsewhere(world, p);
     }
     const run: BombRun = { falling: p.bombs, killed: p.killed };
     for (let k = 0; k < p.bombs; k++) {
@@ -489,11 +520,7 @@ function onto(world: World, p: Plane, aim: V2): V2 {
     p.state = 'home';
     return aim;
   }
-  // Too near to turn onto it any more: straight on, and round again from farther out.
-  const circle = (2 * r.speed) / (r.turnDegps * DEG);
-  // (and, once past it, far enough out that the turn back ends in front of it)
-  if ((d < circle && off > 0.35) || (d < circle * 1.8 && off > 1.2)) return { x: p.x + Math.cos(p.heading) * 100, z: p.z + Math.sin(p.heading) * 100 };
-  return aim;
+  return round(p, aim);
 }
 
 /** A town that is ours by now, an ally's or one the pact lets be: no bomb falls there. */
@@ -675,22 +702,26 @@ export function aaOver(world: World, f: number, at: V2): number {
   return n + seaAaOver(world, f, at);
 }
 
-/** Does a recon aircraft of `f` see the point? (Over the trees and hills: only what stands under a crown is hidden from farther off.) */
+const looks = (p: Plane): boolean => (p.kind === 'recon' || p.kind === 'attack') && inTheAir(p);
+const sightOf = (p: Plane): number => (p.kind === 'recon' ? AIR.sightM : AIR.pilotSightM);
+
+/** Does an aircraft of `f` that looks at the ground (recon, or an attacker: less) see the point? (Over the trees and hills: only what stands under a crown is hidden from farther off.) */
 export function planeSees(world: World, f: number, at: V2): boolean {
   for (const p of world.planes) {
-    if (p.owner !== f || p.kind !== 'recon' || !inTheAir(p)) continue;
+    if (p.owner !== f || !looks(p)) continue;
     const d = dist(p, at);
-    if (d <= (world.terrain.groundAt(at.x, at.z) === Ground.Forest ? AIR.forestSightM : AIR.sightM) && world.terrain.los(p.x, p.y, p.z, at.x, world.terrain.heightAt(at.x, at.z) + 1.5, at.z)) return true;
+    if (d <= (world.terrain.groundAt(at.x, at.z) === Ground.Forest ? (p.kind === 'recon' ? AIR.forestSightM : AIR.pilotForestM) : sightOf(p)) && world.terrain.los(p.x, p.y, p.z, at.x, world.terrain.heightAt(at.x, at.z) + 1.5, at.z)) return true;
   }
   return false;
 }
 
-/** sim.updateVisibility: what the recon aircraft of `f` see. */
+/** sim.updateVisibility: what the aircraft of `f` see. */
 export function observePlanes(world: World, f: number, vis: Set<number>): void {
   for (const p of world.planes) {
-    if (p.owner !== f || p.kind !== 'recon' || !inTheAir(p)) continue;
-    for (const u of world.spatial.query(p.x, p.z, AIR.sightM, SC)) if (u.hp > 0 && !vis.has(u.id) && world.isHostile(f, u.owner) && planeSees(world, f, u.pos)) vis.add(u.id);
-    for (const u of world.ships) if (u.hp > 0 && !vis.has(u.id) && world.isHostile(f, u.owner) && !dived(world, u) && dist(p, u.pos) <= AIR.sightM) vis.add(u.id);
+    if (p.owner !== f || !looks(p)) continue;
+    const r = sightOf(p);
+    for (const u of world.spatial.query(p.x, p.z, r, SC)) if (u.hp > 0 && !vis.has(u.id) && world.isHostile(f, u.owner) && planeSees(world, f, u.pos)) vis.add(u.id);
+    for (const u of world.ships) if (u.hp > 0 && !vis.has(u.id) && world.isHostile(f, u.owner) && !dived(world, u) && dist(p, u.pos) <= r) vis.add(u.id);
   }
 }
 

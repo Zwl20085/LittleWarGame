@@ -313,7 +313,7 @@ describe('6.1 aircraft', () => {
     expect(dumpsOf(w)).toEqual([]);
   });
 
-  it('turns back from a dump that nobody sees any more, that is empty, or whose side is spared by now; one aircraft goes for it, not two', () => {
+  it('finds a dump that nobody on the ground sees any more; turns back from one that is empty, or whose side is spared by now; one aircraft goes for it, not two', () => {
     for (const how of ['unseen', 'empty', 'spared'] as const) {
       const x = fresh();
       const w = x.world;
@@ -334,7 +334,8 @@ describe('6.1 aircraft', () => {
       else w.hostile[0][1] = w.hostile[1][0] = false;
       const up = gone(p) ? p : q;
       fly(x, 130, () => up.state === 'refit' || up.state === 'home');
-      expect([gone(up), up.bombs, dumpsOf(w).length], how).toEqual([false, AIR.bombs, 1]);
+      fly(x, 4);
+      expect([gone(up), up.bombs, dumpsOf(w).length], how).toEqual(how === 'unseen' ? [false, 0, 0] : [false, AIR.bombs, 1]);
     }
   }, 60_000);
 
@@ -343,9 +344,13 @@ describe('6.1 aircraft', () => {
     const w = x.world;
     const foe = put(x, 1, 'medium_tank', field);
     const p = ready(x, 'attack');
-    sendPlane(x.world, p, field, foe.id, false); // (nobody sees him)
-    fly(x, 60, () => p.state === 'home');
+    foe.pos.x += 500; // (he has driven on, and nobody sees him)
+    sendPlane(x.world, p, field, foe.id, false);
+    let nearest = Infinity;
+    fly(x, 60, () => { nearest = Math.min(nearest, dist(p, field)); return p.state === 'home'; });
     expect(p.bombs).toBe(AIR.bombs);
+    expect(nearest).toBeLessThan(120); // (it had a look first)
+    foe.pos.x -= 500;
     fly(x, 200, () => p.state === 'ready');
     always = [foe.id];
     put(x, 0, 'infantry', field, 30, 0);
@@ -373,6 +378,67 @@ describe('6.1 aircraft', () => {
     expect(w.bombs.length).toBe(0);
     expect(foe.hp).toBeLessThan(foe.def.maxHp);
   });
+
+  it('looks for whom nobody sees any more where he was seen last: bombs him if he is still there, else another near by', () => {
+    for (const how of ['there', 'other', 'friends'] as const) {
+      const x = fresh();
+      const w = x.world;
+      w.factions[0].air.auto = true; // (it is the staff's to choose)
+      const foe = put(x, 1, 'howitzer', field);
+      for (let i = 1; i < 4; i++) put(x, 1, 'howitzer', field, i * 12, 0);
+      const p = ready(x, 'attack');
+      if (how !== 'there') for (const u of w.unitsOf(1)) u.pos.z += 125; // (they have moved: outside the reach of the aim)
+      if (how === 'friends') { put(x, 0, 'infantry', field, 0, -20); put(x, 1, 'medium_tank', field, 0, -20); }
+      sendPlane(w, p, field, foe.id, false);
+      fly(x, 120, () => w.bombs.length > 0); // (time to come round once more)
+      expect(w.bombs.length, how).toBe(AIR.bombs);
+      expect(Math.min(...w.bombs.map((b) => Math.min(...w.unitsOf(1).filter((u) => u.def.id === 'howitzer').map((u) => dist(b, u.pos))))), how).toBeLessThan(30);
+    }
+  }, 60_000);
+
+  it('finds a target under trees, and does not fly on to one that is known to be down', () => {
+    const x = fresh();
+    const w = x.world;
+    const t = w.terrain;
+    let wood: V2 | null = null;
+    for (let i = 400; i < t.width - 400 && !wood; i += 30) for (let j = 400; j < t.depth - 400 && !wood; j += 30) if (dist({ x: i, z: j }, w.hqPos(0)) < 1500 && dist({ x: i, z: j }, w.hqPos(0)) > 700 && [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]].every(([a, b]) => t.groundAt(i + a, j + b) === Ground.Forest)) wood = { x: i, z: j };
+    const foe = put(x, 1, 'howitzer', wood!);
+    const p = ready(x, 'attack');
+    sendPlane(w, p, wood!, foe.id, false);
+    fly(x, 120, () => w.bombs.length > 0 || p.state === 'home');
+    expect(w.bombs.length).toBe(AIR.bombs);
+    fly(x, 200, () => p.state === 'ready');
+    const other = put(x, 1, 'howitzer', field);
+    sendPlane(w, p, field, other.id, false);
+    fly(x, 60, () => p.state === 'out');
+    other.hp = 0;
+    w.removeDead();
+    fly(x, 1);
+    expect([p.state, p.bombs]).toEqual(['home', AIR.bombs]);
+  }, 60_000);
+
+  it('takes no other target when the player keeps the staff out of it, has an order for the squadron, or when it is badly hit', () => {
+    for (const how of ['free', 'off', 'order', 'hurt'] as const) {
+      const x = fresh();
+      const w = x.world;
+      const g = wing(x, 'attack', 1);
+      const p = planesIn(w, g)[0];
+      const foe = put(x, 1, 'howitzer', field);
+      for (let i = 0; i < 4; i++) always.push(put(x, 1, 'howitzer', field, i * 12, 250).id);
+      sendPlane(w, p, field, foe.id, false);
+      Object.assign(p, { state: 'out', x: field.x - 900, z: field.z, y: w.terrain.heightAt(field.x, field.z) + 60, heading: 0, left: 200 });
+      fly(x, 1);
+      foe.hp = 0;
+      w.removeDead();
+      w.factions[0].air = { auto: how !== 'off', without: ['recon', 'fighter', 'attack', 'bomber'] };
+      if (how === 'order') g.order = { kind: 'place', at: { x: field.x, z: field.z + 900 } };
+      if (how === 'hurt') p.hp = AIR.rows.attack.hp * 0.5;
+      const seen: string[] = [];
+      for (let i = 0; i < 12; i++) { w.tick++; airTick(w); seen.push(p.state); }
+      expect(seen.at(-1), how).toBe(how === 'free' ? 'out' : 'home');
+      always = [];
+    }
+  }, 60_000);
 
   it("the player's strike comes before the staff's: one on its way turns to it, else the next to be ready goes", () => {
     const x = fresh();
