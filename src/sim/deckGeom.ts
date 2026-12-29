@@ -76,15 +76,16 @@ export function crossingOf(b: AnyDeck, start: V2, pts: readonly V2[], e: number,
   while (to < pts.length && along(to) * dir < e) to++;
   const last = pts.length - 1;
   if (to > last && (along(last) * dir < -spanOf(b) || Math.abs(across(last)) > reachM)) {
-    // It ends elsewhere than on the deck, and never goes as far as the mouth on its way. It is over once off the water ...
+    // No point as far as the mouth, and its goal is not on the deck: it is over once off the water, or beside the deck on its way
+    // to a goal past the middle (a bank that bends in).
+    const past = along(last) * dir >= 0;
     to = mid;
-    while (to <= last && along(to) * dir <= spanOf(b)) to++;
-    // ... or it turned back: a way round a bend of the bank, no crossing (it was taken for one that ends on the deck, and its
-    // goal moved into line with that). From the deck it leaves by the bank it came from.
+    while (to <= last && along(to) * dir <= spanOf(b) && !(past && Math.abs(across(to)) > reachM)) to++;
+    // Else it turned back: a way round a bend of the near bank, no crossing. From the deck it leaves by the bank it came from.
     if (to > last) {
       if (!standing) return null;
       to = mid;
-      while (to <= last && along(to) * dir > -e) to++;
+      while (to <= last && along(to) * dir >= -spanOf(b) && Math.abs(across(to)) <= reachM) to++;
       return { from: 0, to, dir: -dir, enter: false };
     }
   }

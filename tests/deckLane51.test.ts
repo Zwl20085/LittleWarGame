@@ -137,6 +137,19 @@ describe('a route planned anew at the water, and one that only passes by', () =>
     expect(crossingOf(b, { x: -80, z: 0 }, [{ x: 20, z: 0 }, { x: 35, z: 10 }, { x: 10, z: 200 }], MOUTH)).toMatchObject({ to: 1, dir: 1, enter: true });
   });
 
+  it('a goal past the middle, aside where the far bank bends in, is over', () => {
+    expect(crossingOf(b, { x: -80, z: 0 }, [{ x: 21, z: -7 }, { x: 21, z: -40 }], MOUTH)).toMatchObject({ to: 1, dir: 1, enter: true });
+    expect(crossingOf(b, { x: -10, z: 0 }, [{ x: 21, z: -7 }, { x: 21, z: -40 }], MOUTH)).toMatchObject({ to: 1, dir: 1, enter: false });
+  });
+
+  it('a unit beside the deck still comes in by both points of the bank', () => {
+    const { w, b: deck, along, across, at } = stage();
+    const u = w.spawnUnit(0, 'infantry', at(-span(deck) - 3, 17));
+    const goal = at(span(deck) + 40, 0);
+    const near = deckRoute(w, u, [goal], goal).filter((p) => along(p) < -span(deck) && Math.abs(across(p)) <= DECK_LANE.footM);
+    expect(near).toHaveLength(2);
+  });
+
   it('a goal on the deck or at its mouth is still one', () => {
     for (const x of [10, 35]) expect(crossingOf(b, { x: -80, z: 0 }, [{ x, z: 2 }], MOUTH)).toMatchObject({ from: 0, to: 1, dir: 1, enter: true });
   });
