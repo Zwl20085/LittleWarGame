@@ -74,15 +74,15 @@ export interface FxView {
   ext: number;
 }
 
+/** An aircraft that has been hit: where its smoke begins. */
+export interface SmokingPlane { readonly id: number; readonly x: number; readonly y: number; readonly z: number; readonly falls: boolean }
+
 /**
  * Turns the simulation's effect events into recipe spawns: decides the surface hit, the
  * ordnance scale, level of detail and seeds; runs the streams (wrecks, ground fires, smoulder),
  * town fires and battlefield haze; draws shells in flight and tracers; feeds the fire lights and
  * camera shake. Purely cosmetic: reads the sim, never writes it.
  */
-/** An aircraft that has been hit: where its smoke begins. */
-export interface SmokingPlane { readonly id: number; readonly x: number; readonly y: number; readonly z: number; readonly falls: boolean }
-
 export class FxRouter {
   readonly sys: FxSystem;
   readonly group: THREE.Group;
@@ -214,7 +214,7 @@ export class FxRouter {
   private muzzle(x0: number, y0: number, z0: number, dir: number, big: boolean, weapon: string, seed: number): void {
     const plan = planMuzzle(weapon, big);
     let x = x0;
-    let y = y0;
+    let y = this.skyY(x0, y0, z0);
     let z = z0;
     if (big) {
       // Flash at the visible (scaled-up) barrel tip; recoil is keyed to the unit's sim position.

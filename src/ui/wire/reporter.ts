@@ -118,6 +118,7 @@ const inCraft = (u: Unit): boolean => u.rail?.stage === 'craft';
 const isCut = (u: Unit): boolean => ((u.supplyMark ?? 0) & 3) === 2;
 /** Entries of the HQ's log that somebody on the spot wires about: the text, how near he is (m), its weight. */
 const TIDINGS: Readonly<Record<string, readonly [MomentKey, number, number]>> = {
+  'log.planeDowned': ['foeDown', 600, 7], 'log.planeLost': ['ownDown', 600, 7],
   'log.raidInbound': ['raidWarn', 900, 6], 'log.landingTaken': ['landHold', 500, 7], 'log.prisoners': ['prisoners', 350, 4], 'log.squadCaptured': ['prisoners', 350, 4],
 };
 /** Is the news still so when it is told? */
@@ -482,10 +483,7 @@ export class Reporter {
     if (arm === 'railgun' && fired < 15) out.push(['railFire', 7]);
     if (ON_FOOT.has(arm) || arm === 'tank') for (const f of this.falls.values()) if (f.owner === u.owner && f.at <= w.time && f.key !== 'bombed' && f.key !== 'missileHit' && dist(f, u.pos) > f.reach && dist(f, u.pos) < 500) { out.push(['heavyHelp', 4]); break; }
     for (const p of w.planes) {
-      if (dist(p, u.pos) > 500) continue;
-      // (a burning aircraft is seen by everybody under it)
-      if (p.state === 'falling') { if (p.owner === u.owner) out.push(['ownDown', 8]); else if (w.isHostile(u.owner, p.owner)) out.push(['foeDown', 8]); continue; }
-      if (!inTheAir(p)) continue;
+      if (!inTheAir(p) || dist(p, u.pos) > 500) continue;
       if (p.owner === u.owner && w.planes.some((o) => inTheAir(o) && (o.kind === 'fighter' || p.kind === 'fighter') && w.isHostile(p.owner, o.owner) && dist(o, p) < WIRE.dogfightM && knowsPlane(w, u.owner, o))) { out.push(['dogfight', 7]); continue; }
       if (p.owner === u.owner) out.push([p.kind === 'bomber' ? 'ownBomber' : 'ownPlane', 4]);
       else if (w.isHostile(u.owner, p.owner) && knowsPlane(w, u.owner, p)) out.push([arm === 'aa' && w.time - u.lastFiredAt < 6 ? 'aaPlane' : p.kind === 'bomber' ? 'foeBomber' : 'foePlane', 6, { plane: p.kind }]);

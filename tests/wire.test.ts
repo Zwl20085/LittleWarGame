@@ -199,19 +199,6 @@ describe('the telegrams: the reporter', () => {
     }
   });
 
-  it('tells of an aircraft that comes down burning, whose it is, and of none far off', () => {
-    const { w, own } = board(false);
-    const r = new Reporter(w, () => [0], () => 0, () => 0.5);
-    const says = (owner: number, x: number): string[] => {
-      w.planes.length = 0;
-      w.planes.push({ id: 5, owner, kind: 'fighter', state: 'falling', x, z: 0, hp: 0, foe: null } as never);
-      return r.doing(own[0]).map(([k]) => k);
-    };
-    expect(says(1, 200)).toContain('foeDown');
-    expect(says(0, 200)).toContain('ownDown');
-    expect(says(1, 900)).not.toContain('foeDown');
-  });
-
   it('a pact made and broken, and the end of an enemy, are told once each', () => {
     const { w, t } = board(false);
     const r = new Reporter(w, () => [0], () => 0, () => 0.5);
@@ -259,5 +246,11 @@ describe('the telegrams: the reporter', () => {
     r.scan();
     expect(r.waiting).toBe(1);
     expect(r.next()).toMatchObject({ key: 'raidWarn', foes: 6, from: { id: own[0].id } });
+    // (an aircraft that comes down near them, not one far off)
+    for (const [key, x] of [['log.planeLost', 5000], ['log.planeDowned', 200]] as const) w.log.push({ tick: w.tick, key, params: { plane: 'fighter', x, z: 0 }, faction: 0, severity: 'warn' });
+    t.now += 1;
+    r.scan();
+    expect(r.waiting).toBe(1);
+    expect(r.next()?.key).toBe('foeDown');
   });
 });

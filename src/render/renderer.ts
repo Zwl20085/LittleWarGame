@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { burstsAloft } from './fx/arsenal';
 import type { MapFeature } from '../sim/mapdef';
 import { placeOwner, stockCap } from '../sim/settlements';
 import type { Place } from '../sim/types';
@@ -522,7 +523,7 @@ export class GameRenderer {
     fv.cz = t.z;
     fv.ext = ext;
     const art = this.units.art;
-    if (art) for (const e of w.fx) if (e.t === 'explosion') art.noteExplosion(e.pos.x, e.pos.z, e.radius);
+    if (art) for (const e of w.fx) if (e.t === 'explosion' && !burstsAloft(e.weapon)) art.noteExplosion(e.pos.x, e.pos.z, e.radius);
     this.buildingArt?.frame(w.fx, this.rig.camera, ppm, this.rig.distance, this.rig.shake);
     // Only the hit-table texels of buildings marked this frame go to the GPU.
     this.buildingArt?.uploadHits(this.renderer);

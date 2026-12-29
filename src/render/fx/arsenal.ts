@@ -63,6 +63,9 @@ const SHOT: FlightLook = { head: { width: 0.2, stretch: 0.03, shot: true }, trai
 const RIFLE: ArmLook = { muzzle: { look: 'rifle' } };
 const MG: ArmLook = { muzzle: { look: 'mg' } };
 
+/** It went off high up: nothing on the ground takes it. */
+export const burstsAloft = (weapon: string | undefined): boolean => ARSENAL[weapon ?? '']?.burst?.aloft === true;
+
 export const ARSENAL: Readonly<Record<string, ArmLook>> = {
   rifle: RIFLE, recon_rifle: RIFLE, engineer_rifle: RIFLE, commander_pistols: RIFLE, mg: MG, pillbox_mg: MG, coax_mg: MG, aa_cannon: MG,
   at_cannon: { muzzle: { look: 'gun' }, flight: SHOT, burst: { look: 'shot', scale: 0.36 } },

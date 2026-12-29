@@ -21,7 +21,7 @@ export const RAIL_SHARE = 0.2;
 export const FLEET_SHARE = 0.3;
 /** The aircraft's share of the income once supply is paid, while there is one to buy or to refit; times the template's `air`. */
 export const AIR_SHARE = 0.12;
-/** The sea keeps its ships: this part of what trade by sea brings goes to the next ship before anything else is saved for. */
+/** The sea keeps its ships: this part of what trade by sea brings goes to the next ship before anything but aircraft is saved for. */
 export const TRADE_SHARE = 0.8;
 /** While a ship waits that the player has ordered, this share of the income goes to it before anything automatic is saved for. */
 export const HIS_SHIP_SHARE = 0.5;

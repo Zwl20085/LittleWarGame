@@ -200,7 +200,7 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
   }
 
   // In the air: flights, aircraft brought down and lost.
-  if (ids.some((id) => world.factions[id].airTally.sorties > 0)) {
+  if (ids.some((id) => { const n = world.factions[id].airTally; return n.sorties + n.downed + n.lost > 0; })) {
     body.append(h('table', { class: 'rep-table rep-summary' },
       h('thead', {}, h('tr', {}, h('th', {}, t('rep.air')), ...['rep.sorties', 'rep.downed', 'rep.planesLost'].map((k) => h('th', { class: 'num' }, t(k))))),
       h('tbody', {}, ...ids.map((id) => {
