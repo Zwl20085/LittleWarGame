@@ -14,8 +14,8 @@ export const SHORE = {
   reachM: 1300,
   /** No ship lays its guns nearer than this to a hostile headquarters (m): a capital falls to the army. */
   hqClearM: 260,
-  /** Troops within a square of this size are one mark (m); the fewest of them, and their least worth (population; moving ones count `moving`, those not in sight now `hidden`). */
-  clumpM: 90, least: 2, worth: 6, moving: 0.6, dugIn: 1.3, hidden: 0.6,
+  /** Troops within a square of this size are one mark (m); the fewest of them, and their least worth (two squads or a tank: most of what is in sight on a coast stands no closer; population; moving ones count `moving`, those not in sight now `hidden`). */
+  clumpM: 90, least: 1, worth: 3, moving: 0.6, dugIn: 1.3, hidden: 0.6,
   /** A factory, recruiting office or depot, in the same measure. */
   works: 18,
   /** A missile truck in sight, alone or not. It is fired at before all else (it hits from beyond the reach of a battery and is soon gone), but calls a squadron from afar no more than a clump of troops does. */
