@@ -18,7 +18,7 @@ const missile = (n) => best(n, 'missile', (e) => seen(e) * (1 + e.foes));
 const tactical = (n) => best(n, 'tactical_missile', (e) => seen(e) * (1 + e.foes));
 const raid = (n) => best(n, 'raid', (e) => e.n);
 const ship = (n) => best(n, 'battleship_gun', (e) => e.n * (1 + Math.min(e.foes, 4)));
-const guns = (n) => best(n, 'howitzer_shell', (e) => (e.t > 500 && e.open ? e.n * e.n * (1 + e.foes) : 0));
+const guns = (n) => best(n, 'howitzer_shell', (e) => (e.t > 500 ? seen(e) * e.n * e.n * (1 + e.foes) : 0));
 /** The place that most shells of most kinds come down on within twelve seconds, best with a reconnaissance aircraft above it. */
 const barrage = (n) => {
   const kinds = { howitzer_shell: 1, salvo_rocket: 0.3, tactical_missile: 4, rail_light: 3, rail_heavy: 5, rail_super: 8 };
@@ -64,14 +64,14 @@ export const WARS = [
       assault: (n) => { const e = best(n, 'fight', (f) => (f.t > 400 && f.open ? f.n + f.least * 3 - f.tanks * 2 : 0)); return e && { at: e.t, x: e.x, z: e.z, zoom: 3.8, elev: 30, secs: 7, move: { yaw: 0.03 } }; },
       armour: (n) => { const e = best(n, 'tanks', (f) => (f.open ? f.n : 0)); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 2.8, elev: 28, yaw: behind(e.heading, 0.6), secs: 7 }; },
       'guns-fire': (n) => { const e = guns(n); return e && { at: e.t - 0.6, x: e.x, z: e.z, zoom: 4, elev: 24, yaw: behind(toward(e), 0.7), clear: true, secs: 3 }; },
-      barrage: (n) => { const e = barrage(n); return e && { at: e.land - 1, x: e.tx, z: e.tz, zoom: 1.3, elev: 32, secs: 9, move: { yaw: 0.03 } }; },
+      barrage: (n) => { const e = barrage(n); return e && { at: e.land - 1, x: e.tx, z: e.tz, zoom: 1.6, elev: 34, clear: true, secs: 9, move: { yaw: 0.03 } }; },
       'heavy-fire': gunFires(heavy, 4),
       'light-fire': gunFires(light, 4.8),
       track: (n) => { const e = track(n); return e && { at: e.from, x: e.x, z: e.z, zoom: 2.2, elev: 32, yaw: behind(e.heading, 0.7), speed: Math.max(1, Math.min(30, e.dur / 8)), secs: 8 }; },
       torpedoes: (n) => { const e = best(n, 'torpedo', (o) => (o.near && o.ex > 250 && o.ez > 250 && o.ex < n.map.w - 250 && o.ez < n.map.d - 250 && o.at - o.t > 2.5 ? 60 - o.near + o.n : 0)); return e && { at: e.at - 3.5, x: e.ex, z: e.ez, zoom: 2.6, elev: 28, yaw: behind(Math.atan2(e.ez - e.z, e.ex - e.x), 0.6), secs: 6 }; },
       squadron: (n) => { const e = best(n, 'fleet', (o) => {
         const next = n.events.find((p) => p.k === 'fleet' && p.unit === o.unit && p.t > o.t && p.t < o.t + 6); // (under way, not lying in the roads)
-        return (o.id === 'battleship' || o.id === 'carrier') && o.t > 400 && o.n <= 7 && Math.min(o.x, o.z, n.map.w - o.x, n.map.d - o.z) > 300 && next && Math.hypot(next.x - o.x, next.z - o.z) > 14 ? o.n : 0;
+        return o.t > 400 && Math.min(o.x, o.z, n.map.w - o.x, n.map.d - o.z) > 300 && next && Math.hypot(next.x - o.x, next.z - o.z) > 14 ? o.n / (1 + o.others) : 0;
       }); return e && { at: e.t, x: e.x, z: e.z, follow: e.unit, zoom: 1.5, elev: 26, yaw: behind(e.heading, 0.7), secs: 6 }; },
       airfield: (n) => { const e = best(n, 'takeoff', (o) => o.n); return e && { at: e.t + 5, x: e.x, z: e.z, zoom: 2.4, elev: 28, yaw: behind(e.heading, 0.9), secs: 10 }; },
       dogfight: (n) => { // (best with an aircraft shot down in it: follow that one)
@@ -91,7 +91,7 @@ export const WARS = [
       'menu-bombers': (n) => { const e = raid(n); return e && menu({ at: e.t + 3, x: e.x, z: e.z, zoom: 1.1, elev: 28, yaw: behind(e.heading, 0.6) }); },
       'menu-airfield': (n) => { const e = best(n, 'takeoff', (f) => f.n); return e && menu({ at: e.t + 8, x: e.x, z: e.z, zoom: 2.8, right: 0.1, elev: 24, speed: 0.8, yaw: behind(e.heading, 0.7), move: { yaw: 0.012 } }); },
       'menu-dogfight': (n) => { const e = best(n, 'dogfight', (f) => f.n); return e && menu({ at: e.peak - 2, x: e.x, z: e.z, plane: e.plane, sharp: true, zoom: 2.5, elev: 30, yaw: behind(e.heading, 0.7) }); },
-      'menu-rockets': (n) => { const e = salvo(n); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
+      'menu-rockets': (n) => { const e = best(n, 'salvo_rocket', (o) => Math.min(o.n, 72) * (1 + Math.min(o.foes, 12))); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
       'menu-ships': (n) => { const e = ship(n); return e && menu({ at: e.t - 1.5, x: e.x, z: e.z, zoom: 2.6, right: 0.12, elev: 26, yaw: behind(toward(e), 0.8), move: { yaw: 0.012 } }); },
     },
   },

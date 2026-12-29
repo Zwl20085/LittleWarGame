@@ -93,12 +93,12 @@
       e.done = j.progress;
       if (j.progress - (e.at.at(-1)?.[1] ?? -1) > 0.02) e.at.push([t, j.progress]);
     }
-    // An aircraft shot down over land, with the others about it.
+    // An aircraft shot down, with the others about it.
     for (const p of w.planes) {
       if (p.state !== 'falling' || seen.has(`f${p.id}`)) continue;
       seen.add(`f${p.id}`);
       const about = w.planes.filter((o) => o.id !== p.id && Math.hypot(o.x - p.x, o.z - p.z) < 260 && Math.abs(o.y - p.y) < 120);
-      events.push({ k: 'shotdown', t, owner: p.owner, kind: p.kind, plane: p.id, x: p.x, z: p.z, heading: p.heading, y: p.y, n: about.length, fighters: about.filter((o) => o.kind === 'fighter' && o.owner !== p.owner).length });
+      events.push({ k: 'shotdown', t, plane: p.id, x: p.x, z: p.z, n: about.length });
     }
     // Aircraft taking off one behind the other, and fighters among the aircraft of an enemy: the most of them at one time.
     for (const p of w.planes) {
@@ -137,7 +137,12 @@
       if (!col || tanks * 2 + Math.min(foot, 4) > col.n) col = { n: tanks * 2 + Math.min(foot, 4), x: u.pos.x, z: u.pos.z, heading: u.heading, tanks, foot, unit: u.id };
     }
     if (col) events.push({ k: 'tanks', t, open: inOpen(w, col.x, col.z) && inOpen(w, col.x + Math.cos(col.heading) * 50, col.z + Math.sin(col.heading) * 50), ...col });
-    // Ships under way and ships together.
-    for (const s of w.ships) if (s.hp > 0 && s.def.id !== 'merchant_ship' && w.ships.filter((o) => o.hp > 0 && o.owner === s.owner && Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < 260).length >= 3) { events.push({ k: 'fleet', t, x: s.pos.x, z: s.pos.z, heading: s.heading, id: s.def.id, unit: s.id, n: w.ships.filter((o) => o.owner === s.owner && Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < 260).length }); break; }
+    // Squadrons under way: the warships about a large one that steer as it does, and what else swims there.
+    for (const s of w.ships) {
+      if (s.hp <= 0 || !['battleship', 'carrier'].includes(s.def.id)) continue;
+      const near = w.ships.filter((o) => o.hp > 0 && Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < 260);
+      const n = near.filter((o) => o.owner === s.owner && ['battleship', 'carrier', 'destroyer'].includes(o.def.id) && Math.cos(o.heading - s.heading) > 0.85).length;
+      if (n >= 3) events.push({ k: 'fleet', t, x: s.pos.x, z: s.pos.z, heading: s.heading, unit: s.id, n, others: near.length - n });
+    }
   };
 })();

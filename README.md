@@ -38,7 +38,7 @@
 - **A navy that fights together.** Battleships, carriers and destroyers sail in squadrons behind a flagship. Battleships shell targets up to 1,200 m away and send up their own spotter plane. Destroyers and submarines fire torpedoes, carriers bring a small airfield along. Every side starts with a battleship and three destroyers. Ships have way on them now: they gather speed slowly and turn in arcs. A side that has lost the sea keeps a small fleet under the guns of its home port and rebuilds it there.
 - **Artillery opens the way.** Before an attack a reconnaissance aircraft looks at the place, the staff marks up to six circles by the enemy it finds there, and howitzers, rockets, tactical missiles, railway guns and attack aircraft share them out. The number of guns grows with the army, and the usual limit is 72 howitzers a side instead of 43.
 - **Fewer stand-offs late in the war.** Infantry walks into a town as soon as nobody is left in it, and troops with no enemy before them move forward beside the main effort.
-- **Rocket artillery** reaches 1,300 m instead of 950 m, fires more often, and there are up to five batteries a side.
+- **Rocket artillery** reaches 1,300 m instead of 950 m, fires more often, and the staff builds up to five batteries a side.
 - **Tactical missiles,** a smaller and cheaper kind (from minute 13): two on a truck, range 1,700 m, up to twelve trucks a side built by the staff, each with a target of its own. They strike warships too: escorts shoot some down, so several trucks fire together.
 - **Missiles come without warning.** The enemy learns nothing of a launch. They are spent on troops that crowd together, never on one or two units; the big ones have a reconnaissance aircraft look for such a crowd.
 - **The army answers its enemy:** many enemy tanks bring more anti-tank guns, few bring more mortars. A main effort with massed guns attacks at lower odds.
@@ -109,7 +109,7 @@
   </tr>
   <tr>
     <td><b>Airfields.</b> Aircraft stand, taxi, take off and land there. The capital has 16 stands, a forward airfield at a town has 8. A cratered runway keeps them on the ground, and a town that falls takes its airfield along.</td>
-    <td><b>Air combat.</b> Four fighters to a squadron meet the enemy, escort or patrol. They have to turn in behind their target and come within about 90 m. A raid without escort loses two or three of its six bombers to one squadron.</td>
+    <td><b>Air combat.</b> Four fighters to a squadron meet the enemy, escort or patrol. They have to turn in behind their target and come within about 100 m. A raid without escort loses two or three of its six bombers to one squadron.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/bombers.webp" width="100%" alt="A formation of heavy bombers flies over a town and its bombs fall all across it" /></td>
@@ -121,7 +121,7 @@
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/assault.webp" width="100%" alt="Infantry squads and enemy defenders exchange fire at close range" /></td>
-    <td width="50%"><img src="docs/media/armour.webp" width="100%" alt="Tanks and infantry advance along a river while shells land around them" /></td>
+    <td width="50%"><img src="docs/media/armour.webp" width="100%" alt="Tanks leave a ruined town and advance across the fields" /></td>
   </tr>
   <tr>
     <td><b>Infantry takes the ground.</b> Squads halt to fire, go forward by bounds, shelter behind houses and shoot from their windows. Grenades and rocket launchers decide the last metres. Walls stop bullets, shells and sight until high explosive brings them down.</td>
@@ -228,7 +228,7 @@ flowchart LR
 | <kbd>L</kbd> <kbd>T</kbd> <kbd>M</kbd> | Draw a defence line, an attack arrow or a barrage (by howitzers, railway guns, a rocket battery or missiles); click a drawn line or arrow to select it, <kbd>Delete</kbd> cancels it |
 | Raiding groups on the HQ card (**−** / **+**) | How many groups of light tanks go raiding; the button in the middle gives the number back to the HQ |
 | Rocket batteries, missile trucks and fleet on the HQ card | Set how many are built, or hand them back to the staff |
-| Air force on the HQ card | Raise squadrons and select them; **Return**, **Stay down** and **To the staff** give their orders back |
+| Air force on the HQ card | Raise squadrons and select them. On the squadron's card, **Return** calls it home, **Stay down** keeps it on the ground, and **To the staff** hands it back |
 | Click a town or city on the map | Town panel: supply stock, local production queue (queue a unit here), economic buildings and an airfield (build or rebuild); in a port also ships and supply routes |
 
 New units form battle groups by themselves: infantry (9 rifle squads with machine guns, AT guns, mortars and engineers), armour (6 tanks), artillery (4 howitzers) and rocket batteries (3 launchers). Fixed weapons and garrisons form guard groups, which only hold where they stand.

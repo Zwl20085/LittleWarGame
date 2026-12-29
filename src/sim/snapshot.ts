@@ -2,6 +2,7 @@ import { placeOwner } from './settlements';
 import { HEAVY_KINDS, heavyAt, type HeavyKind } from './heavyAmmo';
 import { razeBuilding, razedOf } from './buildings';
 import { knowsPlane, planeFor, type Bomb, type Plane, type Wing } from './air';
+import { looksOn } from './fogview';
 import { seesFx, seesRound } from './missileSight';
 import type { PactState } from './pactRules';
 import type { Level } from './orderPriority';
@@ -223,7 +224,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const log = w.log.slice(from);
   if (w.log.length) cur.lastLog = w.log[w.log.length - 1];
   const allFx = w.fx.splice(0, w.fx.length);
-  const seesAll = w.config.spectate || !w.factions[observer]?.alive; // (one who is out of the war looks on)
+  const seesAll = looksOn(w, observer);
   const fx = seesAll ? allFx : allFx.filter((e) => seesFx(w, observer, e));
   const front = match.front.version !== cur.frontVersion ? { owner: match.front.owner.slice(), version: match.front.version } : null;
   cur.frontVersion = match.front.version;
