@@ -61,7 +61,7 @@ const CAUSE_OF: Record<string, ReportCause> = {
   mortar_shell: 'mortar', howitzer_shell: 'howitzer', salvo_rocket: 'salvo', missile: 'missile', tactical_missile: 'missile', rail_light: 'railGun', rail_heavy: 'railGun', rail_super: 'railGun',
   light_cannon: 'tankGun', medium_cannon: 'tankGun', heavy_cannon: 'tankGun',
   at_cannon: 'atGun', rocket_launcher: 'rocket', destroyer_gun: 'naval', battleship_gun: 'naval', coastal_gun: 'naval', home_gun: 'naval', torpedo: 'naval', depth_charge: 'naval',
-  aa_cannon: 'aaGun', air_bomb: 'air', collapse: 'collapse',
+  aa_cannon: 'aaGun', air_bomb: 'air', plane: 'air', collapse: 'collapse',
 };
 
 /** Cause class of a weapon id; ids the table does not know fall back on their suffix, then `other`. */

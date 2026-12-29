@@ -5,6 +5,7 @@ import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { hiddenPlace, strikeTogether } from '../airPlan';
+import { clearSky, fightersKnown } from '../airCombat';
 import { knownShips, specOf } from './ships';
 
 /**
@@ -74,7 +75,8 @@ function search(world: World, f: Faction, p: Plane): void {
   if (p.state !== 'ready' || !f.air.auto) return;
   let best: V2 | null = null;
   let bs = Infinity;
-  for (const k of knownShips(world, f.id)) if (!k.seen && k.u.primary && dist(k.pos, p) < bs) { bs = dist(k.pos, p); best = k.pos; }
+  const sky = fightersKnown(world, f.id);
+  for (const k of knownShips(world, f.id)) if (!k.seen && k.u.primary && clearSky(sky, k.pos) && dist(k.pos, p) < bs) { bs = dist(k.pos, p); best = k.pos; }
   best ??= hiddenPlace(world, f);
   if (best) sendPlane(world, p, best, null, false);
 }

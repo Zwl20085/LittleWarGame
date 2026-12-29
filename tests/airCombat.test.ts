@@ -3,7 +3,7 @@ import { loadGameData } from '../src/data';
 import { airSecond, airTick, callHome, inTheAir, knowsPlane, newPlane, newWing, planeFor, planesIn, raidsShown, sendFighters, sendPlane, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
 import { airfield, isHome } from '../src/sim/airfields';
 import { AIR, type PlaneKind } from '../src/sim/airTable';
-import { lookFrom, thinkAir } from '../src/sim/airPlan';
+import { hiddenPlace, lookFrom, thinkAir } from '../src/sim/airPlan';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
 import { SHIP_AIR } from '../src/sim/naval/shipAir';
 import { createMatch, type Match } from '../src/sim/sim';
@@ -63,7 +63,7 @@ describe('air combat', () => {
     up(foe, { x: at.x + 300, z: at.z }, 0);
     of(foe)[0].ordered = true;
     up(f, at, 0);
-    sendFighters(w, of(f), at, foe, false);
+    sendFighters(w, of(f), at, foe, true); // (the staff would let it go: nobody of ours is under it)
     const p = of(foe)[0];
     w.fx.length = 0;
     run(60, () => p.state === 'falling');
@@ -271,6 +271,77 @@ describe('air combat', () => {
     const p = lookFrom(w, w.factions[0], at);
     expect(dist(p, at)).toBeLessThan(AIR.sightM);
     expect(p.x).toBeLessThan(at.x);
+  });
+
+  it('a scout turns home before the fighters are on it; the staff lets it go off its ground, he who gave the order does not', () => {
+    for (const ordered of [false, true]) {
+      const w = fresh().world;
+      const at = mid();
+      for (const o of w.objectives) if (o) o.owner = 1; // (nothing of side 0 under them)
+      const foe = wing(1, 'recon');
+      const f = wing(0, 'fighter');
+      up(foe, { x: at.x + 500, z: at.z }, Math.PI);
+      up(f, at, 0);
+      sendFighters(w, of(f), at, foe, ordered);
+      run(1);
+      if (ordered) expect(of(foe)[0].state).toBe('home');
+      expect(of(f).every((p) => p.state === 'home')).toBe(!ordered);
+    }
+  });
+
+  it('a scout that circles at the edge of our ground is driven off, not met again and again', () => {
+    const w = fresh().world;
+    const [h, c] = [airfield(w, of(wing(0, 'fighter'))[0]), mid()];
+    const k = 800 / dist(h, c);
+    const at = { x: h.x + (c.x - h.x) * k, z: h.z + (c.z - h.z) * k };
+    for (const o of w.objectives) if (o) o.owner = 1;
+    for (const x of [0, 20, 40]) w.spawnUnit(0, 'infantry', { x: at.x + x, z: at.z });
+    w.spatial.rebuild(w.aliveUnits);
+    const foe = wing(1, 'recon');
+    const p = of(foe)[0];
+    sendPlane(w, p, { x: at.x + 380, z: at.z }, null, false);
+    Object.assign(p, { state: 'over', x: at.x + 380, z: at.z + 115, y: w.terrain.heightAt(at.x, at.z) + 95, left: 280 });
+    wing(0, 'fighter');
+    w.factions[0].air = { auto: true, without: ['recon', 'attack', 'bomber', 'fighter'] };
+    run(120, () => p.state === 'home' || p.state === 'falling');
+    expect(['home', 'falling']).toContain(p.state);
+    run(60);
+    expect(w.factions[0].airTally.sorties).toBeLessThanOrEqual(4);
+  });
+
+  it('the scouts stay down while his fighters are over their field', () => {
+    const w = fresh().world;
+    const at = mid();
+    for (let i = 0; i < 4; i++) w.spawnUnit(1, 'howitzer', { x: at.x + i * 15, z: at.z });
+    const p = of(wing(0, 'recon'))[0];
+    w.factions[0].air = { auto: true, without: ['recon', 'attack', 'bomber', 'fighter'] };
+    const his = wing(1, 'fighter');
+    up(his, { x: p.x + 300, z: p.z }, 0);
+    thinkAir(w, w.factions[0]);
+    expect(p.state).toBe('ready');
+    w.planes.splice(0, w.planes.length, p);
+    thinkAir(w, w.factions[0]);
+    expect(p.state).toBe('takeoff');
+  });
+
+  it('a scout is not sent where his fighters are known to be, and has seen enough when it is hurt', () => {
+    const w = fresh().world;
+    const at = mid();
+    for (let i = 0; i < 4; i++) w.spawnUnit(1, 'howitzer', { x: at.x + i * 15, z: at.z });
+    run(5);
+    expect(dist(hiddenPlace(w, w.factions[0])!, at)).toBeLessThan(80);
+    const his = wing(1, 'fighter');
+    up(his, { x: at.x + 400, z: at.z }, 0);
+    expect(hiddenPlace(w, w.factions[0])).toBeNull();
+    w.planes.length = w.wings.length = 0;
+    const p = of(wing(0, 'recon'))[0];
+    sendPlane(w, p, at, null, true);
+    Object.assign(p, { state: 'over', x: at.x + 100, z: at.z, y: w.terrain.heightAt(at.x, at.z) + 95, left: 200 });
+    run(1);
+    expect(p.state).toBe('over');
+    p.hp = AIR.rows.recon.hp * 0.5;
+    run(1);
+    expect(p.state).toBe('home');
   });
 
   it('counts a flight when it leaves the ground, and an aircraft lost on the ground too', () => {

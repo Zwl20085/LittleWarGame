@@ -257,9 +257,9 @@ function hiddenCrowds(world: World, f: Faction, row: ArmRow): Bin[] {
 
 /**
  * A missile lies ready and nothing it can be fired at is in sight: where recon aircraft `plane` is to look (airPlan.lookFor). A crowd that is known of and that it has not looked at
- * on this flight; else (`sure` false) one of his towns in range.
+ * on this flight; else (`sure` false) one of his towns in range. Only where it can go (`open`).
  */
-export function missileLook(world: World, f: Faction, plane: number): { readonly at: V2; readonly sure: boolean } | null {
+export function missileLook(world: World, f: Faction, plane: number, open: (at: V2) => boolean = () => true): { readonly at: V2; readonly sure: boolean } | null {
   const row = ARMS.missile;
   const g = salvosOf(world, f.id, 'missile').find((x) => f.salvo?.by[x.id]?.out && !x.task?.byPlayer);
   if (!g || !fireBoard(f).auto) return null;
@@ -271,10 +271,10 @@ export function missileLook(world: World, f: Faction, plane: number): { readonly
     if (ms.some((m) => crowdedAt(ms, m.pos, row))) return null;
   }
   const done = f.salvo!.look?.plane === plane ? f.salvo!.look.at : [];
-  const known = hiddenCrowds(world, f, row).filter((b) => !done.some((q) => dist(q, b.p) < SALVO.lookedM));
+  const known = hiddenCrowds(world, f, row).filter((b) => open(b.p) && !done.some((q) => dist(q, b.p) < SALVO.lookedM));
   const best = known.find((b) => inRange(world, 'missile', from, b.p)) ?? known[0];
   if (best) return { at: best.p, sure: true };
-  const towns = world.places.filter((p) => { const o = placeOwner(world, p); return o >= 0 && world.isHostile(f.id, o) && !spares(world, f.id, o) && inRange(world, 'missile', from, p.pos) && !placeSeen(world, f.id, p.pos); });
+  const towns = world.places.filter((p) => { const o = placeOwner(world, p); return o >= 0 && world.isHostile(f.id, o) && !spares(world, f.id, o) && inRange(world, 'missile', from, p.pos) && !placeSeen(world, f.id, p.pos) && open(p.pos); });
   // (one after the other, flight after flight)
   return towns.length > 0 ? { at: towns[Math.floor(world.time / 120) % towns.length].pos, sure: false } : null;
 }
