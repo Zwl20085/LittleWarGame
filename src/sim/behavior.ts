@@ -115,11 +115,11 @@ export function runManual(world: World, u: Unit): boolean {
     case 'move': {
       moveTo(world, u, m.dest);
       if (u.pathFailed || goalLost(u, m.dest)) {
-        world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
+        if (!m.home) world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
         return finishManual(world, u);
       }
       selectTarget(world, u, null);
-      u.status = 'status.manualMove';
+      u.status = m.home ? 'status.pactHome' : 'status.manualMove';
       if (dist(u.pos, m.dest) <= mc.move_completion_radius_m || restsAt(u, m.dest)) {
         if (m.arrivedAt === null) m.arrivedAt = world.time;
         if (!m.hold && world.time - m.arrivedAt >= mc.move_completion_hold_seconds) return finishManual(world, u);
@@ -199,10 +199,11 @@ export function runManual(world: World, u: Unit): boolean {
 }
 
 function finishManual(world: World, u: Unit): boolean {
+  const home = u.manual?.type === 'move' && !!u.manual.home;
   u.manual = u.queue.shift() ?? null;
   if (!u.manual) {
     u.behavior = 'advance';
-    world.note(u.owner, 'log.resumeAuto', { unit: u.def.id }, 'info');
+    if (!home) world.note(u.owner, 'log.resumeAuto', { unit: u.def.id }, 'info');
   }
   return false;
 }

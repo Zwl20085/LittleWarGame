@@ -25,10 +25,14 @@ export interface DiplomacyRules {
   /** Who refused is asked again only when the danger has grown by so much (or is another side). */
   readonly ask_again: number;
   readonly answer_s: number;
-  /** The longest time between the end of a pact and war, and of safe conduct after it. */
+  /** The longest time between the end of a pact and war: the men go home, nobody fires. */
   readonly notice_s: number;
   /** ... and the shortest, also when nobody is on the other's ground: time to man the line. */
   readonly notice_min_s: number;
+  /** So long before the war its hour is set and told. */
+  readonly war_in_s: number;
+  /** The longest safe conduct for who is still on the other's ground then. */
+  readonly pass_s: number;
   readonly look_s: number;
 }
 
@@ -43,7 +47,7 @@ export interface Pact {
   /** Per place: the member that held it last while the pact stood (undefined: none), so that what an outsider takes from one can be taken back. */
   places?: (number | undefined)[];
   /** Set when it has been ended: the troops go home, war follows. */
-  notice: { at: number; reason: EndReason; by: number } | null;
+  notice: { at: number; reason: EndReason; by: number; /** The hour of the war, once it is set. */ warAt?: number } | null;
 }
 
 export type EndReason = 'balance' | 'grown' | 'left' | 'out';
@@ -261,7 +265,8 @@ export function refuse(st: PactState, against: number, by: number, worth: Worths
 
 export function validateDiplomacy(d: DiplomacyRules | undefined): void {
   if (!d) return;
-  for (const k of ['pact_min_s', 'rejoin_s', 'change_every_s', 'answer_s', 'notice_s', 'notice_min_s', 'look_s', 'ask_again'] as const) if (!(d[k] > 0)) throw new Error(`rules.json: diplomacy.${k} must be > 0`);
+  for (const k of ['pact_min_s', 'rejoin_s', 'change_every_s', 'answer_s', 'notice_s', 'notice_min_s', 'war_in_s', 'pass_s', 'look_s', 'ask_again'] as const) if (!(d[k] > 0)) throw new Error(`rules.json: diplomacy.${k} must be > 0`);
   if (!(d.changes_kept >= 1) || !(d.changes_max >= 2)) throw new Error('rules.json: diplomacy.changes_kept must be >= 1 and changes_max >= 2');
+  if (!(d.war_in_s <= d.notice_min_s && d.notice_min_s <= d.notice_s)) throw new Error('rules.json: diplomacy: war_in_s <= notice_min_s <= notice_s');
   if (!(d.ratio > 1) || !(d.end_margin > 0 && d.end_margin < 1)) throw new Error('rules.json: diplomacy.ratio must be > 1 and end_margin in (0, 1)');
 }

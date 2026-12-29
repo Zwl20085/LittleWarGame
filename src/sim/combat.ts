@@ -399,7 +399,7 @@ const MISSILE_BACK_M = { missile: 11, tactical: 7.3, salvo: 0 } as const;
 const missileAt = (u: Unit, heading: number): V3 => { const back = MISSILE_BACK_M[armOf(u)]; return { x: u.pos.x - Math.cos(heading) * back, y: u.y + 2.2, z: u.pos.z - Math.sin(heading) * back }; };
 function muzzlePos(u: Unit): V3 {
   const rail = railGunRow(u.def);
-  if (rail) return { x: u.pos.x + Math.cos(u.heading) * rail.muzzleM, y: u.y + rail.muzzleUpM, z: u.pos.z + Math.sin(u.heading) * rail.muzzleM };
+  if (rail) return { x: u.pos.x + Math.cos(u.turret) * rail.muzzleM, y: u.y + rail.muzzleUpM, z: u.pos.z + Math.sin(u.turret) * rail.muzzleM };
   if (isMissile(u)) return missileAt(u, u.heading);
   const off = u.def.kind === 'vehicle' ? 3 : 0.5;
   return { x: u.pos.x + Math.cos(u.turret) * off, y: u.y + muzzleHeight(u), z: u.pos.z + Math.sin(u.turret) * off };
