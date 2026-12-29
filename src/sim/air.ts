@@ -380,7 +380,9 @@ function fly(world: World, p: Plane): void {
   }
   const wonder = world.terrain.def.features?.find((f) => f.kind === 'wonder');
   if (wonder && flownRound(wonder)) to = roundWonder(wonder, p, to);
-  p.heading = turnToward(p.heading, headingTo(p, to), r.turnDegps * DEG * world.dt * (p.kind === 'fighter' ? pilot(p) : 1));
+  // (`left` was full when it left the ground)
+  const banks = clamp((r.fuelS - p.left - AIR.straightS) / AIR.easeS, 0, 1);
+  p.heading = turnToward(p.heading, headingTo(p, to), r.turnDegps * DEG * world.dt * banks * (p.kind === 'fighter' ? pilot(p) : 1));
   if (p.raid?.formed && p.state === 'out') v = r.speed * keepUp(world, p, p.raid);
   p.x = clamp(p.x + Math.cos(p.heading) * v * world.dt, -OFF_MAP_M, world.terrain.width + OFF_MAP_M);
   p.z = clamp(p.z + Math.sin(p.heading) * v * world.dt, -OFF_MAP_M, world.terrain.depth + OFF_MAP_M);
