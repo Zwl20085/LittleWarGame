@@ -8,6 +8,12 @@
   let nextFight = 0;
   /** Not in the woods and not at sea or on a bridge (ground 2, 5 and up). */
   const inOpen = (w, x, z) => [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]].every(([dx, dz]) => ![2, 5, 6].includes(w.terrain.groundAt(x + dx, z + dz)));
+  /** How much stands around a place and may hide it: houses and woods within 50 m, 0 to 1. */
+  const hidden = (w, x, z) => {
+    let n = 0;
+    for (let dx = -50; dx <= 50; dx += 10) for (let dz = -50; dz <= 50; dz += 10) if (w.terrain.buildingH(x + dx, z + dz) > 0 || w.terrain.groundAt(x + dx, z + dz) === 2) n++;
+    return n / 121;
+  };
   const landing = (w, p) => {
     const gy = w.terrain.heightAt(p.pos.x, p.pos.z);
     const s = (p.vel.y + Math.sqrt(Math.max(0, p.vel.y * p.vel.y + 2 * 9.81 * (p.pos.y - gy)))) / 9.81;
@@ -37,7 +43,7 @@
       const last = events.findLast((e) => e.k === id && e.owner === p.owner && Math.hypot(e.x - src.pos.x, e.z - src.pos.z) < 150 && Math.hypot(e.tx - to.x, e.tz - to.z) < 160 && t - e.last < 4);
       if (last) { last.n++; last.last = t; last.ids.push(p.id); last.end = Math.max(last.end, t + to.s); last.tx += (to.x - last.tx) / last.n; last.tz += (to.z - last.tz) / last.n; continue; }
       const near = w.spatial.query(to.x, to.z, 90).filter((u) => u.hp > 0 && w.isHostile(p.owner, u.owner)).length;
-      events.push({ k: id, t, last: t, owner: p.owner, unit: p.sourceId, x: src.pos.x, z: src.pos.z, tx: to.x, tz: to.z, land: t + to.s, end: t + to.s, n: 1, foes: near, ids: [p.id], open: inOpen(w, src.pos.x, src.pos.z) && inOpen(w, to.x, to.z) });
+      events.push({ k: id, t, last: t, owner: p.owner, unit: p.sourceId, x: src.pos.x, z: src.pos.z, tx: to.x, tz: to.z, land: t + to.s, end: t + to.s, n: 1, foes: near, ids: [p.id], hidden: hidden(w, src.pos.x, src.pos.z), dry: inOpen(w, to.x, to.z), open: inOpen(w, src.pos.x, src.pos.z) && inOpen(w, to.x, to.z) });
     }
     // Bombs: one event a raid over one place.
     for (const b of w.bombs) {
@@ -67,6 +73,7 @@
       if (!last.ids.includes(u.id)) { last.ids.push(u.id); last.n++; }
       last.ex = u.pos.x; last.ez = u.pos.z; // (in the end: where the last of them went ashore)
     }
+    for (const e of events) if (e.k === 'landing' && e.ashore === undefined && t - e.last > 3) e.ashore = e.ids.filter((id) => (w.units.get(id)?.hp ?? 0) > 0).length;
     // New railway track: one event a line, with the time its first and its last length lay.
     for (const j of w.transport?.jobView ?? []) {
       if (!j.way || j.kind !== 'rail' || !(j.progress > 0)) continue;
@@ -118,9 +125,9 @@
       const near = firing.filter((o) => Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z) < 90);
       const sides = new Set(near.map((o) => o.owner)).size;
       if (sides < 2) continue;
-      if (!best || near.length > best.n) best = { n: near.length, x: near.reduce((s, o) => s + o.pos.x, 0) / near.length, z: near.reduce((s, o) => s + o.pos.z, 0) / near.length, tanks: near.filter((o) => /tank/.test(o.def.id)).length };
+      if (!best || near.length > best.n) best = { n: near.length, x: near.reduce((s, o) => s + o.pos.x, 0) / near.length, z: near.reduce((s, o) => s + o.pos.z, 0) / near.length, tanks: near.filter((o) => /tank/.test(o.def.id)).length, least: Math.min(...[...new Set(near.map((o) => o.owner))].map((side) => near.filter((o) => o.owner === side).length)) };
     }
-    if (best) events.push({ k: 'fight', t, ground: w.terrain.groundAt(best.x, best.z), ...best });
+    if (best) events.push({ k: 'fight', t, open: inOpen(w, best.x, best.z), ground: w.terrain.groundAt(best.x, best.z), ...best });
     // Tanks on the move together.
     let col = null;
     for (const u of w.units.values()) {
@@ -130,7 +137,7 @@
       const foot = near.filter((o) => o.def.id === 'infantry').length;
       if (!col || tanks * 2 + Math.min(foot, 4) > col.n) col = { n: tanks * 2 + Math.min(foot, 4), x: u.pos.x, z: u.pos.z, heading: u.heading, tanks, foot, unit: u.id };
     }
-    if (col) events.push({ k: 'tanks', t, ...col });
+    if (col) events.push({ k: 'tanks', t, open: inOpen(w, col.x, col.z) && inOpen(w, col.x + Math.cos(col.heading) * 50, col.z + Math.sin(col.heading) * 50), ...col });
     // Ships under way and ships together.
     for (const s of w.ships) if (s.hp > 0 && s.def.id !== 'merchant_ship' && w.ships.filter((o) => o.hp > 0 && o.owner === s.owner && Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < 260).length >= 3) { events.push({ k: 'fleet', t, x: s.pos.x, z: s.pos.z, heading: s.heading, id: s.def.id, unit: s.id, n: w.ships.filter((o) => o.owner === s.owner && Math.hypot(o.pos.x - s.pos.x, o.pos.z - s.pos.z) < 260).length }); break; }
   };
