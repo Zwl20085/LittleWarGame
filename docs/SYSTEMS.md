@@ -35,7 +35,7 @@
 | 天上的飞机打谁、受伤、坠落 | `airCombat.ts`；高射炮和舰炮打飞机也经它的 `strike` 扣血 | |
 | 打不打登陆、哪个群去、打哪里 | `groups/landing.ts`；舰队用 `landingsOf` 读 | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
-| 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
+| 这是谁的地 | 部队占着的：`frontline.ts` `ownerAt`；按最近的城镇和首都分的（战线、盟约）：`sectorLine.ts` `placeMap`，按点查 `pactGround.ts` `groundOf`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
 | 生成的地图上地面多高 | `mapgen.ts`（低地起伏，山和丘陵平均抬多高）；抬高的部分是什么形状：`massif.ts` `erodeMassif` | |
 | 首都有多大 | `capitalSize.ts` `homeGrowM` | |
 | 打哪里、什么时候打 | `groups/forcePlan.ts`；打谁只由战争目标 `groups/campaignGoal.ts` 定 | |
@@ -66,7 +66,7 @@
 |---|---|---|
 | 单位的组内命令 `Unit.order6` | `groups/groupExec.ts` | |
 | 单位此刻做什么（战斗单位） | `groups/unitAction.ts`；旧模块的判断要经 `groups/ask.ts` `asked` 问，不直接驱动单位 | |
-| 玩家的直接命令 `Unit.manual` | `commands/`，由 `behavior.ts` 执行和收尾 | B9 |
+| 玩家的直接命令 `Unit.manual` | `commands/`，由 `behavior.ts` 执行和收尾；盟约终止后的回撤也走它，标记 `home`（`pacts.ts`） | |
 | 路线 `path`、`dest` | `movement.ts` | B8 |
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
 | 重弹药：生产、存量、装弹（`Place.heavy`、`Faction.heavyOrders`） | `heavyAmmo.ts` | |

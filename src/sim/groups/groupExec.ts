@@ -1,3 +1,4 @@
+import { partnersSide } from '../pactGround';
 import { hostileMask } from '../spatial';
 import { captureRoom } from '../captureHold';
 import { CAPTURE_TASK } from '../rearTable';
@@ -1506,7 +1507,7 @@ export function worldView(world: World): ExecView {
     prizes(owner, area, defended) {
       const out: { pos: V2; r: number; fast?: boolean }[] = [];
       for (const o of world.objectives) {
-        if (o.owner === owner || !(o.owner < 0 || world.isHostile(owner, o.owner)) || !inArea(o.pos, area)) continue;
+        if (o.owner === owner || !(o.owner < 0 || world.isHostile(owner, o.owner)) || !inArea(o.pos, area) || partnersSide(world, owner, o.pos)) continue;
         if (!defended && enemyWorthNear(world, owner, o.pos, o.radius + GROUP_EXEC.areaMaxM) > 0) continue;
         out.push({ pos: { x: o.pos.x, z: o.pos.z }, r: captureRoom(o) });
       }
@@ -1565,7 +1566,7 @@ export function worldView(world: World): ExecView {
       const m = mid(area);
       for (const f of world.factions) if (f.alive && world.isHostile(owner, f.id) && inArea(world.hqPos(f.id), area)) return { pos: { ...world.hqPos(f.id) }, r: captureRoom({ radius: world.data.rules.victory.command_radius_m }) };
       let best: { pos: V2; r: number } | null = null;
-      for (const o of world.objectives) if (o.owner !== owner && (o.owner < 0 || world.isHostile(owner, o.owner)) && inArea(o.pos, area) && (!best || dist(o.pos, m) < dist(best.pos, m))) best = { pos: { ...o.pos }, r: captureRoom(o) };
+      for (const o of world.objectives) if (o.owner !== owner && (o.owner < 0 || world.isHostile(owner, o.owner)) && inArea(o.pos, area) && !partnersSide(world, owner, o.pos) && (!best || dist(o.pos, m) < dist(best.pos, m))) best = { pos: { ...o.pos }, r: captureRoom(o) };
       return best;
     },
     // (only what the side sees: a spotted enemy inside the area and behind the line's own stretch)
