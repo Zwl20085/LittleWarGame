@@ -59,7 +59,7 @@ describe('roads that meet at a river share a bridge', () => {
   });
 
   it('a short way over that leads nowhere else is left out, once and for all its copies', () => {
-    const pocket: V2[] = [{ x: -44, z: -30 }, { x: 44, z: 32 }];
+    const pocket: V2[] = [{ x: -44, z: -8 }, { x: 44, z: 32 }];
     expect(lay([flat, pocket, pocket, pocket])).toHaveLength(1);
   });
 
