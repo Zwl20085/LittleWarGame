@@ -219,7 +219,7 @@ export function demolitionDuty(world: World, u: Unit, ownerAt: ((p: V2) => numbe
   const [p, q] = spanEnds(s);
   const own = ownerAt ? ownEnd(world, u.owner, s, ownerAt)?.near : undefined;
   const stand = own ?? (dist(u.pos, p) <= dist(u.pos, q) ? p : q);
-  if (dist(u.pos, stand) > DEMOLITION.workM) moveTo(world, u, stand, false, { onDeck: true });
+  if (dist(u.pos, stand) > DEMOLITION.workM) moveTo(world, u, stand);
   else {
     stop(u);
     if (u.moraleState === 'normal') c.progress = Math.min(1, c.progress + (DEMOLITION.thinkS * workMul(u)) / DEMOLITION.prepSeconds);

@@ -1,6 +1,7 @@
 import { bridgesNear } from './column';
-import { onWay } from './deckGeom';
+import { alongOf, DECK_LANE, onWay, spanOf } from './deckGeom';
 import { deckDest } from './deckLane';
+import { onErrand } from './engineerDuty';
 import { STAND } from './goalTable';
 import type { NavGrid } from './nav';
 import { Ground } from './terrain';
@@ -29,7 +30,7 @@ export interface StandPoint {
 export interface StandOpts {
   /** How far from the wanted point still serves the order (e.g. the capture radius); default STAND.withinM. */
   readonly withinM?: number;
-  /** Also on a bridge or in front of its ends: a point on the way, or the work is there. */
+  /** Also on a bridge or in front of its ends (engineers on an errand: always, their work may be there). */
   readonly onDeck?: boolean;
 }
 
@@ -78,6 +79,18 @@ function nearestCell(nav: NavGrid, p: V2, maxM: number, ok: (q: V2) => boolean):
   return best;
 }
 
+/**
+ * For a point on a bridge or in its mouth: the nearest place beside it on the bank that end belongs to; for one about its middle on the bank the
+ * unit is on (a group sent to hold the bridge would stand on both sides of the river). Null: no such point, or no place there.
+ */
+function besideDeck(world: World, u: Unit, nav: NavGrid, wanted: V2, ok: (q: V2) => boolean): V2 | null {
+  const b = bridgesNear(world, wanted.x, wanted.z).find((d) => onWay(d, wanted.x, wanted.z));
+  if (!b) return null;
+  const along = alongOf(b, wanted.x, wanted.z);
+  const side = Math.abs(along) > spanOf(b) / 2 ? along : alongOf(b, u.pos.x, u.pos.z);
+  return nearestCell(nav, wanted, spanOf(b) + STAND.houseM + DECK_LANE.mouthM, (q) => alongOf(b, q.x, q.z) * side > 0 && ok(q));
+}
+
 /** The first point on the straight way back from `p` to `from` where `ok` holds, or null. */
 function walkBack(from: V2, p: V2, ok: (q: V2) => boolean): V2 | null {
   const d = dist(from, p);
@@ -97,8 +110,11 @@ export function standPoint(world: World, u: Unit, wanted: V2, opts?: StandOpts):
   if (u.fixed) return result(u.pos, wanted, within);
   const nav = world.navFor(u);
   const region = groundOf(nav, u.pos);
-  const ok = (p: V2): boolean => stands(world, u, nav, region, p, opts?.onDeck ?? false);
+  const onDeck = opts?.onDeck === true || onErrand(u);
+  const ok = (p: V2): boolean => stands(world, u, nav, region, p, onDeck);
   if (ok(wanted)) return { point: { x: wanted.x, z: wanted.z }, verdict: 'ok', movedM: 0 };
+  const bank = onDeck ? null : besideDeck(world, u, nav, wanted, ok);
+  if (bank) return result(bank, wanted, within);
   const s = snapped(world, u, nav, region, wanted);
   const chain = s && ok(s) ? s : null;
   // The chain's answer may lie farther out than need be (each snap starts from the last): then the cells round the point.
@@ -114,7 +130,7 @@ export function standPoint(world: World, u: Unit, wanted: V2, opts?: StandOpts):
 export function standsAt(world: World, u: Unit, p: V2): boolean {
   if (u.fixed) return false;
   const nav = world.navFor(u);
-  return stands(world, u, nav, groundOf(nav, u.pos), p, false);
+  return stands(world, u, nav, groundOf(nav, u.pos), p, onErrand(u));
 }
 
 function result(p: V2, wanted: V2, within: number): StandPoint {
