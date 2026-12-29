@@ -12,7 +12,7 @@ import { batterySecond, carryTrucks, launch, shipSecond } from './navalExec';
 import { shipAirSecond } from './shipAir';
 import { sailTick } from './seaNav';
 import { merchantGone, tradeSecond } from './seaTrade';
-import { BATTERY, DIVE, HOME_PORT, dived, isMerchant, isWarship, navyOf } from './ships';
+import { BATTERY, DIVE, HOME_PORT, dived, gunReach, homeWorks, isMerchant, isWarship, navyOf } from './ships';
 
 /** The sea's part of a tick (sim.step): motion and orders before the weapons, guns with them, sight with everybody's. */
 export const SEA_SIGHT = {
@@ -119,6 +119,9 @@ function sinkTrucks(world: World, u: Unit, sunk: boolean): void {
   if (u.ship) u.ship.aboard = [];
 }
 
+/** The home port of side `f` hears every submarine in the waters its guns cover. */
+const listens = (world: World, f: number, t: Unit): boolean => world.map.sea!.harbours.some((h) => { const p = world.places.find((q) => q.id === h.place); return !!p && placeOwner(world, p) === f && homeWorks(p, f) && dist(h.quay, t.pos) <= gunReach(world, p, f); });
+
 /** Who sees what at sea and from the sea (sim.updateVisibility, for side `f`, into the same set as all sight). */
 export function seaSight(world: World, f: number, vis: Set<number>): void {
   if (world.ships.length === 0) return;
@@ -129,7 +132,7 @@ export function seaSight(world: World, f: number, vis: Set<number>): void {
     if (dived(world, t)) {
       // (her periscope; the listening gear of the destroyers; the tracks of her torpedoes give her away for a while)
       const far = world.time - t.lastFiredAt < DIVE.loudS ? DIVE.loudM : 0;
-      if (world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= Math.max(far, u.def.id === 'destroyer' ? DIVE.hunterM : DIVE.seenM))) vis.add(t.id);
+      if (world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= Math.max(far, u.def.id === 'destroyer' ? DIVE.hunterM : DIVE.seenM)) || listens(world, f, t)) vis.add(t.id);
       continue;
     }
     let seen = false;

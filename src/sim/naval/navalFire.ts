@@ -10,7 +10,7 @@ import { DEG, angleDiff, dist, headingTo, turnToward, type V2 } from '../vec';
 import type { World } from '../world';
 import { takePrize } from './seaTrade';
 import { nearHq, shoreMarks } from './shore';
-import { BATTERY, HOME_PORT, TORPEDO, batteryAgainst, dived, harbourOf, hasTubes, homeWorks, hullDist, isMerchant, isSubmarine, navyOf, seaRange, specOf } from './ships';
+import { BATTERY, HOME_PORT, TORPEDO, batteryAgainst, dived, harbourOf, hasTubes, homeWorks, hullDist, isMerchant, isSubmarine, isWarship, navyOf, seaRange, specOf } from './ships';
 
 /**
  * GUNS AT SEA: what ships fire at, the batteries of the ports, and what a shell does to a hull. The shells are ordinary projectiles
@@ -44,8 +44,8 @@ function bears(u: Unit, k: number, want: number): boolean {
   return aft ? off > NAVAL_FIRE.blindRad : off < Math.PI - NAVAL_FIRE.blindRad;
 }
 
-/** Depth charges: near enough to be over her (m), a pattern of so many, seconds between two, and what one does (before the tempo of the war). */
-const DEPTH = { overM: 70, pattern: 3, gapS: 6, sigmaM: 16, radiusM: 26, damage: 1900 } as const;
+/** Depth charges: near enough to be over her (m), a pattern of so many, seconds between two (from a ship, from a home port), and what one does (before the tempo of the war). */
+const DEPTH = { overM: 70, pattern: 3, gapS: 6, portGapS: 3, sigmaM: 16, radiusM: 26, damage: 1900 } as const;
 
 const muzzle = (u: Unit, k: number): V3 => {
   const s = specOf(u);
@@ -95,19 +95,22 @@ interface Aim { readonly at: V2; readonly ship: Unit | null; readonly told: bool
 /** Places a ship had no line of fire to: left alone for a while. */
 interface Mute { readonly at: V2; readonly until: number }
 
-/** Does ship `t` lie in the port of her side that has the heavy guns? */
+/** Is ship `t` in the port of her side that has the heavy guns: a warship also while she takes her berth, a supply or merchant ship only when she lies there? */
 function liesAtHome(world: World, t: Unit): boolean {
-  if (Math.abs(t.speedNow) > 1) return false;
+  if (!isWarship(t) && Math.abs(t.speedNow) > 1) return false;
   for (const h of world.map.sea?.harbours ?? []) {
     if (dist(h.quay, t.pos) > NAVAL_FIRE.homeM) continue;
     const p = world.places.find((q) => q.id === h.place);
-    if (p && homeWorks(p, t.owner)) return true;
+    if (p && placeOwner(world, p) === t.owner && homeWorks(p, t.owner)) return true;
   }
   return false;
 }
 
 /** Does `u` keep that peace herself? One of a sheltering fleet that lies in port draws no stronger one's fire on her, unless she is fired on. */
 const keepsPeace = (world: World, u: Unit): boolean => { const s = u.ship!; return s.task.kind === 'port' && !s.player && navyOf(world.factions[u.owner]).shelter && world.time - u.lastDamagedAt > NAVAL_FIRE.peaceS && liesAtHome(world, u); };
+
+/** No fleet goes for a home port: who lies in it has peace from guns and torpedoes while she does not fire, unless the player says otherwise. */
+const inPeace = (world: World, u: Unit, t: Unit): boolean => !u.ship!.player && world.time - t.lastFiredAt > NAVAL_FIRE.peaceS && liesAtHome(world, t);
 
 /** A ship first (the one it was told to, then the most dangerous near), then the battery within reach, then the place on land it was given (the player's word: before the battery), then what of the enemy's lies in reach (shore.ts). */
 function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]): Aim | null {
@@ -118,8 +121,7 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
   let bs = -Infinity;
   for (const t of world.ships) {
     if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.visibleTo[u.owner].has(t.id) || dived(world, t) || (quiet && t.primary !== null)) continue;
-    // (no fleet goes for a home port: who lies in it has peace while she does not fire, unless the player says otherwise)
-    if (!s.player && world.time - t.lastFiredAt > NAVAL_FIRE.peaceS && liesAtHome(world, t)) continue;
+    if (inPeace(world, u, t)) continue;
     const d = dist(u.pos, t.pos);
     if (d > seaRange(u) || d < w.minRange) continue;
     const v = (t.id === told ? 1000 : 0) + specOf(t).worth * 60 + (t.id === u.targetId ? 80 : 0) + (1 - t.hp / t.def.maxHp) * 60 - d * 0.15;
@@ -219,7 +221,7 @@ function torpedoes(world: World, u: Unit): void {
   for (const t of world.ships) {
     if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.visibleTo[u.owner].has(t.id) || dived(world, t)) continue;
     const d = dist(u.pos, t.pos);
-    if (d > TORPEDO.launchM || d < TORPEDO.minM) continue;
+    if (d > TORPEDO.launchM || d < TORPEDO.minM || inPeace(world, u, t)) continue;
     const v = specOf(t).worth * 100 + (t.id === u.targetId ? 60 : 0) - d * 0.2;
     if (v > bs) { bs = v; best = t; }
   }
@@ -260,16 +262,22 @@ function depthCharges(world: World, u: Unit): void {
   for (const t of world.ships) if (t.hp > 0 && world.isHostile(u.owner, t.owner) && dived(world, t) && world.visibleTo[u.owner].has(t.id) && dist(u.pos, t.pos) < DEPTH.overM) any = t;
   if (!any) return;
   s.chargeAt = world.time + DEPTH.gapS;
+  dropCharges(world, any, u.owner, u.def.id);
+  u.lastFiredAt = world.time;
+}
+
+/** A pattern of depth charges round submarine `on`, from `type` of side `owner`. */
+function dropCharges(world: World, on: Unit, owner: number, type: string): void {
+  const c = { x: on.pos.x, z: on.pos.z };
   for (let k = 0; k < DEPTH.pattern; k++) {
-    const at = { x: any.pos.x + world.rngScatter.normal() * DEPTH.sigmaM, y: world.map.sea!.level, z: any.pos.z + world.rngScatter.normal() * DEPTH.sigmaM };
+    const at = { x: c.x + world.rngScatter.normal() * DEPTH.sigmaM, y: world.map.sea!.level, z: c.z + world.rngScatter.normal() * DEPTH.sigmaM };
     world.emit({ t: 'explosion', pos: at, radius: DEPTH.radiusM * 0.6, kind: 'he', weapon: 'depth_charge' });
     for (const t of world.ships) {
-      if (t.hp <= 0 || !dived(world, t) || !world.isHostile(u.owner, t.owner)) continue;
+      if (t.hp <= 0 || !dived(world, t) || !world.isHostile(owner, t.owner)) continue;
       const d = hullDist(t, at);
-      if (d < DEPTH.radiusM) applyDamage(world, t, DEPTH.damage * (1 - d / DEPTH.radiusM), u.owner, 'depth_charge', u.def.id);
+      if (d < DEPTH.radiusM) applyDamage(world, t, DEPTH.damage * (1 - d / DEPTH.radiusM), owner, 'depth_charge', type);
     }
   }
-  u.lastFiredAt = world.time;
 }
 
 /** Is there water for a torpedo all the way a - b? */
@@ -298,7 +306,7 @@ export function runTorpedo(world: World, p: Projectile): void {
   }
 }
 
-/** One tick of the guns of port `p` (side `owner`): the battery at the quay, or the heavy guns of a home port, one after the other. */
+/** One tick of the guns of port `p` (side `owner`): the battery at the quay, or the heavy guns of a home port, one after the other; with no ship to fire at those throw depth charges at a submarine in their waters. */
 export function batteryGuns(world: World, p: Place, owner: number): void {
   const b = p.battery!;
   const h = harbourOf(world, p.id)!;
@@ -307,15 +315,18 @@ export function batteryGuns(world: World, p: Place, owner: number): void {
   b.cooldown = Math.max(0, b.cooldown - world.dt);
   if ((b.hp <= 0 && !heavy) || b.cooldown > 0) return;
   let best: Unit | null = null;
+  let below: Unit | null = null;
   let bs = -Infinity;
   for (const t of world.ships) {
-    if (t.hp <= 0 || !world.isHostile(owner, t.owner) || !world.visibleTo[owner].has(t.id) || dived(world, t)) continue;
+    if (t.hp <= 0 || !world.isHostile(owner, t.owner) || !world.visibleTo[owner].has(t.id)) continue;
     const d = dist(h.quay, t.pos);
     if (d > w.range) continue;
+    if (dived(world, t)) { if (!below || d < dist(h.quay, below.pos)) below = t; continue; }
     const v = specOf(t).worth * 40 - d * 0.1;
     if (v > bs) { bs = v; best = t; }
   }
   if (heavy) {
+    if (!best && below) { dropCharges(world, below, owner, 'coastal_battery'); b.cooldown = DEPTH.portGapS; return; }
     b.cooldown = best ? w.interval / Math.max(1, b.guns.length) : 1;
     if (!best || b.guns.length === 0) return;
     const g = b.guns[b.next++ % b.guns.length];

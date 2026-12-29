@@ -23,6 +23,8 @@ export const FLEET_SHARE = 0.3;
 export const AIR_SHARE = 0.12;
 /** The sea keeps its ships: this part of what trade by sea brings goes to the next ship before anything but aircraft is saved for. */
 export const TRADE_SHARE = 0.8;
+/** At least this share of the income goes first to the next destroyer of a fleet that shelters in its home port (fleetPlan.ts): without trade it would not come up again. */
+export const SHELTER_SHARE = 0.15;
 /** While a ship waits that the player has ordered, this share of the income goes to it before anything automatic is saved for. */
 export const HIS_SHIP_SHARE = 0.5;
 
@@ -49,7 +51,8 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   if (who === 'air') return { p: left.p * air, m: left.m * air };
   if (f.airFund.want) { left.p *= 1 - air; left.m *= 1 - air; }
   const trade = tradeIncome(f);
-  const sea = f.navy?.want ? { p: Math.min(left.p, (trade.p * TRADE_SHARE) / 60), m: Math.min(left.m, (trade.m * TRADE_SHARE) / 60) } : { p: 0, m: 0 };
+  const least = f.navy?.shelter && f.navy.want === 'destroyer' ? SHELTER_SHARE : 0;
+  const sea = f.navy?.want ? { p: Math.min(left.p, Math.max(left.p * least, (trade.p * TRADE_SHARE) / 60)), m: Math.min(left.m, Math.max(left.m * least, (trade.m * TRADE_SHARE) / 60)) } : { p: 0, m: 0 };
   left.p -= sea.p;
   left.m -= sea.m;
   const s = f.saving;
