@@ -592,7 +592,8 @@ describe('the force plan: the line strikes too', () => {
     const many = (): BattleGroup[] => line(6, 2, 4);
 
     it('goes for his next place where nobody stands, with who is not needed, one body for one place, until it is ours', () => {
-      expect(sent(run(many(), { style: { ratio: 1, reserve: 1 } }).p)).toEqual([]);
+      // (a side no stronger than the other does it too)
+      expect(sent(run(many(), { style: { ratio: 1, reserve: 1 } }).p).length).toBeGreaterThan(0);
       const r = run(many());
       const n = sent(r.p);
       expect(n.length).toBeGreaterThan(0);
@@ -602,6 +603,38 @@ describe('the force plan: the line strikes too', () => {
       expect(sent(r.look(15, { noAttack: true }))).toEqual([]);
       const q = run(many());
       expect(sent(q.look(10, { hisPlace: () => false, before: [] }))).toEqual([]);
+    });
+    it('the only group of a row nobody stands before goes when one who holds beside it watches the row, and he stays; not from a row somebody stands before', () => {
+      const one = (enemy: number): number[] => {
+        const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => stretch(i, { floor: 0.1 * W, hold: 0.1 * W, enemy }));
+        const m = newPlanMemory();
+        const groups = line(10);
+        const o = { style: { ratio: 1, reserve: 0 }, stands: () => 0, hisPlace: () => true, before: [at5, at4] };
+        step(input(groups, rows, op, { style: o.style }), m);
+        // (one group each on two rows side by side; who else is in hand is stuck)
+        delete m.own;
+        m.given[5] = 'hold:4';
+        m.given[6] = 'hold:5';
+        for (const g of groups) if (g.id > 6) g.state = 'blocked';
+        return sent(step(input(groups, rows, op, { now: 5, ...o, before: [at5] }), m));
+      };
+      expect(one(0)).toEqual([6]);
+      expect(one(2 * W)).toEqual([]);
+    });
+    it('two rows of one group side by side do not empty together, in one look or the next: who watches stays while the other is gone', () => {
+      const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => stretch(i, { floor: 0.1 * W, hold: 0.1 * W, enemy: 0 }));
+      const m = newPlanMemory();
+      const groups = line(10);
+      const o = { style: { ratio: 1, reserve: 0 }, stands: () => 0, hisPlace: () => true, before: [at5, at4] };
+      step(input(groups, rows, op, { style: o.style }), m);
+      delete m.own;
+      m.given[5] = 'hold:4';
+      m.given[6] = 'hold:5';
+      for (const g of groups) if (g.id !== 5 && g.id !== 6) g.state = 'blocked';
+      const one = sent(step(input(groups, rows, op, { now: 5, ...o }), m));
+      expect(one.length).toBe(1);
+      expect(Object.values(m.sallies!).flatMap((s) => s.watch ?? []).length).toBe(1);
+      expect(sent(step(input(groups, rows, op, { now: 10, ...o }), m))).toEqual(one);
     });
     it('leaves the line its floors: no more go than stand above them', () => {
       const few = run(line(6, 1, 1));
@@ -873,6 +906,29 @@ describe('the force plan: the entry and its shoulders', () => {
     const c = step(input(groups, st, [single(1, 2, 2 * W)], { frontage, now: 5 }), m);
     expect(m.op!.through).toBe(true);
     for (const [g, t] of sh) { expect(c.tasks.get(g)!.id).toBe(t.id); expect(c.tasks.get(g)!.go).toBe(true); }
+  });
+  it('an effort through its entry with no foot left in it is sent one group of foot to take the place, whoever else is free', () => {
+    const groups = line(6, 1, 6);
+    groups.push(grp(60, -100, 1000, { kind: 'armour' }), grp(61, -120, 1000, { kind: 'armour' }));
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const m = newPlanMemory();
+    const a = step(input(groups, st, [single(1, 2, W)], { now: 0 }), m);
+    const firsts = a.main!.first[0];
+    const of = (id: number): BattleGroup => groups.find((g) => g.id === id)!;
+    const foot = firsts.filter((id) => of(id).kind === 'infantry');
+    expect(foot.length).toBeGreaterThan(0); // (a place is not chosen for tanks alone)
+    for (const id of firsts) of(id).state = 'done';
+    step(input(groups, st, [single(1, 2, W)], { now: 1 }), m);
+    expect(m.op!.through).toBe(true);
+    const fed = (p: { tasks: Map<number, GroupTask> }): number[] => [...p.tasks].filter(([id, t]) => t.kind === 'attack' && !firsts.includes(id) && m.given[id]?.startsWith('feed:')).map(([id]) => id);
+    expect(fed(step(input(groups, st, [single(1, 2, W)], { now: 2 }), m))).toEqual([]);
+    for (const id of foot) of(id).state = 'spent';
+    step(input(groups, st, [single(1, 2, W)], { now: 3 }), m);
+    const sent = fed(step(input(groups, st, [single(1, 2, W)], { now: 4 }), m));
+    expect(m.op).toBeTruthy();
+    expect(sent.length).toBe(1);
+    expect(of(sent[0]).kind).toBe('infantry');
+    expect(fed(step(input(groups, st, [single(1, 2, W)], { now: 5 }), m))).toEqual(sent); // (one, and he keeps it)
   });
   it('the entry taken: the part with the objective is an infantry group\'s, who keeps it until it is blocked or out; nobody is sent off the map', () => {
     for (const size of [undefined, { x: 2400, z: 2400 }, { x: 2400, z: 1080 }]) {

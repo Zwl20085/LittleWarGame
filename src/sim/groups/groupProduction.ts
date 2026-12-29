@@ -17,7 +17,7 @@ import { ARM_KINDS, ARMS, salvosBuilt } from './salvoPlan';
  *
  *   room      the cap, less the commanders and the supply trucks (as many as the convoys ask for: convoy.trucksAsked, the mean of the last minute: Faction.truckNeed)
  *   an army   n infantry groups with all that belongs to them, an armour group for every `infantryPerArmour` of them,
- *             a battery for every `armourPerBattery` armour groups that STAND (the guns follow the tanks there are), whole batteries
+ *             a battery for every `popPerBattery` of foot and tanks that STAND (the guns follow the army there is), whole batteries
  *   target    the n that fills the room; a type at its cap leaves its room to the others
  *   raiders   beside the army and before it: a whole group of light tanks for the side's raiding group, while it has one or is about to (raiders.raidersBuilt)
  *   missing   target - what stands - what is on order
@@ -31,9 +31,10 @@ import { ARM_KINDS, ARMS, salvosBuilt } from './salvoPlan';
  * never below what the convoys need. Anti-aircraft guns belong to the army from the first enemy aircraft the side has seen (Faction.airMet). His caps and pauses hold as limits, for trucks too.
  */
 export const PRODUCTION6 = {
-  /** Infantry groups for each armour group, armour groups for each battery. */
+  /** Infantry groups for each armour group. */
   infantryPerArmour: 2.5,
-  armourPerBattery: 1,
+  /** Population of standing foot and tanks for each battery. (By the tanks alone an army that lost them had no guns to shoot its way with.) */
+  popPerBattery: 80,
   /** The share of a slot of the establishment that is built up (not listed: all of it). Mortars: at two a group they alone would do most of the killing. */
   fill: { mortar: 0.6 } as Record<string, number>,
   /** A type not unlocked yet is part of the army from this long before its unlock (s). */
@@ -63,13 +64,9 @@ const perGroup = (slot: string): number | undefined =>
   slot === 'tank' ? GROUPS.establishment.armour.tank / PRODUCTION6.infantryPerArmour
     : slot in GROUPS.establishment.infantry ? (GROUPS.establishment.infantry as Readonly<Record<string, number>>)[slot] * (PRODUCTION6.fill[slot] ?? 1) : undefined;
 
-/**
- * Guns that go with `tanks` standing tanks: whole batteries, one for every `armourPerBattery` armour groups, to the
- * nearest: the first when half of those tanks stand (a gun for each armour group made batteries of one gun for minutes). `mul`: the weight of the guns.
- */
-export function gunsFor(tanks: number, mul = 1): number {
-  const n = (tanks * mul) / GROUPS.establishment.armour.tank / PRODUCTION6.armourPerBattery + 1e-9;
-  return Math.round(n) * GROUPS.establishment.artillery.howitzer;
+/** Guns that go with `stand` population of standing foot and tanks: whole batteries, to the nearest (single guns made batteries of one gun for minutes). `mul`: the weight of the guns. */
+export function gunsFor(stand: number, mul = 1): number {
+  return Math.round((stand * mul) / PRODUCTION6.popPerBattery + 1e-9) * GROUPS.establishment.artillery.howitzer;
 }
 
 /** The multiplier of a type's weight (0 for a type the default army does not have). */
@@ -90,14 +87,14 @@ export function withinBounds(world: World, weights: Readonly<Record<string, numb
 }
 
 /** How many units of each type are to stand in `room` population (fractions; `types`: those that may be built). Pure. */
-export function armyTarget(room: number, types: readonly ArmyType[], tanks: number): Map<string, number> {
-  const all = sized(room, types, tanks);
+export function armyTarget(room: number, types: readonly ArmyType[], stand: number): Map<string, number> {
+  const all = sized(room, types, stand);
   if (!types.some((t) => t.less)) return all;
   // (what he has cancelled is a limit as his cap is: the others share the room)
-  return sized(room, types.map((t) => (t.less ? { ...t, cap: Math.max(0, all.get(t.id)! - t.less) } : t)), tanks);
+  return sized(room, types.map((t) => (t.less ? { ...t, cap: Math.max(0, all.get(t.id)! - t.less) } : t)), stand);
 }
 
-function sized(room: number, types: readonly ArmyType[], tanks: number): Map<string, number> {
+function sized(room: number, types: readonly ArmyType[], stand: number): Map<string, number> {
   const out = new Map<string, number>();
   let left = Math.max(0, room);
   const inSlot = new Map<string, number>();
@@ -105,7 +102,7 @@ function sized(room: number, types: readonly ArmyType[], tanks: number): Map<str
   const share = (t: ArmyType): number => t.base / inSlot.get(t.slot)!;
   for (const t of types) {
     if (t.slot !== 'howitzer') continue;
-    const n = Math.min(t.cap, gunsFor(tanks, share(t) * t.mul), left / t.pop);
+    const n = Math.min(t.cap, gunsFor(stand, share(t) * t.mul), left / t.pop);
     out.set(t.id, n);
     left -= n * t.pop;
   }
@@ -194,19 +191,19 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
     return [id, n] as const;
   });
   const types: ArmyType[] = [];
-  let tanks = 0;
+  let stand = 0;
   for (const id of data.unitOrder) {
     const d = data.units.get(id)!;
     const slot = slotOfType(id);
-    if (slot === 'tank') for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.def === d && !raid.has(u.id)) tanks++;
+    if (perGroup(slot) !== undefined) for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed && u.def === d && !raid.has(u.id)) stand += d.population;
     if (isSupplyTruck(d) || d.role === 'rail' || !may(d) || !(mul(id) > 0) || (perGroup(slot) === undefined && slot !== 'howitzer')) continue;
     types.push({ id, slot, pop: d.population, base: data.rules.proposed_defaults.production_unit_weights[id], mul: mul(id), cap: cap(id) - (d === fast ? raiders : 0), less: f.declined?.[id] });
   }
-  const out = armyTarget(room, types, tanks);
+  const out = armyTarget(room, types, stand);
   if (raiders > 0) {
     // (what he has cancelled comes off the army's share, and what is over off the raiders')
     const no = f.declined?.[fast!.id] ?? 0;
-    const share = no > 0 ? armyTarget(room, types.map((t) => (t.id === fast!.id ? { ...t, less: 0 } : t)), tanks).get(fast!.id) ?? 0 : 0;
+    const share = no > 0 ? armyTarget(room, types.map((t) => (t.id === fast!.id ? { ...t, less: 0 } : t)), stand).get(fast!.id) ?? 0 : 0;
     out.set(fast!.id, (out.get(fast!.id) ?? 0) + Math.max(0, raiders - Math.max(0, no - share)));
   }
   for (const [id, n] of [...tubes, ...rails]) if (n > 0) out.set(id, n);

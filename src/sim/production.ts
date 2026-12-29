@@ -10,12 +10,12 @@ import { recordBuilt } from './stats';
 import { gateRollOut, musterRules, registerMuster } from './muster';
 import { isSupplyTruck } from './formulas';
 import { isThreat } from './threat';
-import { setAside } from './purse';
+import { backToStock, freeM, freeP, setAside } from './purse';
 import { fillRounds } from './rounds';
 import { PRODUCTION6, standing, surplus, targetArmy, trucksNeeded, weightMul } from './groups/groupProduction';
 import { trucksAsked } from './convoy';
 import { railYard } from './railGuns';
-import { RAIL_GUN, RAIL_GUNS, railGunRow } from './railGunTable';
+import { RAIL_GUN, RAIL_GUN_IDS, RAIL_GUNS, railGunRow } from './railGunTable';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -118,14 +118,15 @@ function unlocked(world: World, def: UnitDef): boolean {
   return world.time >= def.unlockSeconds;
 }
 
-/** Why `unitId` cannot start right now (null = can start). `kept`: population kept free for others; `now`: what the caller has counted already. */
-export function canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve = { p: 0, m: 0 }, kept = 0, now?: { readonly pop: number; readonly cap: number; readonly count: number }): OrderBlock | null {
+/** Why `unitId` cannot start right now (null = can start). `kept`: population kept free for others; `now`: what the caller has counted already; `paid`: the price lies in a fund. */
+export function canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve = { p: 0, m: 0 }, kept = 0, now?: { readonly pop: number; readonly cap: number; readonly count: number }, paid = false): OrderBlock | null {
   if (!unlocked(world, def)) return 'LOCKED';
   // (railway guns: so many at most, the player's too, and none without a railway at the capital)
   const rail = railGunRow(def);
   if (rail && ((now?.count ?? unitCount(world, f, def.id)) >= rail.most || !railYard(world, f))) return 'CAP';
   if (!manual && (now?.count ?? unitCount(world, f, def.id)) >= (f.caps[def.id] ?? Infinity)) return 'CAP';
   if ((now?.pop ?? populationSum(world, f)) + kept + def.population > (now?.cap ?? populationCap(world, f))) return 'POP_FULL';
+  if (paid) return null;
   if (f.p - reserve.p + 1e-9 < def.costP) return reserve.p > 0 && f.p >= def.costP ? 'SAVED' : 'INSUFFICIENT_P';
   if (f.m - reserve.m + 1e-9 < def.costM) return reserve.m > 0 && f.m >= def.costM ? 'SAVED' : 'INSUFFICIENT_M';
   return null;
@@ -331,6 +332,38 @@ export type Why =
   | 'start' | 'enough' | 'cap' | 'off' | 'declined' | 'guns' | 'truckCap' | 'locked' | 'supply' | 'slot' | 'threat'
   | 'contested' | 'most' | 'noRail' | 'room' | 'popFull' | 'saving' | 'savingFor' | 'shells' | 'noP' | 'noM';
 
+/**
+ * THE NEXT RAILWAY GUN has a fund of its own, as the ships and the aircraft: a share of the income (purse.RAIL_SHARE), and it is ordered when its price is there. In the row of the
+ * types it was always the furthest below its number (none of one), so the whole side saved for it, 2,400 M for the largest, while the army it was to support went down to a third.
+ */
+function railSecond(world: World, f: Faction, army: ReadonlyMap<string, number>, have: Map<string, number>, claim: Claim | null, tell: (id: string, k: Why, who?: string | null) => void): void {
+  const fund = f.railFund;
+  const missing = RAIL_GUN_IDS.filter((id) => Math.round((army.get(id) ?? 0) - (have.get(id) ?? 0)) > 0);
+  const open = missing.filter((id) => unlocked(world, world.data.units.get(id)!));
+  for (const id of missing) if (!open.includes(id)) tell(id, 'locked');
+  // (the one it has begun with, else the smallest)
+  const id = fund.want !== null && open.includes(fund.want) ? fund.want : open[0];
+  fund.want = id ?? null;
+  if (id === undefined) { if (fund.p > 0 || fund.m > 0) Object.assign(fund, backToStock(f, fund.p, fund.m, world.data.rules)); return; }
+  for (const o of open) if (o !== id) tell(o, 'savingFor', id);
+  const def = world.data.units.get(id)!;
+  const a = setAside(world, f, 'rail');
+  const p = Math.min(a.p, freeP(f), Math.max(0, def.costP - fund.p));
+  const m = Math.min(a.m, freeM(f), Math.max(0, def.costM - fund.m));
+  f.p -= p; f.m -= m;
+  fund.p += p; fund.m += m;
+  if (fund.p + 1e-6 < def.costP || fund.m + 1e-6 < def.costM) { tell(id, 'saving'); return; }
+  const at = pickPlace(world, f, def.facility);
+  if (!at) { tell(id, noPlace(world, f, def)); return; }
+  const block = canStart(world, f, def, false, undefined, claim?.pop ?? 0, undefined, true);
+  if (block !== null) { tell(id, block === 'CAP' ? 'cap' : 'room', claim?.unitId); return; }
+  f.p += fund.p; f.m += fund.m;
+  fund.p = fund.m = 0;
+  buy(world, f, def, at, false);
+  have.set(id, (have.get(id) ?? 0) + 1);
+  tell(id, 'start');
+}
+
 /** One look of the automatic: orders for what is furthest below its number, and why the rest waits. */
 function automatic(world: World, f: Faction, claim: Claim | null): void {
   const rules = world.data.rules;
@@ -345,6 +378,7 @@ function automatic(world: World, f: Faction, claim: Claim | null): void {
   let saver = claim?.unitId ?? null;
   const maxPerFac = Math.max(1, Math.ceil((rules.proposed_defaults.army_scale ?? 10) / 10));
   const facCount = new Map<string, number>();
+  railSecond(world, f, army, have, claim, (id, k, who) => { why[id] = who && who !== id ? { k, for: who } : { k }; });
   // (counted once: only what is bought here changes it)
   const cap = populationCap(world, f);
   let pop = populationSum(world, f);
@@ -354,11 +388,12 @@ function automatic(world: World, f: Faction, claim: Claim | null): void {
   for (let pass = 0; pass < maxPerFac; pass++) {
     // (the type furthest below its number first; one that has it is not built)
     const ranked = [...army.entries()]
+      .filter(([id]) => !RAIL_GUN_IDS.includes(id))
       .map(([id, n]) => ({ id, missing: Math.round(n - (have.get(id) ?? 0)), short: n > 0 ? 1 - (have.get(id) ?? 0) / n : 0 }))
       // (room that nobody below his number will need is used now, by more of what an infantry group is made of)
       .filter((c) => c.missing > 0 || surplus(world, f, c.id, army, have))
-      // (the slot he has just freed by a cancellation goes to another type first; of equal need the one that can be ordered now)
-      .sort((a, b) => Number(a.id === f.passOver) - Number(b.id === f.passOver) || b.short - a.short || Number(isLocked(a.id)) - Number(isLocked(b.id)) || (a.id < b.id ? -1 : 1));
+      // (the slot he has just freed by a cancellation goes to another type first; of equal need the one that can be ordered now, and the guns after the army they go with)
+      .sort((a, b) => Number(a.id === f.passOver) - Number(b.id === f.passOver) || b.short - a.short || Number(isLocked(a.id)) - Number(isLocked(b.id)) || Number(a.id === 'howitzer') - Number(b.id === 'howitzer') || (a.id < b.id ? -1 : 1));
     let startedAny = false;
     let waits = missingUnits(world, f, ranked);
     for (const [i, cand] of ranked.entries()) {
@@ -439,7 +474,7 @@ export function forecastNeeds(world: World, f: Faction, secs: number): { p: numb
   const time = new Map<string, number>();
   for (const [id, n] of army) {
     const def = world.data.units.get(id)!;
-    if (def.unlockSeconds >= world.time + secs) continue;
+    if (def.unlockSeconds >= world.time + secs || RAIL_GUN_IDS.includes(id)) continue; // (a railway gun has its fund)
     // (one that stands beyond its number asks for less: its losses are covered already)
     const k = Math.max(0, n - (have.get(id) ?? 0) + (all > 0 ? (freed * n) / all : 0));
     want.push({ def, n: k });

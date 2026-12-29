@@ -1,3 +1,4 @@
+import { calledOff } from '../groups/prepPlan';
 import { cancelRail, orderRailFire } from '../railGuns';
 import { allyGround } from '../pactGround';
 import { cancelArrow6, cancelLine6, openArrow6, openLine6, relevel6 } from '../groups/playerOrders';
@@ -51,7 +52,8 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     }
     case 'cancelBarrage':
       if (!Number.isInteger(c.missionId)) return fail('BAD_VALUE');
-      if (c.arm === 'rail') { const had = f.railBooks?.some((b) => b.id === c.missionId) ?? false; cancelRail(f, c.missionId); return had ? OK : fail('NO_ORDER'); }
+      if (c.arm === 'rail') { const had = f.railBooks?.some((b) => b.id === c.missionId) ?? false; calledOff(f, c.missionId); cancelRail(f, c.missionId); return had ? OK : fail('NO_ORDER'); }
+      if (c.arm === undefined) calledOff(f, c.missionId);
       return (c.arm !== undefined ? cancelSalvo(f, c.missionId) : cancelMission(w, f, c.missionId)) ? OK : fail('NO_ORDER');
     case 'setAutoArtillery':
       if (typeof c.on !== 'boolean') return fail('BAD_VALUE');

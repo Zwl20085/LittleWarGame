@@ -11,6 +11,7 @@
 | 不在眼前的敌人，我知道他在哪 | `knownFoes.ts` `knownFoes`（按事件记，不按时间忘） | B4 |
 | 一个单位、一处敌人值多少 | 现在值多少：`strength.ts` `unitValue`；满编值多少：`formulas.ts` `fullValue`；一处敌人：`strengthAt` | |
 | 一种间接火力怎么打（散布、弹道、离自己人多远），谁算炮 | `indirectTable.ts` | |
+| 进攻前的炮火准备打哪几圈、每圈要打掉多少、开始没有（侦察机、榴弹炮、火箭炮、攻击机都读它；只有它写 `Faction.prep`） | `groups/prepPlan.ts` | |
 | 火箭炮连和导弹车站哪、打哪里、要几个连；一处在不在主攻方向前面（`beforeMain`）；导弹要侦察机去哪里找目标（`missileLook`） | `groups/salvoPlan.ts` | |
 | 铁路能从哪修到哪、怎么走 | `railPlan.ts` `planTrack` | |
 | 列车炮站哪、打哪里、何时转移、要几门；每门多久能打到一处（`railCan`） | `railGuns.ts` | |
@@ -66,6 +67,7 @@
 | 前进补给堆的存货和耐久 | `supplyDumps.ts`；装卸和发放：`convoy.ts` | |
 | 火箭炮和导弹的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
 | 铁路线断在哪（`RailLine.cut`、`cutS`） | `rail.ts` `cutLine`；修好：`transportjobs.ts` | |
+| 进攻前的炮火准备（`Faction.prep`） | `groups/prepPlan.ts`（玩家取消炮火经 `calledOff`） | |
 | 列车炮的位置、朝向、开火（`Unit.railGun`）和炮击预约（`Faction.railBooks`） | `railGuns.ts`；别处只经 `bookRail`、`cancelRail`、`orderRailGuns` | |
 | 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修桥、浮桥、炸桥、修铁路、修路各自只报“要几个人、在哪”，由 `dealErrands` 按玩家给的级别、再按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |

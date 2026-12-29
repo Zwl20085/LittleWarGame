@@ -39,7 +39,8 @@ const scene = (north: number, south: number): void => {
 };
 const order = (axis: V2, force?: boolean): void => { expect(applySetDirective(match, world.factions[0], { type: 'setDirective', kind: 'offensive', axis, ...(force === undefined ? {} : { force }) })).toEqual({ ok: true }); };
 const look = (s = 1): void => { world.tick += s * world.tickHz; const f = world.factions[0]; thinkGroups(world, f); thinkForce(world, f); };
-const table = (): string => groupsOf(world, 0).map((g) => `${g.id}:${g.task?.kind}:${g.task?.id}:${g.task?.revision}`).join(' ');
+/** Who does what, but for those in hand: they may go for a place nobody defends beside the effort (a sally), which takes nothing from it. */
+const table = (): string => groupsOf(world, 0).filter((g) => !/^(reserve|sally)/.test(world.factions[0].forcePlan!.given[g.id] ?? '')).map((g) => `${g.id}:${g.task?.kind}:${g.task?.id}:${g.task?.revision}`).join(' ');
 const goal = (): V2 => { const a = world.factions[0].forcePlan!.op!.option.axis; return a[a.length - 1]; };
 const said = (): string[] => world.log.filter((l) => l.faction === 0 && l.key.startsWith('log.plan6.')).map((l) => `${l.key.slice(10)} ${l.params.point ?? l.params.city ?? ''}`.trim());
 

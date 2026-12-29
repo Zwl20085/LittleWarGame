@@ -35,7 +35,7 @@ export const TOW = {
     tactical_launcher: { hitchS: 3, speedShare: 0.9, limberTripM: 40, unlimberEnemyM: 60, selfMoved: true },
     missile_launcher: { hitchS: 3, speedShare: 0.8, limberTripM: 40, unlimberEnemyM: 60, selfMoved: true },
     /** (it hitches up while the enemy its salvo fell on is still about) */
-    salvo_launcher: { hitchS: 8, speedShare: 0.7, limberTripM: 100, unlimberEnemyM: 170 },
+    salvo_launcher: { hitchS: 5, speedShare: 0.85, limberTripM: 100, unlimberEnemyM: 170 },
   } as Record<string, { readonly hitchS: number; readonly speedShare: number; readonly limberTripM: number; readonly unlimberEnemyM: number; readonly selfMoved?: true }>,
   /** The longest reach of a direct weapon (m): who can fire at a gun is looked for this far. */
   unlimberMaxM: 250,
