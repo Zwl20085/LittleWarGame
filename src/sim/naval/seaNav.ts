@@ -17,8 +17,8 @@ export const SEA_NAV = {
   dangerCost: 7,
   /** They keep to the starboard side of their way by this much (m). */
   starboardM: 14,
-  /** Hulls keep this much water between them (m), and are worked apart at no more than this speed (m/s); a ship aground is towed off at this one. */
-  hullM: 7, fendMps: 3, tugMps: 1.5,
+  /** Hulls keep this much water between them (m), and are worked apart at no more than this speed (m/s), faster once they touch; a ship aground is towed off at this one. */
+  hullM: 7, fendMps: 3, shoveMps: 10, tugMps: 1.5,
   /**
    * A ship is heavy: she gathers way and loses it slowly (ShipSpec.accel; brakes harder by `brake`), turns only while she makes way, on a circle that follows from
    * her speed and rate of turn in units.csv (at no speed it is this share of that), and her rudder takes a second to every so many metres of her length to swing her or to stop it.
@@ -402,7 +402,7 @@ function helm(g: SeaGrid, full: number, u: Unit, p: V2, heading: number, v: numb
   const bearing = headingTo(p, to);
   const err = angleDiff(heading, bearing);
   const s = err < 0 ? -1 : 1;
-  const within = (q: number): boolean => Math.hypot(p.x - Math.sin(heading) * s * q - to.x, p.z + Math.cos(heading) * s * q - to.z) < q * 0.96;
+  const within = (q: number): boolean => Math.hypot(p.x - Math.sin(heading) * s * q - wp.x, p.z + Math.cos(heading) * s * q - wp.z) < q * 0.96;
   // (what a slow ship can fetch and a fast one cannot: she slows down for it)
   if (Math.abs(err) > 0.35 && within(r)) return !within(turnRadius(full, u, slow)) ? { idx, bearing, most: Math.min(most, slow), inside: false } : { idx, bearing: heading, most: Math.min(most, full * 0.5), inside: true };
   return { idx, bearing, most, inside: false };
@@ -575,8 +575,8 @@ export function sailTick(world: World, u: Unit): void {
     const gap = hullGap(u, u.pos, u.heading, o, o.pos, SEA_NAV.hullM);
     if (!gap) continue;
     // (she does not drive on into the other)
-    if (gap.m < 0 && (Math.cos(u.heading) * gap.x + Math.sin(u.heading) * gap.z) * Math.sign(u.speedNow) < -0.2) u.speedNow -= Math.sign(u.speedNow) * Math.min(Math.abs(u.speedNow), specOf(u).accel * SEA_NAV.brake * 3 * dt);
-    const step = Math.min(SEA_NAV.fendMps, SEA_NAV.hullM - gap.m) * (specOf(o).lengthM / near(u, o)) * dt;
+    if (gap.m < 0 && (Math.cos(u.heading) * gap.x + Math.sin(u.heading) * gap.z) * Math.sign(u.speedNow) < -0.2) u.speedNow -= Math.sign(u.speedNow) * Math.min(Math.abs(u.speedNow), specOf(u).accel * SEA_NAV.brake * 6 * dt);
+    const step = (gap.m < 0 ? Math.min(SEA_NAV.shoveMps, SEA_NAV.fendMps - gap.m * 2) : Math.min(SEA_NAV.fendMps, SEA_NAV.hullM - gap.m)) * (specOf(o).lengthM / near(u, o)) * dt;
     const q = { x: u.pos.x + gap.x * step, z: u.pos.z + gap.z * step };
     if (seaRoom(g, q) > 0) { u.pos.x = q.x; u.pos.z = q.z; }
   }

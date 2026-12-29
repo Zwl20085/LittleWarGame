@@ -1,6 +1,6 @@
 import { placeContested, placeOwner, stockCap } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
-import { dist, headingTo, segDist, type V2 } from '../vec';
+import { angleDiff, dist, headingTo, segDist, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupById } from '../groups/battleGroups';
 import { SEA_NAV, beside, stopLength, arrived, halt, nearestWater, sail, sameSea, topSpeed, type Danger } from './seaNav';
@@ -177,8 +177,8 @@ function leadPace(world: World, u: Unit): number {
     if (!o || o === u || o.ship!.task.kind !== 'form') continue;
     pace = Math.min(pace, (topSpeed(world, o) * 0.92) / top);
     const d = dist(o.pos, u.pos);
-    // (one that comes from port joins them where they are)
-    if (o.ship!.task.screen < 0 && d > SQUAD.lagM && d < SQUAD.lagM * 2.5) pace = Math.min(pace, SQUAD.lagPace);
+    // (one that comes from port joins them where they are; the farther behind, the slower: a heavy ship is long in coming round)
+    if (o.ship!.task.screen < 0 && d > SQUAD.lagM && d < SQUAD.lagM * SQUAD.lostK) pace = Math.min(pace, d > SQUAD.lagM * 1.6 ? SQUAD.lagPace / 2 : SQUAD.lagPace);
   }
   return pace;
 }
@@ -221,9 +221,11 @@ function keepStation(world: World, u: Unit, l: Unit, k: number): void {
     // (in her wake: straight for her, till she is near enough. The lead ship turns to and fro off a coast, and a place astern of her would jump with it)
     const d = dist(u.pos, l.pos);
     const a = headingTo(u.pos, l.pos);
+    // (the lead ship has turned about and passes her: she comes round at once, not when she is left behind)
+    const about = l.speedNow > 3 && Math.abs(angleDiff(u.heading, a)) > 1.4;
     const go = Math.max(0, d - SQUAD.sternM * 0.5);
-    if (d > SQUAD.sternM * 0.8) follow(world, u, nearestWater(world, { x: u.pos.x + Math.cos(a) * go, z: u.pos.z + Math.sin(a) * go }, 240, 32) ?? l.pos, 40, never);
-    u.ship!.pace = Math.max(0.12, Math.min(1, (l.speedNow + (d - SQUAD.sternM) * 0.06) / topSpeed(world, u)));
+    if (d > SQUAD.sternM * (about ? 0.6 : 0.8)) follow(world, u, nearestWater(world, { x: u.pos.x + Math.cos(a) * go, z: u.pos.z + Math.sin(a) * go }, 240, 32) ?? l.pos, 40, never);
+    u.ship!.pace = Math.max(about ? 0.7 : 0.12, Math.min(1, (l.speedNow + (d - SQUAD.sternM) * 0.06) / topSpeed(world, u)));
   } else keepWith(world, u, l, SQUAD.screen[k % SQUAD.screen.length], SQUAD.screenM, never);
 }
 

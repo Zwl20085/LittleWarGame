@@ -162,8 +162,9 @@ describe('a landing', () => {
     const going = small.filter((u) => u.ship!.task.kind === 'escort' && u.ship!.task.ship === ship.id);
     expect(going).toHaveLength(3);
     expect(big.ship!.task.kind).not.toBe('escort');
-    run(m, 40);
-    expect(Math.min(...going.map((u) => dist(u.pos, ship.pos)))).toBeLessThan(340);
+    // (she turns out of the port, and they after her)
+    run(m, 100);
+    expect(Math.min(...going.map((u) => dist(u.pos, ship.pos)))).toBeLessThan(300);
     // (one that turns on an enemy is still hers)
     going[0].ship!.task = { kind: 'hold' };
     run(m, 3);
