@@ -19,8 +19,8 @@ import { BATTERY, HOME_PORT, TORPEDO, batteryAgainst, dived, harbourOf, hasTubes
 export const NAVAL_FIRE = {
   /** A gun is laid this well before it fires (degrees), and looks for a target this often (s). */
   laidDeg: 5, lookS: 0.6,
-  /** A ship that lies this near the quay of her home port (m) and has not fired for so long (s) is not shelled by a fleet. */
-  homeM: 650, peaceS: 20,
+  /** A ship that lies this near the quay of her home port (m) and has not fired for so long (s: longer than from one salvo at the land to the next) is not shelled by a fleet. */
+  homeM: 650, peaceS: 30,
   /** A shell bursting this near a hull (m) has struck it. */
   hitM: 2.5,
   /** Ammunition a ship keeps for ships: it does not shell the land below this. */
@@ -105,17 +105,16 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
   if (best) return { at: lead(best, u.pos, w.muzzleSpeed), ship: best, battery: false, told: false };
   const clear = (at: V2): boolean => dist(u.pos, at) <= w.range && !nearHq(world, u.owner, at) && !friendWithin(world, u.owner, at, w.blastRadius + indirectRow(w.id).safeM, true);
   const free = (at: V2): boolean => !mute.some((q) => dist(q.at, at) < NAVAL_FIRE.muteM) && clear(at);
-  const place: Aim | null = s.task.kind === 'bombard' && clear(s.task.at) ? { at: s.task.at, ship: null, battery: false, told: true } : null;
+  /** The ports whose battery is hers to fight. */
+  const quays = (world.map.sea?.harbours ?? []).filter((h) => { if (dist(h.quay, u.pos) > w.range) return false; const p = world.places.find((q) => q.id === h.place); return !!p && batteryAgainst(world, u.owner, p, placeOwner(world, p)); });
+  const goal = s.task.kind === 'bombard' ? s.task.at : null;
+  const place: Aim | null = goal && clear(goal) ? { at: goal, ship: null, battery: quays.some((h) => dist(h.quay, goal) < w.blastRadius), told: true } : null;
   if (place && s.player) return place;
   // (what is left in the magazines is for ships; only the player's own word spends it on the land)
   if (u.ammo <= NAVAL_FIRE.keepAmmo) return null;
   // (before a battery too, and before what the staff sent her for: it is seen for a moment only)
   for (const k of shoreMarks(world, u.owner)) if (k.truck && dist(u.pos, k.at) >= w.minRange && free(k.at)) return { at: k.at, ship: null, battery: false, told: false };
-  for (const h of world.map.sea?.harbours ?? []) {
-    if (dist(h.quay, u.pos) > w.range) continue;
-    const p = world.places.find((q) => q.id === h.place);
-    if (p && batteryAgainst(world, u.owner, p, placeOwner(world, p)) && free(h.quay)) return { at: h.quay, ship: null, battery: true, told: false };
-  }
+  for (const h of quays) if (free(h.quay)) return { at: h.quay, ship: null, battery: true, told: false };
   if (place) return place;
   const t = s.task;
   if (t.kind === 'support' && t.shots === 0 && free(t.at) && shoreMarks(world, u.owner).some((k) => k.seen && dist(k.at, t.at) < NAVAL_FIRE.muteM)) return { at: t.at, ship: null, battery: false, told: false };
@@ -154,7 +153,7 @@ export function shipGuns(world: World, u: Unit): void {
   if (u.cooldown1 > 0 || u.ammo + 1e-9 < w.ammoCost || Math.abs(angleDiff(u.turret, want)) > NAVAL_FIRE.laidDeg * DEG) return;
   const s = specOf(u);
   // (at troops ashore she fires slower; for a ship that comes up she is ready after the plain interval)
-  if (!a.ship && !a.battery && world.time - u.lastFiredAt < w.interval * s.ashore) return;
+  if (s.ashore > 1 && !a.ship && !a.battery && world.time - u.lastFiredAt < w.interval * s.ashore) return;
   const d = dist(u.pos, at);
   // (a fast ship is harder to hit, however well it is led)
   const sigma = sigmaAt(w.id, d) * (1 + (a.ship ? Math.abs(a.ship.speedNow) * NAVAL_FIRE.dodge : 0)) * NAVAL_FIRE.spread[Math.min(u.ship!.ranged, NAVAL_FIRE.spread.length - 1)];

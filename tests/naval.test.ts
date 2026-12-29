@@ -252,6 +252,16 @@ describe('ships', () => {
     const shots: number[] = [];
     run(m, 100, () => { if (b.lastFiredAt > (shots[shots.length - 1] ?? 0)) shots.push(b.lastFiredAt); return shots.length === 3; });
     expect(shots[2] - shots[1]).toBeCloseTo(b.primary!.interval * 1.5, 0);
+    // (the battery of a port, which the player has named: at the plain interval)
+    plain(m);
+    w.objectives[placeOf(w, h.place)!.objIdx].owner = 1;
+    for (const t of w.aliveUnits) if (dist(t.pos, h.quay) < 200) t.hp = 0;
+    b.hp = 1e9;
+    setTask(w, b, { kind: 'bombard', at: { ...h.quay }, from: { ...b.pos }, shots: 0 }, true);
+    shots.length = 0;
+    const from = w.time + 25;
+    run(m, 120, () => { placeOf(w, h.place)!.battery!.hp = 1e9; if (b.lastFiredAt > (shots[shots.length - 1] ?? from)) shots.push(b.lastFiredAt); return shots.length === 3; });
+    expect(shots[2] - shots[1]).toBeCloseTo(b.primary!.interval, 0);
     const t0 = w.time;
     const foe = put(m, 1, 'battleship', nearestWater(w, b.pos, 700, 24, (q) => dist(q, b.pos) > 300)!);
     setTask(w, foe, { kind: 'hold' }, true);
