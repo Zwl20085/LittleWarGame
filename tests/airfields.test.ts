@@ -145,6 +145,7 @@ describe('airfields', () => {
     const side = (a: L, x: number, z: number): number => (a[2] - a[0]) * (z - a[1]) - (a[3] - a[1]) * (x - a[0]);
     const cross = (a: L, c: L): boolean => side(a, c[0], c[1]) * side(a, c[2], c[3]) < 0 && side(c, a[0], a[1]) * side(c, a[2], a[3]) < 0;
     const up = new Set<Plane>();
+    const back = new Set<Plane>();
     const was = new Map<Plane, { v: number; h: number }>();
     const bad = new Set<string>();
     run(400, () => {
@@ -159,10 +160,10 @@ describe('airfields', () => {
       }
       was.clear();
       for (const p of low) was.set(p, { v: dist({ x: p.px, z: p.pz }, p) * w.tickHz, h: p.heading });
-      for (const p of ps) if (p.state === 'out') up.add(p);
-      return ps.every((p) => up.has(p) && (p.state === 'refit' || p.state === 'ready'));
+      for (const p of ps) if (p.state === 'out') up.add(p); else if (p.state === 'refit' && up.has(p)) back.add(p); // (fighters go again)
+      return back.size === ps.length;
     });
-    expect(ps.every((p) => up.has(p) && (p.state === 'refit' || p.state === 'ready'))).toBe(true);
+    expect(back.size).toBe(ps.length);
     expect([...bad].join('\n')).toBe('');
   });
 
