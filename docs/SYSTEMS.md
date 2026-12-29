@@ -47,7 +47,7 @@
 | 飞机和打它的炮火在画面上画多高（真实高度在 `air.ts`） | `render/airHeight.ts` | |
 | 一件武器的炮口、飞行尾迹和爆炸长什么样 | `render/fx/arsenal.ts`，一件武器一行，只选样式和大小；样式是模板里的一行数字：爆炸 `recipes/blast.ts`，炮口 `recipes/guns.ts`。加武器就加一行，不另写效果。烟和火的贴图由 `assets-src/fx/bake` 算出来 | |
 | 看得见的敌方前进补给堆值不值得打（火箭炮、导弹、攻击机） | `dumpTargets.ts` | |
-| 飞机飞到哪里、轰炸哪几个城镇、下一架买什么 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |
+| 中队去哪里、轰炸哪几个城镇、下一架买什么 | `airPlan.ts`；玩家给中队的命令（`Wing.order`，`commands/air.ts`）优先，有命令的中队统帅部不碰 | |
 | 兵力计划（`judgeForce`）能读到什么 | 只有参谋的副本：`staff.ts` 的 `StaffAsk`。计划要读新的战场状态，先加进 `StaffAsk`，否则副本里是旧值（`tests/staff61.test.ts` 用短战局对照，能发现大多数遗漏，不是全部） | |
 | 要造什么兵 | `groups/groupProduction.ts` | |
 | 一个兵种属于哪种战斗群 | `groups/battleGroups.ts` `kindOfSlot`（没登记的直接报错） | |
@@ -75,6 +75,6 @@
 | 登陆差事 `BattleGroup.sea` | 开始、换目标和结束由 `groups/landing.ts`；进行到哪一步、上下船和登陆艇由 `naval/seaLift.ts`，船在海上走不通时也由它结束 | |
 | 海上补给航线 `Navy.lanes` | `naval/seaSupply.ts` `planLanes` | |
 | 房屋的损伤和倒塌（占格、墙边、寻路） | `shelter.ts` `hitBuilding` → `buildings.ts` `razeBuilding` | |
-| 飞机 `World.planes`（不是单位） | `air.ts`；命令只经 `sendPlane` | |
+| 飞机 `World.planes`（不是单位）和中队 `World.wings` | `air.ts`；起飞只经 `sendPlane`、`sendRaid` | |
 | 兵力计划的记忆 `Faction.forcePlan` | `judgeForce` 在副本上写，`orderCommand` 用 `takeForce` 取回；两次之间不要在别处改它 | |
 | 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/stance.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |

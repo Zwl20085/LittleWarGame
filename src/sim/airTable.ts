@@ -1,5 +1,5 @@
 /**
- * 6.1 AIRCRAFT (docs/V6_DESIGN.md 5.3): HQ assets, not units. Every number of them is here. Starting values, for the numbers round.
+ * 6.1 AIRCRAFT (docs/V6_DESIGN.md 5.3): squadrons, no units. Every number of them is here. Starting values, for the numbers round.
  */
 export type PlaneKind = 'recon' | 'attack' | 'bomber';
 export const PLANE_KINDS: readonly PlaneKind[] = ['recon', 'attack', 'bomber'];
@@ -7,7 +7,7 @@ export const PLANE_KINDS: readonly PlaneKind[] = ['recon', 'attack', 'bomber'];
 export interface PlaneRow {
   /** Can be bought from here on (s). */
   readonly unlockS: number;
-  /** So many are bought at a time, each at the price below. */
+  /** So many make a squadron; they are paid for and made one after the other, each at the price below. */
   readonly wing: number;
   /** Bought once at the capital; `refit`: munitions for getting it ready again (fuel, bombs, repairs), paid before the work begins. */
   readonly buyP: number;
@@ -21,16 +21,16 @@ export interface PlaneRow {
   readonly hp: number;
   /** Fuel for so long in the air (s): enough for the far side of the largest map and back. It always gets home: with what it takes to fly there left, it turns back. */
   readonly fuelS: number;
+  /** So many squadrons a side may have; the staff keeps `staff` of them. */
   readonly most: number;
-  /** The staff keeps so many of them. */
   readonly staff: number;
 }
 
 export const AIR = {
   rows: {
     recon: { unlockS: 600, wing: 1, buyP: 30, buyM: 160, refitM: 30, refitS: 30, speed: 46, turnDegps: 24, altM: 95, hp: 260, fuelS: 300, most: 2, staff: 2 },
-    attack: { unlockS: 900, wing: 1, buyP: 40, buyM: 300, refitM: 120, refitS: 50, speed: 62, turnDegps: 27, altM: 60, hp: 320, fuelS: 230, most: 4, staff: 3 },
-    bomber: { unlockS: 1200, wing: 6, buyP: 15, buyM: 75, refitM: 35, refitS: 80, speed: 52, turnDegps: 15, altM: 125, hp: 460, fuelS: 330, most: 6, staff: 6 },
+    attack: { unlockS: 900, wing: 4, buyP: 40, buyM: 300, refitM: 120, refitS: 50, speed: 62, turnDegps: 27, altM: 60, hp: 320, fuelS: 230, most: 1, staff: 1 },
+    bomber: { unlockS: 1200, wing: 6, buyP: 15, buyM: 75, refitM: 35, refitS: 80, speed: 52, turnDegps: 15, altM: 125, hp: 460, fuelS: 330, most: 1, staff: 1 },
   } as Readonly<Record<PlaneKind, PlaneRow>>,
   /** The recon aircraft circles its place at this radius and sees so far round itself, on its way too; troops under trees only from close by. */
   orbitM: 130,
@@ -56,6 +56,9 @@ export const AIR = {
   guns: { fromM: 330, aheadM: 75, everyTicks: 3, radiusM: 9, power: 45, suppression: 14, vehicleMul: 0.25 },
   /** The target has moved: the aim goes with it, as long as somebody sees it. A place without anybody within this is no target any more. */
   aimReachM: 45,
+  /** Attackers sent to one place by the player: the aims lie so far apart. A recon aircraft that follows a unit goes on when he is so far from its circle's middle (m). */
+  besideM: 30,
+  followM: 60,
   /** Anti-aircraft fire: range over ground (m), damage a second to one aircraft, the share of the ammunition a second. */
   aa: {
     aa_gun: { rangeM: 340, dps: 16, ammo: 0.012 },
@@ -67,7 +70,7 @@ export const AIR = {
   plan: {
     /** Munitions left in the stock before the staff pays for aircraft out of it at once. */
     stockM: 600,
-    /** The attackers go in so many together at least, if it has as many, at targets no farther apart than this (m). */
+    /** The attackers go in so many together at least, if the squadron has as many, at targets no farther apart than this (m). */
     packN: 2,
     packM: 140,
     /** Recon: cells of this size, and what is hidden there must be worth this much. */

@@ -1,7 +1,6 @@
 import type { SalvoArm } from '../sim/indirectTable';
 import type { GameRenderer } from '../render/renderer';
 import type { Command } from '../sim/commands';
-import type { PlaneKind } from '../sim/airTable';
 import type { Match } from '../sim/sim';
 import type { BarrageForecast } from '../sim/fireMission';
 import type { FireShape } from '../sim/fireTable';
@@ -26,8 +25,6 @@ export type InputMode =
   /** 6.0 stage C: a pontoon site on a river, or a bridge to lay charges on (ui/engineering.ts). */
   | { kind: 'engineer'; tool: 'pontoon' }
   | { kind: 'engineer'; tool: 'demolish' }
-  /** 6.1: a place for the recon aircraft or a strike is being picked (ui/airPanel.ts). */
-  | { kind: 'air'; plane: PlaneKind }
   /** 6.0 drawn orders (ui/drawTools.ts): a defence line, an attack arrow or a barrage is being drawn on the map. */
   | { kind: 'draw'; tool: 'line' | 'arrow' | 'barrage' };
 

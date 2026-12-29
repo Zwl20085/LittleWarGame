@@ -1,6 +1,6 @@
 import { AIR, type PlaneKind } from './airTable';
 import { dived } from './naval/ships';
-import { aaOver, buyPlane, friendsNear, mostPlanes, nearestReady, planesFor, planesOf, sendPlane, sendRaid, wingOf, type Plane } from './air';
+import { aaOver, airfield, fillWing, friendsNear, isFree, mostWings, nearestReady, planesIn, planesOf, raiseWing, sendPlane, sendRaid, shortWing, turnRaid, wingsFor, wingsOf, type Plane, type Wing } from './air';
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
@@ -27,39 +27,83 @@ import type { World } from './world';
  *
  *   raid     over two or three of his towns on one way, all bombers together: where the most is known to stand, those before our main attack first
  *
- * The player's place for the recon aircraft comes before the staff's; so does the place of his next strike.
+ * A squadron that the player has an order for does that and nothing else (`obey`).
  */
 export function thinkAir(world: World, f: Faction): void {
-  const say = f.air;
   payFor(world, f);
-  // (his place is for one of them: whichever is ready while none is there)
-  let his = say.recon !== null && !planesFor(world, f.id, 'recon').some((p) => p.ordered && (p.state === 'out' || p.state === 'over'));
-  if (say.recon && his) {
-    const p = nearestReady(world, planesFor(world, f.id, 'recon'), say.recon);
-    if (p) { sendPlane(p, say.recon, null, true); his = false; }
+  for (const g of wingsFor(world, f.id)) if (g.order) obey(world, f, g);
+  if (!f.air.auto) return;
+  for (let at = coverPlace(world, f); at; at = coverPlace(world, f)) {
+    const p = nearestReady(world, scouts(world, f), at);
+    if (!p) break;
+    sendPlane(p, at, null, false);
   }
-  if (say.auto && !his) {
-    for (let at = coverPlace(world, f); at; at = coverPlace(world, f)) {
-      const p = nearestReady(world, planesOf(world, f.id, 'recon'), at);
-      if (!p) break;
-      sendPlane(p, at, null, false);
+  lookFor(world, f);
+  for (const p of scouts(world, f)) {
+    if (p.state !== 'ready') continue;
+    const at = hiddenPlace(world, f);
+    if (at) sendPlane(p, at, null, false);
+  }
+  for (const g of wingsOf(world, f.id)) {
+    if (g.order) continue;
+    const all = planesIn(world, g);
+    const ready = all.filter((p) => p.state === 'ready');
+    if (g.kind === 'attack') strikeTogether(world, f, ready, all.length);
+    else if (g.kind === 'bomber' && ready.length >= AIR.raid.least && ready.length >= all.length) {
+      const stops = raidTarget(world, f, ready.length);
+      if (stops) sendRaid(world, ready, stops, false);
     }
-    lookFor(world, f);
   }
-  if (say.strike) {
-    const p = nearestReady(world, planesFor(world, f.id, 'attack'), say.strike);
-    if (p) { sendPlane(p, say.strike, null, true); f.air.strike = null; }
+}
+
+/** The recon aircraft of the headquarters that are the staff's to send. */
+const scouts = (world: World, f: Faction): Plane[] => planesOf(world, f.id, 'recon').filter((p) => isFree(world, p));
+
+/**
+ * What the player has ordered. A recon aircraft goes there again after every refit, until he hands it back. An attack or a raid is one sortie: those on their way with their bombs
+ * turn to it, else the squadron goes as soon as it is ready; then the order is done.
+ */
+function obey(world: World, f: Faction, g: Wing): void {
+  const o = g.order!;
+  const all = planesIn(world, g);
+  if (o.kind === 'ground') {
+    for (const p of all) if (p.state === 'out' || p.state === 'over') p.state = 'home';
+    return;
   }
-  const pack: Plane[] = [];
-  for (const p of planesOf(world, f.id)) {
-    if (p.state !== 'ready' || p.kind === 'bomber') continue;
-    if (p.kind === 'recon') {
-      const at = say.auto ? hiddenPlace(world, f) : null;
-      if (at) sendPlane(p, at, null, false);
-    } else if (say.auto) pack.push(p);
+  let target: Unit | null = null;
+  if (o.kind === 'unit') {
+    target = world.unitAlive(o.id);
+    // (one that is dead, or spared by now, is no target; one that is out of sight is looked for where he was seen)
+    if (!target || !world.isHostile(f.id, target.owner) || spares(world, f.id, target.owner)) { g.order = null; return; }
+    if (world.knows(f.id, target)) o.at = { x: target.pos.x, z: target.pos.z };
   }
-  strikeTogether(world, f, pack);
-  raid(world, f);
+  const at = o.at;
+  if (g.kind === 'recon') {
+    for (const p of all) {
+      if (p.state === 'ready') sendPlane(p, at, null, true);
+      else if ((p.state === 'out' || p.state === 'over') && (!p.ordered || !p.aim || dist(p.aim, at) > AIR.followM)) { p.aim = { x: at.x, z: at.z }; p.state = 'out'; p.ordered = true; }
+    }
+    return;
+  }
+  const ready = all.filter((p) => p.state === 'ready');
+  if (g.kind === 'bomber') {
+    const out = all.filter((p) => p.state === 'out' && p.raid && p.raid.leg === 0 && p.raid.let === 0);
+    if (out.length > 0) turnRaid(world, out, raidRoute(world, f, at, out[0]));
+    else if (ready.length > 0 && ready.length >= all.length) sendRaid(world, ready, raidRoute(world, f, at, airfield(world, ready[0])), true);
+    else return;
+    g.order = null;
+    return;
+  }
+  const out = all.filter((p) => p.state === 'out' && p.bombs > 0);
+  if (out.length === 0 && (ready.length === 0 || ready.length < Math.min(AIR.plan.packN, all.length))) return;
+  const go = [...out, ...ready];
+  go.forEach((p, i) => {
+    // (all on the one he named; at a place each beside the last)
+    const side = target ? 0 : (i - (go.length - 1) / 2) * AIR.besideM;
+    const h = headingTo(p, at) + Math.PI / 2;
+    sendPlane(p, { x: at.x + Math.cos(h) * side, z: at.z + Math.sin(h) * side }, target?.id ?? null, !target);
+  });
+  g.order = null;
 }
 
 /**
@@ -69,7 +113,7 @@ export function thinkAir(world: World, f: Faction): void {
 function lookFor(world: World, f: Faction): void {
   // (one over the ground our attack goes into stays there)
   const covers = (p: Plane): boolean => !!p.aim && allCircles(f).some((c) => dist(p.aim!, c.at) < AIR.sightM);
-  const mine = planesOf(world, f.id, 'recon').filter((p) => p.state === 'ready' || (!p.ordered && !covers(p)));
+  const mine = scouts(world, f).filter((p) => p.state === 'ready' || (!p.ordered && !covers(p)));
   const at = mine.find((p) => p.id === f.salvo?.look?.plane && (p.state === 'out' || p.state === 'over'));
   if (at?.state === 'out') return;
   const p = at ?? mine.find((x) => x.state === 'ready') ?? mine.find((x) => x.state === 'over');
@@ -82,7 +126,7 @@ function lookFor(world: World, f: Faction): void {
 }
 
 /** The attackers that stand ready go in together, each at a target of its own near the first one's, the last ones at his. */
-export function strikeTogether(world: World, f: Faction, pack: readonly Plane[], has = planesOf(world, f.id, 'attack').length): void {
+export function strikeTogether(world: World, f: Faction, pack: readonly Plane[], has: number): void {
   if (pack.length === 0 || pack.length < Math.min(AIR.plan.packN, has)) return;
   // (the covering fire of our attack first: where it is laid the ground falls to us)
   let first: Unit | Dump | null = null;
@@ -100,21 +144,6 @@ function sendAt(p: Plane, t: Unit | Dump): void {
   const dump = 'stock' in t;
   sendPlane(p, t.pos, dump ? null : t.id, false);
   if (dump) p.dump = t.id;
-}
-
-/** The bombers go when all that are left of them are ready, or enough. */
-function raid(world: World, f: Faction): void {
-  const say = f.air;
-  const all = planesOf(world, f.id, 'bomber');
-  const ready = all.filter((p) => p.state === 'ready');
-  if (ready.length === 0 || (!say.raid && !say.auto) || ready.length < Math.min(all.length, AIR.rows.bomber.wing)) return;
-  if (say.raid) {
-    sendRaid(world, ready, raidRoute(world, f, say.raid), true);
-    f.air.raid = null;
-  } else if (ready.length >= AIR.raid.least) {
-    const stops = raidTarget(world, f, ready.length);
-    if (stops) sendRaid(world, ready, stops, false);
-  }
 }
 
 /** His towns: those of all he fights. */
@@ -154,8 +183,8 @@ function goOn(from: V2, start: V2, worth: ReadonlyMap<Place, number>): V2[] {
   return stops;
 }
 
-/** The player's raid: over the place he named first, and on from there. */
-export const raidRoute = (world: World, f: Faction, at: V2): V2[] => goOn(world.cityOf(f.id).exit, at, townWorths(world, f, hisTowns(world, f)));
+/** The player's raid from `from`: over the place he named first, and on from there. */
+export const raidRoute = (world: World, f: Faction, at: V2, from: V2): V2[] => goOn(from, at, townWorths(world, f, hisTowns(world, f)));
 
 /** The staff's: the way that is worth most; null: none that pays. */
 export function raidTarget(world: World, f: Faction, n: number): V2[] | null {
@@ -173,24 +202,31 @@ export function raidTarget(world: World, f: Faction, n: number): V2[] | null {
   return best;
 }
 
-/** The aircraft the staff wants next: one to look with first, then an attacker, the bombers, a second one to look with, and more attackers (null: it has them all). */
-function wanted(world: World, f: Faction): PlaneKind | null {
-  const n = (k: PlaneKind): number => planesOf(world, f.id, k).length;
-  const can = (k: PlaneKind, most: number): boolean => n(k) < Math.min(most, mostPlanes(world, f.id, k)) && world.time >= AIR.rows[k].unlockS - AIR.plan.saveS;
-  if (can('recon', 1)) return 'recon';
-  if (can('attack', 1)) return 'attack';
-  if (can('bomber', AIR.rows.bomber.staff)) return 'bomber';
-  if (can('recon', AIR.rows.recon.staff)) return 'recon';
-  return can('attack', AIR.rows.attack.staff) ? 'attack' : null;
+/** What the staff's next aircraft is for: a squadron that has lost some, else a new one, one to look with first, then the attackers, the bombers, a second one to look with (null: it has them all). */
+function wanted(world: World, f: Faction): { kind: PlaneKind; wing: Wing | null } | null {
+  const short = shortWing(world, f.id);
+  if (short) return { kind: short.kind, wing: short };
+  const n = (k: PlaneKind): number => wingsOf(world, f.id, k).length;
+  const can = (k: PlaneKind, most: number): boolean => n(k) < Math.min(most, mostWings(world, f.id, k)) && world.time >= AIR.rows[k].unlockS - AIR.plan.saveS;
+  if (can('recon', 1)) return { kind: 'recon', wing: null };
+  for (const kind of ['attack', 'bomber', 'recon'] as const) if (can(kind, AIR.rows[kind].staff)) return { kind, wing: null };
+  return null;
 }
 
-/** Sets aside for the refit of those that are back and for the next one, as the fleet does for its ships: an aircraft comes when its time has come, and never holds the army up. */
+/**
+ * Sets aside for the refit of those that are back and for the next one, as the fleet does for its ships: an aircraft comes when its time has come, and never holds the army up.
+ * While the player keeps the staff out of it, his squadrons are made good out of the stock.
+ */
 function payFor(world: World, f: Faction): void {
   const fund = f.airFund;
+  if (!f.air.auto) {
+    const g = shortWing(world, f.id);
+    if (g) fillWing(world, f, g);
+  }
   const back = f.air.auto ? planesOf(world, f.id).filter((p) => p.state === 'refit' && !p.paid).reduce((m, p) => m + AIR.rows[p.kind].refitM, 0) : 0;
   const next = f.air.auto && !f.besieged ? wanted(world, f) : null;
-  const n = next ? wingOf(world, f.id, next) : 0;
-  const need = { p: next ? AIR.rows[next].buyP * n : 0, m: back + (next ? AIR.rows[next].buyM * n : 0) };
+  const row = next ? AIR.rows[next.kind] : null;
+  const need = { p: row ? row.buyP : 0, m: back + (row ? row.buyM : 0) };
   fund.want = fund.p < need.p || fund.m < need.m;
   if (!need.m && (fund.p > 0 || fund.m > 0)) Object.assign(fund, backToStock(f, fund.p, fund.m, world.data.rules));
   if (fund.want) {
@@ -201,7 +237,9 @@ function payFor(world: World, f: Faction): void {
     f.p -= p; f.m -= m;
     fund.p += p; fund.m += m;
   }
-  if (next && !back) buyPlane(world, f, next, fund);
+  if (!next || back) return;
+  if (next.wing) fillWing(world, f, next.wing, fund);
+  else raiseWing(world, f, next.kind, fund);
 }
 
 /**

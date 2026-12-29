@@ -43,6 +43,8 @@ export class PlaneView {
   private readonly c = new THREE.Color();
   private readonly at = { x: 0, y: 0 };
   private readonly nose = { x: 0, y: 0 };
+  /** The squadrons the player has selected (sim/air.ts Wing ids). */
+  readonly selected = new Set<number>();
   /** Smoke of a machine that has been hit (effects.chimneySmoke). */
   onSmoke: ((x: number, y: number, z: number) => void) | null = null;
 
@@ -135,6 +137,66 @@ export class PlaneView {
       drawPlaneGlyph(o.ctx, p.kind, this.at.x, this.at.y - up, SIGN_PX[p.kind] * scale, Math.atan2(this.nose.y - this.at.y, this.nose.x - this.at.x), this.colorOf(p.owner));
     }
     o.ctx.globalAlpha = 1;
+  }
+
+  /** `at`: where on the screen the aircraft is drawn. False: off it. */
+  private place(o: ScreenOverlay, p: Plane, alpha: number): boolean {
+    const x = p.px + (p.x - p.px) * alpha;
+    const z = p.pz + (p.z - p.pz) * alpha;
+    const y = this.height.drawn(x, p.py + (p.y - p.py) * alpha, z);
+    return o.project(x, y, z, this.at) && o.onScreen(this.at);
+  }
+
+  /** The aircraft `ok` says yes to that is drawn nearest to the point (CSS px of the overlay), no farther than `maxPx`. */
+  pick(o: ScreenOverlay, planes: readonly Plane[], alpha: number, ppm: number, at: { x: number; y: number }, maxPx: number, ok: (p: Plane) => boolean): Plane | null {
+    let best: Plane | null = null;
+    let bd = maxPx;
+    for (const p of planes) {
+      if (!inTheAir(p) || !ok(p) || !this.place(o, p, alpha)) continue;
+      const d = Math.min(Math.hypot(this.at.x - at.x, this.at.y - at.y), Math.hypot(this.at.x - at.x, this.at.y - Math.max(0, ppm - 0.7) * 26 - at.y));
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
+  /** ... and all of them within the box. */
+  inBox(o: ScreenOverlay, planes: readonly Plane[], alpha: number, a: { x: number; y: number }, b: { x: number; y: number }, ok: (p: Plane) => boolean): Plane[] {
+    return planes.filter((p) => inTheAir(p) && ok(p) && this.place(o, p, alpha) && this.at.x >= Math.min(a.x, b.x) && this.at.x <= Math.max(a.x, b.x) && this.at.y >= Math.min(a.y, b.y) && this.at.y <= Math.max(a.y, b.y));
+  }
+
+  /** Brackets round the aircraft of the squadrons that are selected, and a thin line to where each flies. */
+  drawSelected(o: ScreenOverlay, planes: readonly Plane[], alpha: number, scale: number): void {
+    if (this.selected.size === 0) return;
+    const g = o.ctx;
+    g.strokeStyle = '#f4ecd9';
+    for (const p of planes) {
+      if (!this.selected.has(p.wing) || !inTheAir(p)) continue;
+      const seen = this.place(o, p, alpha);
+      const { x, y } = this.at;
+      const to = p.state === 'home' ? null : p.aim;
+      if (to && o.project(to.x, this.groundY(to.x, to.z), to.z, this.nose)) {
+        g.globalAlpha = 0.5;
+        g.lineWidth = 1.2;
+        g.setLineDash([5, 5]);
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(this.nose.x, this.nose.y);
+        g.stroke();
+        g.setLineDash([]);
+      }
+      if (!seen) continue;
+      const r = 15 * scale;
+      g.globalAlpha = 0.95;
+      g.lineWidth = 1.6;
+      g.beginPath();
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        g.moveTo(x + sx * r, y + sy * r * 0.5);
+        g.lineTo(x + sx * r, y + sy * r);
+        g.lineTo(x + sx * r * 0.5, y + sy * r);
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1;
   }
 
   groundY: (x: number, z: number) => number = () => 0;

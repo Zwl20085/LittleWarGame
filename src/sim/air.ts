@@ -41,6 +41,7 @@ export interface Plane {
   readonly id: number;
   readonly owner: number;
   readonly kind: PlaneKind;
+  readonly wing: number;
   /** The ship it flies from (naval/shipAir.ts); null: it is the headquarters'. */
   readonly ship: number | null;
   /** A bomber on its raid. */
@@ -69,19 +70,31 @@ export interface Plane {
   ordered: boolean;
 }
 
-/** What a side has said about its aircraft. */
-export interface AirOrders {
-  /** The staff buys and sends them (default); off: only the player does. */
-  auto: boolean;
-  /** The player's place for the recon aircraft (null: the staff's choice). */
-  recon: V2 | null;
-  /** The place his next strike goes to, as soon as an attacker is ready (null: none). */
-  strike: V2 | null;
-  /** ... and the first town of the next raid. */
-  raid: V2 | null;
+/** What the player has told a squadron: a place, a unit he goes for (`at`: where it was last seen), or to stay on the ground. */
+export type WingOrder = { readonly kind: 'place'; readonly at: V2 } | { readonly kind: 'unit'; readonly id: number; at: V2 } | { readonly kind: 'ground' };
+
+/**
+ * A SQUADRON: the aircraft that are ordered about together. It keeps its place in the side's list while it is made good after losses. Who decides, the first that has something
+ * to say: the player (`order`, until it is carried out or he hands it back; an aircraft he has sent stays his till it lands: `Plane.ordered`), the staff (airPlan.ts), and the pilots
+ * themselves for what is this file's: the way there, the attack, and going home.
+ */
+export interface Wing {
+  /** (from the numbers of the units: no unit has the same) */
+  readonly id: number;
+  readonly owner: number;
+  readonly kind: PlaneKind;
+  readonly ship: number | null;
+  /** So many aircraft when it is complete. */
+  readonly size: number;
+  order: WingOrder | null;
+  /** Given up: what is in the air goes home, and is gone when it lands. */
+  gone: boolean;
 }
 
-export const newAirOrders = (): AirOrders => ({ auto: true, recon: null, strike: null, raid: null });
+/** What a side has said about its aircraft. `auto`: the staff raises squadrons and sends them (default); off: only the player does. */
+export interface AirOrders { auto: boolean }
+
+export const newAirOrders = (): AirOrders => ({ auto: true });
 
 const airborne = (p: Plane): boolean => p.state === 'out' || p.state === 'over' || p.state === 'home';
 export const inTheAir = airborne;
@@ -94,14 +107,21 @@ export function airfield(world: World, p: Pick<Plane, 'id' | 'owner' | 'ship'>):
 /** ... and how high that lies. */
 const fieldY = (world: World, p: Pick<Plane, 'id' | 'owner' | 'ship'>, at: V2): number => { const s = world.unitAlive(p.ship); return s ? s.y + DECK_M : world.terrain.heightAt(at.x, at.z); };
 
-/** How many of a kind a side may have. */
-export const mostPlanes = (_world: World, _f: number, kind: PlaneKind): number => AIR.rows[kind].most;
+/** How many squadrons of a kind a side may have. */
+export const mostWings = (_world: World, _f: number, kind: PlaneKind): number => AIR.rows[kind].most;
+
+/** The squadrons of the headquarters. */
+export const wingsOf = (world: World, f: number, kind?: PlaneKind): Wing[] => world.wings.filter((g) => g.owner === f && g.ship === null && !g.gone && (!kind || g.kind === kind));
+/** ... and with them those of its carriers: what the player can order about (a battleship's float plane looks for her own guns). */
+export const wingsFor = (world: World, f: number): Wing[] => world.wings.filter((g) => g.owner === f && !g.gone && (g.ship === null || world.unitAlive(g.ship)?.def.id === 'carrier'));
+export const wingById = (world: World, id: number): Wing | null => world.wings.find((g) => g.id === id) ?? null;
+export const planesIn = (world: World, g: Wing): Plane[] => world.planes.filter((p) => p.wing === g.id);
+/** Has the player nothing to say to it now? */
+export const isFree = (world: World, p: Plane): boolean => !wingById(world, p.wing)?.order;
 
 /** The aircraft of the headquarters. */
 export const planesOf = (world: World, f: number, kind?: PlaneKind): Plane[] => world.planes.filter((p) => p.owner === f && p.ship === null && (!kind || p.kind === kind));
 
-/** ... and with them those of its carriers: what the player can send (a battleship's float plane looks for her own guns). */
-export const planesFor = (world: World, f: number, kind: PlaneKind): Plane[] => world.planes.filter((p) => p.owner === f && p.kind === kind && (p.ship === null || world.unitAlive(p.ship)?.def.id === 'carrier'));
 /** The ready aircraft among `ps` whose field is nearest `at`. */
 export function nearestReady(world: World, ps: readonly Plane[], at: V2): Plane | null {
   let best: Plane | null = null;
@@ -111,50 +131,83 @@ export function nearestReady(world: World, ps: readonly Plane[], at: V2): Plane 
 
 export type AirFail = 'LOCKED' | 'MAX_LEVEL' | 'INSUFFICIENT_P' | 'INSUFFICIENT_M';
 
-/** Buys one, out of `purse` (the side itself, or what its staff has set aside): it is refitted first, and that first refit is in the price. */
-export function buyPlane(world: World, f: Faction, kind: PlaneKind, purse?: { p: number; m: number }): AirFail | null {
-  const r = AIR.rows[kind];
-  if (world.time < r.unlockS) return 'LOCKED';
-  const n = Math.min(r.wing, mostPlanes(world, f.id, kind) - planesOf(world, f.id, kind).length);
-  if (n <= 0) return 'MAX_LEVEL';
-  const [p, m] = [r.buyP * n, r.buyM * n];
-  if (purse) {
-    if (purse.p + 1e-6 < p) return 'INSUFFICIENT_P';
-    if (purse.m + 1e-6 < m) return 'INSUFFICIENT_M';
-    purse.p -= p; purse.m -= m;
-    f.spentTotalP += p; f.spentTotalM += m;
-  } else {
-    const paid = trySpend(f, p, m);
-    if (!paid.ok) return paid.reason;
-  }
-  const at = airfield(world, { id: 0, owner: f.id, ship: null });
-  const y = world.terrain.heightAt(at.x, at.z);
-  for (let i = 0; i < n; i++) world.planes.push({
-    id: world.planeSeq++, owner: f.id, kind, ship: null, raid: null, state: 'refit', x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, heading: 0, hp: r.hp, left: r.refitS, paid: true,
+export function newWing(world: World, owner: number, kind: PlaneKind, ship: number | null, size: number): Wing {
+  const g: Wing = { id: world.newId(), owner, kind, ship, size, order: null, gone: false };
+  world.wings.push(g);
+  return g;
+}
+
+/** An aircraft of squadron `g` on its field. It is refitted first; that first refit is in its price. */
+export function newPlane(world: World, g: Wing): Plane {
+  const r = AIR.rows[g.kind];
+  const id = world.planeSeq++;
+  const at = airfield(world, { id, owner: g.owner, ship: g.ship });
+  const y = fieldY(world, { id, owner: g.owner, ship: g.ship }, at);
+  const p: Plane = {
+    id, owner: g.owner, kind: g.kind, wing: g.id, ship: g.ship, raid: null, state: 'refit', x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, heading: world.unitAlive(g.ship)?.heading ?? 0, hp: r.hp, left: r.refitS, paid: true,
     aim: null, targetId: null, dump: null, bombs: 0, killed: 0, ordered: false,
-  });
+  };
+  world.planes.push(p);
+  return p;
+}
+
+/** Pays for one aircraft out of `purse` (the side itself, or what its staff has set aside). */
+function payPlane(f: Faction, kind: PlaneKind, purse?: { p: number; m: number }): AirFail | null {
+  const r = AIR.rows[kind];
+  if (!purse) {
+    const paid = trySpend(f, r.buyP, r.buyM);
+    return paid.ok ? null : paid.reason;
+  }
+  if (purse.p + 1e-6 < r.buyP) return 'INSUFFICIENT_P';
+  if (purse.m + 1e-6 < r.buyM) return 'INSUFFICIENT_M';
+  purse.p -= r.buyP; purse.m -= r.buyM;
+  f.spentTotalP += r.buyP; f.spentTotalM += r.buyM;
   return null;
 }
 
-/** Sends a ready aircraft to `aim`. */
+/** Raises a squadron with its first aircraft; the others follow as they can be paid (fillWing). */
+export function raiseWing(world: World, f: Faction, kind: PlaneKind, purse?: { p: number; m: number }): AirFail | null {
+  if (world.time < AIR.rows[kind].unlockS) return 'LOCKED';
+  if (wingsOf(world, f.id, kind).length >= mostWings(world, f.id, kind)) return 'MAX_LEVEL';
+  const no = payPlane(f, kind, purse);
+  if (!no) newPlane(world, newWing(world, f.id, kind, null, AIR.rows[kind].wing));
+  return no;
+}
+
+/** The squadron of the headquarters that lacks an aircraft (null: all are complete). */
+export const shortWing = (world: World, f: number): Wing | null => wingsOf(world, f).find((g) => planesIn(world, g).length < g.size) ?? null;
+/** One more aircraft for it, if it can be paid. */
+export function fillWing(world: World, f: Faction, g: Wing, purse?: { p: number; m: number }): void {
+  if (!payPlane(f, g.kind, purse)) newPlane(world, g);
+}
+
+/** A squadron is given up: what stands on the ground at once, the others when they are back. */
+export function disband(world: World, g: Wing): void {
+  g.gone = true;
+  g.order = null;
+  for (const p of planesIn(world, g)) if (airborne(p)) p.state = 'home';
+}
+
+/** Sends an aircraft to `aim`: one that stands ready, or one on its way elsewhere. */
 export function sendPlane(p: Plane, aim: V2, targetId: number | null, ordered: boolean): void {
+  if (p.state === 'ready') {
+    p.killed = 0;
+    p.heading = headingTo(p, aim);
+    p.left = AIR.rows[p.kind].fuelS;
+  }
   p.state = 'out';
   p.aim = { x: aim.x, z: aim.z };
   p.targetId = targetId;
   p.dump = null;
   p.ordered = ordered;
-  p.killed = 0;
-  p.heading = headingTo(p, aim);
-  p.left = AIR.rows[p.kind].fuelS;
 }
 
-/** How many it buys at a time now, for the price that is shown and saved for. */
-export const wingOf = (world: World, f: number, kind: PlaneKind): number => Math.min(AIR.rows[kind].wing, mostPlanes(world, f, kind) - planesOf(world, f, kind).length);
+const headings = (from: V2, stops: readonly V2[]): number[] => stops.map((s, i) => headingTo(i ? stops[i - 1] : from, s));
 
 /** Sends the bombers `ps` over the towns `stops`, in formation: a wedge, its leader in front. Whose towns they are is warned. */
 export function sendRaid(world: World, ps: readonly Plane[], stops: readonly V2[], ordered: boolean): void {
   const base = airfield(world, ps[0]);
-  const heads = stops.map((s, i) => headingTo(i ? stops[i - 1] : base, s));
+  const heads = headings(base, stops);
   ps.forEach((p, i) => {
     const row = Math.ceil(i / 2);
     const side = row * (i % 2 ? 1 : -1) * AIR.raid.sideM;
@@ -165,6 +218,21 @@ export function sendRaid(world: World, ps: readonly Plane[], stops: readonly V2[
     p.x = p.px = clamp(base.x - Math.cos(heads[0]) * back - Math.sin(heads[0]) * side, 2, world.terrain.width - 2);
     p.z = p.pz = clamp(base.z - Math.sin(heads[0]) * back + Math.cos(heads[0]) * side, 2, world.terrain.depth - 2);
   });
+  warnOf(world, ps, stops);
+}
+
+/** Bombers on their way that have not come to their first town fly another way, each in its place in the formation. */
+export function turnRaid(world: World, ps: readonly Plane[], stops: readonly V2[]): void {
+  const heads = headings(ps[0], stops);
+  for (const p of ps) {
+    p.raid = { stops, heads, leg: 0, let: 0, side: p.raid!.side, back: p.raid!.back };
+    p.aim = { x: stops[0].x, z: stops[0].z };
+    p.ordered = true;
+  }
+  warnOf(world, ps, stops);
+}
+
+function warnOf(world: World, ps: readonly Plane[], stops: readonly V2[]): void {
   world.note(ps[0].owner, 'log.raidAway', { n: ps.length, x: Math.round(stops[0].x), z: Math.round(stops[0].z) }, 'info');
   for (const e of world.factions) {
     if (!e.alive || !world.isHostile(ps[0].owner, e.id)) continue;
@@ -191,8 +259,12 @@ export function airSecond(world: World): void {
   for (const p of world.planes) if (airborne(p)) shotAt(world, p, busy);
   for (let i = world.planes.length - 1; i >= 0; i--) {
     const p = world.planes[i];
-    if (p.hp > 0 && world.factions[p.owner].alive && (p.ship === null || world.unitAlive(p.ship) !== null)) continue; // (a ship that sinks takes hers with her)
+    if (p.hp > 0 && world.factions[p.owner].alive && (p.ship === null || world.unitAlive(p.ship) !== null) && (airborne(p) || !wingById(world, p.wing)?.gone)) continue; // (a ship that sinks takes hers with her)
     world.planes.splice(i, 1);
+  }
+  for (let i = world.wings.length - 1; i >= 0; i--) {
+    const g = world.wings[i];
+    if (!world.factions[g.owner].alive || (g.ship !== null && !world.unitAlive(g.ship)) || (g.gone && planesIn(world, g).length === 0)) world.wings.splice(i, 1);
   }
   for (const f of world.factions) {
     if (!f.alive) continue;
@@ -360,7 +432,7 @@ const letBe = (world: World, f: number, s: V2): boolean => {
 export function raidsShown(world: World, f: number | null): { p: Plane; stops: V2[] }[] {
   const out: { p: Plane; stops: V2[] }[] = [];
   for (const p of world.planes) {
-    if (!p.raid || p.state !== 'out' || out.some((x) => x.p.owner === p.owner)) continue;
+    if (!p.raid || p.state !== 'out' || out.some((x) => x.p.wing === p.wing)) continue;
     const stops = p.raid.stops.slice(p.raid.leg).filter((s) => f === null || p.owner === f || ownTown(world, f, s));
     if (stops.length > 0) out.push({ p, stops });
   }
