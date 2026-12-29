@@ -111,7 +111,7 @@ export interface TransportJobView {
   readonly lineId: number;
   /** The observer's own jobs only (−1 for other factions' jobs). */
   readonly worker: number;
-  /** New track, of the observer's own jobs: its way (x, z, …) and how much of it lies (0..1), for the map. */
+  /** New track, of the observer's own jobs (of all when he only looks on): its way (x, z, …) and how much of it lies (0..1), for the map. */
   readonly way?: Float32Array;
   readonly progress?: number;
 }

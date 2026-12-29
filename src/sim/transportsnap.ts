@@ -52,7 +52,8 @@ export function packTransport(w: World, cur: SnapshotCursor, observer = -1): Tra
     ? { stations: st.stations.map((s) => ({ pos: s.pos, placeIdx: s.placeIdx })), lines: st.lines.map((l) => ({ a: l.a, b: l.b, pts: l.pts, built: l.built })), builtRoads: st.builtRoads }
     : null;
   cur.transportVersion = st.version;
-  const jobs = st.jobs.map((j) => ({ owner: j.owner, kind: j.kind, lineId: j.lineId, worker: j.owner === observer ? j.worker : -1, ...(j.kind === 'rail' && j.lineId < 0 && (observer < 0 || j.owner === observer) ? { way: Float32Array.from(j.pts.flatMap((p) => [p.x, p.z])), progress: j.progress } : {}) }));
+  const all = observer < 0 || w.config.spectate || !w.factions[observer]?.alive; // (one who looks on sees everybody's new track)
+  const jobs = st.jobs.map((j) => ({ owner: j.owner, kind: j.kind, lineId: j.lineId, worker: j.owner === observer ? j.worker : -1, ...(j.kind === 'rail' && j.lineId < 0 && (all || j.owner === observer) ? { way: Float32Array.from(j.pts.flatMap((p) => [p.x, p.z])), progress: j.progress } : {}) }));
   return { lineState, held, trains, jobs, version: st.version, geo };
 }
 
