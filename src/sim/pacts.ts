@@ -9,7 +9,7 @@ import {
 } from './pactRules';
 import { groupOf } from './groups/battleGroups';
 import { cancelSalvo } from './groups/salvoPlan';
-import { allyGround, cutOffPlaces, groundOf } from './pactGround';
+import { allyGround, cutOffPlaces, farFrom, groundOf } from './pactGround';
 import type { Match } from './sim';
 import { worthBy } from './armyWorth';
 import type { Faction, Unit } from './types';
@@ -117,13 +117,13 @@ function tellEnd(w: World, st: PactState, reason: EndReason): void {
   tellAll(w, END_NOTE[reason], () => ({ sides: names(w, st.pact!.members), a: Math.round(diplomacyOf(w)!.notice_min_s / 60), b: Math.round(diplomacyOf(w)!.notice_s / 60) }), 'alert');
 }
 
-/** Units of the members that stand on another member's ground. */
+/** Units of the members that stand on another member's ground, not just over the border. */
 function strangers(w: World, members: readonly number[]): { u: Unit; host: number }[] {
   const out: { u: Unit; host: number }[] = [];
   for (const m of members) for (const u of w.unitsOf(m)) {
     if (u.hp <= 0 || u.fixed || u.railGun) continue; // (a railway gun stands on its own side's line)
     const host = groundOf(w, u.pos);
-    if (host !== m && members.includes(host)) out.push({ u, host });
+    if (host !== m && members.includes(host) && farFrom(w, m, u.pos)) out.push({ u, host });
   }
   return out;
 }
@@ -134,13 +134,20 @@ function homesOf(w: World, f: number): V2[] {
   return [w.hqPos(f), ...w.objectives.filter((o, k) => o.owner === f && !cut.includes(k)).map((o) => o.pos)];
 }
 
+/** Is he on the way home (`ManualTask.home`)? */
+const goesHome = (u: Unit): boolean => u.manual?.type === 'move' && !!u.manual.home;
+
 /** The way home, for the player's men too; only what he has ordered himself goes first: a squad he sent, a group on his arrow or line. */
 function sendHome(w: World, away: readonly Unit[]): void {
   const homes = new Map<number, V2[]>();
   for (const u of away) {
     if (u.routing || u.manual || groupOf(w, u)?.task?.byPlayer) continue; // (on his way already, or the player's)
     if (!homes.has(u.owner)) homes.set(u.owner, homesOf(w, u.owner));
-    const to = homes.get(u.owner)!.reduce((a, b) => (dist(b, u.pos) < dist(a, u.pos) ? b : a));
+    const all = homes.get(u.owner)!;
+    const nav = w.navFor(u);
+    const here = nav.regionFrom(u.pos);
+    const dry = all.filter((p) => nav.regionFrom(p) === here); // (not over the water, where there is another)
+    const to = (dry.length ? dry : all).reduce((a, b) => (dist(b, u.pos) < dist(a, u.pos) ? b : a));
     clearDuty(u);
     u.manual = { type: 'move', dest: { ...to }, arrivedAt: null, hold: false, home: true };
     u.thinkAt = 0;
@@ -148,10 +155,21 @@ function sendHome(w: World, away: readonly Unit[]): void {
   }
 }
 
-/** Who is off the other's ground is his group's again: it has a line to man. */
-function homeAgain(w: World, away: readonly { u: Unit }[]): void {
-  const still = new Set(away.map((s) => s.u.id));
-  for (const u of w.aliveUnits) if (u.manual?.type === 'move' && u.manual.home && u.passOf === undefined && !still.has(u.id)) { u.manual = u.queue.shift() ?? null; u.thinkAt = 0; }
+/**
+ * Who is on his own side's ground again is his group's, if what it has for him is there too (else it would lead him straight back: he goes home
+ * first); and who has got the player's order in the meantime, at once. `all`: there is no more notice and no safe conduct.
+ */
+function homeAgain(w: World, all = false): void {
+  for (const u of w.aliveUnits) {
+    if (!goesHome(u)) continue;
+    const task = groupOf(w, u)?.task;
+    if (!all && !task?.byPlayer) {
+      const area = task && (u.order6?.area ?? task.area);
+      if (!area || groundOf(w, u.pos) !== u.owner || groundOf(w, { x: (area.a.x + area.b.x) / 2, z: (area.a.z + area.b.z) / 2 }) !== u.owner) continue;
+    }
+    u.manual = u.queue.shift() ?? null;
+    u.thinkAt = 0;
+  }
 }
 
 /**
@@ -161,39 +179,38 @@ function homeAgain(w: World, away: readonly { u: Unit }[]): void {
 function noticeSecond(w: World, st: PactState, r: DiplomacyRules): void {
   const p = st.pact!;
   const n = p.notice!;
-  const away = strangers(w, p.members);
+  const guests = strangers(w, p.members);
+  const away = guests.map((s) => s.u);
   const gone = w.time - n.at;
   if (n.warAt === undefined && gone >= (away.length ? r.notice_s : r.notice_min_s) - r.war_in_s) {
     n.warAt = w.time + r.war_in_s;
     tellAll(w, 'log.pactSoon', () => ({ sides: names(w, p.members), s: r.war_in_s }), 'alert');
   }
-  if (n.warAt === undefined || w.time < n.warAt) {
-    sendHome(w, away.map((s) => s.u));
-    homeAgain(w, away);
-    return;
-  }
+  sendHome(w, away);
+  homeAgain(w);
+  if (n.warAt === undefined || w.time < n.warAt) return;
   const members = [...p.members];
   toWar(st, w.time);
   applyTable(w);
   st.passUntil = w.time + r.pass_s;
-  for (const s of away) s.u.passOf = s.host;
-  sendHome(w, away.map((s) => s.u));
-  homeAgain(w, away);
+  for (const s of guests) if (leaves(s.u)) s.u.passOf = s.host;
   tellAll(w, 'log.pactWar', () => ({ sides: names(w, members) }), 'alert');
 }
+
+/** Safe conduct is for who leaves, not for who stands there by the player's order. */
+const leaves = (u: Unit): boolean => goesHome(u) || u.routing;
 
 /** Safe conduct of who was still there: until he is off his former partner's ground, and never longer than pass_s. */
 function passSecond(w: World, st: PactState): void {
   if (st.passUntil === undefined) return;
-  const away: { u: Unit }[] = [];
-  for (const u of w.aliveUnits) {
-    if (u.passOf === undefined) continue;
-    if (w.time >= st.passUntil || groundOf(w, u.pos) !== u.passOf) u.passOf = undefined;
-    else away.push({ u });
-  }
-  sendHome(w, away.map((s) => s.u));
-  homeAgain(w, away);
-  if (!away.length) st.passUntil = undefined;
+  const under = w.aliveUnits.filter((u) => u.passOf !== undefined);
+  const over = w.time >= st.passUntil;
+  const away = over ? [] : under.filter((u) => groundOf(w, u.pos) === u.passOf);
+  sendHome(w, away);
+  homeAgain(w);
+  const still = new Set(away.filter(leaves).map((u) => u.id));
+  for (const u of under) if (!still.has(u.id)) u.passOf = undefined;
+  if (!still.size) { homeAgain(w, true); st.passUntil = undefined; }
 }
 
 /** The strong one is warned in time, by what HE knows: the others may unite against him. */
@@ -221,6 +238,7 @@ export function pactSecond(match: Match): void {
   sidesOut(st, alives(w), w.time);
   if (before !== (st.pact ? groupKey(st.pact.members) : '')) applyTable(w);
   if (st.pact?.notice && !noticed) tellEnd(w, st, st.pact.notice.reason);
+  if (noticed && !st.pact) homeAgain(w, true); // (a member is out of the war)
   passSecond(w, st);
   if (st.pact?.notice) { noticeSecond(w, st, r); return; }
   if (st.pact) { const p = st.pact; const at = (p.places ??= []); w.objectives.forEach((o, k) => { if (p.members.includes(o.owner)) at[k] = o.owner; }); }

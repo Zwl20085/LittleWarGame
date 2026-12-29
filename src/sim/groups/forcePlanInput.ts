@@ -1,7 +1,7 @@
 import { BODY_UNITS } from '../commandTable';
 import { fullValue, isCommander } from '../formulas';
 import { homeGrowM } from '../capitalSize';
-import { allyGround, sparedGround } from '../pactGround';
+import { allyGround, partnersSide, sparedGround } from '../pactGround';
 import { commonEnemy, spares } from '../pactRules';
 import { LANE_M } from './ownSectors';
 import { fireShare, isDry } from './groupAmmo';
@@ -554,17 +554,19 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     return n * FORCE_IN.contestCostM;
   };
   // (answered once a look for every place: it is asked for the objectives, for the goal and for the operation)
+  // (a free town on a partner's side while the pact is under notice is neither gone for nor walked into: pacts.ts)
+  const free = new Map(world.objectives.map((o): [Objective, boolean] => [o, o.owner < 0 && !partnersSide(world, f.id, o.pos)]));
   const his = new Map(world.objectives.map((o, k): [Objective, boolean] => {
     if (o.owner >= 0) return [o, o.owner !== f.id && world.isHostile(f.id, o.owner) && !spared(o.owner, k)];
     let n = 0;
     for (let i = 0; i < placedV.length; i++) if (placedWithin(i, o.pos, FORCE_IN.takeAtM)) n++;
-    return [o, n >= BODY_UNITS];
+    return [o, n >= BODY_UNITS && free.get(o)!];
   }));
   const hisPlace = (o: Objective): boolean => his.get(o)!;
   // (AN OBJECTIVE ONCE BEGUN stays one until the place is somebody's who is not his: a place nobody owns is not reached because one man fewer of his is
   // known at it. Asked as at the choice, an effort for such a place ended as `reached` whenever fewer than a body were seen there, and was chosen again a second
   // later, three times in twenty seconds, the place in nobody's hands from the first minute to the last)
-  const stillHis = (o: Objective): boolean => o.owner < 0 || hisPlace(o);
+  const stillHis = (o: Objective): boolean => free.get(o)! || hisPlace(o);
   const walkIns: { id: number; pos: V2 }[] = [];
   const fitG = groups.filter((g) => g.kind === 'infantry' || g.kind === 'armour');
   const meanGroup = fitG.length > 0 ? fitG.reduce((n, g) => n + (worthOf.get(g.id) ?? 0), 0) / fitG.length : 0;
@@ -650,7 +652,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // takes that ground and ends, and the way to a place is open. The plan turns to these when nothing better can be paid (OpOption.forward).
   const blocks = new Map<number, () => number>();
   const before: BodyBefore[] = [];
-  const goals = world.objectives.filter((o, k) => o.owner !== f.id && (o.owner < 0 || (world.isHostile(f.id, o.owner) && !spared(o.owner, k))));
+  const goals = world.objectives.filter((o, k) => o.owner !== f.id && (free.get(o)! || (world.isHostile(f.id, o.owner) && !spared(o.owner, k))));
   // (the ledger by stretch, without those we let be: read once, not once a stretch)
   const ledBy = new Map<number, (typeof placed)[number][]>();
   for (const [k, r] of Object.entries(led)) {
@@ -829,7 +831,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // places nobody holds, nearest to the capital first: as many as there are groups
   const rivals = world.factions.filter((e) => e.alive && e.id !== f.id && world.isHostile(f.id, e.id)).map((e) => world.hqPos(e.id));
   const worthAt = (p: V2): number => { let n = 0; for (let i = 0; i < placedV.length; i++) if (placedWithin(i, p, FORCE_IN.takeAtM)) n += placedV[i]; return n; };
-  const allTakes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner })).filter((o) => o.owner < 0 && m.op?.option.id !== o.id /* (the effort goes for it) */).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((o) => ({ id: o.id, pos: { ...o.pos } })).concat(walkIns).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((t) => ({ ...t, far: rivals.some((at) => dist(at, t.pos) < dist(hq, t.pos)), enemy: worthAt(t.pos) }));
+  const allTakes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, free: free.get(o)! })).filter((o) => o.free && m.op?.option.id !== o.id /* (the effort goes for it) */).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((o) => ({ id: o.id, pos: { ...o.pos } })).concat(walkIns).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((t) => ({ ...t, far: rivals.some((at) => dist(at, t.pos) < dist(hq, t.pos)), enemy: worthAt(t.pos) }));
   // (A PLACE NOBODY HAS A WAY TO RESTS, whatever the reason: no bridge, a bridge blown. It is back when the nav grid says so)
   const goers = groups.filter((g) => !g.sea && (g.kind === 'infantry' || g.kind === 'armour') && g.members.length > 0);
   const noWay = goers.length === 0 ? [] : allTakes.filter((o) => !goers.some((g) => wayTo(world, g, { a: o.pos, b: o.pos, depthM: 0 }))).map((o) => o.id);

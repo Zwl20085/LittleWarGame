@@ -10,7 +10,7 @@ import { MAPS } from '../src/sim/maps';
 import { createDefenceBoard } from '../src/sim/defenceTable';
 import { unitValue } from '../src/sim/strength';
 import { commonEnemy, enter } from '../src/sim/pactRules';
-import { thinkGroups } from '../src/sim/groups/battleGroups';
+import { groupOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { forceInput } from '../src/sim/groups/forcePlanInput';
 import { frontRuns } from '../src/sim/sectorLine';
 import { soleEnemy } from '../src/sim/warFocus';
@@ -320,7 +320,7 @@ describe('its end without a shot in the back', () => {
     put('mid', 1000, 1900, 1);
     put('mid', 1800, 2800, 1);
     put('mid', 1000, 2300, 1);
-    const [lost] = army(0, 1, { x: 560, z: 2760 });
+    const [lost] = army(0, 1, { x: 440, z: 2760 });
     const [held] = army(0, 1, { x: 1010, z: 2790 });
     army(0, 60);
     know();
@@ -329,9 +329,21 @@ describe('its end without a shot in the back', () => {
     expect(groundOf(w, lost.pos)).toBe(1);
     expect(lost.manual).toMatchObject({ type: 'move', dest: { x: 200, z: 1100 }, home: true });
     expect(held.manual).toBeNull(); // (who holds a town of his own stands on his own ground)
-    // once he is off it, his group has him again
+    // off it he is his group's again, if that has something for him on his own side (else it would lead him straight back)
+    thinkGroups(w, w.factions[0]);
+    const g = groupOf(w, lost)!;
+    const task = (z: number, byPlayer = false): void => { g.task = { ...g.task, id: 1, kind: 'hold', area: { a: { x: 100, z }, b: { x: 300, z }, depthM: 60 }, facing: 0, level: 1, byPlayer, revision: 1 } as unknown as typeof g.task; };
+    const at = { ...lost.pos };
     lost.pos.x = 200; lost.pos.z = 1300;
+    task(1900); seconds(1);
+    expect(lost.manual).not.toBeNull();
+    task(1200); seconds(1);
+    expect(lost.manual).toBeNull();
+    // the player's word to the group goes before the way home
+    lost.pos.x = at.x; lost.pos.z = at.z;
     seconds(1);
+    expect(lost.manual).toMatchObject({ home: true });
+    task(1900, true); seconds(1);
     expect(lost.manual).toBeNull();
   });
   it('the player\'s men go home too, also when he commands himself; only whom he has sent stays his', () => {
@@ -346,6 +358,32 @@ describe('its end without a shot in the back', () => {
     expect(w.pacts!.pact!.notice).not.toBeNull();
     expect(idle.manual).toMatchObject({ type: 'move', home: true });
     expect(sent.manual).toEqual({ type: 'hold', pos: { ...sent.pos } });
+    // safe conduct is for who leaves, not for who stands there
+    seconds(R.notice_s);
+    expect(w.isHostile(0, 1)).toBe(true);
+    expect(idle.passOf).toBe(1);
+    expect(sent.passOf).toBeUndefined();
+  });
+  it('a free town on the partner\'s side is no goal of the plan until the war', () => {
+    pact3();
+    const o = w.objectives[0];
+    w.objectives.push({ ...o, id: 'mid', pos: { x: 200, z: 1900 }, owner: 1, progress: {} }, { ...o, id: 'mid', pos: { x: 200, z: 1100 }, owner: 0, progress: {} }, { ...o, id: 'mid', pos: { x: 500, z: 2000 }, owner: -1, progress: {} });
+    const goes = (): boolean => forceInput(w, w.factions[0]).takes!.some((t) => t.id === w.objectives.length);
+    thinkGroups(w, w.factions[0]);
+    expect(goes()).toBe(true);
+    w.pacts!.pact!.notice = { at: w.time, reason: 'left', by: 1 };
+    expect(goes()).toBe(false);
+  });
+  it('when a member is out of the war in the notice, who was on his way home is his group\'s again', () => {
+    pact3();
+    const guest = army(0, 1, { x: 260, z: 2700 })[0];
+    army(0, 60); know();
+    seconds(R.pact_min_s + 6);
+    expect(guest.manual).toMatchObject({ home: true });
+    w.factions[1].alive = false;
+    seconds(1);
+    expect(w.pacts!.pact).toBeNull();
+    expect(guest.manual).toBeNull();
   });
   it('nobody stays under it for ever', () => {
     pact3();

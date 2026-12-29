@@ -35,7 +35,7 @@
 | 天上的飞机打谁、受伤、坠落 | `airCombat.ts`；高射炮和舰炮打飞机也经它的 `strike` 扣血 | |
 | 打不打登陆、哪个群去、打哪里 | `groups/landing.ts`；舰队用 `landingsOf` 读 | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
-| 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
+| 这是谁的地 | 部队占着的：`frontline.ts` `ownerAt`；按最近的城镇和首都分的（战线、盟约）：`sectorLine.ts` `placeMap`，按点查 `pactGround.ts` `groundOf`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
 | 生成的地图上地面多高 | `mapgen.ts`（低地起伏，山和丘陵平均抬多高）；抬高的部分是什么形状：`massif.ts` `erodeMassif` | |
 | 首都有多大 | `capitalSize.ts` `homeGrowM` | |
 | 打哪里、什么时候打 | `groups/forcePlan.ts`；打谁只由战争目标 `groups/campaignGoal.ts` 定 | |

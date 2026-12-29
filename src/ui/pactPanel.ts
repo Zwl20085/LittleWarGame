@@ -8,6 +8,8 @@ import { cityLabel, factionLabel } from './labels';
 
 /** How long the slip with a piece of news stays (s of real time), when nobody closes it. */
 const NEWS_S = 20;
+/** ... and the slip of a notice, in seconds of the war (the line on top goes on counting). */
+const SLIP_S = 60;
 
 /** The war after a notice: at the earliest in `a`, at the latest in `b` (the same once its hour is set). */
 function warIn(p: Pact, r: DiplomacyRules, now: number): { a: string; b: string } {
@@ -112,7 +114,7 @@ export class PactPanel {
       rows = slip('offer', t(joins ? 'pact.slip.joins' : 'pact.slip.offer'), sides(who),
         `${t('pact.slip.against', { foe: factionLabel(w, offer.against) })}${t(auto ? 'pact.slip.offerAuto' : 'pact.slip.offerOwn', { s: Math.max(0, Math.ceil(offer.until - w.time)) })}`,
         h('button', { class: 'btn primary', onclick: () => this.say('accept') }, t('pact.yes')), h('button', { class: 'btn', onclick: () => this.say('refuse') }, t('pact.no')), look(who[0]));
-    } else if (mine && p?.notice && p.members.includes(me) && (p.notice.warAt ?? p.notice.at) !== this.closed) {
+    } else if (mine && p?.notice && p.members.includes(me) && (p.notice.warAt ?? p.notice.at) !== this.closed && w.time < (p.notice.warAt ?? p.notice.at + SLIP_S)) {
       const at = p.notice.warAt ?? p.notice.at; // (closed once, it comes again when the hour is set)
       const soon = p.notice.warAt !== undefined;
       const inS = warIn(p, r, w.time);

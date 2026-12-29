@@ -115,7 +115,7 @@ export function runManual(world: World, u: Unit): boolean {
     case 'move': {
       moveTo(world, u, m.dest);
       if (u.pathFailed || goalLost(u, m.dest)) {
-        world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
+        if (!m.home) world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
         return finishManual(world, u);
       }
       selectTarget(world, u, null);
