@@ -31,7 +31,7 @@ export const HEAVY: Readonly<Record<HeavyKind, HeavyRow>> = {
   /** One launcher, thirty-six rockets. */
   salvo: { sp: 12, p: 100, m: 0, makeS: 15, loadS: 12, cap: { capital: 12, city: 9 } },
   /** One truck, two tactical missiles. */
-  tactical: { sp: 14, p: 170, m: 0, makeS: 20, loadS: 20, cap: { capital: 12, city: 6 } },
+  tactical: { sp: 10, p: 110, m: 0, makeS: 10, loadS: 12, cap: { capital: 16, city: 8 } },
   /** One ballistic missile. */
   missile: { sp: 40, p: 0, m: 300, makeS: 90, loadS: 30, cap: { capital: 2, city: 1 } },
 };

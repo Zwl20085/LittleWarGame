@@ -17,8 +17,7 @@ import { drawRadius, placeById, placeContested, placeOwner } from '../settlement
 import { unitValue } from '../strength';
 import { TOW } from '../tow';
 import { ownHullNear, seenHull } from '../naval/airSea';
-import { portsOf } from '../naval/seaSupply';
-import { dived, hullDist, isWarship, knownShips } from '../naval/ships';
+import { dived, hullDist } from '../naval/ships';
 import { aheadOf, hitOf, menaces, stops } from '../naval/coastMissile';
 import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
@@ -67,8 +66,9 @@ export interface ArmRow extends Takes {
   readonly minUnits: number;
   /** Our own are kept clear of where they will be this long from now (s): the flight and the salvo. */
   readonly aheadS: number;
-  /** No second salvo within this of one that is not older than againS. */
+  /** No salvo within this of one that is not older than againS, but at a crowd for several: each of up to `pile` must bring its minGain of what stands there, and finds one unit more there than the one before it needed. */
   readonly sameM: number;
+  readonly pile: number;
   readonly againS: number;
   /** The HQ builds one from footFrom groups of foot, one more for every footPerBattery, and beyond `start` only when those it has have fired moreFrom salvos each; at most this many (the player: playerMost). */
   readonly footFrom: number;
@@ -81,18 +81,18 @@ export interface ArmRow extends Takes {
 export const ARMS: Readonly<Record<SalvoArm, ArmRow>> = {
   salvo: {
     type: 'salvo_launcher', weapon: 'salvo_rocket', spreadM: 48, maxSpreadM: 85, beatenM: 62, loadedShare: 2 / 3, enemyM: 200, back: [0.6, 0.75, 0.9],
-    lossShare: 0.75, armourShare: 0.05, fullM: 45, noneM: 75, minGain: 0.6, minUnits: 2, aheadS: 21, sameM: 120, againS: 25,
+    lossShare: 0.75, armourShare: 0.05, fullM: 45, noneM: 75, minGain: 0.6, minUnits: 2, aheadS: 21, sameM: 120, pile: 1, againS: 25,
     footFrom: 3, footPerBattery: 3, most: 5, playerMost: 6, moreFrom: 1, start: 2,
   },
-  // (each truck a battery of its own: many of them, each at a target of its own)
+  // (each truck a battery of its own: many of them. minUnits: two can never make it, three do unless they are strung out or all on the move)
   tactical: {
     type: 'tactical_launcher', weapon: 'tactical_missile', spreadM: 18, maxSpreadM: 45, beatenM: 54, loadedShare: 0.99, enemyM: 300, back: [0.4, 0.6, 0.8],
-    lossShare: 0.8, armourShare: 0.4, fullM: 42, noneM: 66, minGain: 0.8, minUnits: 3, aheadS: 31, sameM: 90, againS: 35,
-    footFrom: 3, footPerBattery: 1, most: 12, playerMost: 16, moreFrom: 1, start: 12,
+    lossShare: 0.8, armourShare: 0.4, fullM: 42, noneM: 66, minGain: 0.5, minUnits: 2.2, aheadS: 31, sameM: 75, pile: 3, againS: 35,
+    footFrom: 2, footPerBattery: 0.35, most: 24, playerMost: 32, moreFrom: 1, start: 24,
   },
   missile: {
     type: 'missile_launcher', weapon: 'missile', spreadM: 0, maxSpreadM: 0, beatenM: 88, loadedShare: 0.99, enemyM: 420, back: [0.35, 0.5, 0.7],
-    lossShare: 0.85, armourShare: 0.5, fullM: 70, noneM: 95, minGain: 0.75, minUnits: 4, aheadS: 34, sameM: 200, againS: 45,
+    lossShare: 0.85, armourShare: 0.5, fullM: 70, noneM: 95, minGain: 0.75, minUnits: 4, aheadS: 34, sameM: 200, pile: 1, againS: 45,
     footFrom: 4, footPerBattery: 100, most: 1, playerMost: 3, moreFrom: 1, start: 1,
   },
 };
@@ -221,7 +221,7 @@ export function marksOf(world: World, f: number, row: Hits): Mark[] {
 const hitShare = (row: Hits, d: number): number => Math.max(0, Math.min(1, (row.noneM - d) / (row.noneM - row.fullM)));
 export const gainAt = (ms: readonly Mark[], p: V2, row: Hits): number => ms.reduce((n, m) => n + m.v * hitShare(row, dist(m.pos, p)), 0);
 /** Do enough of them stand together round `p` for this arm? */
-const crowdedAt = (ms: readonly Mark[], p: V2, row: ArmRow): boolean => ms.reduce((n, m) => n + m.n * hitShare(row, dist(m.pos, p)), 0) >= row.minUnits;
+const crowdedAt = (ms: readonly Mark[], p: V2, row: ArmRow, more = 0): boolean => ms.reduce((n, m) => n + m.n * hitShare(row, dist(m.pos, p)), 0) >= row.minUnits + more;
 
 /** The crowds that are known of and that nobody sees now, those with the most units first: where a loaded missile would find its target, were they seen. Counted as marksOf counts what is seen. */
 function hiddenCrowds(world: World, f: Faction, row: ArmRow): Spot[] {
@@ -375,8 +375,7 @@ export function salvosBuilt(world: World, f: Faction, arm: SalvoArm = 'salvo'): 
   if (said !== undefined) return Math.min(said, Math.max(row.start, has + 1));
   if (foot < row.footFrom) return 0;
   // (one more only when those he has find work)
-  const coast = arm === 'tactical' && world.ships.length > 0 && portsOf(world, f.id).length > 0 ? Math.min(SEA.coast, Math.ceil(knownShips(world, f.id).filter((k) => isWarship(k.u)).length / 2)) : 0;
-  return coast + Math.min(row.most, 1 + Math.floor((foot - row.footFrom) / row.footPerBattery), Math.max(row.start, (f.salvo?.fired[arm] ?? 0) >= row.moreFrom * has ? has + 1 : has));
+  return Math.min(row.most, 1 + Math.floor((foot - row.footFrom) / row.footPerBattery), Math.max(row.start, (f.salvo?.fired[arm] ?? 0) >= row.moreFrom * has ? has + 1 : has));
 }
 
 // ---------------------------------------------------------------- the side's second
@@ -478,11 +477,9 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
 interface SeaMark { readonly u: Unit; readonly bin: Spot; readonly guards: readonly BattleGroup[]; readonly now: readonly BattleGroup[] }
 const SEA = {
   /** The most trucks in one volley, and the share of those that are loaded that may be kept for it (one, if there is but one or two). */
-  most: 6, share: 0.5,
+  most: 6, share: 1 / 3,
   /** Trucks this far out of range are still sent for it (m). */
   comeM: 700,
-  /** One truck more for every two of his warships that are known of, up to so many. */
-  coast: 4,
   /** The HQ fires when what it takes is worth so much of what the missiles cost: a ship that fights us costs us more than its price. */
   gain: 0.4,
   /** The player's aim is a ship when it lies on the water this near to one (m). */
@@ -604,24 +601,27 @@ function bestAim(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, us: rea
   for (const t of tries) {
     if (done.length >= SALVO.tries) break;
     if (done.some((q) => dist(q, t.p) < 15)) continue;
+    const flying = b.shots.filter((s) => dist(s.at, t.p) < ARMS[s.arm].sameM);
+    const more = flying.length;
+    if (more > 0 && (more >= row.pile || flying.some((s) => s.arm !== arm) || t.v < price * (more + 1) || !crowdedAt(near, t.p, row, more))) continue;
     done.push(t.p);
-    if (b.shots.some((s) => dist(s.at, t.p) < ARMS[s.arm].sameM) || taking(world, f.id, t.p) || bridgeOnOwnRoute(world, f, t.p)) continue;
+    if (taking(world, f.id, t.p) || bridgeOnOwnRoute(world, f, t.p)) continue;
     const danger = dangerM(placeSigma(dist(from, t.p), true, false, 0, row.weapon), row.spreadM, arm);
-    const p = clearFor(world, f.id, t.p, danger, arm) ? t.p : aside(world, f.id, t.p, danger, arm, near, price);
+    const p = clearFor(world, f.id, t.p, danger, arm) ? t.p : aside(world, f.id, t.p, danger, arm, near, price * (more + 1), more);
     if (p && can(p)) return p;
   }
   return null;
 }
 
 /** `p` moved away from the nearest of ours until they are clear of it, if what is hit there is worth `price` still. */
-function aside(world: World, f: number, p: V2, danger: number, arm: SalvoArm, near: readonly Mark[], price: number): V2 | null {
+function aside(world: World, f: number, p: V2, danger: number, arm: SalvoArm, near: readonly Mark[], price: number, more: number): V2 | null {
   let own: Unit | null = null;
   for (const o of world.spatial.query(p.x, p.z, danger + 60, SC_OWN)) if (o.hp > 0 && (o.owner === f || !world.isHostile(f, o.owner)) && (!own || dist(o.pos, p) < dist(own.pos, p))) own = o;
   if (!own || dist(own.pos, p) < 1) return null;
   const h = headingTo(own.pos, p);
   for (const m of SALVO.aside) {
     const q = toward(p, h, m);
-    if (gainAt(near, q, ARMS[arm]) < price || !crowdedAt(near, q, ARMS[arm])) return null;
+    if (gainAt(near, q, ARMS[arm]) < price || !crowdedAt(near, q, ARMS[arm], more)) return null;
     if (world.terrain.inBounds(q.x, q.z) && !taking(world, f, q) && clearFor(world, f, q, danger, arm)) return q;
   }
   return null;

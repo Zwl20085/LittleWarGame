@@ -138,7 +138,7 @@ describe('who fires at ships', () => {
     ask(m); // (no second volley on top of it)
     expect(us.filter((u) => u.fireOrder?.ship !== undefined).length).toBe(on.length);
   });
-  it('no more than half of the trucks are kept for the coast, and none are when they are too few for the escort', () => {
+  it('no more than a third of the trucks are kept for the coast, and none are when they are too few for the escort', () => {
     const m = match();
     const w = m.world;
     const us = trucks(m, 3, 200);
