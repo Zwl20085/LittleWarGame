@@ -36,8 +36,8 @@ export const LANDING = {
   dropK: 1.6, turnK: 2,
   /** A group goes when it is worth this many times what is known there, and what stood there when a landing failed (times `lessonShare`: some of it has gone). */
   odds: 1.1, lessonShare: 0.7,
-  /** It is called up from this share of its strength on, and sails from `strength` on, when it lies this near the quay (m); the army has so many groups of foot besides; it comes from no farther than `comeM`. */
-  callFrom: 0.3, strength: 0.6, readyM: 250, armyGroups: 5, comeM: 2600,
+  /** It is called up, and sails, from this share of its strength on (a weak one stood at the quay for minutes until it had filled up), when it lies this near the quay (m); the army has so many groups of foot besides; it comes from no farther than `comeM`. */
+  strength: 0.6, readyM: 250, armyGroups: 5, comeM: 2600,
   /** No goal nearer to the own capital than this (m), nor much nearer to it than to the enemy's: the army walks there. */
   homeM: 1300, sideK: 0.7,
   /** Hostile warships known on the way are borne up to this share of the side's own. */
@@ -123,14 +123,34 @@ export function thinkLandings(world: World, f: Faction): void {
   putToSea(world, f);
 }
 
-/** For every troop ship a group that waits by the quay (`port`): called to it when the ship is laid down, it fills up there until a landing is found that it can win. */
+/** What a group is worth when it has filled up. */
+const fullWorth = (world: World, g: BattleGroup): number => worthOf(world, g) / Math.max(LANDING.strength, Math.min(1, g.strength));
+/** What could go from `quay`: those who wait at the quays, and for each troop ship beyond them the next group that would be called. */
+function atSea(world: World, f: Faction, quay: V2): number {
+  const wait = landingsOf(world, f.id).filter((g) => g.sea!.stage === 'port');
+  const more = Math.max(1, shipsOf(world, f.id).filter((u) => isIdle(u)).length) - wait.length;
+  return [...wait, ...(more > 0 ? whoGoes(world, f, quay).slice(0, more) : [])].reduce((n, g) => n + fullWorth(world, g), 0);
+}
+
+/** Is there a landing from the port `from` for who is worth `worth`: a goal with no more than `k` times that against it, a beach, a way by sea? */
+function landable(world: World, f: Faction, from: Place, worth: number, k: number): boolean {
+  let tried = 0;
+  for (const { p, port, foe } of goalsOf(world, f)) {
+    if (foe > worth * k) continue;
+    if (++tried > LANDING.tries) return false;
+    if (draft(world, f.id, from, p, port)) return true;
+  }
+  return false;
+}
+
+/** For every troop ship a group that waits by the quay (`port`), as long as there is something it could land for: called to it when the ship is laid down, it fills up there and goes when it can win. */
 function callUp(world: World, f: Faction): void {
   const ships = shipsOf(world, f.id).filter(isTroopShip).length + navyOf(f).orders.filter((o) => o.unitId === 'troop_ship').length;
   if (ships === 0 || !hasTroops(world, f.id) || landingsOf(world, f.id).filter((g) => g.sea!.stage !== 'assault' && g.sea!.stage !== 'ashore').length >= ships) return;
   const from = boardingPort(world, f.id, world.hqPos(f.id));
   const quay = from && harbourOf(world, from.id)!.quay;
-  const g = quay && whoGoes(world, f, quay);
-  if (!from || !g) return;
+  const g = quay && whoGoes(world, f, quay)[0];
+  if (!from || !g || !landable(world, f, from, atSea(world, f, quay), 1 / LANDING.odds)) return;
   g.sea = { stage: 'port', since: world.time, ship: -1, from: from.id, quay: { ...quay }, beach: { ...quay }, off: { ...quay }, port: false, goal: '', to: { ...quay }, held: false, byPlayer: false };
 }
 
@@ -185,7 +205,14 @@ function goOn(world: World, f: Faction, g: BattleGroup, d: SeaDuty, own: boolean
     const port = placeOf(world, d.from);
     const home = port !== undefined && placeOwner(world, port) === f.id;
     if (g.task?.byPlayer || !home || (!d.byPlayer && (!own || f.besieged || (f.command.homeThreat.alert && !boarded))) || (d.stage === 'port' && !shipsOf(world, f.id).some(isTroopShip) && !navyOf(f).orders.some((o) => o.unitId === 'troop_ship'))) { end(world, g); return; }
-    if (d.stage === 'port') return;
+    if (d.stage === 'port') {
+      // (nothing is left that could be won with who else can come: back to the army. Not from aboard: a ship that turned back has them until they are ashore)
+      if ((Math.floor(world.time) + f.id) % LANDING.everyS === 0 && !shipsOf(world, f.id).some((u) => isTroopShip(u) && u.ship!.aboard.some((id) => g.members.includes(id)))) {
+        const all = atSea(world, f, d.quay);
+        if (!landable(world, f, port, all, 1 / LANDING.odds) && !landable(world, f, port, all, LANDING.dropK)) end(world, g);
+      }
+      return;
+    }
     // (shot to pieces at the quay: it fills up again first)
     if (g.state === 'spent' && !d.byPlayer) { putBack(world, d); return; }
   }
@@ -364,20 +391,19 @@ function draft(world: World, f: number, from: Place, goal: Place, port: boolean)
   return { from: from.id, quay: { ...harbourOf(world, from.id)!.quay }, beach: { ...b.at }, off: { ...b.off }, port, goal: goal.id, to: { ...goal.pos }, held: placeOwner(world, goal) === f };
 }
 
-/** The group that is called to the quay: near it, in no fight and not in the main effort; who is at rest or in reserve before one that holds a quiet place. */
-function whoGoes(world: World, f: Faction, quay: V2): BattleGroup | null {
+/** The groups that may be called to the quay, the first first: near it, in no fight and not in the main effort; who is at rest or in reserve before one that holds a quiet place. */
+function whoGoes(world: World, f: Faction, quay: V2): BattleGroup[] {
   const given = f.forcePlan?.given ?? {};
-  let best: BattleGroup | null = null;
-  let bs: number = LANDING.comeM;
+  const out: { g: BattleGroup; s: number }[] = [];
   for (const g of foot(world, f.id)) {
     const row = given[g.id] ?? '';
-    if (g.sea || g.task?.byPlayer || g.strength < LANDING.callFrom || g.state === 'engaged' || g.state === 'cut') continue;
+    if (g.sea || g.task?.byPlayer || g.strength < LANDING.strength || g.state === 'engaged' || g.state === 'cut') continue;
     const spare = row === 'reserve' || row.startsWith('refit:') || row.startsWith('goal:') || row.startsWith('take:');
     if (!spare && !(row.startsWith('hold:') && row !== 'hold:-1' && (g.task?.level ?? 0) < 2)) continue;
     const s = dist(g.centre, quay) + (spare ? 0 : 900);
-    if (s < bs) { bs = s; best = g; }
+    if (s < LANDING.comeM) out.push({ g, s });
   }
-  return best;
+  return out.sort((a, b) => a.s - b.s || a.g.id - b.g.id).map((x) => x.g);
 }
 
 /** It begins. (To a place a landing holds already it goes to hold.) */

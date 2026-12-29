@@ -88,8 +88,8 @@ export const FORCE = {
   takeRunMax: 6,
   sameShare: 0.6,
   /** Armour on a hold costs this much more, on an attack this much less (m of way). */
-  armourHoldM: 600,
-  armourAttackM: 400,
+  armourHoldM: 1500,
+  armourAttackM: 1000,
   /** An operation ends when the defender can bring more than this x what an arm is worth. */
   loseRatio: 1.0,
   /** The share of the batteries that fire for the main effort before a line that is not broken into gets one (x the template's main_share). */
@@ -863,7 +863,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const besideIt = (pos: V2, but: ReadonlySet<number>, own: Stretch | null = null, front = 0, all = false): BattleGroup[] => {
     const s0 = own ?? (all ? undefined : at(pos));
     if (!s0 && !all) return [];
-    const on = fit.filter((g) => (m.given[g.id] ?? '').startsWith('hold:') && !but.has(g.id));
+    // (the command post gives nobody: a blow of the line took the group that was on its way there, and two squads walked in)
+    const on = fit.filter((g) => (m.given[g.id] ?? '').startsWith('hold:') && m.given[g.id] !== 'hold:-1' && !but.has(g.id));
     let over = on.reduce((n, g) => n + w(g), 0) - stretches.reduce((n, s) => n + (s.id < 0 ? 0 : s.floor), 0);
     const rows = new Map<string, number>();
     for (const g of on) rows.set(m.given[g.id], (rows.get(m.given[g.id]) ?? 0) + 1);
@@ -1049,12 +1050,15 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const least = Math.max(b.place !== undefined ? meanGroup - slack : 0, was && was.place !== undefined && was.place === b.place ? was.own / FORCE.againShare : 0, foe * Math.max(Math.min(minRatio, FORCE.sallyRatio * (inp.style?.ratio ?? 1)), was && was.foe > 0 ? was.own / was.foe / FORCE.againShare : 0));
     const by: number[] = [];
     let own = 0;
+    const armour = (id: number): boolean => fit.find((x) => x.id === id)!.kind === 'armour';
     // (who is soonest there, and nobody from farther than a reserve stands behind the corridor of an effort: called from anywhere, two thirds of those who struck were on the march)
     // (who leaves for a place of his no longer stands before his own stretch: only what the line does not need goes there, foot first)
-    const foot = (h: Hand): number => (b.place !== undefined && fit.find((x) => x.id === h.id)!.kind !== 'infantry' ? 1 : 0);
+    const foot = (h: Hand): number => (b.place !== undefined && armour(h.id) ? 1 : 0);
     watcherOf.clear();
     for (const h of poolAt(b.pos, b.place !== undefined ? null : st, 0, press || b.place !== undefined).sort((p, q) => foot(p) - foot(q) || p.t - q.t || p.id - q.id)) {
-      if (own >= least) break;
+      // (AND A GROUP OF TANKS GOES ALONG FOR A PLACE where one is to be had: of foot alone there was mostly enough, and the tanks stayed on the quiet line)
+      if (own >= least && (b.place === undefined || by.some(armour))) break;
+      if (own >= least && !armour(h.id)) continue;
       if (h.t > inTime(press || b.place !== undefined ? FORCE.pressReachM : FORCE.corridorM + FORCE.reserveM)) continue;
       const g = fit.find((x) => x.id === h.id)!;
       if (g.state === 'blocked' || (inp.way && !inp.way(g, { a: b.pos, b: b.pos, depthM: 150 }))) continue;
