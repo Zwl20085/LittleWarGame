@@ -51,18 +51,25 @@ export function fieldFor(world: World, f: number, kind: PlaneKind): EconBuilding
   let best: EconBuilding | null = null;
   let bs = Infinity;
   for (const b of fieldsOf(world, f)) {
-    if (freeStands(world, b) < AIR.rows[kind].wing) continue;
+    if (freeStands(world, b) < AIR.rows[kind].wing || stormed(world, b)) continue;
     const s = AIR.rows[kind].radiusM < Infinity ? enemyDistance(world, f, b.pos) : isHome(b) ? 0 : dist(b.pos, world.hqPos(f));
     if (s < bs) { bs = s; best = b; }
   }
   return best;
 }
 
-export function nearestField(world: World, f: number, at: V2, not?: number): EconBuilding | null {
+/** The nearest field of side `f` with stands for `n` more; is there none, the nearest of all. `not`: any but this one. */
+export function nearestField(world: World, f: number, at: V2, n = 1, not?: number): EconBuilding | null {
   let best: EconBuilding | null = null;
-  for (const b of fieldsOf(world, f)) if (b.id !== not && (!best || dist(b.pos, at) < dist(best.pos, at))) best = b;
+  let bs = Infinity;
+  for (const b of fieldsOf(world, f)) {
+    const s = dist(b.pos, at) + (freeStands(world, b) >= n ? 0 : 1e6);
+    if (b.id !== not && s < bs) { bs = s; best = b; }
+  }
   return best;
 }
+/** The airfield a raid goes over there (its stops are the middles of fields). */
+export const fieldOn = (world: World, at: V2): EconBuilding | null => world.econ.find((b) => isField(b) && !b.ruined && dist(b.pos, at) < 5) ?? null;
 
 /** Where aircraft `p` comes down: its squadron's field, else the nearest there is. */
 function comesTo(world: World, p: Plane): EconBuilding | null {
@@ -165,7 +172,9 @@ export function takeoff(world: World, p: Plane): void {
   const t = world.time - p.slot;
   const b = fieldById(world, p.base);
   if (!r || (p.ship === null && (!b || !serves(b, p.owner) || (t < 0 && !runwayWhole(b))))) {
-    // (bombed before it got away: it waits again)
+    // (bombed before it got away: it waits again, and what he has ordered holds)
+    const g = world.wings.find((w) => w.id === p.wing);
+    if (g && !g.order && p.ordered && p.aim) g.order = p.targetId !== null ? { kind: 'unit', id: p.targetId, at: p.aim } : { kind: 'place', at: p.aim };
     p.state = 'ready'; p.aim = null; p.raid = null; p.targetId = null; p.goal = null; p.ordered = false;
     return;
   }
@@ -296,6 +305,9 @@ const intruder = (world: World, b: EconBuilding): Unit | null => {
   return null;
 };
 
+/** Is the enemy at the runway? Nothing new is put there while he is. */
+export const stormed = (world: World, b: EconBuilding): boolean => intruder(world, b) !== null;
+
 /**
  * Once a second: the fields mend themselves, a town's for munitions; the enemy at the runway shoots up what stands there, and what is ready leaves for another field;
  * a squadron whose field is gone belongs to the nearest one that is left, and one that stands elsewhere than its squadron flies over.
@@ -306,7 +318,8 @@ export function fieldSecond(world: World): void {
     const f = world.factions[b.owner];
     const foe = intruder(world, b);
     if (foe) {
-      const away = nearestField(world, b.owner, b.pos, b.id);
+      const here = world.planes.filter((p) => p.base === b.id).length;
+      const away = nearestField(world, b.owner, b.pos, here, b.id);
       for (const p of world.planes) {
         if (p.ship !== null || p.base !== b.id || (p.state !== 'ready' && p.state !== 'refit')) continue;
         if (away && p.owner === b.owner && canGo(world, p)) {
@@ -327,7 +340,7 @@ export function fieldSecond(world: World): void {
   for (const g of world.wings) {
     if (g.base === null) continue;
     const b = fieldById(world, g.base);
-    if (!b || !serves(b, g.owner)) g.base = nearestField(world, g.owner, b ? b.pos : world.hqPos(g.owner))?.id ?? g.base;
+    if (!b || !serves(b, g.owner)) g.base = nearestField(world, g.owner, b ? b.pos : world.hqPos(g.owner), g.size)?.id ?? g.base;
     for (const p of world.planes) if (p.wing === g.id && p.base !== g.base && canGo(world, p)) { p.aim = null; leave(world, p, fieldById(world, g.base)?.pos ?? p); }
   }
   // what stands on a field that is another's now, or a ruin

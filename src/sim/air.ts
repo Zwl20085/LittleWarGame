@@ -1,5 +1,5 @@
 import { AIR, AIRFIELD, type PlaneKind } from './airTable';
-import { airfield, approach, canGo, fieldFor, fieldSecond, fieldTargets, freeStands, isFed, fieldById, isFloat, landing, leave, onGround, park, stand, takeoff, taxi } from './airfields';
+import { airfield, approach, canGo, fieldFor, fieldOn, fieldSecond, fieldTargets, freeStands, isFed, fieldById, isFloat, landing, leave, onGround, park, stand, stormed, takeoff, taxi } from './airfields';
 import { thinkAir } from './airPlan';
 import { addSuppression, applyDamage, resolveBlast } from './damage';
 import { trySpend } from './economy';
@@ -129,7 +129,7 @@ export function nearestReady(world: World, ps: readonly Plane[], at: V2): Plane 
   return best;
 }
 
-export type AirFail = 'LOCKED' | 'NO_STANDS' | 'INSUFFICIENT_P' | 'INSUFFICIENT_M';
+export type AirFail = 'LOCKED' | 'NO_STANDS' | 'FIELD_STORMED' | 'INSUFFICIENT_P' | 'INSUFFICIENT_M';
 
 export function newWing(world: World, owner: number, kind: PlaneKind, ship: number | null, size: number, base: number | null): Wing {
   const g: Wing = { id: world.newId(), owner, kind, ship, base, size, order: null, gone: false };
@@ -169,13 +169,14 @@ export function raiseWing(world: World, f: Faction, kind: PlaneKind, purse?: { p
   if (world.time < AIR.rows[kind].unlockS) return 'LOCKED';
   const b = at ?? fieldFor(world, f.id, kind);
   if (!b || freeStands(world, b) < AIR.rows[kind].wing) return 'NO_STANDS';
+  if (stormed(world, b)) return 'FIELD_STORMED';
   const no = payPlane(f, kind, purse);
   if (!no) newPlane(world, newWing(world, f.id, kind, null, AIR.rows[kind].wing, b.id));
   return no;
 }
 
 /** The squadron of the headquarters that lacks an aircraft (null: all are complete). */
-export const shortWing = (world: World, f: number): Wing | null => wingsOf(world, f).find((g) => { const b = fieldById(world, g.base); return planesIn(world, g).length < g.size && !!b && isFed(world, b) && freeStands(world, b) >= 0; }) ?? null;
+export const shortWing = (world: World, f: number): Wing | null => wingsOf(world, f).find((g) => { const b = fieldById(world, g.base); return planesIn(world, g).length < g.size && !!b && isFed(world, b) && !stormed(world, b) && freeStands(world, b) >= 0; }) ?? null;
 /** One more aircraft for it, if it can be paid. */
 export function fillWing(world: World, f: Faction, g: Wing, purse?: { p: number; m: number }): void {
   if (!payPlane(f, g.kind, purse)) newPlane(world, g);
@@ -185,7 +186,7 @@ export function fillWing(world: World, f: Faction, g: Wing, purse?: { p: number;
 export function disband(world: World, g: Wing): void {
   g.gone = true;
   g.order = null;
-  for (const p of planesIn(world, g)) if (airborne(p)) p.state = 'home';
+  for (const p of planesIn(world, g)) callHome(world, p);
 }
 
 /** Sends an aircraft to `aim`: one that stands ready, or one on its way elsewhere. */
@@ -240,6 +241,7 @@ function warnOf(world: World, ps: readonly Plane[], stops: readonly V2[]): void 
 /** It is called home. One that still waits for the runway stays on its stand; one that rolls takes off and comes round. */
 export function callHome(world: World, p: Plane): void {
   if (p.state === 'takeoff') {
+    if (!p.aim) return; // (it only flies over to another field)
     if (p.slot - world.time >= AIRFIELD.taxiS) { stand(world, p); p.state = 'ready'; p.ordered = false; }
     p.aim = null; p.raid = null; p.targetId = null; p.goal = null;
   } else if (p.state === 'out' || p.state === 'over') p.state = 'home';
@@ -270,7 +272,7 @@ export function airSecond(world: World): void {
       world.emit({ t: 'explosion', pos: { x: p.x, y: p.y + 1, z: p.z }, radius: 6, kind: 'he' });
       world.note(p.owner, 'log.planeBurnt', { plane: p.kind }, 'warn');
     }
-    if (p.hp > 0 && world.factions[p.owner].alive && (p.ship === null || world.unitAlive(p.ship) !== null) && (airborne(p) || !wingById(world, p.wing)?.gone)) continue; // (a ship that sinks takes hers with her)
+    if (p.hp > 0 && world.factions[p.owner].alive && (p.ship === null || world.unitAlive(p.ship) !== null) && ((p.state !== 'ready' && p.state !== 'refit') || !wingById(world, p.wing)?.gone)) continue; // (a ship that sinks takes hers with her)
     world.planes.splice(i, 1);
   }
   for (let i = world.wings.length - 1; i >= 0; i--) {
@@ -443,14 +445,16 @@ function onto(world: World, p: Plane, aim: V2): V2 {
   }
   // Too near to turn onto it any more: straight on, and round again from farther out.
   const circle = (2 * r.speed) / (r.turnDegps * DEG);
-  if (d < circle && off > 0.35) return { x: p.x + Math.cos(p.heading) * 100, z: p.z + Math.sin(p.heading) * 100 };
+  // (and, once past it, far enough out that the turn back ends in front of it)
+  if ((d < circle && off > 0.35) || (d < circle * 1.8 && off > 1.2)) return { x: p.x + Math.cos(p.heading) * 100, z: p.z + Math.sin(p.heading) * 100 };
   return aim;
 }
 
 /** A town that is ours by now, an ally's or one the pact lets be: no bomb falls there. */
 const letBe = (world: World, f: number, s: V2): boolean => {
+  const b = fieldOn(world, s);
   const o = world.places.find((x) => dist(x.pos, s) <= AIR.raid.ringM && placeOwner(world, x) >= 0);
-  const by = o ? placeOwner(world, o) : -1;
+  const by = b ? b.owner : o ? placeOwner(world, o) : -1;
   return (by >= 0 && (!world.isHostile(f, by) || spares(world, f, by))) || allyGround(world, f, s);
 };
 
@@ -467,7 +471,7 @@ export function raidsShown(world: World, f: number | null): { p: Plane; stops: V
   }
   return out;
 }
-const ownTown = (world: World, f: number, s: V2): boolean => world.places.some((x) => dist(x.pos, s) < 5 && placeOwner(world, x) === f) || world.unitsOf(f).some((u) => u.hp > 0 && dist(u.pos, s) <= AIR.raid.townM);
+const ownTown = (world: World, f: number, s: V2): boolean => world.places.some((x) => dist(x.pos, s) < 5 && placeOwner(world, x) === f) || fieldOn(world, s)?.owner === f || world.unitsOf(f).some((u) => u.hp > 0 && dist(u.pos, s) <= AIR.raid.townM);
 /** The same for the snapshot of side `f`: an enemy's aircraft without the towns that do not concern it. */
 export const planeFor = (world: World, f: number, p: Plane): Plane => (!p.raid || p.owner === f ? p : { ...p, raid: { ...p.raid, stops: p.raid.stops.slice(p.raid.leg).filter((s) => ownTown(world, f, s)), heads: [], leg: 0 } });
 

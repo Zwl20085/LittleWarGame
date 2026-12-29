@@ -1,7 +1,7 @@
 import { HEAVY, HEAVY_KINDS, heavyAt } from '../sim/heavyAmmo';
 import type { EconKind } from '../data/types';
 import { buildCost, buildingsAt, canBuild, ECON_KINDS, econRules, freeEconSlot } from '../sim/econ';
-import { freeStands, isFed, isField, runwayWhole, standsOf } from '../sim/airfields';
+import { freeStands, isFed, isField, runwayWhole, standsOf, stormed } from '../sim/airfields';
 import { AIR, AIRFIELD, PLANE_KINDS } from '../sim/airTable';
 import { placeSlots } from '../sim/production';
 import { drawRadius, placeById, placeContested, placeOwner, stockCap } from '../sim/settlements';
@@ -107,7 +107,7 @@ export class TownPanel {
     const open = w.data.unitOrder.filter((id) => w.time >= w.data.units.get(id)!.unlockSeconds).length;
     const blds = buildingsAt(w, p.id).map((b) => `${b.id}${b.kind}${b.ruined ? 'x' : ''}${b.progress >= 1 ? 'd' : ''}`);
     const can = f && this.mine(p) ? ECON_KINDS.map((k) => canBuild(w, f, p, k) ?? 'ok') : [];
-    const field = f && this.mine(p) ? buildingsAt(w, p.id).filter(isField).map((b) => PLANE_KINDS.map((k) => [w.time >= AIR.rows[k].unlockS, freeStands(w, b) >= AIR.rows[k].wing, f.p >= AIR.rows[k].buyP && f.m >= AIR.rows[k].buyM])) : [];
+    const field = f && this.mine(p) ? buildingsAt(w, p.id).filter(isField).map((b) => PLANE_KINDS.map((k) => [w.time >= AIR.rows[k].unlockS, freeStands(w, b) >= AIR.rows[k].wing && !stormed(w, b), f.p >= AIR.rows[k].buyP && f.m >= AIR.rows[k].buyM])) : [];
     return JSON.stringify([p.id, placeOwner(w, p), placeContested(w, p), open, blds, can, field, this.ctx.playerId, this.mine(p) ? portSig(this.ctx, p) : 0]);
   }
 
@@ -200,7 +200,7 @@ export class TownPanel {
     const w = this.ctx.match.world;
     const r = econRules(w);
     const sec = h('div', { class: 'tsec' }, h('div', { class: 'tsec-h' }, t('town.buildings'), h('span', { class: 'small' }, `${buildingsAt(w, p.id).filter((b) => !b.ruined && !isField(b)).length}/${p.slotPos.length}`)));
-    if (!r || (p.slotPos.length === 0 && !p.strip)) {
+    if (!r || p.capitalOf >= 0 || (p.slotPos.length === 0 && !p.strip)) {
       sec.append(h('div', { class: 'small' }, t(p.capitalOf >= 0 ? 'town.capitalNoBuild' : 'town.noBuildSlots')));
       return sec;
     }

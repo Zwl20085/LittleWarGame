@@ -180,7 +180,8 @@ export function econSecond(world: World): void {
     const owner = placeOwner(world, place);
     if (owner !== b.owner) {
       if (!b.ruined && owner >= 0 && b.owner >= 0) {
-        b.hp = Math.min(b.hp, b.maxHp * r.captured_hp_ratio);
+        // (a field has to be mended before anybody takes off from it)
+        b.hp = Math.min(b.hp, b.maxHp * (isField(b) ? AIRFIELD.craterShare * 0.8 : r.captured_hp_ratio));
         world.note(owner, 'log.econCaptured', { bld: b.kind, point: b.placeId }, 'info');
       }
       b.owner = owner;

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { airSecond, airTick, inTheAir, planesIn, wingsOf, type Plane, type Wing } from '../src/sim/air';
+import { airSecond, airTick, inTheAir, planesIn, raidsShown, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
 import { fieldById, fieldsOf, fieldTargets, fieldWorth, freeStands, isHome, nearestField, offField, onGround, runwayWhole, standAt } from '../src/sim/airfields';
 import { fieldSite } from '../src/sim/airPlan';
 import { AIR, AIRFIELD } from '../src/sim/airTable';
@@ -233,5 +233,79 @@ describe('airfields', () => {
     const at = fieldSite(w, w.factions[0])!;
     expect(at.strip).toBeTruthy();
     expect(canBuild(w, w.factions[0], at, 'airfield')).toBeNull();
+  });
+
+  it('an attack on something close to the field is flown out, not circled round', () => {
+    const w = fresh().world;
+    const b = home();
+    for (const [d, a] of [[150, 0.4], [220, 2], [280, 3.6], [320, 5.2], [380, 1.2], [320, 2.8]]) {
+      w.planes.length = w.wings.length = 0;
+      w.factions[0].m = 1e5;
+      const g = wing('attack');
+      for (const p of planesIn(w, g)) p.bombs = AIR.bombs;
+      expect(cmd({ type: 'wingOrder', wingIds: [g.id], order: 'go', pos: { x: b.pos.x + Math.cos(a) * d, z: b.pos.z + Math.sin(a) * d } }).ok).toBe(true);
+      const ps = planesIn(w, g);
+      run(100, () => ps.every((p) => p.bombs === 0));
+      expect(ps.map((p) => p.bombs), `${d} m, ${a}`).toEqual([0, 0, 0, 0]);
+    }
+  });
+
+  it('a squadron that is to stay down still moves to another field on order, and leaves before the enemy', () => {
+    const w = fresh().world;
+    forward();
+    const g = wing('attack', town.id);
+    cmd({ type: 'wingOrder', wingIds: [g.id], order: 'ground' });
+    cmd({ type: 'wingOrder', wingIds: [g.id], order: 'base', placeId: home().placeId });
+    run(300, () => planesIn(w, g).every((p) => p.base === home().id && p.state === 'refit'));
+    expect(planesIn(w, g).every((p) => p.base === home().id)).toBe(true);
+    expect(g.order).toEqual({ kind: 'ground' });
+  });
+
+  it('buys nothing for a field with the enemy at it', () => {
+    const w = fresh().world;
+    const b = forward();
+    const g = wing('attack', town.id);
+    w.planes.length = 0;
+    men({ x: b.pos.x + 12, z: b.pos.z });
+    const m0 = w.factions[0].m;
+    expect(cmd({ type: 'raiseWing', kind: 'recon', placeId: town.id })).toMatchObject({ ok: false, reason: 'FIELD_STORMED' });
+    b.hp = b.maxHp;
+    run(5);
+    expect(w.factions[0].m).toBe(m0);
+    expect(planesIn(w, g).length).toBe(0);
+  });
+
+  it('an order holds when the runway is hit while they wait for it', () => {
+    const w = fresh().world;
+    const b = forward();
+    const g = wing('attack', town.id);
+    const ps = planesIn(w, g);
+    for (const p of ps) p.bombs = AIR.bombs;
+    cmd({ type: 'wingOrder', wingIds: [g.id], order: 'go', pos: { x: town.pos.x + 700, z: town.pos.z } });
+    run(1.1);
+    expect([ps.every((p) => p.state === 'takeoff'), g.order]).toEqual([true, null]);
+    b.hp = b.maxHp * 0.48;
+    run(2);
+    expect([ps.every((p) => p.state === 'ready'), g.order?.kind]).toEqual([true, 'place']);
+    run(40, () => ps.every((p) => p.state === 'out'));
+    expect(ps.every((p) => p.ordered)).toBe(true);
+  });
+
+  it('a raid on it is announced to its side, and passes over it when it has changed hands', () => {
+    const w = fresh().world;
+    const b = forward();
+    w.objectives[town.objIdx].owner = 1;
+    econSecond(w);
+    expect([b.owner, runwayWhole(b)]).toEqual([1, false]); // (it must be mended first)
+    const g = wing('bomber');
+    for (const p of planesIn(w, g)) p.bombs = 15;
+    sendRaid(w, planesIn(w, g), [{ ...b.pos }], true);
+    expect(w.log.some((l) => l.key === 'log.raidInbound' && l.faction === 1)).toBe(true);
+    expect(raidsShown(w, 1).length).toBe(1);
+    w.objectives[town.objIdx].owner = 0;
+    econSecond(w);
+    let fell = 0;
+    run(200, () => { fell += w.bombs.length; return planesIn(w, g).every((p) => p.state === 'refit'); });
+    expect(fell).toBe(0);
   });
 });

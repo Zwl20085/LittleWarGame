@@ -1,4 +1,4 @@
-import { baseOf, fieldFor, fieldsOf, freeStands, isHome } from '../sim/airfields';
+import { baseOf, fieldFor, fieldsOf, freeStands, isHome, stormed } from '../sim/airfields';
 import { inTheAir, planesIn, raidsShown, wingsFor, type Plane, type PlaneState, type Wing } from '../sim/air';
 import { AIR, PLANE_KINDS, type PlaneKind } from '../sim/airTable';
 import type { EconBuilding, Faction } from '../sim/types';
@@ -16,7 +16,7 @@ const doing = (ps: readonly Plane[]): (typeof ACTIVE)[number] | 'none' => ACTIVE
 const soon = (ps: readonly Plane[]): number => Math.ceil(Math.min(...ps.filter((p) => stateOf(p) === 'refit').map((p) => p.left)) / 5) * 5;
 const stateText = (ps: readonly Plane[]): string => { const s = doing(ps); return t(`air.state.${s}`, s === 'refit' ? { s: soon(ps) } : {}); };
 /** The player's: he has an order for it, or aircraft of it are out on his word. */
-const isHis = (g: Wing, ps: readonly Plane[]): boolean => g.order !== null || ps.some((p) => p.ordered && inTheAir(p));
+const isHis = (g: Wing, ps: readonly Plane[]): boolean => g.order !== null || ps.some((p) => p.ordered && (inTheAir(p) || p.state === 'takeoff'));
 
 /** What the rows of the aircraft show (the HQ card redraws when this changes). */
 export function airSig(w: World, f: Faction, ctx: GameContext): unknown[] {
@@ -57,9 +57,9 @@ export function raiseButton(w: World, f: Faction, ctx: GameContext, kind: PlaneK
   const r = AIR.rows[kind];
   const open = w.time >= r.unlockS;
   const name = t(`air.${kind}`);
-  const room = at ? fieldsOf(w, f.id).includes(at) && freeStands(w, at) >= r.wing : fieldFor(w, f.id, kind) !== null;
+  const room = at ? fieldsOf(w, f.id).includes(at) && freeStands(w, at) >= r.wing && !stormed(w, at) : fieldFor(w, f.id, kind) !== null;
   return h('button', {
-    class: 'btn', disabled: !open || !room || f.p < r.buyP || f.m < r.buyM, 'data-plane': kind, title: t('air.raiseTip', { n: r.wing, p: r.buyP, m: r.buyM, r: r.refitM, what: t(`air.${kind}What`) }) + (open && !room ? ` — ${t('fail.NO_STANDS')}` : ''),
+    class: 'btn', disabled: !open || !room || f.p < r.buyP || f.m < r.buyM, 'data-plane': kind, title: t('air.raiseTip', { n: r.wing, p: r.buyP, m: r.buyM, r: r.refitM, what: t(`air.${kind}What`) }) + (open && !room ? ` — ${t(at && stormed(w, at) ? 'fail.FIELD_STORMED' : 'fail.NO_STANDS')}` : ''),
     onclick: () => ctx.issue({ type: 'raiseWing', kind, ...(at ? { placeId: at.placeId } : {}) }),
   }, open ? t('air.raise', { kind: name }) : t('air.locked', { kind: name, t: fmtTime(r.unlockS) }));
 }
