@@ -30,11 +30,12 @@
 > [!NOTE]
 > 6.0 to 6.4 are playtest versions. The latest release to download is [5.1](https://github.com/Zwl20085/LittleWarGame/releases/latest); 6.x is played from source until it is released. Earlier versions: [CHANGELOG](docs/CHANGELOG.md).
 
-**6.4 — railway guns and landings.** Railways and the sea become ways to attack.
+**6.4 — railway guns, landings and an air force.** Railways, the sea and the sky become ways to attack.
 - **Railways grow with the front.** Engineers no longer dig trenches or lay wire and mines; they lay track. A line runs from one of your stations to a town or to a railhead in open ground, up to 1,500 m at a time, and finds its own way round slopes, water and houses. Cut lines are mended where they broke.
 - **Railway guns in three sizes:** 203 mm (range 1,300 m, from minute 8), 280 mm (2,200 m, minute 14) and one 800 mm giant a side (3,000 m, minute 19), whose shell is deadly within 120 m. They run on your own lines only, take up a position on a spur beside the track, fire a volley and move on before the enemy answers.
 - **Landings.** Troop ships carry whole battle groups across the sea, and landing craft put them on the beach. Destroyers escort them and battleships shell the shore.
-- **A navy that fights together.** Battleships, carriers and destroyers sail in squadrons behind a flagship. Battleships shell targets up to 1,200 m away and send up their own spotter plane. Destroyers and submarines fire torpedoes, carriers bring a small airfield along. Every side starts with a battleship and three destroyers.
+- **An air force with airfields.** Aircraft fly in squadrons that you can select and order. Fighters (new, from minute 12) meet enemy aircraft, guard bombers and patrol, and air combat is really flown: they turn in behind the enemy and fire. Aircraft that are hit smoke, burn and fall. Every capital has an airfield, towns can build up to three more a side, and an airfield can be bombed, shelled and captured.
+- **A navy that fights together.** Battleships, carriers and destroyers sail in squadrons behind a flagship. Battleships shell targets up to 1,200 m away and send up their own spotter plane. Destroyers and submarines fire torpedoes, carriers bring a small airfield along. Every side starts with a battleship and three destroyers. Ships have way on them now: they gather speed slowly and turn in arcs.
 - **Artillery opens the way.** Before an attack a reconnaissance aircraft looks at the place, the staff marks up to six circles by the enemy it finds there, and howitzers, rockets, tactical missiles, railway guns and attack aircraft share them out. The number of guns grows with the army, and the usual limit is 72 howitzers a side instead of 43.
 - **Fewer stand-offs late in the war.** Infantry walks into a town as soon as nobody is left in it, and troops with no enemy before them move forward beside the main effort.
 - **Rocket artillery** reaches 1,300 m instead of 950 m, fires more often, and there are up to five batteries a side.
@@ -103,11 +104,19 @@
     <td><b>Ballistic missiles.</b> The truck stops, raises its missile and fires. About half a minute later it kills troops in the open within 85 m of the aim and flattens the houses within about 60 m. The smaller <i>tactical missiles</i> come two on a truck and many trucks to a side. The enemy is not warned: do not crowd together, or find the trucks first.</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/media/airfield.webp" width="100%" alt="Aircraft taxi from their stands to the runway of an airfield and take off one after the other" /></td>
+    <td width="50%"><img src="docs/media/dogfight.webp" width="100%" alt="Fighters turn in behind enemy aircraft and fire; one that is hit trails smoke and falls" /></td>
+  </tr>
+  <tr>
+    <td><b>Airfields.</b> Aircraft stand, taxi, take off and land there. The capital has 16 stands, a forward airfield at a town has 8. A cratered runway keeps them on the ground, and a town that falls takes its airfield along.</td>
+    <td><b>Air combat.</b> Four fighters to a squadron meet the enemy, escort or patrol. They have to turn in behind their target and come within about 90 m. A raid without escort loses two or three of its six bombers to one squadron.</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/media/bombers.webp" width="100%" alt="A formation of heavy bombers flies over a town and its bombs fall all across it" /></td>
     <td width="50%"><img src="docs/media/battleships.webp" width="100%" alt="Battleships at sea fire their main guns, then the shells land" /></td>
   </tr>
   <tr>
-    <td><b>Aircraft of the HQ.</b> Reconnaissance aircraft circle over a place so that the guns can see it, attack aircraft go for troops and supply dumps, and six bombers in formation bomb two or three towns on one way. Anti-aircraft guns bring them down.</td>
+    <td><b>Bombers.</b> Six in formation bomb two or three towns or airfields on one way, and wait for fighters to go with them. Attack aircraft go for troops, guns, dumps and ships from low down. Fighters and anti-aircraft guns bring them down.</td>
     <td><b>War at sea.</b> Squadrons of battleships, carriers and destroyers fight for the sea and shell the troops ashore, submarines hunt merchant ships, and supply ships feed ports that are cut off by land. The army can take a port, the navy can close it. Eight heavy guns keep every home port safe.</td>
   </tr>
   <tr>
@@ -218,8 +227,9 @@ flowchart LR
 | <kbd>1</kbd>–<kbd>8</kbd> or click a group in the list | Select a battle group; choose a task (hold, attack, support ...), then click its place on the map. The group is yours (★) until you press **Release** |
 | <kbd>L</kbd> <kbd>T</kbd> <kbd>M</kbd> | Draw a defence line, an attack arrow or a barrage (by howitzers, railway guns, a rocket battery or missiles); click a drawn line or arrow to select it, <kbd>Delete</kbd> cancels it |
 | Raiding groups on the HQ card (**−** / **+**) | How many groups of light tanks go raiding; the button in the middle gives the number back to the HQ |
-| Rocket batteries, missile trucks, aircraft and fleet on the HQ card | Set how many are built, choose where aircraft fly, or hand them back to the staff |
-| Click a town or city on the map | Town panel: supply stock, local production queue (queue a unit here), economic buildings (build or rebuild); in a port also ships and supply routes |
+| Rocket batteries, missile trucks and fleet on the HQ card | Set how many are built, or hand them back to the staff |
+| Air force on the HQ card | Raise squadrons and select them; **Return**, **Stay down** and **To the staff** give their orders back |
+| Click a town or city on the map | Town panel: supply stock, local production queue (queue a unit here), economic buildings and an airfield (build or rebuild); in a port also ships and supply routes |
 
 New units form battle groups by themselves: infantry (9 rifle squads with machine guns, AT guns, mortars and engineers), armour (6 tanks), artillery (4 howitzers) and rocket batteries (3 launchers). Fixed weapons and garrisons form guard groups, which only hold where they stand.
 
@@ -243,6 +253,7 @@ New units form battle groups by themselves: infantry (9 rifle squads with machin
 | Right click with ships | On the sea: sail there; on an enemy ship: chase it; on the coast: warships shell the place, supply ships enter the port, troop ships land the nearest free infantry group |
 | **Land from the sea** with infantry selected | Click the coast to land on: the group goes to a port, boards and lands there |
 | Right click near a railway with a railway gun | It runs to the nearest place beside the line, takes up its position and stays there |
+| Right click with a squadron | A place or an enemy: scout, patrol, attack or bomb it, by the kind of aircraft; with fighters an enemy aircraft: intercept it, one of yours: escort it; an own airfield: move there |
 | <kbd>A</kbd> <kbd>H</kbd> <kbd>R</kbd> <kbd>G</kbd> | Attack-move · hold · retreat · rejoin the battle group |
 
 **Camera and game**
@@ -298,7 +309,7 @@ flowchart LR
 - **The staff thinks in a second worker.** The force plan is made on a copy of the battlefield and handed over a fixed number of ticks later, so a slow machine fights the same war as a fast one.
 - **One tactical template.** Production, investment, the odds for an attack, the odds for staying in it, raids and research are parameters in [rules.json](docs/data/rules.json). A setup changes some of them; there is no second AI ([TACTICAL_TEMPLATE](docs/TACTICAL_TEMPLATE.md), Chinese).
 - **Movement knows the ground.** Speed and route cost depend on the kind of unit and on road, street, slope and forest. Flow fields are shared by goal; bridges and fords carry a limited number of units at a time.
-- **Ships and aircraft are kept apart from the army,** each in a roster of its own, so land systems never meet a unit that is not on land ([NAVAL_DESIGN](docs/NAVAL_DESIGN.md), Chinese).
+- **Ships and aircraft are kept apart from the army,** each in a roster of its own, so land systems never meet a unit that is not on land ([NAVAL_DESIGN](docs/NAVAL_DESIGN.md), [AIR_DESIGN](docs/AIR_DESIGN.md), Chinese).
 - **Drawn in instances.** Soldiers, vehicles, trees and houses are instanced and have a model for each distance. Three quality tiers set shadows, resolution and detail, and *auto* follows the frame time.
 - **Tested in headless wars.** `npm run quickwar` plays a war without a picture and reports it, the labs under `scripts/lab/` try one question at a time, `scripts/challenge.ts` attacks the AI with scripted strategies, and `scripts/soak.ts` plays whole wars and looks for units that are stuck ([LABS](docs/LABS.md), [PERFORMANCE](docs/PERFORMANCE.md)).
 
@@ -314,11 +325,11 @@ flowchart LR
 | 6.1 | Rocket artillery, aircraft, anti-aircraft guns, wide streets, mountains with ridges | playtest |
 | 6.2 | The sea: ports, supply ships, destroyers, battleships | playtest |
 | 6.3 | Firepower: missiles, bombers, stronger artillery and navy; mountain map, landmarks, telegrams, war report | playtest |
-| 6.4 | Railways that grow, railway guns, landings, torpedoes, submarines and aircraft carriers, prepared bombardments, tactical missiles | playtest |
+| 6.4 | Railways that grow, railway guns, landings, torpedoes, submarines and aircraft carriers, prepared bombardments, tactical missiles, fighters and airfields | playtest |
 | next | Archipelago map, long steel bridges | planned |
 | later | Larger battles, save and replay | planned |
 
-Designs, in Chinese: [RAIL_GUNS](docs/RAIL_GUNS.md), [NAVAL_DESIGN](docs/NAVAL_DESIGN.md), [ARCHIPELAGO_DESIGN](docs/ARCHIPELAGO_DESIGN.md).
+Designs, in Chinese: [RAIL_GUNS](docs/RAIL_GUNS.md), [AIR_DESIGN](docs/AIR_DESIGN.md), [NAVAL_DESIGN](docs/NAVAL_DESIGN.md), [ARCHIPELAGO_DESIGN](docs/ARCHIPELAGO_DESIGN.md).
 
 ## Build from source
 
@@ -385,7 +396,7 @@ Trailer: `cd trailer && npm i && npx remotion studio` to preview. `npx remotion 
 src/sim/      deterministic simulation: map generator, terrain and buildings, navigation,
               economy, production, combat, structures, morale, supply convoys, front analysis,
               AI (tactical template, force plan, battle groups, cities, units; groups/ holds the command structure),
-              ships and ports (naval/), aircraft, heavy ammunition, roads, rail and railway guns,
+              ships and ports (naval/), aircraft and airfields, heavy ammunition, roads, rail and railway guns,
               pacts, unit upgrades, stats ledger
 src/render/   Three.js diorama: instanced units, soldier motion, terrain, water, settlements,
               structures, order lines, impact and artillery FX, rail and trains, upgrade models,

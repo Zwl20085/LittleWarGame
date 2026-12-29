@@ -2,7 +2,7 @@
 // the war (readme-notes.js) that picks the best event of its kind. CLIPS: which clip is cut from which shots.
 //
 // A shot: `at` (second of the war), `secs`, `x` and `z` or `spot` (page code that returns them), `zoom`, `elev` and `yaw` of the camera,
-// `follow` (the id of a unit), `move` (a second: yaw, x, z; zoom as a factor), `ink` (arrows, lines and labels), `rings` (the red danger rings), `hud`,
+// `follow` (the id of a unit), `plane` (of an aircraft), `move` (a second: yaw, x, z; zoom as a factor), `ink` (arrows, lines and labels), `rings` (the red danger rings), `hud`,
 // `clear` (turn the camera to a side from which no house or wood hides the place),
 // `speed`, `day` (0 dawn to 1 dusk), `acts` (what the pointer clicks, or `hover`: `on` is page code that returns an element or a place on the screen).
 
@@ -78,6 +78,8 @@ export const WARS = [
       'menu-bombers': (n) => { const e = raid(n); return e && menu({ at: e.t + 3, x: e.x, z: e.z, zoom: 1.1, elev: 28, yaw: behind(e.heading, 0.6) }); },
       'menu-rockets': (n) => { const e = salvo(n); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
       'menu-ships': (n) => { const e = ship(n); return e && menu({ at: e.t - 1.5, x: e.x, z: e.z, zoom: 3, elev: 26, yaw: behind(toward(e), 0.8), move: { yaw: 0.012 } }); },
+      airfield: (n) => { const e = best(n, 'takeoff', (o) => o.n); return e && { at: e.t + 1, x: e.x, z: e.z, zoom: 2.4, elev: 28, yaw: behind(e.heading, 0.9), secs: 10 }; },
+      dogfight: (n) => { const e = best(n, 'shotdown', (o) => (o.fighters ? o.fighters * 2 + o.n : 0)); return e && { at: e.t - 6, x: e.x, z: e.z, plane: e.plane, zoom: 2.2, elev: 34, yaw: behind(e.heading, 0.6), secs: 11 }; },
       overview: (n) => ({ at: 900, x: n.map.w / 2, z: n.map.d / 2, zoom: 0.11, elev: 56, yaw: Math.PI / 2, ink: true, secs: 7, move: { zoom: 1.09 } }),
     },
   },
@@ -122,6 +124,8 @@ export const CLIPS = [
   { name: 'rockets', parts: [['rockets-fire'], ['rockets-land']] },
   { name: 'missile', parts: [['tactical-fire', 2, 5], ['tactical-land', 0, 5], ['missile-fire', 1], ['missile-land']] },
   { name: 'bombers', parts: [['bombers']] },
+  { name: 'airfield', parts: [['airfield']] },
+  { name: 'dogfight', parts: [['dogfight']] },
   { name: 'battleships', parts: [['ship-fire'], ['ship-land']] },
   { name: 'railway-guns', parts: [['light-fire', 0.6, 2], ['heavy-fire', 0.6, 2.4], ['giant-fire', 0.5, 3], ['giant-land']] },
   { name: 'railway', parts: [['track']] },

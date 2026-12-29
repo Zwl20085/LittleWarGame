@@ -192,6 +192,7 @@ async function film(page, war, shot, done, every) {
     const aside = (p) => ({ x: p.x - Math.sin(rig.yaw) * off, z: p.z + Math.cos(rig.yaw) * off });
     if (off) { const p = aside(rig.target); rig.lookAt(p.x, p.z); }
     rig.follow = s.follow ? () => { const u = w.units.get(s.follow); return u ? aside(u.pos) : null; } : null;
+    if (s.plane) rig.follow = () => { const p = w.planes.find((o) => o.id === s.plane); return p ? aside(p) : null; };
     // (standing still: shadows, art and ground of the new place arrive)
     for (let i = 0; i < 6; i++) window.__clock.step(50);
     g.host.unranTicks = 0;

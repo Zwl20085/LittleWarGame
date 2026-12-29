@@ -86,7 +86,21 @@
       e.done = j.progress;
       if (j.progress - (e.at.at(-1)?.[1] ?? -1) > 0.02) e.at.push([t, j.progress]);
     }
+    // An aircraft shot down over land, with the others about it.
+    for (const p of w.planes) {
+      if (p.state !== 'falling' || seen.has(`f${p.id}`)) continue;
+      seen.add(`f${p.id}`);
+      const about = w.planes.filter((o) => o.id !== p.id && Math.hypot(o.x - p.x, o.z - p.z) < 260 && Math.abs(o.y - p.y) < 120);
+      events.push({ k: 'shotdown', t, owner: p.owner, kind: p.kind, plane: p.id, x: p.x, z: p.z, heading: p.heading, y: p.y, n: about.length, fighters: about.filter((o) => o.kind === 'fighter' && o.owner !== p.owner).length });
+    }
     if (t < nextFight) return;
+    // A squadron leaves its airfield: one event a runway and half minute.
+    for (const p of w.planes) {
+      if (p.state !== 'takeoff' || p.ship != null) continue;
+      const last = events.findLast((e) => e.k === 'takeoff' && e.base === p.base && t - e.t < 30);
+      if (!last) events.push({ k: 'takeoff', t, owner: p.owner, base: p.base, plane: p.id, x: p.x, z: p.z, heading: p.heading, kinds: [p.kind], ids: [p.id], n: 1 });
+      else if (!last.ids.includes(p.id)) { last.ids.push(p.id); last.n++; last.kinds.push(p.kind); }
+    }
     // Where the reconnaissance aircraft are.
     for (const p of w.planes) if (p.kind === 'recon' && (p.state === 'out' || p.state === 'over')) events.push({ k: 'recon', t, owner: p.owner, x: p.x, z: p.z });
     nextFight = t + 5;
