@@ -646,20 +646,10 @@ Built in 6.2: [NAVAL_DESIGN.md](./NAVAL_DESIGN.md).
 - Detailed models and recorded gun sound are part of the item, not an afterthought.
 - Counterplay: coastal guns (an engineer work), aircraft, and range limits inland.
 
-### 5.3 Air: recommendation
-Recommended: **yes, but as HQ assets, not as units the player flies.** Three items only:
-recon aircraft (4.4), a ground-attack sortie (called on a target, limited sorties, rearm at an
-airfield), and an **anti-aircraft unit** that denies an area. No fighters and no dogfights in 6.0:
-they cost a great deal and add little to the land front.
-
-**As built, `src/sim/air.ts`; numbers in `airTable.ts`.** Aircraft are no units. Three kinds, one row each: recon from minute 10 (up to two),
-ground-attack aircraft from minute 15 (up to four), bombers from minute 20 (one wing of six, bought and filled up together). They take off from the
-exit of the capital and come back there; getting one ready again takes time and munitions, paid in one sum. The staff puts part of its income aside for them (`Faction.airFund`).
-What a recon aircraft passes over on its whole way is seen by its side, so guns can fire at it. Attackers go in pairs or more, drop four bombs each and then rake the place with
-their guns. The bombers go **together, in formation, along one way over two or three enemy towns** (`airPlan.raidRoute`): where the most is known to stand, before the main attack first,
-less where anti-aircraft guns stand. The side they fly at is warned as they take off. No bomb is dropped close to troops of its own side or an ally. Only fire from the ground brings aircraft down:
-the anti-aircraft gun (`aa_gun`, towed, 340 m; one to an infantry group from the first enemy aircraft its side has seen), a little the machine guns, and warships; one gun fires at one aircraft at a time, so a formation needs several.
-The player can switch the staff off, name the recon aircraft's place, order a strike, and name the first town of a raid; his orders come before the staff's (`Faction.air`).
+### 5.3 Air
+Built from 6.1 on; since the version after 6.3.5 the air force is made of squadrons, and the old "no fighters" is void: [AIR_DESIGN.md](./AIR_DESIGN.md) (Chinese).
+Against it stands the **anti-aircraft gun** (`aa_gun`, towed, 340 m; one to an infantry group from the first enemy aircraft its side has seen), a little the machine guns, and warships;
+one gun fires at one aircraft at a time, so a formation needs several.
 
 ## 6. Economy
 
@@ -690,7 +680,7 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 ## 8. Decisions (owner, 2026-12-23)
 
 1. Three releases: **6.0** = stages A-E, **6.1** = F-G, **6.2** = H.
-2. Air as in 5.3: recon aircraft, ground-attack sortie, anti-aircraft unit; no fighters.
+2. Air as in 5.3; "no fighters" was withdrawn by the owner on 2026-12-28.
 3. Sea: both shore bombardment and ship-against-ship in the first version.
 4. Sector length 250 m and a one-squad screen as starting values.
 5. Supply Plan B defaults are settled as in `SUPPLY_DESIGN.md` section 6; the numbers are to be tuned

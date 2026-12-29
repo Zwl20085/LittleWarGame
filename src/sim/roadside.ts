@@ -1,3 +1,4 @@
+import { STRIP, stripDiscs } from './airstrip';
 import type { MapDef } from './mapdef';
 import { Rng } from './rng';
 import { Ground, type Building, type BuildingKind, type Tree } from './terrain';
@@ -140,6 +141,7 @@ function keepOut(t: RoadsideGround): Array<{ p: V2; r: number }> {
   for (const tw of t.def.towns) out.push({ p: tw, r: tw.r + ROADSIDE.townClearM });
   // 6.0 the ground round a capital's outer ring has its own farmsteads (capitalTown.ts), clear of the bunkers' fire.
   for (const c of t.def.cities) if (c.ring) out.push({ p: c.hq, r: c.ring.outerM + ROADSIDE.ringClearM });
+  for (const c of t.def.cities) if (c.strip) for (const p of stripDiscs(c.strip)) out.push({ p, r: STRIP.capitalW + 25 });
   return out;
 }
 

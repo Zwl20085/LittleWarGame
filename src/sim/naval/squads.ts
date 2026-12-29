@@ -22,8 +22,8 @@ export const SQUAD = {
   alone: 0.25,
   /** Ships astern of one another (m); the screen: distance from the lead ship and bearings from her bow (rad). */
   sternM: 205, screenM: 235, screen: [0.75, -0.75, 1.9, -1.9] as readonly number[],
-  /** The lead ship waits for a ship of her line that is farther off than this (m), at this pace. */
-  lagM: 480, lagPace: 0.5,
+  /** The lead ship waits for a ship of her line that is farther off than this (m), at this pace, at half of it beyond 1.6 times that; one farther than `lostK` times it follows by herself. */
+  lagM: 380, lagPace: 0.5, lostK: 4,
   /** Off the coast she shells, a squadron goes to and fro this far each way (m), at this pace. */
   beatM: 260, beatPace: 0.5,
   /** What stands this near a beach or the goal of a landing of ours (m) is worth so much more to shell. */

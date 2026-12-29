@@ -1,6 +1,6 @@
 import type { Plane } from '../air';
-import { sendPlane } from '../air';
-import { AIR, type PlaneKind } from '../airTable';
+import { isFree, newPlane, newWing, planesIn, sendPlane } from '../air';
+import type { PlaneKind } from '../airTable';
 import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
@@ -9,12 +9,12 @@ import { knownShips, specOf } from './ships';
 
 /**
  * AIRCRAFT THAT FLY FROM SHIPS. They are aircraft like any other (air.ts flies them, anti-aircraft fire brings them down), only their field is a deck
- * (`Plane.ship`) and the ship feeds them from her magazines. A battleship has a float plane: it circles over what she shells, and so she sees it. A carrier has a scout and a flight of attackers.
+ * (`Plane.ship`) and the ship feeds them from her magazines. A battleship has a float plane: it circles over what she shells, and so she sees it. A carrier has a scout, two fighters (airPlan.ts: at what comes, and with her attackers) and two attackers.
  */
 export const SHIP_AIR = {
-  carries: { battleship: ['recon'], carrier: ['recon', 'attack', 'attack', 'attack', 'attack'] } as Readonly<Record<string, readonly PlaneKind[] | undefined>>,
+  carries: { battleship: [{ kind: 'recon', n: 1 }], carrier: [{ kind: 'recon', n: 1 }, { kind: 'fighter', n: 2 }, { kind: 'attack', n: 2 }] } as Readonly<Record<string, readonly { readonly kind: PlaneKind; readonly n: number }[] | undefined>>,
   /** What a sortie takes of the ship's magazines. */
-  feed: { recon: 0.01, attack: 0.035, bomber: 0.035 } as Readonly<Record<PlaneKind, number>>,
+  feed: { recon: 0.01, fighter: 0.015, attack: 0.035, bomber: 0.035 } as Readonly<Record<PlaneKind, number>>,
   /** She sends her spotter from this near to the station she makes for (m); it goes on to a place farther than this from the last (m). */
   sendM: 900, moveM: 180,
 } as const;
@@ -33,18 +33,9 @@ export function deckOf(u: Unit, id: number): V2 {
 /** Puts aboard what ship `u` lacks of her aircraft, `most` of them; true: something was lacking. */
 export function equip(world: World, u: Unit, most = 99): boolean {
   let n = 0;
-  const has = world.planes.filter((p) => p.ship === u.id).map((p) => p.kind);
-  for (const kind of SHIP_AIR.carries[u.def.id] ?? []) {
-    const k = has.indexOf(kind);
-    if (k >= 0) { has.splice(k, 1); continue; }
-    if (n >= most) break;
-    n++;
-    const id = world.planeSeq++;
-    const at = deckOf(u, id);
-    world.planes.push({
-      id, owner: u.owner, kind, ship: u.id, raid: null, state: 'refit', x: at.x, z: at.z, y: u.y + DECK_M, px: at.x, pz: at.z, py: u.y + DECK_M, heading: u.heading, hp: AIR.rows[kind].hp, left: AIR.rows[kind].refitS, paid: true,
-      aim: null, targetId: null, dump: null, bombs: 0, killed: 0, ordered: false,
-    });
+  for (const c of SHIP_AIR.carries[u.def.id] ?? []) {
+    const g = world.wings.find((x) => x.ship === u.id && x.kind === c.kind) ?? newWing(world, u.owner, c.kind, u.id, c.n, null);
+    for (let has = planesIn(world, g).length; has < g.size && n < most; has++) { newPlane(world, g); n++; }
   }
   return n > 0;
 }
@@ -66,8 +57,9 @@ export function shipAirSecond(world: World, f: Faction): void {
   for (const p of world.planes) {
     if (p.owner !== f.id || p.ship === null) continue;
     const u = world.unitAlive(p.ship);
-    if (!u) continue;
-    if (p.kind === 'recon') { if (u.def.id === 'carrier') search(world, f, p); else spot(p, u); continue; }
+    if (!u || !isFree(world, p)) continue;
+    if (p.kind === 'recon') { if (u.def.id === 'carrier') search(world, f, p); else spot(world, p, u); continue; }
+    if (p.kind === 'fighter') continue; // (airPlan.ts, with those on land)
     let k = packs.get(u.id);
     if (!k) packs.set(u.id, (k = { ready: [], has: 0 }));
     k.has++;
@@ -84,13 +76,13 @@ function search(world: World, f: Faction, p: Plane): void {
   let bs = Infinity;
   for (const k of knownShips(world, f.id)) if (!k.seen && k.u.primary && dist(k.pos, p) < bs) { bs = dist(k.pos, p); best = k.pos; }
   best ??= hiddenPlace(world, f);
-  if (best) sendPlane(p, best, null, false);
+  if (best) sendPlane(world, p, best, null, false);
 }
 
-function spot(p: Plane, u: Unit): void {
+function spot(world: World, p: Plane, u: Unit): void {
   const t = u.ship!.task;
   const at = (t.kind === 'support' || t.kind === 'bombard') && dist(u.pos, t.from) < SHIP_AIR.sendM ? t.at : null;
-  if (p.state === 'ready' && at) { sendPlane(p, at, null, true); return; }
+  if (p.state === 'ready' && at) { sendPlane(world, p, at, null, true); return; }
   if (p.state !== 'out' && p.state !== 'over') return;
   if (!at) p.state = 'home';
   else if (!p.aim || dist(p.aim, at) > SHIP_AIR.moveM) { p.aim = { x: at.x, z: at.z }; p.state = 'out'; }

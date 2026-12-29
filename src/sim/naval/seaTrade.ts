@@ -16,7 +16,7 @@ import { harbourOf, isMerchant, knownShips, navyOf } from './ships';
  */
 export const SEA_TRADE = {
   /** What one cargo is worth, P and M for each 1 of army scale x its income factor (as the incomes in rules.json). */
-  p: 16, m: 20,
+  p: 22, m: 28,
   /** Goods are sold with this time constant (s); the part of her cargo a prize brings. */
   sellS: 150, prize: 0.4,
   /** Seconds to unload; between a ship that has unloaded and the next at the edge; after one that was sunk; from the start of the war. */

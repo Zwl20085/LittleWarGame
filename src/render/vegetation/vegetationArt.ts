@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { burstsAloft } from '../fx/arsenal';
 import type { FxEvent } from '../../sim/types';
 import { newLodView, setLodView } from '../units/lod';
 import { loadVegAssets, type LoadedVeg } from './assetLoader';
@@ -302,7 +303,7 @@ export class VegetationArt implements TownTreeSink {
     let hitField = false, hitTown = false;
     for (let i = 0; i < fx.length; i++) {
       const e = fx[i];
-      if (e.t !== 'explosion') continue;
+      if (e.t !== 'explosion' || burstsAloft(e.weapon)) continue;
       if (this.ledger.length < LEDGER_CAP * 3) this.ledger.push(e.pos.x, e.pos.z, e.radius);
       if (this.field?.damage(e.pos.x, e.pos.z, e.radius)) hitField = true;
       if (this.townField?.damage(e.pos.x, e.pos.z, e.radius)) hitTown = true;

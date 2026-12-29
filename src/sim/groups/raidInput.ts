@@ -1,3 +1,4 @@
+import { isField, isHome } from '../airfields';
 import { armOf, isArtillery, isSalvo } from '../indirectTable';
 import { spares } from '../pactRules';
 import type { RaidKind } from '../../data/templateRules';
@@ -197,7 +198,7 @@ function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Recor
   // (without fog everything is in sight, as for units: World.knows)
   const seen = (key: string, p: V2): boolean => world.config.infoMode === 'open' || m.seen[key] || (pointSeen(world, f.id, p) && (m.seen[key] = true));
   if (weight.econ > 0) for (const b of world.econ) {
-    if (!b.ruined && hostile(b.owner) && inReach(b.pos) && seen(`b${b.id}`, b.pos)) out.push({ what: 'building', target: b.id, pos: b.pos, worth: weight.econ * (b.progress >= 1 ? 1 : 0.5) });
+    if (!b.ruined && !isHome(b) && hostile(b.owner) && inReach(b.pos) && seen(`b${b.id}`, b.pos)) out.push({ what: 'building', target: b.id, pos: b.pos, worth: weight.econ * (b.progress >= 1 ? 1 : 0.5) * (isField(b) ? 2 : 1) });
   }
   // (a dump is known while its place is in sight: it was not there yesterday)
   if (weight.convoy > 0) for (const d of dumpsOf(world)) {

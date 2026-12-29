@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { burstsAloft } from './fx/arsenal';
 import type { MapFeature } from '../sim/mapdef';
 import { placeOwner, stockCap } from '../sim/settlements';
 import type { Place } from '../sim/types';
@@ -45,10 +46,12 @@ import { StructureViews, type StructureRecord } from './structures';
 import { registerEconModels } from './econModels';
 import { registerWorksModels } from './worksModels';
 import { AirHeight } from './airHeight';
+import { baseOf } from '../sim/airfields';
+import { AirfieldView } from './airfields';
 import { PlaneView } from './planes';
 import { GroundRings, type GroundRing } from './groundRings';
 import { isMissile, missileFall, missileSize, MissileView } from './missiles';
-import { inTheAir, raidsShown } from '../sim/air';
+import { inTheAir, raidsShown, type Plane } from '../sim/air';
 import { AIR } from '../sim/airTable';
 import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
@@ -137,7 +140,8 @@ export class GameRenderer {
   /** The ships and the guns of the ports (ships/shipViews.ts). */
   readonly ships: ShipViews;
   private readonly railField: RailField;
-  private readonly planes: PlaneView;
+  readonly planes: PlaneView;
+  readonly airfields: AirfieldView;
   /** How high the aircraft are drawn, and what is fired at them (airHeight.ts). */
   private readonly airHeight: AirHeight;
   private missiles!: MissileView;
@@ -397,8 +401,8 @@ export class GameRenderer {
     this.planes = new PlaneView((owner) => w.factions[owner]?.color ?? '#888888', this.airHeight);
     this.effects.skyY = (x, y, z) => this.airHeight.drawn(x, y, z);
     this.planes.groundY = (x, z) => w.terrain.heightAt(x, z);
-    this.planes.onSmoke = (x, y, z) => this.effects.chimneySmoke(x, y, z);
-    this.scene.add(this.planes.group);
+    this.airfields = new AirfieldView(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888');
+    this.scene.add(this.airfields.group, this.planes.group);
     // The ballistic missile in flight, and the rings on the ground under what is in the air.
     this.missiles = new MissileView((owner) => w.factions[owner]?.color ?? '#888888');
     this.scene.add(this.missiles.group);
@@ -519,7 +523,7 @@ export class GameRenderer {
     fv.cz = t.z;
     fv.ext = ext;
     const art = this.units.art;
-    if (art) for (const e of w.fx) if (e.t === 'explosion') art.noteExplosion(e.pos.x, e.pos.z, e.radius);
+    if (art) for (const e of w.fx) if (e.t === 'explosion' && !burstsAloft(e.weapon)) art.noteExplosion(e.pos.x, e.pos.z, e.radius);
     this.buildingArt?.frame(w.fx, this.rig.camera, ppm, this.rig.distance, this.rig.shake);
     // Only the hit-table texels of buildings marked this frame go to the GPU.
     this.buildingArt?.uploadHits(this.renderer);
@@ -576,7 +580,7 @@ export class GameRenderer {
     // 5.0 battle smoke (fx/battleSmoke.ts): town fires on the buildings the damage ledger marks.
     this.effects.battle.setBurnSource(this.buildingArt?.enabled ? this.buildingArt.ledger : null, w.terrain.buildings, this.buildingArt?.enabled ? this.buildingArt : null);
     this.effects.setGameTime(w.time);
-    this.effects.syncProjectiles(w.projectiles, alpha, fxDt);
+    this.effects.syncProjectiles(w.projectiles, alpha, fxDt, this.planes.smoking);
     this.bridgeCollapse.update(fxDt, this.quality.level);
     this.effects.update(fxDt, this.rig.camera, this.renderer.getDrawingBufferSize(this.bufferSize).y);
     this.fireLights?.update(fxDt, ppm, t.x, t.z, ext);
@@ -587,6 +591,7 @@ export class GameRenderer {
     this.syncObjectives();
     this.syncForts(dt);
     this.railField.update(alpha, dt);
+    this.airfields.update(w.econ);
     this.planes.update(w.planes, w.bombs, w.time + (alpha - 1) * w.dt, alpha, dt);
     this.missiles.update(w.projectiles, alpha, w.dt, (x, y, z) => this.units.art?.hardwareScaleAt(x, y, z) ?? 1);
     this.rings.update(this.ringsUnder(ppm));
@@ -632,6 +637,8 @@ export class GameRenderer {
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
     this.ships.draw(this.overlay, ppm, this.units.markerScale);
     this.planes.draw(this.overlay, w.planes, alpha, ppm, this.units.markerScale);
+    this.planes.drawSelected(this.overlay, w.planes, alpha, this.units.markerScale);
+    this.alpha = alpha;
     this.groupMark.drawNames(this.overlay, ppm); // (6.0 battle groups: every group's name, in the far view only)
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).
     this.counterMask.update(this.counterBoxes, this.counters.screenBoxes(this.counterBoxes), this.overlay.w, this.overlay.h, this.rig.camera.matrixWorld.elements);
@@ -817,6 +824,18 @@ export class GameRenderer {
     return this.front.diff;
   }
 
+  private alpha = 1;
+  /** The aircraft drawn at the point of the canvas (NDC), if `ok` says yes to it. */
+  planeAt(ndc: THREE.Vector2, maxPx: number, ok: (p: Plane) => boolean): Plane | null {
+    return this.planes.pick(this.overlay, this.match.world.planes, this.alpha, this.pixelsPerMetre(), this.onOverlay(ndc), maxPx, ok);
+  }
+  planesInBox(a: THREE.Vector2, b: THREE.Vector2, ok: (p: Plane) => boolean): Plane[] {
+    return this.planes.inBox(this.overlay, this.match.world.planes, this.alpha, this.onOverlay(a), this.onOverlay(b), ok);
+  }
+  private onOverlay(ndc: THREE.Vector2): { x: number; y: number } {
+    return { x: ((ndc.x + 1) / 2) * this.overlay.w, y: ((1 - ndc.y) / 2) * this.overlay.h };
+  }
+
   /** Where our missiles in the air will come down (red, an inner ring closing in as they fall), and what our recon aircraft see. */
   private ringsUnder(ppm: number): GroundRing[] {
     const w = this.match.world;
@@ -831,6 +850,12 @@ export class GameRenderer {
       if (missileSize(p) === 1) out.push({ x: this.fall.x, z: this.fall.z, r: Math.max(2, r * Math.min(1, this.fall.s / 30)), width, color: RED, alpha: 0.8 });
     }
     for (const { stops } of raidsShown(w, this.spectator ? null : this.playerId)) for (const s of stops) out.push({ x: s.x, z: s.z, r: AIR.raid.ringM, width: width * 1.4, color: RED, alpha: 0.4 + 0.25 * Math.sin(performance.now() / 260) });
+    // how far the squadrons that are selected reach
+    for (const g of w.wings) {
+      const b = this.planes.selected.has(g.id) ? baseOf(w, g) : null;
+      const r = AIR.rows[g.kind].radiusM;
+      if (b && r < Infinity) out.push({ x: b.pos.x, z: b.pos.z, r, width: width * 1.2, color: this.ringColor.set(w.factions[g.owner].color).clone(), alpha: 0.45 });
+    }
     for (const p of w.planes) {
       if (p.kind !== 'recon' || !inTheAir(p) || (!this.spectator && p.owner !== this.playerId)) continue;
       out.push({ x: p.x, z: p.z, r: AIR.sightM, width, color: this.ringColor.set(w.factions[p.owner].color).clone(), alpha: 0.4 });
@@ -846,6 +871,7 @@ export class GameRenderer {
     this.bridgeCollapse.dispose();
     this.railField.dispose();
     this.planes.dispose();
+    this.airfields.dispose();
     this.missiles.dispose();
     this.rings.dispose();
     this.extraViews.dispose();

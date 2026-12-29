@@ -12,6 +12,7 @@ import type { World } from './world';
  * decision is made. The template never names a target: that is the war goal's alone (groups/campaignGoal.ts).
  *
  *   production, caps       cityai.ts, commands/production.ts (the player's own only if he chose a configuration)
+ *   air                    purse.ts: the share of the income
  *   invest, upgrades       econai.ts, upgrades.ts: the automatics that have switches of their own
  *   the others             `steering`: whoever commands, the AI or the player's HQ while it commands by itself
  */
@@ -26,7 +27,7 @@ const varied = (p: TemplateParams, share: number, rng: Rng): TemplateParams => {
   const v = (x: number): number => Math.round(x * (1 + share * (2 * rng.next() - 1)) * 1000) / 1000;
   return {
     ...p, production: Object.fromEntries(Object.entries(p.production).map(([k, x]) => [k, v(x)])),
-    invest: v(p.invest), attack_ratio: v(p.attack_ratio), main_share: v(p.main_share), pincer: v(p.pincer), stay_ratio: Math.min(1, v(p.stay_ratio)), raid_share: Math.min(1, v(p.raid_share)), press_above: Math.max(1, v(p.press_above)),
+    invest: v(p.invest), air: v(p.air), attack_ratio: v(p.attack_ratio), main_share: v(p.main_share), pincer: v(p.pincer), stay_ratio: Math.min(1, v(p.stay_ratio)), raid_share: Math.min(1, v(p.raid_share)), press_above: Math.max(1, v(p.press_above)),
   };
 };
 

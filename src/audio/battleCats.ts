@@ -107,6 +107,8 @@ export function shellCategory(radius: number): number {
 }
 
 /** Category of an 'he' event (destruction): buildings and works collapse, mines and kits burst. */
-export function heCategory(radius: number): number {
+export function heCategory(radius: number, weapon?: string): number {
+  if (weapon === 'plane_hit') return C.ExpM;
+  if (weapon === 'plane_crash') return C.BrewUp;
   return radius >= 6 ? C.Collapse : radius >= 4 ? C.ExpM : C.ExpS;
 }

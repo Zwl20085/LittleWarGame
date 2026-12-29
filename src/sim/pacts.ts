@@ -1,3 +1,4 @@
+import { callHome } from './air';
 import { cancelMission } from './fireMission';
 import { missionLive } from './fireTable';
 import { cancelArrow6 } from './groups/playerOrders';
@@ -89,10 +90,9 @@ function layDown(w: World, members: readonly number[]): void {
     }
     for (const x of [...(f.salvo?.asks ?? [])]) if (allyGround(w, m, x.at)) cancelSalvo(f, x.id);
     f.railBooks = f.railBooks?.filter((b) => !allyGround(w, m, b.at));
-    if (f.air.strike && allyGround(w, m, f.air.strike)) f.air.strike = null;
-    if (f.air.raid && allyGround(w, m, f.air.raid)) f.air.raid = null;
+    for (const g of w.wings) if (g.owner === m && (g.kind === 'attack' || g.kind === 'bomber') && (g.order?.kind === 'place' || g.order?.kind === 'unit') && allyGround(w, m, g.order.at)) g.order = null;
     // (an attacker on its way there turns back; the bombers pass over his towns: air.overTowns)
-    for (const p of w.planes) if (p.owner === m && p.kind === 'attack' && p.state === 'out' && p.aim && allyGround(w, m, p.aim)) p.state = 'home';
+    for (const p of w.planes) if (p.owner === m && p.kind === 'attack' && p.aim && allyGround(w, m, p.aim)) callHome(w, p);
     for (const t of [...f.command.tasks.list]) if (allyGround(w, m, t.axis[t.axis.length - 1])) cancelArrow6(w, f, t.id);
     // (his units are no longer enemies: neither seen nor remembered as such)
     for (const id of [...w.visibleTo[m]]) { const u = w.units.get(id); if (u && ally(m, u.owner)) w.visibleTo[m].delete(id); }

@@ -141,7 +141,7 @@ function validateLogistics(rules: Rules): void {
   }
   const e = rules.econ;
   if (e) {
-    for (const k of ['factory', 'recruit', 'depot'] as const) {
+    for (const k of ['factory', 'recruit', 'depot', 'airfield'] as const) {
       const b = e.buildings?.[k];
       if (!b || !(b.max_hp > 0) || !(b.build_seconds > 0) || b.cost_p < 0 || b.cost_m < 0) throw new Error(`rules.json: econ.buildings.${k} invalid`);
     }

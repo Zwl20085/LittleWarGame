@@ -1,59 +1,113 @@
 import { AIR } from '../airTable';
-import { airfield, buyPlane, nearestReady, planesFor, planesOf, sendPlane } from '../air';
+import { airfield, freeStands, fieldsOf, inReach, stormed } from '../airfields';
+import { callHome, disband, inTheAir, knowsPlane, planesIn, raiseWing, wingById, wingsFor, type Wing } from '../air';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import { allyGround } from '../pactGround';
-import type { Faction } from '../types';
-import { dist } from '../vec';
+import { spares } from '../pactRules';
+import type { EconBuilding, Faction, Unit } from '../types';
+import { dist, type V2 } from '../vec';
+import type { World } from '../world';
 import { OK, fail } from './shared';
 
 type C<T extends Command['type']> = Extract<Command, { type: T }>;
 
-/** 6.1 aircraft: the staff's or the player's own; buying one, the recon aircraft's place, a strike on a place. */
-export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane' | 'flyRecon' | 'flyStrike' | 'flyRaid'>): CommandOutcome {
+/** 6.1 aircraft: the staff's or the player's own; raising a squadron, and ordering squadrons about (what becomes of an order: airPlan.obey). */
+export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'raiseWing' | 'wingOrder'>): CommandOutcome {
   const w = match.world;
   if (c.type === 'setAutoAir') {
     if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
-    f.air = { ...f.air, auto: c.on };
+    f.air = { auto: c.on, without: [] };
     return OK;
   }
-  if (c.type === 'buyPlane') {
+  if (c.type === 'raiseWing') {
     if (!(c.kind in AIR.rows)) return fail('BAD_VALUE');
-    const no = buyPlane(w, f, c.kind);
+    const at = fieldAt(w, f, c.placeId) ?? undefined;
+    if (c.placeId !== undefined && !at) return fail('NO_FIELD');
+    const no = raiseWing(w, f, c.kind, undefined, at);
+    if (!no) f.air.without = f.air.without.filter((k) => k !== c.kind);
     return no ? fail(no) : OK;
   }
-  if (c.at === null) {
-    f.air = c.type === 'flyRecon' ? { ...f.air, recon: null } : c.type === 'flyRaid' ? { ...f.air, raid: null } : { ...f.air, strike: null };
-    return OK;
+  if (!Array.isArray(c.wingIds)) return fail('BAD_VALUE');
+  const mine = wingsFor(w, f.id).filter((g) => c.wingIds.includes(g.id));
+  if (mine.length === 0) return fail('NO_PLANE');
+  if (c.order === 'plane') return atPlane(w, f, mine, c.planeId);
+  if (c.order === 'base') return rebase(w, f, mine, c.placeId);
+  let target: Unit | null = null;
+  let at: V2 | null = null;
+  if (c.order === 'target') {
+    target = c.targetId === undefined ? null : w.unitAlive(c.targetId);
+    // (fighters go over men of ours too)
+    const cover = !!target && target.owner === f.id && mine.every((g) => g.kind === 'fighter');
+    if (!target || (!cover && (!w.isHostile(f.id, target.owner) || !w.knows(f.id, target)))) return fail('STALE_TARGET');
+    if (!cover && spares(w, f.id, target.owner)) return fail('ALLY');
+    at = { x: target.pos.x, z: target.pos.z };
+  } else if (c.order === 'go') {
+    if (!c.pos || !Number.isFinite(c.pos.x) || !Number.isFinite(c.pos.z) || !w.terrain.inBounds(c.pos.x, c.pos.z)) return fail('OUT_OF_BOUNDS');
+    at = { x: c.pos.x, z: c.pos.z };
+  } else if (!['home', 'ground', 'resume', 'disband'].includes(c.order)) return fail('BAD_VALUE');
+  let no: CommandOutcome | null = null;
+  let done = 0;
+  for (const g of mine) {
+    const r = tell(w, f, g, c.order, target, at);
+    if (r.ok) done++;
+    else no = r;
   }
-  if (!c.at || !Number.isFinite(c.at.x) || !Number.isFinite(c.at.z) || !w.terrain.inBounds(c.at.x, c.at.z)) return fail('OUT_OF_BOUNDS');
-  const at = { x: c.at.x, z: c.at.z };
-  if (c.type === 'flyRecon') {
-    const all = planesFor(w, f.id, 'recon');
-    if (!all.length) return fail('NO_PLANE');
-    // (the one that is at his place, or any in the air; else the next that is ready goes: airPlan.thinkAir)
-    const up = all.filter((x) => x.state === 'out' || x.state === 'over');
-    const p = up.find((x) => x.ordered) ?? up[0];
-    // (it stays his place: every flight goes there until he hands it back)
-    f.air = { ...f.air, recon: at };
-    if (p) { p.aim = at; p.state = 'out'; p.ordered = true; }
-    return OK;
+  return done > 0 || !no ? OK : no;
+}
+
+const fieldAt = (w: World, f: Faction, placeId: string | undefined): EconBuilding | null => fieldsOf(w, f.id).find((b) => b.placeId === placeId) ?? null;
+
+/** Fighters are told of aircraft: one of his is met with all that fly with it, one of ours is guarded. */
+function atPlane(w: World, f: Faction, mine: readonly Wing[], planeId: number | undefined): CommandOutcome {
+  const p = planeId === undefined ? undefined : w.planes.find((x) => x.id === planeId);
+  const fighters = mine.filter((g) => g.kind === 'fighter' && g.id !== p?.wing);
+  if (fighters.length === 0) return fail('NOT_FIGHTERS');
+  if (!p || p.hp <= 0 || (p.owner !== f.id && (!w.isHostile(f.id, p.owner) || !inTheAir(p) || !knowsPlane(w, f.id, p)))) return fail('STALE_TARGET');
+  if (p.owner !== f.id && spares(w, f.id, p.owner)) return fail('ALLY');
+  // (two that guard each other would both wait on the ground: the later word counts)
+  const his = wingById(w, p.wing);
+  if (his?.order?.kind === 'wing' && fighters.some((g) => his.order?.kind === 'wing' && his.order.id === g.id)) his.order = null;
+  for (const g of fighters) g.order = { kind: 'wing', id: p.wing, at: { x: p.x, z: p.z } };
+  return OK;
+}
+
+/** They belong to another field from now on: those on the ground fly over, the others come down there. */
+function rebase(w: World, f: Faction, mine: readonly Wing[], placeId: string | undefined): CommandOutcome {
+  const b = fieldAt(w, f, placeId);
+  if (!b) return fail('NO_FIELD');
+  if (stormed(w, b)) return fail('FIELD_STORMED');
+  let done = 0;
+  for (const g of mine) {
+    if (g.ship !== null || g.base === b.id || freeStands(w, b) < g.size) continue;
+    g.base = b.id;
+    done++;
   }
-  if (allyGround(w, f.id, at)) return fail('ALLY');
-  if (c.type === 'flyRaid') {
-    const all = planesOf(w, f.id, 'bomber');
-    if (!all.length) return fail('NO_PLANE');
-    if (dist(airfield(w, all[0]), at) < AIR.raid.ownM) return fail('TOO_CLOSE');
-    f.air = { ...f.air, raid: at }; // (they go together, as soon as they are ready: airPlan.raid)
-    return OK;
+  return done > 0 ? OK : fail('NO_STANDS');
+}
+
+function tell(w: World, f: Faction, g: Wing, order: C<'wingOrder'>['order'], target: Unit | null, at: V2 | null): CommandOutcome {
+  const ps = planesIn(w, g);
+  const home = (): void => { for (const p of ps) { if (inTheAir(p)) p.ordered = true; callHome(w, p); } };
+  switch (order) {
+    case 'resume':
+      g.order = null;
+      for (const p of ps) p.ordered = false;
+      return OK;
+    case 'home': g.order = { kind: 'home' }; home(); return OK;
+    case 'ground': g.order = { kind: 'ground' }; home(); return OK;
+    case 'disband':
+      if (g.ship !== null) return fail('BAD_VALUE'); // (a carrier's belong to her)
+      disband(w, g);
+      if (!f.air.without.includes(g.kind)) f.air.without.push(g.kind);
+      return OK;
+    default:
   }
-  const mine = planesFor(w, f.id, 'attack');
-  if (!mine.length) return fail('NO_PLANE');
-  // one that stands ready, or one on its way for the staff; else the next to be ready goes there
-  const p = nearestReady(w, mine, at);
-  const on = p ? null : mine.find((x) => x.state === 'out' && !x.ordered);
-  if (p) sendPlane(p, at, null, true);
-  else if (on) { on.aim = at; on.targetId = null; on.dump = null; on.ordered = true; }
-  else f.air = { ...f.air, strike: at };
+  if (!at) return fail('BAD_VALUE');
+  if (g.kind !== 'recon' && g.kind !== 'fighter' && allyGround(w, f.id, at)) return fail('ALLY');
+  if (!inReach(w, g, at)) return fail('OUT_OF_REACH');
+  // (the formation needs the way to form up)
+  if (g.kind === 'bomber' && ps.length > 0 && dist(airfield(w, ps[0]), at) < AIR.raid.ownM) return fail('TOO_CLOSE');
+  g.order = target ? { kind: 'unit', id: target.id, at } : { kind: 'place', at };
   return OK;
 }

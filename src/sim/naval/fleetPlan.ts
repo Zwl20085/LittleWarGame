@@ -36,6 +36,8 @@ export const FLEET = {
   secondLiftS: 1200,
   /** Destroyers that go with a troop ship; a squadron on the coast this near by sea to the beach of a landing goes there to shell it (m); one of the destroyers goes for no enemy farther from the troop ship than `wardM`. */
   landingEscorts: 3, joinM: 2500, wardM: 700,
+  /** So far outside the guns of a home port a chase ends (m). */
+  clearM: 250,
   /** Hostile warships this near the way of a troop ship count against those that go with her (m). */
   wayM: 900,
   blockadeWorth: 2,
@@ -233,6 +235,9 @@ export function firingWater(world: World, u: Unit, at: V2): V2 | null {
 /** The weight of the known hostile warships within `r` of `p`. */
 const foesAt = (known: readonly KnownShip[], p: V2, r: number): number => known.reduce((a, k) => a + (k.u.primary && dist(k.pos, p) <= r ? shipWorth(k.u) * (isSubmarine(k.u) ? FLEET.found : 1) : 0), 0);
 
+/** Would who goes from `a` for one at `b` come under the guns of a home port (`never`)? Too near them is near enough: a ship runs on. */
+const underGuns = (never: readonly Danger[], a: V2, b: V2): boolean => never.some((h) => segDist(h.pos, a, b) < h.r || dist(h.pos, b) < h.r + FLEET.clearM);
+
 /** What the ships of a squadron do behind their leader: in line and screen; in a fight the destroyers go in with their torpedoes. */
 function followers(world: World, q: Squad, known: readonly KnownShip[], never: readonly Danger[]): void {
   const l = world.unitAlive(q.ships[0])!;
@@ -251,7 +256,7 @@ function followers(world: World, q: Squad, known: readonly KnownShip[], never: r
     if (!small) line = id;
     if (small) {
       const foe = lt.kind === 'attack' ? known.find((e) => e.u.id === lt.target) : near;
-      if (foe && dist(foe.pos, u.pos) < FLEET.chargeM && !never.some((h) => segDist(h.pos, u.pos, foe.pos) < h.r)) { if (t.kind !== 'attack' || !known.some((e) => e.u.id === t.target)) setTask(world, u, { kind: 'attack', target: foe.u.id }); continue; }
+      if (foe && dist(foe.pos, u.pos) < FLEET.chargeM && !underGuns(never, u.pos, foe.pos)) { if (t.kind !== 'attack' || !known.some((e) => e.u.id === t.target)) setTask(world, u, { kind: 'attack', target: foe.u.id }); continue; }
     }
     if (lt.kind === 'port' || lt.kind === 'hold') { if (t.kind !== lt.kind || (t.kind === 'port' && lt.kind === 'port' && t.place !== lt.place)) setTask(world, u, lt.kind === 'port' ? { kind: 'port', place: lt.place } : { kind: 'hold' }); continue; }
     if (t.kind !== 'form' || t.after !== after || t.screen !== screen) setTask(world, u, { kind: 'form', after, screen });
@@ -319,7 +324,8 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   /** What stands against a ship that goes for `k`, and what goes with her: those near her, those already on their way to it, and the guns of the home port over it. */
   /** Is the way from `a` to `b` barred by the guns of a hostile home port? */
   const barred = (a: V2, b: V2): boolean => never.some((h) => segDist(h.pos, a, b) < h.r);
-  const against = (u: Unit, k: KnownShip): number => barred(u.pos, k.pos) ? Infinity : foesNear(k.pos, FLEET.fightM) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
+  // (nor is a ship chased to the edge of those guns: who has way on her does not stop there)
+  const against = (u: Unit, k: KnownShip): number => underGuns(never, u.pos, k.pos) ? Infinity : foesNear(k.pos, FLEET.fightM) + (hot.some((h) => dist(h.pos, k.pos) < h.r) ? FLEET.batteryShips : 0);
   const withHer = (u: Unit, k: KnownShip): number => ownWorth(world, f.id, u.pos, FLEET.mateM) + ships.reduce((a, o) => a + (o !== u && o.ship!.task.kind === 'attack' && o.ship!.task.target === k.u.id && dist(o.pos, u.pos) > FLEET.mateM ? shipWorth(o) : 0), 0)
     + (port && dist(port, k.pos) < reach ? FLEET.homeWorth : 0);
   const marks = landMarks(world, f.id, FLEET.batteryWorth);
@@ -447,8 +453,8 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
         const v = dist(h.exit, u.pos) - (busy ? 1200 : 0) - (joined ? 1500 : 0) + (homeWorks(p, o) ? 800 : 0);
         if (v >= bs) continue;
         // (before a home port they lie in wait outside its guns and too far off to shell the ships in it, for what comes and goes)
-        const r = homeWorks(p, o) ? Math.max(gunReach(world, p, o), seaRange(u) + dist(h.exit, h.quay)) + 100 : Math.max(150, gunReach(world, p, o) + 50);
-        const at = nearestWater(world, homeWorks(p, o) ? u.pos : h.exit, homeWorks(p, o) ? 6000 : 690, 32, (q) => dist(q, h.quay) >= r && sameSea(world, u.pos, q) && !barred(u.pos, q) && dist(q, h.quay) <= r + 400 && !hot.some((d) => d.pos !== h.quay && dist(d.pos, q) < d.r) && !ships.some((o2) => o2 !== u && o2.ship!.task.kind === 'blockade' && dist((o2.ship!.task as { at: V2 }).at, q) < 130));
+        const r = homeWorks(p, o) ? Math.max(gunReach(world, p, o), seaRange(u) + dist(h.exit, h.quay)) + 250 : Math.max(150, gunReach(world, p, o) + 50);
+        const at = nearestWater(world, homeWorks(p, o) ? u.pos : h.exit, homeWorks(p, o) ? 6000 : 690, 32, (q) => dist(q, h.quay) >= r && sameSea(world, u.pos, q) && !barred(u.pos, q) && dist(q, h.quay) <= r + 500 && !hot.some((d) => d.pos !== h.quay && dist(d.pos, q) < d.r) && !ships.some((o2) => o2 !== u && o2.ship!.task.kind === 'blockade' && dist((o2.ship!.task as { at: V2 }).at, q) < 130));
         if (at) { bs = v; best = { place: h.place, at }; }
       }
       if (best) { setTask(world, u, { kind: 'blockade', place: best.place, at: best.at }); continue; }

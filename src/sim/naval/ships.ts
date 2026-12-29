@@ -24,13 +24,13 @@ export interface ShipSpec {
   readonly intercept: number;
 }
 export const SHIPS: Readonly<Record<string, ShipSpec>> = {
-  supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0, intercept: 0 },
-  merchant_ship: { lengthM: 66, beamM: 11, accel: 1.5, worth: 0, salvo: 0, intercept: 0 },
-  troop_ship: { lengthM: 84, beamM: 13, accel: 1.4, worth: 0, salvo: 0, intercept: 0 },
-  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 4, intercept: 0.45 },
-  submarine: { lengthM: 62, beamM: 6, accel: 1.6, worth: 1, salvo: 0, intercept: 0 },
-  carrier: { lengthM: 134, beamM: 21, accel: 0.9, worth: 2.5, salvo: 2, intercept: 0.25 },
-  battleship: { lengthM: 112, beamM: 17, accel: 0.9, worth: 5, salvo: 9, intercept: 0.2 },
+  supply_ship: { lengthM: 58, beamM: 10, accel: 0.8, worth: 0, salvo: 0, intercept: 0 },
+  merchant_ship: { lengthM: 66, beamM: 11, accel: 0.8, worth: 0, salvo: 0, intercept: 0 },
+  troop_ship: { lengthM: 84, beamM: 13, accel: 0.8, worth: 0, salvo: 0, intercept: 0 },
+  destroyer: { lengthM: 76, beamM: 9, accel: 1.3, worth: 1, salvo: 4, intercept: 0.45 },
+  submarine: { lengthM: 62, beamM: 6, accel: 0.9, worth: 1, salvo: 0, intercept: 0 },
+  carrier: { lengthM: 134, beamM: 21, accel: 0.45, worth: 2.5, salvo: 2, intercept: 0.25 },
+  battleship: { lengthM: 112, beamM: 17, accel: 0.5, worth: 5, salvo: 9, intercept: 0.2 },
 };
 /** What a yard builds (merchant ships come over the sea: seaTrade.ts). */
 export type ShipType = 'supply_ship' | 'troop_ship' | 'destroyer' | 'submarine' | 'battleship' | 'carrier';
@@ -78,6 +78,9 @@ export type ShipTask =
   | { kind: 'move'; at: V2 }
   | { kind: 'hold' };
 
+/** So far off her way (rad), at this share of her speed (below 0: astern), `round`: while the bow comes round. */
+export interface Course { off: number; pace: number; round: boolean }
+
 export interface ShipState {
   task: ShipTask;
   player: boolean;
@@ -101,6 +104,10 @@ export interface ShipState {
   noShot: V2 | null;
   /** The share of its speed it makes now (navalExec.ts, seaLift.ts: ships that sail together). */
   pace: number;
+  /** How fast she swings now (rad/s, + to starboard): the rudder needs time (seaNav.ts). */
+  yaw: number;
+  /** ... and what she does about the ships and shoals ahead (seaNav.ts). */
+  course: Course;
   /** Spreads of torpedoes left, and when the tubes are laid again (navalFire.ts). */
   fish: number;
   fishAt: number;
@@ -159,7 +166,7 @@ export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
  */
 export const TORPEDO = { weapon: 'torpedo', loads: { destroyer: 2, submarine: 5 } as Readonly<Record<string, number | undefined>>, spread: 4, fanDeg: 3.2, launchM: 480, minM: 110, speed: 58, runM: 900, gapS: 45, armM: 60 } as const;
 
-export const newShipState = (now: number, type: string): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null, pace: 1, fish: TORPEDO.loads[type] ?? 0, fishAt: 0, chargeAt: 0, flakAt: 0, ranged: 0, laid: { x: 0, z: 0 }, ward: null });
+export const newShipState = (now: number, type: string): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null, pace: 1, yaw: 0, course: { off: 0, pace: 1, round: false }, fish: TORPEDO.loads[type] ?? 0, fishAt: 0, chargeAt: 0, flakAt: 0, ranged: 0, laid: { x: 0, z: 0 }, ward: null });
 
 /**
  * The gun battery at the quay of every port: it belongs to whoever holds the town. It delays warships and makes them pay, it does not close the

@@ -12,7 +12,7 @@ export const MOMENTS = {
   taken: '', takenFree: '', lost: 'f', contest: 'f', contestOut: 'f', cut: '', ring: '', relinked: '', fresh: '',
   foeFoot: 'efd', foeTank: 'efd', duel: 'efd', tankFoot: 'efd', tankGun: 'efd', mgFire: 'efd', atFire: 'efd', mortarFire: 'efd', artyFire: 'efd', salvoFire: 'efd', assault: 'efd',
   lastStand: 'efdn', tacticalFire: '', missileFire: '', railFire: '', heavyHelp: '', shoreFire: 'ef', subFight: '', craftRun: '', beachFight: 'efd', foeBomber: '', ownBomber: '',
-  aaPlane: 'BR', foePlane: 'BR', ownPlane: '', spotted: 'efdnm', spottedTank: 'efdnm', outnumbered: 'efdnm', upperhand: 'efdnm', retreat: '', withdraw: '', homeThreat: '', enemyCapital: 'f',
+  aaPlane: 'BR', foePlane: 'BR', ownPlane: '', dogfight: '', foeDown: '', ownDown: '', spotted: 'efdnm', spottedTank: 'efdnm', outnumbered: 'efdnm', upperhand: 'efdnm', retreat: '', withdraw: '', homeThreat: '', enemyCapital: 'f',
   advance: '', tankMove: '', ride: '', desant: '', houseQuiet: '', woodQuiet: '', fieldQuiet: '', tankIdle: '', gunIdle: '', aaWatch: '', truckOut: '', truckBack: '',
   mourn: 'x', afterBattle: '', alone: '', missileIdle: '', railMove: '', railIdle: '', engRoad: '', engRail: '', engBridge: '', recon: '', commander: '', garrison: '', morning: '', noon: '', dusk: '', letter: '', food: '', joke: '', thought: '', veteran: '', longWar: '', gaining: '', losing: '',
   seaPatrol: '', seaFight: '', seaHaul: '', subPatrol: '', carrierSea: '', convoy: '', troopSea: '', tradeSea: '', aboard: '',
@@ -46,6 +46,8 @@ export interface Moment {
 }
 
 export const WIRE = {
+  /** Aircraft of two sides so near to each other are at it. */
+  dogfightM: 220,
   /** What has happened is news for so many game seconds. */
   newsS: 25,
   /** Units looked at when a line is wanted and nothing has happened. */
@@ -116,6 +118,7 @@ const inCraft = (u: Unit): boolean => u.rail?.stage === 'craft';
 const isCut = (u: Unit): boolean => ((u.supplyMark ?? 0) & 3) === 2;
 /** Entries of the HQ's log that somebody on the spot wires about: the text, how near he is (m), its weight. */
 const TIDINGS: Readonly<Record<string, readonly [MomentKey, number, number]>> = {
+  'log.planeDowned': ['foeDown', 600, 7], 'log.planeLost': ['ownDown', 600, 7],
   'log.raidInbound': ['raidWarn', 900, 6], 'log.landingTaken': ['landHold', 500, 7], 'log.prisoners': ['prisoners', 350, 4], 'log.squadCaptured': ['prisoners', 350, 4],
 };
 /** Is the news still so when it is told? */
@@ -481,6 +484,7 @@ export class Reporter {
     if (ON_FOOT.has(arm) || arm === 'tank') for (const f of this.falls.values()) if (f.owner === u.owner && f.at <= w.time && f.key !== 'bombed' && f.key !== 'missileHit' && dist(f, u.pos) > f.reach && dist(f, u.pos) < 500) { out.push(['heavyHelp', 4]); break; }
     for (const p of w.planes) {
       if (!inTheAir(p) || dist(p, u.pos) > 500) continue;
+      if (p.owner === u.owner && w.planes.some((o) => inTheAir(o) && (o.kind === 'fighter' || p.kind === 'fighter') && w.isHostile(p.owner, o.owner) && dist(o, p) < WIRE.dogfightM && knowsPlane(w, u.owner, o))) { out.push(['dogfight', 7]); continue; }
       if (p.owner === u.owner) out.push([p.kind === 'bomber' ? 'ownBomber' : 'ownPlane', 4]);
       else if (w.isHostile(u.owner, p.owner) && knowsPlane(w, u.owner, p)) out.push([arm === 'aa' && w.time - u.lastFiredAt < 6 ? 'aaPlane' : p.kind === 'bomber' ? 'foeBomber' : 'foePlane', 6, { plane: p.kind }]);
     }

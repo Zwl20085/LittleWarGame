@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { ORDER_COLOR } from '../render/orderLines';
+import { inTheAir, wingById, wingsFor, type Plane } from '../sim/air';
+import { fieldsOf, offField } from '../sim/airfields';
 import { bridgeSites } from '../sim/bridgeSites';
 import { stationOwner } from '../sim/rail';
 import type { DirectiveKind, Unit } from '../sim/types';
@@ -12,6 +14,9 @@ import { TerrainTip } from './terrainTip';
 
 /** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Y/J/Tab/Space/1-8 are taken; J = battle report, ui/hud.ts; 6.0: V is free, L = draw a defence line, T = draw an attack arrow, M = barrage, ui/drawTools.ts; N, P = ui/engineering.ts). */
 export const DIRECTIVE_KEYS: Record<string, DirectiveKind> = { z: 'offensive', x: 'advance', c: 'defend', b: 'contract' };
+
+/** What the keys for hold, retreat and rejoin mean to a squadron. */
+const WING_KEYS: Readonly<Record<string, 'ground' | 'home' | 'resume' | undefined>> = { h: 'ground', r: 'home', g: 'resume' };
 
 /** Mouse/keyboard → camera moves and CommandBus commands. Never mutates the sim directly. */
 export class InputController {
@@ -67,6 +72,12 @@ export class InputController {
 
   private mine = (u: Unit): boolean => u.owner === this.ctx.playerId && !u.fixed && !this.ctx.spectator;
 
+  private myPlane = (p: Plane): boolean => {
+    if (p.owner !== this.ctx.playerId || this.ctx.spectator) return false;
+    const g = wingById(this.ctx.match.world, p.wing);
+    return !!g && wingsFor(this.ctx.match.world, p.owner).includes(g);
+  };
+
   private down(e: MouseEvent): void {
     if (e.button === 1) {
       this.panDrag = { x: e.clientX, y: e.clientY };
@@ -110,11 +121,6 @@ export class InputController {
     const m = this.ctx.mode;
     this.ctx.mode = { kind: 'normal' };
     if (!p) return;
-    if (m.kind === 'air') {
-      this.ctx.issue(m.plane === 'recon' ? { type: 'flyRecon', at: p } : m.plane === 'bomber' ? { type: 'flyRaid', at: p } : { type: 'flyStrike', at: p });
-      this.ctx.renderer.orderMarker(p, m.plane === 'recon' ? '#7fb0d8' : '#e08050');
-      return;
-    }
     if (m.kind === 'groupTask') {
       this.ctx.issue({ type: 'groupTask', groupId: m.groupId, task: m.task, pos: p });
       this.ctx.renderer.orderMarker(p, m.task === 'attack' ? '#e08050' : '#7fb0d8');
@@ -248,6 +254,38 @@ export class InputController {
     return out;
   }
 
+  /** Squadrons that are selected (no troops with them). */
+  private wings(): number[] {
+    return this.ctx.renderer.units.selected.size > 0 ? [] : [...this.ctx.renderer.planes.selected];
+  }
+
+  /** A right click with squadrons selected: at the enemy under it, else to that place (ui/airPanel.ts has the buttons). */
+  private sendWings(wingIds: number[], ndc: THREE.Vector2): void {
+    const w = this.ctx.match.world;
+    const enemy = this.ctx.renderer.units.pick(ndc, this.ctx.renderer.rig.camera, 22, this.viewport(), (u) => w.isHostile(this.ctx.playerId, u.owner) && w.knows(this.ctx.playerId, u));
+    const fighters = wingIds.every((id) => wingById(w, id)?.kind === 'fighter');
+    // (an aircraft in the air before what stands under it: fighters meet it, or go with one of ours)
+    const plane = this.ctx.renderer.planeAt(ndc, 20, (x) => inTheAir(x) && !wingIds.includes(x.wing) && (fighters || w.isHostile(this.ctx.playerId, x.owner)));
+    if (plane) {
+      this.ctx.issue({ type: 'wingOrder', wingIds, order: 'plane', planeId: plane.id });
+      this.ctx.renderer.orderMarker({ x: plane.x, z: plane.z }, plane.owner === this.ctx.playerId ? '#7fb0d8' : '#e08050');
+      return;
+    }
+    const own = fighters && !enemy ? this.ctx.renderer.units.pick(ndc, this.ctx.renderer.rig.camera, 22, this.viewport(), (u) => u.owner === this.ctx.playerId) : null;
+    if (own) {
+      this.ctx.issue({ type: 'wingOrder', wingIds, order: 'target', targetId: own.id });
+      this.ctx.renderer.orderMarker(own.pos, '#7fb0d8');
+      return;
+    }
+    const p = enemy ? enemy.pos : this.ctx.renderer.groundAt(ndc);
+    if (!p) return;
+    // (an airfield of ours: they belong there from now on)
+    const base = enemy ? undefined : fieldsOf(w, this.ctx.playerId).find((b) => offField(b, p) <= 0);
+    this.ctx.issue(base ? { type: 'wingOrder', wingIds, order: 'base', placeId: base.placeId } : enemy ? { type: 'wingOrder', wingIds, order: 'target', targetId: enemy.id } : { type: 'wingOrder', wingIds, order: 'go', pos: { x: p.x, z: p.z } });
+    const looks = fighters || wingIds.every((id) => wingById(w, id)?.kind === 'recon');
+    this.ctx.renderer.orderMarker(p, looks || base ? '#7fb0d8' : '#e08050');
+  }
+
   private rightClick(e: MouseEvent): void {
     if (this.ctx.mode.kind === 'draw') {
       this.drawDrag = false;
@@ -260,8 +298,11 @@ export class InputController {
       return;
     }
     const ids = [...this.ctx.renderer.units.selected];
-    if (ids.length === 0 || this.ctx.spectator) return;
+    if (this.ctx.spectator) return;
     const ndc = this.ndc(e);
+    const wings = this.wings();
+    if (wings.length > 0) return this.sendWings(wings, ndc);
+    if (ids.length === 0) return;
     const w = this.ctx.match.world;
     const enemy = this.ctx.renderer.units.pick(ndc, this.ctx.renderer.rig.camera, 22, this.viewport(), (u) => w.isHostile(this.ctx.playerId, u.owner) && w.knows(this.ctx.playerId, u));
     if (enemy) {
@@ -341,12 +382,23 @@ export class InputController {
     const additive = e.shiftKey;
     const dragged = Math.abs(e.clientX - start.x) > 4 || Math.abs(e.clientY - start.y) > 4;
     const cam = this.ctx.renderer.rig.camera;
-    if (!additive) sel.clear();
+    const wings = this.ctx.renderer.planes.selected;
+    if (!additive) { sel.clear(); wings.clear(); }
     this.hud.selection.inspectEnemy = null;
     if (dragged) {
       const r = this.canvas.getBoundingClientRect();
       const a = new THREE.Vector2(((start.x - r.left) / r.width) * 2 - 1, -((start.y - r.top) / r.height) * 2 + 1);
       for (const u of this.ctx.renderer.units.inRect(a, this.ndc(e), cam, this.mine)) sel.add(u.id);
+      // (a box over both takes the troops)
+      if (sel.size === 0) for (const p of this.ctx.renderer.planesInBox(a, this.ndc(e), this.myPlane)) wings.add(p.wing);
+      return;
+    }
+    // (what flies is over what stands below it)
+    const plane = this.ctx.renderer.planeAt(this.ndc(e), 18, this.myPlane);
+    if (plane) {
+      sel.clear();
+      if (additive && wings.has(plane.wing)) wings.delete(plane.wing);
+      else wings.add(plane.wing);
       return;
     }
     const u = this.ctx.renderer.units.pick(this.ndc(e), cam, 20, this.viewport(), () => true);
@@ -379,6 +431,9 @@ export class InputController {
     this.keys.add(k);
     for (const fn of this.keyHandlers) if (fn(e, k)) return;
     const ids = [...this.ctx.renderer.units.selected];
+    const wings = this.wings();
+    const wing = wings.length > 0 && !this.ctx.spectator ? WING_KEYS[k] : undefined;
+    if (wing) { this.ctx.issue({ type: 'wingOrder', wingIds: wings, order: wing }); return; }
     const rig = this.ctx.renderer.rig;
     switch (k) {
       case ' ':
@@ -443,6 +498,7 @@ export class InputController {
           this.clearPreview();
         }
         else if (this.ctx.renderer.units.selected.size > 0) this.ctx.renderer.units.selected.clear();
+        else if (this.ctx.renderer.planes.selected.size > 0) this.ctx.renderer.planes.selected.clear();
         else this.onEscape?.();
         break;
       case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': {

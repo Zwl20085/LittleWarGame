@@ -175,7 +175,8 @@
     "buildings": {
       "factory": {"cost_p": 60, "cost_m": 160, "build_seconds": 90, "max_hp": 2600, "m_per_min_k": 13.5, "p_per_min_k": 0},
       "recruit": {"cost_p": 40, "cost_m": 120, "build_seconds": 75, "max_hp": 2000, "m_per_min_k": 0, "p_per_min_k": 10},
-      "depot": {"cost_p": 40, "cost_m": 100, "build_seconds": 60, "max_hp": 2200, "m_per_min_k": 0, "p_per_min_k": 0, "stock_cap_k": 14, "fill_per_min_k": 6}
+      "depot": {"cost_p": 40, "cost_m": 100, "build_seconds": 60, "max_hp": 2200, "m_per_min_k": 0, "p_per_min_k": 0, "stock_cap_k": 14, "fill_per_min_k": 6},
+      "airfield": {"cost_p": 120, "cost_m": 320, "build_seconds": 100, "max_hp": 4000, "m_per_min_k": 0, "p_per_min_k": 0}
     }
   },
   "capital_defence": {
@@ -255,6 +256,7 @@
       "production": {},
       "caps": {},
       "invest": 1,
+      "air": 1,
       "attack_ratio": 1.4,
       "stay_ratio": 0.65,
       "main_share": 1,
@@ -273,6 +275,7 @@
         "production": {"engineer": 1.5, "infantry": 1.1, "heavy_tank": 0.8},
         "caps": {"engineer": 1.7, "supply_truck": 1.3},
         "invest": 1.3,
+        "air": 1.2,
         "attack_ratio": 1.35,
         "defend_below": 0.45,
         "defend_exit": 0.65,
@@ -285,6 +288,7 @@
         "production": {"medium_tank": 1.6, "heavy_tank": 1.6, "light_tank": 0.8, "howitzer": 0.6, "mortar": 0.7, "engineer": 0.8},
         "caps": {"infantry": 1.3, "medium_tank": 1.5, "heavy_tank": 1.3, "light_tank": 1.3},
         "invest": 0.5,
+        "air": 0.8,
         "attack_ratio": 1.2,
         "stay_ratio": 0.55,
         "main_share": 1.4,
@@ -306,6 +310,7 @@
         "production": {"light_tank": 1.7, "medium_tank": 1.4, "heavy_tank": 0.5, "infantry": 0.75, "mg": 0.85, "at_gun": 0.8, "howitzer": 0.9, "mortar": 0.6},
         "caps": {"infantry": 1.2, "medium_tank": 1.5, "howitzer": 1.5, "light_tank": 1.3},
         "invest": 0.8,
+        "air": 1.3,
         "attack_ratio": 1.45,
         "main_share": 1.5,
         "pincer": 1.3,

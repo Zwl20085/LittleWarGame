@@ -10,6 +10,7 @@
 |---|---|---|
 | `production`、`caps` | 各兵种权重和上限的倍数（`PRODUCTION6.bounds` 仍然限制） | `cityai.ts`、`commands/production.ts` |
 | `invest` | 投资意愿 | `econai.ts` |
+| `air` | 空军在收入里占的份额，相对通常的一份 | `purse.ts` |
 | `upgrades` | 自动研究的顺序 | `upgrades.ts` |
 | `attack_ratio` | 进攻要多大优势（除以 `base` 的值，乘在 `FORCE.ratio`、`minRatio` 上） | `template.planStyle` → 兵力计划 |
 | `stay_ratio` | 打进去之后，敌我之比差到这个数以下才停手（不大于 1；动手前仍按 1.0 放弃，动手的门槛不变） | 同上，`groups/groupExec.ts` |

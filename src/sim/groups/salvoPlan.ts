@@ -3,6 +3,7 @@ import { goalLost } from '../behaviorUtil';
 import { hasIndirectSolution } from '../combat';
 import { createDefenceBoard } from '../defenceTable';
 import { dumpTargets } from '../dumpTargets';
+import { fieldTargets } from '../airfields';
 import type { BarrageForecast } from '../fireMission';
 import { bridgeOnOwnRoute, centreOf, fireBoard, friendWithin, placeSeen, placeSigma, reaches, standsAt } from '../fireMission';
 import type { FireFail, FireShape } from '../fireTable';
@@ -218,6 +219,7 @@ export function marksOf(world: World, f: number, row: Hits): Mark[] {
     }
   }
   for (const { d, v } of dumpTargets(world, f)) out.push({ pos: d.pos, v: v * (beforeMain(world.factions[f], d.pos, SALVO.mainM) ? SALVO.mainMul : 1), n: DUMP_UNITS });
+  for (const w of fieldTargets(world, f)) out.push({ pos: w.pos, v: w.v, n: w.planes > 0 ? DUMP_UNITS : 0 });
   return out;
 }
 const hitShare = (row: Hits, d: number): number => Math.max(0, Math.min(1, (row.noneM - d) / (row.noneM - row.fullM)));

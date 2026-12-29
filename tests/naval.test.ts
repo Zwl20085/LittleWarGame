@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { buyPlane, planesOf, sendPlane } from '../src/sim/air';
+import { raiseWing, planesOf, sendPlane } from '../src/sim/air';
 import { strikeTarget } from '../src/sim/airPlan';
 import { AIR } from '../src/sim/airTable';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
@@ -278,10 +278,12 @@ describe('ships', () => {
     expect(p.battery!.hp).toBeGreaterThanOrEqual(BATTERY.hp * BATTERY.backAt);
   }, 60000);
 
-  it('pass one another without their hulls going through each other, and all arrive', () => {
+  // (who gives way and when each looks ahead hangs on the ids: more than one set of them)
+  it.each([0, 2, 5])('pass one another without their hulls going through each other, and all arrive (ids from +%i)', (first) => {
     const m = match();
     const w = m.world;
     alone(m);
+    for (let k = 0; k < first; k++) w.newId();
     const types = ['battleship', 'destroyer', 'carrier', 'battleship', 'destroyer'] as const;
     const c = nearestWater(w, off(m, 600), 5000, 300)!;
     const at = (x: number, z: number): V2 => ({ x: c.x + x, z: c.z + z });
@@ -360,7 +362,7 @@ describe('the home port', () => {
     const w = m.world;
     const h = harbourOf(w, portOf(m, 0))!;
     const last = put(m, 0, 'destroyer', { ...h.exit });
-    const foes = [0, 1, 2, 3].map((k) => put(m, 1, k < 2 ? 'battleship' : 'destroyer', nearestWater(w, { x: h.exit.x, z: h.exit.z }, 1600, 32, (q) => dist(q, h.quay) > 1000 + 60 * k)!));
+    const foes = [0, 1, 2, 3].map((k) => put(m, 1, k < 2 ? 'battleship' : 'destroyer', nearestWater(w, { x: h.exit.x, z: h.exit.z }, 1900, 32, (q) => dist(q, h.quay) > 1150 + 60 * k)!));
     let nearest = Infinity;
     run(m, 200, () => { nearest = Math.min(nearest, ...foes.map((u) => dist(u.pos, h.quay))); return false; });
     expect(navyOf(w.factions[0]).shelter).toBe(true);
@@ -387,7 +389,7 @@ describe('squadrons', () => {
     expect(q[0].ships.slice(0, 2)).toEqual([all[0].id, all[1].id]);
     expect(q[0].ships.length).toBeGreaterThanOrEqual(5);
     expect(all[1].ship!.task).toMatchObject({ kind: 'form', after: all[0].id, screen: -1 });
-    run(m, 90);
+    run(m, 180);
     expect(dist(all[1].pos, all[0].pos)).toBeLessThan(520);
     order(m, { type: 'unitOrder', unitIds: [all[1].id], order: 'hold' });
     run(m, 4);
@@ -405,7 +407,8 @@ describe('squadrons', () => {
     for (let k = 0; k < 20; k++) w.spawnUnit(1, 'infantry', nav.nearestPassable({ x: at.x + 18 * (k % 5), z: at.z + 18 * Math.floor(k / 5) }, 100)!);
     const truck = w.spawnUnit(1, 'tactical_launcher', nav.nearestPassable({ x: at.x + side * 60, z: at.z + 260 }, 200)!);
     const on = (k: { at: { x: number; z: number } }): boolean => dist(k.at, truck.pos) < 1;
-    expect(shoreMarks(w, 0).some(on)).toBe(false);
+    // (known to be there, but only what is seen is fired at)
+    expect(shoreMarks(w, 0).some((k) => on(k) && (k.seen || k.truck))).toBe(false);
     run(m, SHORE.lookS);
     for (const u of w.aliveUnits) if (u.owner === 1) w.visibleTo[0].add(u.id);
     const marks = shoreMarks(w, 0);
@@ -621,7 +624,7 @@ describe('supply by sea', () => {
     const exit = harbourOf(w, place)!.exit;
     ship.pos.x = ship.prev.x = exit.x;
     ship.pos.z = ship.prev.z = exit.z;
-    run(m, 100, () => ship.ship!.aboard.length === 0);
+    run(m, 200, () => ship.ship!.aboard.length === 0);
     for (const id of aboard) expect(dist(w.unitAlive(id)!.pos, harbourOf(w, place)!.quay)).toBeLessThan(250);
     expect(w.unitAlive(aboard[0])!.rail).toBeNull();
   }, 90000);
@@ -633,19 +636,19 @@ describe('aircraft over the sea', () => {
     alone(m);
     plain(m);
     const w = m.world;
-    for (const f of w.factions) f.air = { auto: false, recon: null, strike: null, raid: null };
+    for (const f of w.factions) f.air = { auto: false, without: [] };
     w.tick = (AIR.rows.attack.unlockS + 1) * w.tickHz;
     for (const f of w.factions) { f.p = 5000; f.m = 5000; }
     const at = off(m, 700);
     const foe = put(m, 1, 'supply_ship', at);
     setTask(w, foe, { kind: 'hold' }, true);
-    expect(buyPlane(w, w.factions[0], 'attack')).toBeNull();
+    expect(raiseWing(w, w.factions[0], 'attack')).toBeNull();
     const p = planesOf(w, 0)[0];
     run(m, AIR.rows.attack.refitS + 3, () => p.state === 'ready');
     w.visibleTo[0].add(foe.id);
     expect(strikeTarget(w, w.factions[0], p)).toBe(foe);
     const hp = foe.hp;
-    sendPlane(p, foe.pos, foe.id, true);
+    sendPlane(w, p, foe.pos, foe.id, true);
     run(m, 120, () => foe.hp < hp - 1000);
     expect(foe.hp).toBeLessThan(hp - 1000);
     // a destroyer below shoots the next one down, or turns it into a wreck of itself

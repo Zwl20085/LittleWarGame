@@ -158,7 +158,7 @@ export class BattleListener {
           } else if (e.kind === 'shell') {
             const inTown = w.terrain.buildingH(e.pos.x, e.pos.z) > 0;
             this.add(inTown && e.radius < 15 ? C.BldHit : shellCategory(e.radius), e.pos.x, e.pos.z, 1);
-          } else this.add(heCategory(e.radius), e.pos.x, e.pos.z, e.radius >= 4 ? 1 : 0.5);
+          } else this.add(heCategory(e.radius, e.weapon), e.pos.x, e.pos.z, e.radius >= 4 ? 1 : 0.5);
           break;
         case 'death':
           if (e.vehicle) this.add(C.BrewUp, e.pos.x, e.pos.z, 1);

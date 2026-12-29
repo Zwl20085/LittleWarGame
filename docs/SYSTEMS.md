@@ -27,7 +27,9 @@
 | 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |
 | 哪些船编成一队、去哪片海岸外炮击；登陆前海上安不安全、滩头打过没有 | `naval/squads.ts` `formSquads`、`bestStation`；`seaHeld`、`shelled` | |
 | 潜艇看不看得见 | `naval/ships.ts` `dived`，经 `world.knows` 和 `navy.seaSight` | |
-| 船上的飞机去哪里 | `naval/shipAir.ts`；攻击机的目标仍由 `airPlan.strikeTarget` 选 | |
+| 船上的飞机去哪里 | `naval/shipAir.ts`；攻击机的目标仍由 `airPlan.strikeTarget` 选，战斗机和陆上的一起由 `airPlan.meetThem` 派 | |
+| 战斗机拦截谁、护送谁、在哪巡逻；这片天空谁占优 | `airPlan.ts`（`meetThem`、`escort`、`patrol`、`skyMul`）；天上看得见的敌方战斗机 `airCombat.fightersKnown` | |
+| 天上的飞机打谁、受伤、坠落 | `airCombat.ts`；高射炮和舰炮打飞机也经它的 `strike` 扣血 | |
 | 打不打登陆、哪个群去、打哪里 | `groups/landing.ts`；舰队用 `landingsOf` 读 | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
 | 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
@@ -47,7 +49,8 @@
 | 飞机和打它的炮火在画面上画多高（真实高度在 `air.ts`） | `render/airHeight.ts` | |
 | 一件武器的炮口、飞行尾迹和爆炸长什么样 | `render/fx/arsenal.ts`，一件武器一行，只选样式和大小；样式是模板里的一行数字：爆炸 `recipes/blast.ts`，炮口 `recipes/guns.ts`。加武器就加一行，不另写效果。烟和火的贴图由 `assets-src/fx/bake` 算出来 | |
 | 看得见的敌方前进补给堆值不值得打（火箭炮、导弹、攻击机） | `dumpTargets.ts` | |
-| 飞机飞到哪里、轰炸哪几个城镇、下一架买什么 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |
+| 中队去哪里、轰炸哪几个城镇或机场、下一架买什么、在哪建前进机场 | `airPlan.ts`；玩家给中队的命令（`Wing.order`，`commands/air.ts`）优先，有命令的中队统帅部不碰 | |
+| 机场能不能起飞、有几个空停机位、能不能整备、值不值得打（`fieldWorth`） | `airfields.ts`；场地在哪、多大（`Strip`）：`airstrip.ts` | |
 | 兵力计划（`judgeForce`）能读到什么 | 只有参谋的副本：`staff.ts` 的 `StaffAsk`。计划要读新的战场状态，先加进 `StaffAsk`，否则副本里是旧值（`tests/staff61.test.ts` 用短战局对照，能发现大多数遗漏，不是全部） | |
 | 要造什么兵 | `groups/groupProduction.ts` | |
 | 一个兵种属于哪种战斗群 | `groups/battleGroups.ts` `kindOfSlot`（没登记的直接报错） | |
@@ -75,6 +78,7 @@
 | 登陆差事 `BattleGroup.sea` | 开始、换目标和结束由 `groups/landing.ts`；进行到哪一步、上下船和登陆艇由 `naval/seaLift.ts`，船在海上走不通时也由它结束 | |
 | 海上补给航线 `Navy.lanes` | `naval/seaSupply.ts` `planLanes` | |
 | 房屋的损伤和倒塌（占格、墙边、寻路） | `shelter.ts` `hitBuilding` → `buildings.ts` `razeBuilding` | |
-| 飞机 `World.planes`（不是单位） | `air.ts`；命令只经 `sendPlane` | |
+| 飞机 `World.planes`（不是单位）和中队 `World.wings` | `air.ts`；起飞只经 `sendPlane`、`sendRaid`；召回只经 `callHome`；地面上的一段（停、滑、起、降、挨炸）由 `airfields.ts` 写 | |
+| 机场（`World.econ` 里的一种建筑） | 建、毁、占领同别的城镇建筑：`econ.ts`；修跑道：`airfields.fieldSecond` | |
 | 兵力计划的记忆 `Faction.forcePlan` | `judgeForce` 在副本上写，`orderCommand` 用 `takeForce` 取回；两次之间不要在别处改它 | |
 | 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/stance.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |

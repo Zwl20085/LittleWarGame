@@ -58,6 +58,13 @@ describe('the purse', () => {
     for (const k of ['p', 'm'] as const) expect(unit[k] + research[k] + building[k]).toBeLessThan(10 * 0.8);
     f.saving.for = null;
     expect(setAside(w, f, 'research').m).toBeGreaterThan(research.m);
+    // (the aircraft's part comes off first, and only while they want something)
+    f.saving.for = 'heavy_tank';
+    f.airFund.want = true;
+    const air = setAside(w, f, 'air');
+    expect(air.m).toBeGreaterThan(0);
+    expect(setAside(w, f, 'unit').m).toBeCloseTo((10 - air.m) * data.rules.economy.saving_income_share, 6);
+    f.airFund.want = false;
   });
   it('buildings are not paid out of what is saved for a unit', () => {
     f.autoInvest = true;
