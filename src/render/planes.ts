@@ -70,7 +70,7 @@ export class PlaneView {
       return x;
     };
     this.bodies = { recon: mesh(reconGeometry(), this.mat, MAX, true), fighter: mesh(fighterGeometry(), this.mat, MAX, true), attack: mesh(attackGeometry(), this.mat, MAX, true), bomber: mesh(bomberGeometry(), this.mat, MAX, true) };
-    const parked = (k: Plane['kind']) => { const g = this.bodies[k].geometry; g.computeBoundingBox(); const b = g.boundingBox!; return { size: Math.min(SCALE, (STRIP.standM - 2.5) / (b.max.z - b.min.z)), wheels: -b.min.y }; };
+    const parked = (k: Plane['kind']) => { const g = this.bodies[k].geometry; g.computeBoundingBox(); const b = g.boundingBox!; return { size: Math.min(SCALE, STRIP.spanM / (b.max.z - b.min.z)), wheels: -b.min.y }; };
     this.parked = { recon: parked('recon'), fighter: parked('fighter'), attack: parked('attack'), bomber: parked('bomber') };
     this.discs = mesh(new THREE.CircleGeometry(1, 20).rotateY(Math.PI / 2), this.discMat, MAX * 6, false);
     this.bombs = mesh(bombGeometry(), this.mat, MAX_BOMBS, false);

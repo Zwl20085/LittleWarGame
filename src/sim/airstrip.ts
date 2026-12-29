@@ -3,7 +3,7 @@ import { dist } from './vec';
 import { Ground, type Terrain } from './terrain';
 
 /**
- * THE GROUND OF AN AIRFIELD: a level oblong with a runway along one long side and the stands along the other. The capital's is chosen and levelled while the map is
+ * THE GROUND OF AN AIRFIELD: a level oblong with a runway, a taxiway beside it and a row of stands beside that: along one long side at a town, in the middle with a taxiway and a row on either side at a capital. The capital's is chosen and levelled while the map is
  * made (mapgen.ts, terrain.ts), a town's is found on the ground as it is (settlements.initPlaces). Pure geometry; the field itself is a building (econ.ts), what goes on there airfields.ts.
  */
 export interface Strip {
@@ -14,17 +14,20 @@ export interface Strip {
 }
 
 export const STRIP = {
-  /** Half the length; half the width of the oblong at a capital (two rows of stands) and at a town (one row) (m). */
+  /** Half the length; half the width of the oblong at a capital and at a town (m). */
   halfL: 85,
   capitalW: 34,
   townW: 23,
-  /** The runway's middle lies so far inside its long side; the first row of stands so far from the runway, the next one so far behind it; the stands of a row so far apart. */
-  runwayIn: 11,
+  /** A town's runway lies so far inside its long side (its middle); the taxiway and the stands so far from the runway (middles); the stands of a row so far apart; one row behind another so far. */
+  runwayIn: 9,
   runwayHalfW: 8,
-  rowM: 24,
-  rowGapM: 21,
+  taxiM: 14.8,
+  rowM: 28.5,
   standM: 20,
+  behindM: 19,
   perRow: 8,
+  /** Wings are drawn so wide at most on the ground (m): one that rolls passes those on the runway and those that stand. */
+  spanM: 15,
   /** The site: seen from the place so far out at most (the last figure of a capital's: where nearer there is no room, and on rougher ground), at steps of `outStepM`; the ground of a town's may rise so much along it (share), lie so far off its line (m) and be so steep (deg). */
   capitalOut: [35, 420, 900],
   townOut: [40, 360],

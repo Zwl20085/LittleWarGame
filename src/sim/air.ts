@@ -1,6 +1,6 @@
 import { payFrom, type Money } from './purse';
-import { AIR, AIRFIELD, type PlaneKind } from './airTable';
-import { airfield, approach, canGo, fieldFor, fieldOn, fieldSecond, freeStands, isField, isFed, fieldById, isFloat, landing, leave, onGround, park, stand, stormed, takeoff, taxi } from './airfields';
+import { AIR, type PlaneKind } from './airTable';
+import { airfield, approach, canGo, fieldFor, fieldOn, fieldSecond, freeStands, isField, isFed, fieldById, isFloat, landing, leave, onGround, park, stand, stormed, takeoff, taxi, waits } from './airfields';
 import { sendAt, strikeTarget, thinkAir } from './airPlan';
 import { chased, falling, hunt, pilot, rearGuns, strike } from './airCombat';
 import { addSuppression, applyDamage, resolveBlast } from './damage';
@@ -269,11 +269,11 @@ function warnOf(world: World, g: Wing): void {
   }
 }
 
-/** It is called home. One that still waits for the runway stays on its stand; one that rolls takes off and comes round. */
+/** It is called home. One that has not left its stand stays there; one that rolls takes off and comes round. */
 export function callHome(world: World, p: Plane): void {
   if (p.state === 'takeoff') {
     if (!p.aim) return; // (it only flies over to another field)
-    if (p.slot - world.time >= AIRFIELD.taxiS) { stand(world, p); p.state = 'ready'; p.ordered = false; }
+    if (waits(world, p)) { stand(world, p); p.state = 'ready'; p.ordered = false; }
     p.aim = null; p.raid = null; p.targetId = null; p.goal = null; p.with = null;
   } else if (p.state === 'out' || p.state === 'over') p.state = 'home';
 }
