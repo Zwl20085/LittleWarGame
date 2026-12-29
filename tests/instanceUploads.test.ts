@@ -16,7 +16,7 @@ import { ContactShadows } from '../src/render/contactShadows';
  * snapshot frames).
  */
 
-interface Mirror { attr: THREE.BufferAttribute | null; gpu: Float32Array; uploaded: number }
+interface Mirror { attr: THREE.BufferAttribute | null; gpu: Float32Array; uploaded: number; version?: number }
 
 function sync(m: Mirror, attr: THREE.BufferAttribute): void {
   const src = attr.array as Float32Array;
@@ -24,12 +24,14 @@ function sync(m: Mirror, attr: THREE.BufferAttribute): void {
     m.attr = attr;
     m.gpu = src.slice();
     m.uploaded += src.length;
-  } else {
-    for (const r of attr.updateRanges) {
+  } else if (m.version !== attr.version) {
+    // (no range on a changed attribute: three sends all of it)
+    for (const r of attr.updateRanges.length > 0 ? attr.updateRanges : [{ start: 0, count: src.length }]) {
       m.gpu.set(src.subarray(r.start, r.start + r.count), r.start);
       m.uploaded += r.count;
     }
   }
+  m.version = attr.version;
   attr.clearUpdateRanges();
 }
 
@@ -54,7 +56,6 @@ describe('a DiffBatch refilled several times before one picture', () => {
     fill([1, 2, 3, 4]);
     sync(mm, b.mesh.instanceMatrix);
     fill([9, 2, 3, 4]);
-    fill([9, 2, 3, 8]);
     fill([9, 2, 3, 8]);
     sync(mm, b.mesh.instanceMatrix);
     expect([0, 1, 2, 3].map((i) => mm.gpu[i * 16 + 12])).toEqual([9, 2, 3, 8]);

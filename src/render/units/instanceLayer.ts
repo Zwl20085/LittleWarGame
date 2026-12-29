@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { markRange } from '../gl/uploadRange';
+import { markRange, sentWhole } from '../gl/uploadRange';
 import { IntList } from './intList';
 import { SlotRegion, type Slot } from './slotRegion';
 
@@ -151,13 +151,13 @@ export class InstanceLayer {
 
   private make(cap: number, old: THREE.InstancedMesh | null): THREE.InstancedMesh {
     const im = new THREE.InstancedMesh(this.geometry, this.shadowOnly ? proxyMaterial() : this.material, cap);
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    sentWhole(im.instanceMatrix).setUsage(THREE.DynamicDrawUsage);
     if (old) (im.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
     for (const a of this.attrs) {
       const arr = new Float32Array(cap * a.size);
       const prev = this.data.get(a.name);
       if (prev) arr.set(prev);
-      const attr = new THREE.InstancedBufferAttribute(arr, a.size);
+      const attr = sentWhole(new THREE.InstancedBufferAttribute(arr, a.size));
       attr.setUsage(THREE.DynamicDrawUsage);
       this.geometry.setAttribute(a.name, attr);
       this.data.set(a.name, arr);
