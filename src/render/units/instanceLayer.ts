@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markRange, sentWhole } from '../gl/uploadRange';
 import { IntList } from './intList';
 import { SlotRegion, type Slot } from './slotRegion';
 
@@ -150,13 +151,13 @@ export class InstanceLayer {
 
   private make(cap: number, old: THREE.InstancedMesh | null): THREE.InstancedMesh {
     const im = new THREE.InstancedMesh(this.geometry, this.shadowOnly ? proxyMaterial() : this.material, cap);
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    sentWhole(im.instanceMatrix).setUsage(THREE.DynamicDrawUsage);
     if (old) (im.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
     for (const a of this.attrs) {
       const arr = new Float32Array(cap * a.size);
       const prev = this.data.get(a.name);
       if (prev) arr.set(prev);
-      const attr = new THREE.InstancedBufferAttribute(arr, a.size);
+      const attr = sentWhole(new THREE.InstancedBufferAttribute(arr, a.size));
       attr.setUsage(THREE.DynamicDrawUsage);
       this.geometry.setAttribute(a.name, attr);
       this.data.set(a.name, arr);
@@ -408,7 +409,7 @@ export class InstanceLayer {
     return lo;
   }
 
-  /** Set one attribute's update ranges for this end() (see end()). */
+  /** Mark one attribute's changes of this end() for upload (see end()). */
   private upload(attr: THREE.BufferAttribute, size: number, a: number, tail: boolean, from: number): void {
     let lo = this.rewriteLo[a];
     let hi = Math.min(this.rewriteHi[a] + 1, this.n);
@@ -419,11 +420,10 @@ export class InstanceLayer {
     if (tail && hi > lo && hi >= from) { start = Math.min(from, lo); lo = 0; hi = 0; }
     const runs = this.holeRuns;
     if (!tail && hi <= lo && runs.n === 0) return;
-    attr.clearUpdateRanges();
-    if (tail) attr.addUpdateRange(start * size, (this.n - start) * size);
-    for (let r = 0; r < runs.n; r += 2) attr.addUpdateRange(runs.a[r] * size, (runs.a[r + 1] - runs.a[r]) * size);
-    if (hi > lo) attr.addUpdateRange(lo * size, (hi - lo) * size);
-    attr.needsUpdate = true;
+    // Added to the ranges not sent yet (a hidden layer, or several end()s before one picture).
+    if (tail) markRange(attr, start * size, (this.n - start) * size);
+    for (let r = 0; r < runs.n; r += 2) markRange(attr, runs.a[r] * size, (runs.a[r + 1] - runs.a[r]) * size);
+    if (hi > lo) markRange(attr, lo * size, (hi - lo) * size);
   }
 
   dispose(): void {

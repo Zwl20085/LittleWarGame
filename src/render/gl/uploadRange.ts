@@ -3,6 +3,13 @@ import type * as THREE from 'three';
 /** More pending ranges than this on one attribute collapse into their union (one upload). */
 export const MAX_RANGES = 64;
 
+/** A new buffer's first upload sends all of it: the ranges marked before it are done with. */
+export function sentWhole<T extends THREE.BufferAttribute>(attr: T): T {
+  // (three clears the ranges after an update, but not after the first upload of a new buffer, which sends all of it)
+  attr.onUpload(() => attr.clearUpdateRanges());
+  return attr;
+}
+
 /**
  * Mark `count` elements from `start` of an instanced attribute for upload, without asking three
  * for the whole buffer. Ranges pile up until three uploads the attribute (it clears them after

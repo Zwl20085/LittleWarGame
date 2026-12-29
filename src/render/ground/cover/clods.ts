@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clodGeometries } from './clodShapes';
 import type { ClodStuff, DebrisPoint } from './craterDebris';
-import { markRange } from './uploadRange';
+import { markRange } from '../../gl/uploadRange';
 
 /** Thrown crater debris (the most recent `cap` pieces). */
 export const CLODS = {
