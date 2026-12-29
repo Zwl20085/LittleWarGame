@@ -145,7 +145,7 @@ export const AIR = {
     strikeCells: 8,
     takes: 0.55,
     /** A missile truck before all (it is seen for a moment only, and nothing else takes so much), then guns (they stand still and cost most), then vehicles. */
-    worth: { launcher: 7, gun: 1.6, vehicle: 0.9, foot: 1 },
+    worth: { missile: 4, tactical: 7, gun: 1.6, vehicle: 0.9, foot: 1 },
     /** Every known anti-aircraft gun that covers the place leaves this share of its worth. */
     aaMul: 0.45,
     /** Fighters: a squadron of his is met with so many for each of his at least; one that does not bomb only over men or ships of ours (overM) or a town (townM). Such a one that only looks is let go once it is offM farther away than that. A place loses so much of its worth by each fighter of his known within skyM; no scout is sent there. An aircraft that looks from the side of the guns looks from asideM off. */

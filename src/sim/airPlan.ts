@@ -9,7 +9,7 @@ import { aaOver, callHome, fillWing, friendsNear, inTheAir, isFree, knowsPlane, 
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
-import { isMissile, isSalvo } from './indirectTable';
+import { armOf, isMissile, isSalvo } from './indirectTable';
 import { spares } from './pactRules';
 import { freeM, giveBack, saveUp, setAside } from './purse';
 import { unitValue } from './strength';
@@ -464,6 +464,8 @@ export function hiddenPlace(world: World, f: Faction): V2 | null {
 
 const SC: Unit[] = [];
 
+/** A missile truck counts so many times its price. */
+const truckWorth = (u: Unit): number => (armOf(u) === 'tactical' ? AIR.plan.worth.tactical : AIR.plan.worth.missile);
 /** What a sortie takes at `at`, about, in the worth of what is seen there. */
 function takes(world: World, f: number, at: V2): number {
   const P = AIR.plan;
@@ -493,12 +495,12 @@ export function strikeTarget(world: World, f: Faction, p: Plane, near?: V2): Uni
     const key = Math.floor(u.pos.x / P.strikeCellM) * 4096 + Math.floor(u.pos.z / P.strikeCellM);
     let c = cells.get(key);
     if (!c) cells.set(key, (c = { key, v: 0, units: [] }));
-    c.v += unitValue(u) * (isMissile(u) ? P.worth.launcher : 1); // (or the place where it stands alone is not looked at)
+    c.v += unitValue(u) * (isMissile(u) ? truckWorth(u) : 1); // (or the place where it stands alone is not looked at)
     c.units.push(u);
   }
   for (const u of [...cells.values()].sort((a, b) => b.v - a.v || a.key - b.key).slice(0, P.strikeCells).flatMap((c) => c.units)) {
     if (taken(u.pos)) continue;
-    let v = takes(world, f.id, u.pos) + (u.ship ? takesHull(world, u) : isMissile(u) ? unitValue(u) * P.takes * (P.worth.launcher - P.worth.gun) : 0); // (what is more in a missile truck counts for the bombs laid on it, not beside it)
+    let v = takes(world, f.id, u.pos) + (u.ship ? takesHull(world, u) : isMissile(u) ? unitValue(u) * P.takes * (truckWorth(u) - P.worth.gun) : 0); // (what is more in a missile truck counts for the bombs laid on it, not beside it)
     if (v <= bv) continue;
     v *= Math.pow(P.aaMul, aaOver(world, f.id, u.pos)) * skyMul(sky, u.pos);
     if (v > bv && !friendsNear(world, f.id, u.pos)) { bv = v; best = u; }

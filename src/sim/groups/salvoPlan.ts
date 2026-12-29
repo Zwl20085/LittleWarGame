@@ -69,7 +69,7 @@ export interface ArmRow {
   readonly minUnits: number;
   /** Our own are kept clear of where they will be this long from now (s): the flight and the salvo. */
   readonly aheadS: number;
-  /** No salvo within this of one that is not older than againS, but at a crowd for several: each of up to `pile` must be paid for by what stands there, and finds one unit more there than the one before it needed. */
+  /** No salvo within this of one that is not older than againS, but at a crowd for several: each of up to `pile` must bring its minGain of what stands there, and finds one unit more there than the one before it needed. */
   readonly sameM: number;
   readonly pile: number;
   readonly againS: number;
@@ -494,7 +494,7 @@ function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGr
 interface SeaMark { readonly u: Unit; readonly bin: Bin; readonly guards: readonly BattleGroup[]; readonly now: readonly BattleGroup[] }
 const SEA = {
   /** The most trucks in one volley, and the share of those that are loaded that may be kept for it (one, if there is but one or two). */
-  most: 6, share: 0.25,
+  most: 6, share: 1 / 3,
   /** Trucks this far out of range are still sent for it (m). */
   comeM: 700,
   /** The HQ fires when what it takes is worth so much of what the missiles cost: a ship that fights us costs us more than its price. */
@@ -618,26 +618,27 @@ function bestAim(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, us: rea
   for (const t of tries) {
     if (done.length >= SALVO.tries) break;
     if (done.some((q) => dist(q, t.p) < 15)) continue;
-    done.push(t.p);
     const flying = b.shots.filter((s) => dist(s.at, t.p) < ARMS[s.arm].sameM);
-    if (flying.length > 0 && (flying.length >= row.pile || flying.some((s) => s.arm !== arm) || t.v < price * (flying.length + 1) || !crowdedAt(near, t.p, row, flying.length))) continue;
+    const more = flying.length;
+    if (more > 0 && (more >= row.pile || flying.some((s) => s.arm !== arm) || t.v < price * (more + 1) || !crowdedAt(near, t.p, row, more))) continue;
+    done.push(t.p);
     if (taking(world, f.id, t.p) || bridgeOnOwnRoute(world, f, t.p)) continue;
     const danger = dangerM(placeSigma(dist(from, t.p), true, false, 0, row.weapon), row.spreadM, arm);
-    const p = clearFor(world, f.id, t.p, danger, arm) ? t.p : aside(world, f.id, t.p, danger, arm, near, price);
+    const p = clearFor(world, f.id, t.p, danger, arm) ? t.p : aside(world, f.id, t.p, danger, arm, near, price * (more + 1), more);
     if (p && can(p)) return p;
   }
   return null;
 }
 
 /** `p` moved away from the nearest of ours until they are clear of it, if what is hit there is worth `price` still. */
-function aside(world: World, f: number, p: V2, danger: number, arm: SalvoArm, near: readonly Mark[], price: number): V2 | null {
+function aside(world: World, f: number, p: V2, danger: number, arm: SalvoArm, near: readonly Mark[], price: number, more: number): V2 | null {
   let own: Unit | null = null;
   for (const o of world.spatial.query(p.x, p.z, danger + 60, SC_OWN)) if (o.hp > 0 && (o.owner === f || !world.isHostile(f, o.owner)) && (!own || dist(o.pos, p) < dist(own.pos, p))) own = o;
   if (!own || dist(own.pos, p) < 1) return null;
   const h = headingTo(own.pos, p);
   for (const m of SALVO.aside) {
     const q = toward(p, h, m);
-    if (gainAt(near, q, ARMS[arm]) < price || !crowdedAt(near, q, ARMS[arm])) return null;
+    if (gainAt(near, q, ARMS[arm]) < price || !crowdedAt(near, q, ARMS[arm], more)) return null;
     if (world.terrain.inBounds(q.x, q.z) && !taking(world, f, q) && clearFor(world, f, q, danger, arm)) return q;
   }
   return null;
