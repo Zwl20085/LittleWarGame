@@ -73,7 +73,7 @@ export const FORCE = {
   /** … and none is kept by an army of fewer fit groups than this. */
   reserveFrom: 4,
   /** From so many groups on one of them stands at the command post in peace, and until so many fewer (`postLess`) are left. */
-  postFrom: 8, postLess: 2,
+  postFrom: 12, postLess: 2,
   /** An option that failed is begun again only when the defender can bring at most this share of what he could then. */
   againShare: 0.75,
   /** The marching pace of foot (m/s, measured in whole wars): it turns the prices below, given in metres of way, into time, and is the pace where the input gives no arrival time. */
@@ -242,6 +242,8 @@ export interface PlanMemory {
   resAt?: { p: V2 };
   /** The post of each reserve group: several stand behind several parts of the line, each behind what it can answer first. */
   posts?: Record<number, V2>;
+  /** The first fight of the war is behind it: no more opening. */
+  begun?: boolean;
   /** The adapter's (forcePlanInput.ts): the stretches, the enemy seen per stretch, what each group was last told. */
   book?: StretchBook;
   enemyAt?: Record<number, { s: number; v: number; armour: boolean; /** Where it was last seen. */ p?: V2; /** It came in across our line (forcePlanInput: INSIDE), here, the line facing so: until it walks back. */ in?: { x: number; z: number; facing: number } }>;
@@ -827,7 +829,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (`grab`), the places come before the main effort and give nothing back, whoever's capital is nearer; and while
   // one of them has no group of ours going to it (`opening`), no operation begins. It ends by an event of the ground:
   // no such place is left — or a body stands inside our ground. A threat alone ends nothing: it raises floors and
-  // places the reserve.
+  // places the reserve. AND IT IS OVER FOR GOOD WITH THE FIRST FIGHT (`begun`): places nobody owns are left somewhere all through a war, and a side
+  // that waited for the last of them began no operation for a third of it (the false alarms at the capital, homeFew, had hidden that).
   // (A PLACE WHOSE GROUP REPORTS ITSELF STOPPED is not there for the taking: it stays a row, but it does not keep the side in its opening,
   // without a reserve, for ever. It counts again when that group goes on)
   if (m.takeRuns) {
@@ -836,7 +839,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     for (const [k, places] of Object.entries(m.takeRuns.runs)) for (const g of groups) if (!out(g) && m.given[g.id] === `take:r${k}`) for (const id of places) { if (sOf(g, `take:r${k}`) === 'blocked') stuck[id] ??= g.id; else if (stuck[id] === g.id) delete stuck[id]; }
   }
   const freeTakes = (inp.takes ?? []).filter((t) => (t.enemy ?? 0) <= slack && !m.takeRuns?.defended?.[t.id] && m.takeRuns?.stuck?.[t.id] === undefined);
-  const grab = freeTakes.length > 0 && !stretches.some((s) => s.attacked ?? s.threat >= 2);
+  if (fit.some((g) => g.state === 'engaged')) m.begun = true;
+  const grab = !m.begun && freeTakes.length > 0 && !stretches.some((s) => s.attacked ?? s.threat >= 2);
   const goingTo = new Set<number>();
   for (const [k, ids] of Object.entries(m.takeRuns?.runs ?? {})) if (groups.some((g) => !out(g) && m.given[g.id] === `take:r${k}`)) for (const id of ids) goingTo.add(id);
   const opening = grab && freeTakes.some((t) => !goingTo.has(t.id));
