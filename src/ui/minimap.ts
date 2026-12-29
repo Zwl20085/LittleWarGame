@@ -139,7 +139,7 @@ export class MinimapPanel {
       g.setLineDash(l.cut ? [2.5, 2.5] : []);
       g.stroke();
     }
-    // (the player's own track under construction)
+    // (new track under construction: the player's own; everybody's for one who looks on)
     g.strokeStyle = '#f4ecd9';
     g.setLineDash([1.5, 2.5]);
     for (const { way } of st.jobView ?? []) {
