@@ -79,7 +79,15 @@ export const WARS = [
       'menu-rockets': (n) => { const e = salvo(n); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
       'menu-ships': (n) => { const e = ship(n); return e && menu({ at: e.t - 1.5, x: e.x, z: e.z, zoom: 3, elev: 26, yaw: behind(toward(e), 0.8), move: { yaw: 0.012 } }); },
       airfield: (n) => { const e = best(n, 'takeoff', (o) => o.n); return e && { at: e.t + 1, x: e.x, z: e.z, zoom: 2.4, elev: 28, yaw: behind(e.heading, 0.9), secs: 10 }; },
-      dogfight: (n) => { const e = best(n, 'shotdown', (o) => (o.fighters ? o.fighters * 2 + o.n : 0)); return e && { at: e.t - 6, x: e.x, z: e.z, plane: e.plane, zoom: 2.2, elev: 34, yaw: behind(e.heading, 0.6), secs: 11 }; },
+      dogfight: (n) => {
+        const fell = n.events.filter((o) => o.k === 'shotdown');
+        const e = best(n, 'airfight', (o) => { // (best with one shot down a few seconds later)
+          const falls = fell.filter((f) => f.t > o.t && f.t < o.t + 8 && Math.hypot(f.x - o.x, f.z - o.z) < 500).length;
+          return (Math.min(o.mine, o.theirs) * 3 + o.fighters + o.mine + o.theirs) * (1 + falls);
+        });
+        const fall = e && fell.find((f) => f.t > e.t && f.t < e.t + 8 && Math.hypot(f.x - e.x, f.z - e.z) < 500);
+        return e && { at: fall ? fall.t - 6 : e.t - 2, x: e.x, z: e.z, plane: fall ? fall.plane : e.plane, zoom: 2.2, elev: 34, yaw: behind(e.heading, 0.6), secs: 11 };
+      },
       overview: (n) => ({ at: 900, x: n.map.w / 2, z: n.map.d / 2, zoom: 0.11, elev: 56, yaw: Math.PI / 2, ink: true, secs: 7, move: { zoom: 1.09 } }),
     },
   },

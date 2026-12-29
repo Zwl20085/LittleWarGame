@@ -93,6 +93,13 @@
       const about = w.planes.filter((o) => o.id !== p.id && Math.hypot(o.x - p.x, o.z - p.z) < 260 && Math.abs(o.y - p.y) < 120);
       events.push({ k: 'shotdown', t, owner: p.owner, kind: p.kind, plane: p.id, x: p.x, z: p.z, heading: p.heading, y: p.y, n: about.length, fighters: about.filter((o) => o.kind === 'fighter' && o.owner !== p.owner).length });
     }
+    // Air combat: the fighters that are after somebody, by how many of two sides are together.
+    for (const p of w.planes) {
+      if (p.kind !== 'fighter' || p.foe == null || events.findLast((e) => e.k === 'airfight' && t - e.t < 4 && Math.hypot(e.x - p.x, e.z - p.z) < 400)) continue;
+      const about = w.planes.filter((o) => ['out', 'over', 'home', 'falling'].includes(o.state) && Math.hypot(o.x - p.x, o.z - p.z) < 220);
+      const mine = about.filter((o) => o.owner === p.owner).length;
+      if (mine < about.length) events.push({ k: 'airfight', t, x: p.x, z: p.z, plane: p.id, foe: p.foe, heading: p.heading, mine, theirs: about.length - mine, fighters: about.filter((o) => o.kind === 'fighter').length, open: inOpen(w, p.x, p.z) });
+    }
     if (t < nextFight) return;
     // A squadron leaves its airfield: one event a runway and half minute.
     for (const p of w.planes) {
