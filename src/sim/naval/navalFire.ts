@@ -9,6 +9,7 @@ import type { Place, Projectile, Unit, V3 } from '../types';
 import { DEG, angleDiff, dist, headingTo, turnToward, type V2 } from '../vec';
 import type { World } from '../world';
 import { takePrize } from './seaTrade';
+import { fairGame } from '../pactRules';
 import { nearHq, shoreMarks } from './shore';
 import { BATTERY, HOME_PORT, TORPEDO, batteryAgainst, dived, harbourOf, hasTubes, homeWorks, hullDist, isMerchant, isSubmarine, isWarship, navyOf, seaRange, specOf } from './ships';
 
@@ -114,7 +115,7 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
   for (const h of world.map.sea?.harbours ?? []) {
     if (dist(h.quay, u.pos) > w.range) continue;
     const p = world.places.find((q) => q.id === h.place);
-    if (p && batteryAgainst(world, u.owner, p, placeOwner(world, p)) && free(h.quay)) return { at: h.quay, ship: null, told: false };
+    if (p && fairGame(world, u.owner, placeOwner(world, p)) && batteryAgainst(world, u.owner, p, placeOwner(world, p)) && free(h.quay)) return { at: h.quay, ship: null, told: false };
   }
   if (place) return place;
   const t = s.task;

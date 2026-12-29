@@ -51,7 +51,8 @@
 | 谁看得见一枚导弹和它的发射 | `missileSight.ts` | |
 | 飞机和打它的炮火在画面上画多高（真实高度在 `air.ts`） | `render/airHeight.ts` | |
 | 一件武器的炮口、飞行尾迹和爆炸长什么样 | `render/fx/arsenal.ts`，一件武器一行，只选样式和大小；样式是模板里的一行数字：爆炸 `recipes/blast.ts`，炮口 `recipes/guns.ts`。加武器就加一行，不另写效果。烟和火的贴图由 `assets-src/fx/bake` 算出来 | |
-| 看得见的敌方前进补给堆值不值得打（火箭炮、导弹、攻击机） | `dumpTargets.ts` | |
+| 岸上和陆上的敌军、前进补给堆、机场值多少炮火（火箭炮、导弹、列车炮、舰炮、飞机；榴弹炮数人头，见 `fireMission.worthNear`） | `targetWorth.ts` `worthTo`、`thingsSeen`；各家打掉几成是自己的一行 `Takes` | |
+| 一方的东西能不能当目标（敌对，而且没有因结盟放过） | `pactRules.ts` `fairGame` | |
 | 中队去哪里、轰炸哪几个城镇或机场、下一架买什么、在哪建前进机场 | `airPlan.ts`；玩家给中队的命令（`Wing.order`，`commands/air.ts`）优先，有命令的中队统帅部不碰 | |
 | 机场能不能起飞、有几个空停机位、能不能整备、值不值得打（`fieldWorth`） | `airfields.ts`；场地在哪、多大（`Strip`）：`airstrip.ts` | |
 | 兵力计划（`judgeForce`）能读到什么 | 只有参谋的副本：`staff.ts` 的 `StaffAsk`。计划要读新的战场状态，先加进 `StaffAsk`，否则副本里是旧值（`tests/staff61.test.ts` 用短战局对照，能发现大多数遗漏，不是全部） | |

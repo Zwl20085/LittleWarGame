@@ -1,6 +1,6 @@
 import { isField, isHome } from '../airfields';
 import { armOf, isArtillery, isSalvo } from '../indirectTable';
-import { spares } from '../pactRules';
+import { fairGame } from '../pactRules';
 import type { RaidKind } from '../../data/templateRules';
 import { damageEcon, econRules } from '../econ';
 import { pointSeen } from '../fogview';
@@ -174,7 +174,7 @@ const sameSpot = (p: Area, q: Area): boolean => dist(p.a, q.a) < 1 && dist(p.b, 
 
 /** The target as it is now: where, or null when nothing is left to do there. */
 function targetAt(world: World, f: Faction, what: RaidWhat, id: number, at: V2, fed: readonly number[] = [], front = 0): V2 | null {
-  const hostile = (o: number): boolean => o >= 0 && world.isHostile(f.id, o) && !spares(world, f.id, o) && !!world.factions[o]?.alive;
+  const hostile = (o: number): boolean => fairGame(world, f.id, o) && !!world.factions[o]?.alive;
   if (what === 'building') {
     const b = world.econ.find((x) => x.id === id);
     return b && !b.ruined && hostile(b.owner) ? b.pos : null;
@@ -193,7 +193,7 @@ interface Pick { what: RaidWhat; target: number; pos: V2; worth: number; road?: 
 /** What has been seen of the enemy's rear, with what it is worth to a raider. */
 function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Record<RaidKind, number>>, inReach: (p: V2, fromM?: number) => boolean): Pick[] {
   const out: Pick[] = [];
-  const foes = world.factions.map((o) => world.isHostile(f.id, o.id) && !spares(world, f.id, o.id) && o.alive); // (the same for the whole look)
+  const foes = world.factions.map((o) => fairGame(world, f.id, o.id) && o.alive); // (the same for the whole look)
   const hostile = (o: number): boolean => o >= 0 && foes[o];
   // (without fog everything is in sight, as for units: World.knows)
   const seen = (key: string, p: V2): boolean => world.config.infoMode === 'open' || m.seen[key] || (pointSeen(world, f.id, p) && (m.seen[key] = true));
@@ -360,7 +360,7 @@ function roads(world: World, f: Faction, mean: number, line: readonly Stretch[],
   const trucks: Unit[] = [];
   for (const u of world.aliveUnits) if (u.hp > 0 && isSupplyTruck(u.def) && world.isHostile(f.id, u.owner) && world.knows(f.id, u)) trucks.push(u);
   for (const e of world.factions) {
-    if (e.id === f.id || !e.alive || !world.isHostile(f.id, e.id) || spares(world, f.id, e.id)) continue;
+    if (e.id === f.id || !e.alive || !fairGame(world, f.id, e.id)) continue;
     const his = world.objectives.map((o, k) => ({ k, pos: o.pos, owner: o.owner, load: 1 })).filter((o) => o.owner === e.id);
     const men = new Map<Stretch, { x: number; z: number; v: number; n: number }>();
     for (const id of Object.keys(known)) {
@@ -472,7 +472,7 @@ const gunOf = (u: Unit | undefined): { of?: number; gun?: Unit } => (u ? { of: u
 function gunGone(world: World, f: Faction, o: Raid, at: V2): boolean {
   const u = world.unitAlive(o.target);
   const of = u?.owner ?? o.of;
-  if (of !== undefined && (!world.isHostile(f.id, of) || spares(world, f.id, of) || !world.factions[of]?.alive)) return true;
+  if (of !== undefined && (!fairGame(world, f.id, of) || !world.factions[of]?.alive)) return true;
   if (u && world.knows(f.id, u)) return dist(u.pos, at) > RAID.areaM;
   // (asked of the gun as it was, not of `u`: that there is none, or that it has just fired, is what we do not know)
   return world.config.infoMode === 'open' || (o.gun ? wouldSee(world, f.id, o.gun, at) : pointSeen(world, f.id, at));
