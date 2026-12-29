@@ -153,7 +153,7 @@ export const AIR = {
     strikeCells: 8,
     /** What a sortie takes, about (targetWorth.ts): guns before all (they stand still and cost most); a missile truck the bombs are laid on counts for more than it costs (it is seen for a moment only, and nothing else takes so much). */
     takes: { lossShare: 0.55, armourShare: 0.495, gunShare: 0.88, follows: true } as Takes,
-    launcher: 2.2,
+    launcher: { missile: 2.2, tactical: 3.8 },
     /** Every known anti-aircraft gun that covers the place leaves this share of its worth. */
     aaMul: 0.45,
     /** Fighters: a squadron of his is met with so many for each of his at least; one that does not bomb only over men or ships of ours (overM) or a town (townM). Such a one that only looks is let go once it is offM farther away than that. A place loses so much of its worth by each fighter of his known within skyM; no scout is sent there. An aircraft that looks from the side of the guns looks from asideM off. */

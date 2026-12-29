@@ -9,7 +9,7 @@ import { aaOver, callHome, fillWing, friendsNear, inTheAir, isFree, knowsPlane, 
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
-import { isMissile, isSalvo } from './indirectTable';
+import { armOf, isMissile, isSalvo } from './indirectTable';
 import { fairGame } from './pactRules';
 import { freeM, giveBack, saveUp, setAside } from './purse';
 import { unitValue } from './strength';
@@ -452,7 +452,7 @@ export function hiddenPlace(world: World, f: Faction): V2 | null {
 const SC: Unit[] = [];
 
 /** What more a missile truck counts for the bombs laid on it, not beside it. */
-const rare = (u: Unit): number => (isMissile(u) ? unitValue(u) * (AIR.plan.launcher - AIR.plan.takes.gunShare!) : 0);
+const rare = (u: Unit): number => (isMissile(u) ? unitValue(u) * (AIR.plan.launcher[armOf(u) === 'tactical' ? 'tactical' : 'missile'] - AIR.plan.takes.gunShare!) : 0);
 /** What a sortie takes at `at`, about, in the worth of what is seen there. */
 function takes(world: World, f: number, at: V2): number {
   let v = 0;
