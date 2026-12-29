@@ -93,7 +93,7 @@ export const WARS = [
       'menu-airfield': (n) => { const e = best(n, 'takeoff', (f) => f.n); return e && menu({ at: e.last - 18, x: e.x, z: e.z, zoom: 2.8, right: 0.1, elev: 24, speed: 0.8, yaw: behind(e.heading, 0.7), move: { yaw: 0.012 } }); },
       'menu-dogfight': (n) => { const e = best(n, 'dogfight', (f) => fell(n, f)?.n ?? 0); const fall = e && fell(n, e); return e && menu({ at: fall.t - 2.2, x: fall.x, z: fall.z, plane: fall.plane, sharp: true, zoom: 2.5, elev: 30, yaw: behind(e.heading, 0.7) }); },
       'menu-rockets': (n) => { const e = best(n, 'salvo_rocket', (o) => Math.min(o.n, 72) * (1 + Math.min(o.foes, 12))); return e && menu({ at: e.t - 0.3, x: e.x, z: e.z, zoom: 3, elev: 24, yaw: behind(toward(e), 0.7), clear: true, move: { yaw: 0.012 } }); },
-      'menu-tactical': (n) => { const e = tactical(n); return e && menu({ at: e.t - 2.2, x: e.x, z: e.z, zoom: 5, elev: 20, speed: 0.6, yaw: behind(toward(e), 0.9), clear: true, move: { yaw: 0.012 } }); },
+      'menu-tactical': (n) => { const e = best(n, 'tactical_missile', (o) => (1 - Math.min(o.hidden * 15, 0.95)) * (1 + o.foes)); return e && menu({ at: e.t - 2.2, x: e.x, z: e.z, zoom: 5, elev: 20, speed: 0.6, yaw: behind(toward(e), 0.9), clear: true, move: { yaw: 0.012 } }); },
       'menu-ships': (n) => { const e = ship(n); return e && menu({ at: e.t - 1.5, x: e.x, z: e.z, zoom: 2.6, right: 0.12, elev: 26, yaw: behind(toward(e), 0.8), move: { yaw: 0.012 } }); },
     },
   },
@@ -141,7 +141,7 @@ function RIVER_TOWN() { return `const m = w.map; const near = (p, l) => { let b 
   return { x: (t.o.x + t.w.x) / 2, z: (t.o.z + t.w.z) / 2, yaw: Math.atan2(t.w.z - t.o.z, t.w.x - t.o.x) };`; }
 
 export const CLIPS = [
-  { name: 'title', film: 'public/assets/menu', every: 1, crf: 43, parts: [['menu-river'], ['menu-armour'], ['menu-airfield'], ['menu-ships'], ['menu-dogfight'], ['menu-peaks'], ['menu-tactical'], ['menu-rockets'], ['menu-giant'], ['menu-bombers']] },
+  { name: 'title', film: 'public/assets/menu', every: 1, crf: 43, parts: [['menu-river'], ['menu-armour'], ['menu-airfield'], ['menu-ships'], ['menu-dogfight'], ['menu-peaks'], ['menu-tactical', 1], ['menu-rockets'], ['menu-giant'], ['menu-bombers']] },
   { name: 'hero', every: 1, quality: 40, parts: [['overview', 0, 1.4], ['armour', 1.8, 1.4], ['rockets-fire', 0.6, 1.4], ['rockets-land', 1.2, 1.6], ['ship-fire', 0.8, 1.3], ['bombers', 7.2, 1.8], ['ring', 0, 1.4], ['missile-fire', 6.4, 1.8], ['missile-land', 1.7, 1.8], ['title', 0, 2.6]] },
   { name: 'war-room', width: 1120, quality: 40, every: 4, parts: [['war-room']] },
   { name: 'rockets', parts: [['rockets-fire'], ['rockets-land']] },
