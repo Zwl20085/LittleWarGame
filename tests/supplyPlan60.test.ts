@@ -41,26 +41,29 @@ const far = (a: number, l = 0): V2 => {
 };
 const cap = (): number => logisticsRules(w).truck_capacity ?? 40;
 
-/** Last digit of the first truck's id. */
-const FIRST_ID = 9;
+const SQUADS = 300;
+/** What the trucks do by their ids comes round again after this many (convoy.ts: the bearing 137.5 degrees x id, the rows by 3 and 5; the think slot by 10). */
+const ID_ROUND = 720;
+/** The first truck's id, in that round. */
+const FIRST_ID = 389;
 
 /** 300 squads round a point 150 m past the bridge's far end at `ammo`, the front's line there; `n` loaded trucks at the capital. */
 function setUp(ammo: number, n: number): Unit[] {
   front = far(b.length / 2 + 150);
-  // The trucks think in turn by their id, so the last digit of the first one's decides which of them are sent first and how many
-  // reach the bridge together: over the ten digits the longest wait of more than three was 0-13 s, the same before and after the
-  // capitals got airfields, which only moved every id on by four. The same digit every time, whatever a map's places take.
-  while (w.spawnUnit(F, 'infantry', front).id % 10 !== FIRST_ID - 1);
+  // A truck's id decides when it thinks and where it parks (convoy.ts), and so which trucks are sent first and how many reach the
+  // bridge together: with the first id moved on by 0-9 the longest wait of more than three was 0-13 s, id for id the same before
+  // and after the capitals got airfields, which only moved every id on by four. Always the same ids, whatever a map's places take.
+  while ((w.spawnUnit(F, 'infantry', front).id + 1 + SQUADS) % ID_ROUND !== FIRST_ID);
   w.unitsOf(F).forEach((u) => { u.hp = 0; });
   w.removeDead();
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < SQUADS; i++) {
     const u = w.spawnUnit(F, 'infantry', far(b.length / 2 + 100 + Math.floor(i / 20) * 10, ((i % 20) - 9.5) * 10));
     u.ammo = ammo;
   }
   const depot = placeById(w, `cap:${F}`)!;
   depot.stock = 1e6;
   const nav = w.nav(true, 22);
-  return Array.from({ length: n }, (_, k) => {
+  const trucks = Array.from({ length: n }, (_, k) => {
     const a = (k / n) * Math.PI * 2;
     const p = { x: depot.pos.x + Math.cos(a) * 215, z: depot.pos.z + Math.sin(a) * 215 };
     const t = w.spawnUnit(F, 'supply_truck', nav.nearestPassable(p, 60) ?? p);
@@ -68,6 +71,8 @@ function setUp(ammo: number, n: number): Unit[] {
     t.cargo = cap();
     return t;
   });
+  expect(trucks[0].id % ID_ROUND).toBe(FIRST_ID);
+  return trucks;
 }
 
 const outFor = (ts: readonly Unit[]): Unit[] => ts.filter((t) => t.hp > 0 && (t.truckState === 'out' || (t.truckState === 'unload' && t.cargo > 2)));
