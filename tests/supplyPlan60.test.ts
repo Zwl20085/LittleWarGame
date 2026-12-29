@@ -41,9 +41,18 @@ const far = (a: number, l = 0): V2 => {
 };
 const cap = (): number => logisticsRules(w).truck_capacity ?? 40;
 
+/** Last digit of the first truck's id. */
+const FIRST_ID = 9;
+
 /** 300 squads round a point 150 m past the bridge's far end at `ammo`, the front's line there; `n` loaded trucks at the capital. */
 function setUp(ammo: number, n: number): Unit[] {
   front = far(b.length / 2 + 150);
+  // The trucks think in turn by their id, so the last digit of the first one's decides which of them are sent first and how many
+  // reach the bridge together: over the ten digits the longest wait of more than three was 0-13 s, the same before and after the
+  // capitals got airfields, which only moved every id on by four. The same digit every time, whatever a map's places take.
+  while (w.spawnUnit(F, 'infantry', front).id % 10 !== FIRST_ID - 1);
+  w.unitsOf(F).forEach((u) => { u.hp = 0; });
+  w.removeDead();
   for (let i = 0; i < 300; i++) {
     const u = w.spawnUnit(F, 'infantry', far(b.length / 2 + 100 + Math.floor(i / 20) * 10, ((i % 20) - 9.5) * 10));
     u.ammo = ammo;
