@@ -1,6 +1,8 @@
 import { AIR, type PlaneKind } from './airTable';
 import { inTheAir, knowsPlane, planesIn, wingById, type Plane, type Wing } from './air';
 import { spares } from './pactRules';
+import { placeOwner } from './settlements';
+import type { Unit } from './types';
 import { DEG, angleDiff, clamp, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 
@@ -30,6 +32,13 @@ export const pilot = (p: Plane): number => 1 + (((p.id * 37) % 13) - 6) / 50;
 const speedNow = (world: World, p: Plane): number => Math.hypot(p.x - p.px, p.z - p.pz) / world.dt;
 const middle = (ps: readonly Plane[]): V2 => ({ x: ps.reduce((n, p) => n + p.x, 0) / ps.length, z: ps.reduce((n, p) => n + p.z, 0) / ps.length });
 
+const SC: Unit[] = [];
+/** Is it over men, ships or a town of ours? */
+export function overUs(world: World, f: number, at: V2): boolean {
+  const P = AIR.plan;
+  return world.places.some((p) => placeOwner(world, p) === f && dist(p.pos, at) < P.townM) || world.spatial.query(at.x, at.z, P.overM, SC).some((u) => u.owner === f && u.hp > 0) || world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, at) < P.overM);
+}
+
 /** The aircraft of a squadron that others can meet in the air. */
 export const aloft = (world: World, g: Wing): Plane[] => planesIn(world, g).filter((p) => inTheAir(p) && p.hp > 0);
 
@@ -47,7 +56,9 @@ export function hunt(world: World, p: Plane): Steer {
     const seen = ours ? them : them.filter((o) => foeOf(world, p.owner, o) && knowsPlane(world, p.owner, o));
     if (p.with !== null && !ours && seen.length > 0) { const n = nearest(seen, p); p.aim = { x: n.x, z: n.z }; }
     const lost = p.with !== null && (ours ? them.length === 0 && !planesIn(world, g!).some((o) => o.state === 'takeoff') : seen.length === 0 && (them.length === 0 || !p.aim || dist(p, p.aim) < F.lostM));
-    if (lost || beaten(world, p)) { p.state = 'home'; p.foe = null; return { to: on, v: r.speed, y: null }; }
+    // (one that only looks has been turned back when it is off our ground: that is what they were sent for)
+    const turned = !ours && !p.ordered && seen.length > 0 && seen.every((o) => o.kind === 'recon' && !overUs(world, p.owner, o));
+    if (lost || turned || beaten(world, p)) { p.state = 'home'; p.foe = null; return { to: on, v: r.speed, y: null }; }
     p.foe = pick(world, p, ours, them);
   }
   const foe = p.foe === null ? undefined : world.planes.find((o) => o.id === p.foe);

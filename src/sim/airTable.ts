@@ -61,7 +61,7 @@ export const AIRFIELD = {
 
 export const AIR = {
   rows: {
-    recon: { unlockS: 600, wing: 1, buyP: 30, buyM: 160, refitM: 30, refitS: 30, speed: 46, turnDegps: 24, altM: 95, hp: 420, fuelS: 300, radiusM: Infinity, climb: 14, rear: null },
+    recon: { unlockS: 600, wing: 1, buyP: 30, buyM: 160, refitM: 30, refitS: 30, speed: 60, turnDegps: 30, altM: 95, hp: 420, fuelS: 300, radiusM: Infinity, climb: 14, rear: null },
     fighter: { unlockS: 720, wing: 4, buyP: 30, buyM: 140, refitM: 20, refitS: 35, speed: 80, turnDegps: 42, altM: 100, hp: 280, fuelS: 280, radiusM: 1500, climb: 24, rear: null },
     attack: { unlockS: 900, wing: 4, buyP: 40, buyM: 220, refitM: 60, refitS: 50, speed: 62, turnDegps: 27, altM: 60, hp: 320, fuelS: 230, radiusM: 2200, climb: 14, rear: { rangeM: 90, dps: 4 } },
     bomber: { unlockS: 1200, wing: 6, buyP: 15, buyM: 75, refitM: 35, refitS: 80, speed: 52, turnDegps: 15, altM: 125, hp: 460, fuelS: 360, radiusM: Infinity, climb: 14, rear: { rangeM: 150, dps: 4 } },
@@ -112,8 +112,10 @@ export const AIR = {
     namedM: 300, afterM: 480, keepM: 120, sharedM: 170,
     breakHp: 0.4, breakOdds: 2, countM: 500, lostM: 200,
     besideM: 42, aheadM: 30, aboveM: 14, rearTicks: 10,
-    /** Those that cannot fight: a recon aircraft turns home before a fighter so near, an attacker of the staff's too unless it is nearly there. */
-    fleeM: 330, throughM: 450,
+    /** Those that cannot fight: an attacker of the staff's turns home before a fighter so near unless it is nearly there; a recon aircraft, slower and there to look out, from farther off. */
+    fleeM: 330, scoutFleeM: 580,
+    /** Under this share of its strength a recon aircraft has seen enough. */
+    scoutHp: 0.6, throughM: 450,
   },
   /** An aircraft is heard and seen from the ground at this distance (fog mode); from another aircraft: fight.seeM; from an airfield: */
   heardM: 420,
