@@ -1,7 +1,7 @@
 import type { V2 } from '../src/sim/vec';
 import { describe, expect, it } from 'vitest';
 import type { BattleGroup, GroupKind, GroupState, GroupTask } from '../src/sim/groups/contracts';
-import { FORCE, newPlanMemory, planForce, type OpOption, type PlanInput, type PlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
+import { FORCE, newPlanMemory, mendsAtPost, planForce, type OpOption, type PlanInput, type PlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
 import { handWorld, planAndTell, tell, type HandWorld } from './helpers/command6';
 import { matchStretches, newStretchBook } from '../src/sim/groups/stretches';
 
@@ -871,6 +871,36 @@ describe('the force plan: one meaning per word (6.10)', () => {
     expect(step(input(groups, st, [], { now: 10 }), m).why.get(g.id)).toBe('plan.refit');
     g.strength = 0.8;
     expect(step(input(groups, st, [], { now: 15 }), m).why.get(g.id)).not.toBe('plan.refit');
+  });
+  it('of those who refit the nearest does it at the command post; fit again, it is the one who holds it; who is stopped on the way leaves it to another', () => {
+    const home = { x: -1500, z: 600 };
+    const st = [0, 1, 2].map((i) => stretch(i));
+    const post = stretch(-1, { area: { a: home, b: home, depthM: 300 }, floor: 0.3 * W, hold: 0.3 * W, enemy: 0 });
+    const groups = [...line(3, 1), grp(10, -500, 600), grp(11, -900, 600)];
+    const m = newPlanMemory();
+    const [far, near] = [groups[3], groups[4]];
+    for (const g of [far, near]) { g.state = 'spent'; g.strength = 0.3; }
+    let p = step(input(groups, st, [], { home }), m);
+    expect(p.tasks.get(near.id)!.kind).toBe('hold');
+    expect(p.tasks.get(near.id)!.area.a).toEqual(home);
+    expect(p.tasks.get(far.id)!.area.a).toEqual(far.centre);
+    expect(mendsAtPost(m, near, home)).toBe(false); // (on its way)
+    near.centre = { ...home };
+    expect(mendsAtPost(m, near, home)).toBe(true);
+    near.state = 'ready';
+    near.strength = 0.8;
+    expect(mendsAtPost(m, near, home)).toBe(false);
+    p = step(input(groups, [post, ...st], [], { home, now: 5 }), m);
+    expect(m.given[near.id]).toBe('hold:-1');
+    // the next one, stopped on its way
+    const third = groups[0];
+    third.state = 'spent';
+    third.strength = 0.3;
+    step(input(groups, st, [], { home, now: 10 }), m);
+    expect(m.refitAt![third.id]).toEqual(home);
+    third.state = 'blocked';
+    step(input(groups, st, [], { home, now: 15 }), m);
+    expect(m.refitAt![third.id]).not.toEqual(home);
   });
   it('the state of the last task says nothing about the new one: go is not given at the look a task is given', () => {
     const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
