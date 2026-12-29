@@ -249,7 +249,7 @@ export class InputController {
     const out: number[] = [];
     for (const id of this.ctx.renderer.units.selected) {
       const u = w.unitAlive(id);
-      if (u && u.owner === this.ctx.playerId && u.def.id === 'engineer') out.push(id);
+      if (u && u.owner === this.ctx.playerId && u.def.arm === 'engineer') out.push(id);
     }
     return out;
   }

@@ -40,14 +40,14 @@ const engineer: Proposer = {
 };
 
 const MANS: ReadonlySet<UnitPurpose> = new Set(['hold', 'denyFoot', 'denyArmour']);
-const holds = (c: Ctx): boolean => c.task?.purpose === 'hold' && c.u.def.kind === 'infantry' && c.u.def.id !== 'engineer' && !c.u.fixed && !c.u.mounted && !c.housed;
+const holds = (c: Ctx): boolean => c.task?.purpose === 'hold' && c.u.def.kind === 'infantry' && c.u.def.arm !== 'engineer' && !c.u.fixed && !c.u.mounted && !c.housed;
 
 /** Into a finished pillbox, bunker or strongpoint of its area (it enters by itself at the door: structures.updateStructureGarrison). */
 const man: Proposer = {
   by: 'work.man', kind: 'work', live: true,
   propose: (c) => {
     const { world, u, act } = c;
-    if (!c.task || !MANS.has(c.task.purpose) || u.def.kind === 'vehicle' || u.def.id === 'engineer' || u.fixed || u.fortId !== null) return null;
+    if (!c.task || !MANS.has(c.task.purpose) || u.def.kind === 'vehicle' || u.def.arm === 'engineer' || u.fixed || u.fortId !== null) return null;
     // (riding, it goes on to the building it claimed on foot; claimBuilding gives no new one to a squad on its trucks)
     const lost = (p: V2): boolean => act?.lost.some((q) => dist(p, q) < 1) ?? false;
     const fort = claimBuilding(world, u, (x) => inArea(x.pos, c.area) && !lost(x.pos));

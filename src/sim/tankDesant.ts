@@ -35,7 +35,7 @@ export function canBoardTank(u: Unit): boolean {
     !u.routing &&
     !u.manual &&
     !u.rearming &&
-    (u.def.id === 'infantry' || u.def.id === 'engineer' || u.def.id === 'recon')
+    (u.def.arm === 'infantry' || u.def.arm === 'engineer' || u.def.arm === 'recon')
   );
 }
 

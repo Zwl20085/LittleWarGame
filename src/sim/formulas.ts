@@ -68,12 +68,6 @@ export function blastFalloff(distance: number, radius: number): number {
   return Math.max(0, 1 - (distance / radius) ** 2);
 }
 
-export function heTargetMul(def: UnitDef): number {
-  const t = COMBAT.heTargetMul;
-  if (def.kind === 'vehicle') return t[def.id] ?? 0.3;
-  return 1;
-}
-
 export function armorSuppressionMul(def: UnitDef): number {
   if (isSupplyTruck(def)) return COMBAT.armorSuppressionMul.truck;
   if (def.kind === 'vehicle') return COMBAT.armorSuppressionMul.tank;

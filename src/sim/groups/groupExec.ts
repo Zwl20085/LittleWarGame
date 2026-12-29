@@ -5,6 +5,7 @@ import { GROUP_PARTY } from '../crossingArbiter';
 import { FORMATION } from '../formationTable';
 import { firstCrossing } from '../terrainai';
 import { escortGround, escortLooks, raidUnfinished } from './raidInput';
+import { GROUPS } from './battleGroups';
 import { wayTo } from './wayTo';
 import { rearCall } from './rearAnswer';
 import { PLACE } from './proposePlace';
@@ -83,7 +84,7 @@ export const GROUP_EXEC = {
 
 /** What the executor needs to know of a member. `fit`: alive and under command (not routing); `stuck`: fit but pinned. */
 /** `contact`: it has fired or was hit a moment ago (optional: unknown counts as none). */
-export interface Member { id: number; pos: V2; cls: string; rangeM: number; fit: boolean; stuck: boolean; /** It STANDS: set up (a crew weapon) and settled at the place it chose in its area, or it has given up getting there (optional: unknown). */ set?: boolean; /** Standing, or set up on its way, it has a known enemy in range and sight (optional: unknown). */ reach?: boolean; /** It has given up getting to a place with a view (none found, out of ammunition); optional: unknown. */ gaveUp?: boolean; /** Away to mend: not missed, not counted in what the body does. */ away?: boolean; contact?: boolean; /** It is under way to somewhere (optional: unknown counts as coming). */ coming?: boolean; /** Its worth in the scale of `enemyOn` (optional: 1). */ value?: number }
+export interface Member { id: number; pos: V2; /** Its arm (units.csv), and whether raiders are made of its type. */ cls: string; raids?: boolean; rangeM: number; fit: boolean; stuck: boolean; /** It STANDS: set up (a crew weapon) and settled at the place it chose in its area, or it has given up getting there (optional: unknown). */ set?: boolean; /** Standing, or set up on its way, it has a known enemy in range and sight (optional: unknown). */ reach?: boolean; /** It has given up getting to a place with a view (none found, out of ammunition); optional: unknown. */ gaveUp?: boolean; /** Away to mend: not missed, not counted in what the body does. */ away?: boolean; contact?: boolean; /** It is under way to somewhere (optional: unknown counts as coming). */ coming?: boolean; /** Its worth in the scale of `enemyOn` (optional: 1). */ value?: number }
 
 export interface ExecView {
   readonly time: number;
@@ -261,7 +262,7 @@ const seatsOf = (x: GroupExec): [number, Seat][] => Object.keys(x.seats).map((k)
 
 const KIND: Readonly<Record<string, Kind>> = {
   infantry: 'squad', recon: 'squad', motor_inf: 'squad', engineer: 'engineer', mg: 'mg', at_gun: 'at', mortar: 'indirect', howitzer: 'indirect', salvo_launcher: 'indirect', tactical_launcher: 'indirect', missile_launcher: 'indirect',
-  light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank',
+  tank: 'tank',
   aa_gun: 'tail', // (over the guns and the reserve: that is what aircraft go for)
 };
 const kindOf = (m: Member): Kind => KIND[m.cls] ?? 'tail';
@@ -961,7 +962,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         if (Object.keys(det).some((k) => same(det[Number(k)].pos, p.pos))) continue;
         const lineOut = Object.keys(det).filter((k) => forward(Number(k))).length;
         // (a look at far ground is a light tank's when the group has one)
-        const light = p.fast ? allIds.filter((id) => { const m = view.member(id); return !!m && m.fit && m.cls === 'light_tank' && !det[id]; }) : [];
+        const light = p.fast ? allIds.filter((id) => { const m = view.member(id); return !!m && m.fit && m.raids && !det[id]; }) : [];
         const free = light.length > 0 ? light : squads.filter((id) => !det[id] && (rank(id) < 2 || task.kind === 'take' || (lineOut + 1) * 2 <= lineAll));
         if (free.length === 0) break;
         const id = free.reduce((best, q) => { const a = view.member(q)!; const b = view.member(best)!; return rank(q) < rank(best) || (rank(q) === rank(best) && dist(a.pos, p.pos) < dist(b.pos, p.pos)) ? q : best; });
@@ -1431,7 +1432,7 @@ export function worldView(world: World): ExecView {
     member(id) {
       const u = world.units.get(id);
       if (!u || u.hp <= 0) return null;
-      return { id, pos: u.pos, cls: u.def.id, rangeM: u.primary?.range ?? 0, fit: !u.routing, stuck: u.moraleState === 'pinned', set: standsNow(u), reach: standsNow(u) || isUp(u) ? inReach(world, u) : undefined, gaveUp: !!u.act6 && (u.act6.lost.length > 2 || (!!u.primary && u.ammo <= 0) || (u.act6.p.by ?? '').startsWith('survive.') /* (driven off its place by fire: it saves itself, the attack is not held for it) */), away: u.act6?.p.by === 'survive.retire' || (u.act6?.p.by === 'fight.tankGun' && u.setup !== 'set'), contact: world.time - Math.max(u.lastFiredAt, u.lastDamagedAt) < CAPTURE_TASK.contactS, coming: u.act6?.p.to != null || u.path.length > 0 || u.dest != null, value: unitValue(u) };
+      return { id, pos: u.pos, cls: u.def.arm, raids: GROUPS.raiderTypes.includes(u.def.id), rangeM: u.primary?.range ?? 0, fit: !u.routing, stuck: u.moraleState === 'pinned', set: standsNow(u), reach: standsNow(u) || isUp(u) ? inReach(world, u) : undefined, gaveUp: !!u.act6 && (u.act6.lost.length > 2 || (!!u.primary && u.ammo <= 0) || (u.act6.p.by ?? '').startsWith('survive.') /* (driven off its place by fire: it saves itself, the attack is not held for it) */), away: u.act6?.p.by === 'survive.retire' || (u.act6?.p.by === 'fight.tankGun' && u.setup !== 'set'), contact: world.time - Math.max(u.lastFiredAt, u.lastDamagedAt) < CAPTURE_TASK.contactS, coming: u.act6?.p.to != null || u.path.length > 0 || u.dest != null, value: unitValue(u) };
     },
     order: (id) => world.units.get(id)?.order6,
     setOrder(id, task) {
@@ -1467,7 +1468,7 @@ export function worldView(world: World): ExecView {
         return q.kind === 'infantry' && q.members.length > 0 && !!o?.axis?.[0] && o.opId === t.opId && GOING.has(o.kind) && (o.echelon ?? 0) === (t.echelon ?? 0) && dist(o.axis[0], a0) < 1;
       });
       if (foot.length === 0) return null;
-      const at = foot.flatMap((q) => q.members).map((id) => world.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0 && !u.routing && u.def.id === 'infantry').map((u) => u.pos);
+      const at = foot.flatMap((q) => q.members).map((id) => world.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0 && !u.routing && u.def.arm === 'infantry').map((u) => u.pos);
       return { at, stopped: foot.every((q) => q.state === 'blocked' || q.state === 'spent' || q.state === 'cut') ? foot[0].reason : null };
     },
     enemyNearest(owner, from, area, marginM) {

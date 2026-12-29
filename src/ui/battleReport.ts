@@ -1,3 +1,4 @@
+import { CARD_ORDER } from '../render/unitCards';
 import { OWN_FIRE, REPORT_CAUSES, type BattleReport, type FactionReport, type MatchStats } from '../sim/stats';
 import { navyOf } from '../sim/naval/ships';
 import type { World } from '../sim/world';
@@ -7,8 +8,6 @@ import { lang, t, unitShortName } from './i18n';
 import { cityLabel, factionLabel, objectiveLabel } from './labels';
 import { buildCharts, type ChartHover, type ReportSeriesMode } from './reportCharts';
 
-/** Row order of the by-arm tables; unit types not listed here follow in the order they first appear. */
-const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'aa_gun', 'howitzer', 'salvo_launcher', 'tactical_launcher', 'missile_launcher', 'rail_gun_light', 'rail_gun_heavy', 'rail_gun_super', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train', 'supply_ship', 'merchant_ship', 'destroyer', 'submarine', 'battleship', 'carrier'];
 /** Captures listed (newest first). */
 const CAPTURE_ROWS = 40;
 
@@ -57,7 +56,7 @@ export function classRows(s: Pick<MatchStats, 'byType'>, ids: readonly number[])
 export function crossTable(m: MatchStats['matrix'], what: 'kills' | 'dmg'): { readonly rows: string[]; readonly cols: string[]; readonly at: (row: string, col: string) => number } {
   const at = (row: string, col: string): number => m[row]?.[col]?.[what] ?? 0;
   const seen = [...new Set([...Object.keys(m), ...Object.values(m).flatMap((r) => Object.keys(r))])];
-  const rank = (id: string): number => { const i = ARM_ORDER.indexOf(id); return i >= 0 ? i : 100 + ['fixed', '?', OWN_FIRE].indexOf(id); };
+  const rank = (id: string): number => { const i = CARD_ORDER.indexOf(id); return i >= 0 ? i : 100 + ['fixed', '?', OWN_FIRE].indexOf(id); };
   const keys = seen.sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
   // Under one point of health is a rounding remainder, not a hit.
   const least = what === 'dmg' ? 0.5 : 1;
@@ -108,7 +107,7 @@ function matrix(title: string, rowHead: string, keys: readonly string[], name: (
 }
 
 function armKeys(sides: readonly FactionReport[], pick: (f: FactionReport) => Readonly<Record<string, number>>[]): string[] {
-  const keys = [...ARM_ORDER];
+  const keys = [...CARD_ORDER];
   for (const f of sides) for (const tbl of pick(f)) for (const k of Object.keys(tbl)) if (!keys.includes(k) && k !== 'other') keys.push(k);
   keys.push('other');
   return keys;

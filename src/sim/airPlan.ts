@@ -153,7 +153,7 @@ const clearSky = (his: readonly Plane[], at: V2): boolean => !his.some((p) => di
 
 /** Where an aircraft circles to look at `at`: over it, or from the side where fewest known guns reach it. */
 export function lookFrom(world: World, f: Faction, at: V2): V2 {
-  const guns = world.aliveUnits.filter((u) => u.def.id === 'aa_gun' && dist(u.pos, at) < 800 && world.isHostile(f.id, u.owner) && world.knows(f.id, u));
+  const guns = world.aliveUnits.filter((u) => u.def.arm === 'aa_gun' && dist(u.pos, at) < 800 && world.isHostile(f.id, u.owner) && world.knows(f.id, u));
   if (guns.length === 0) return at;
   const m = AIR.aa.aa_gun!.rangeM + AIR.orbitM;
   const under = (p: V2): number => guns.reduce((n, u) => n + Math.max(0, m - dist(u.pos, p)), 0);
@@ -450,7 +450,7 @@ export function hiddenPlace(world: World, f: Faction): V2 | null {
     c.z += k.z * k.v;
     cells.set(key, c);
   }
-  const guns = world.unitsOf(f.id).filter((u) => u.hp > 0 && (u.def.id === 'howitzer' || isSalvo(u)));
+  const guns = world.unitsOf(f.id).filter((u) => u.hp > 0 && (u.def.arm === 'howitzer' || isSalvo(u)));
   let best: V2 | null = null;
   let bv = P.hiddenMin as number;
   const sky = fightersKnown(world, f.id);
@@ -472,7 +472,7 @@ function takes(world: World, f: number, at: V2): number {
   let v = 0;
   for (const u of world.spatial.query(at.x, at.z, AIR.bombRadiusM + 8, SC)) {
     if (u.hp <= 0 || !world.isHostile(f, u.owner) || !world.visibleTo[f].has(u.id)) continue;
-    v += unitValue(u) * P.takes * (u.def.kind === 'vehicle' ? P.worth.vehicle : u.def.kind === 'crew' && u.def.id !== 'mg' ? P.worth.gun : P.worth.foot);
+    v += unitValue(u) * P.takes * (u.def.kind === 'vehicle' ? P.worth.vehicle : u.def.kind === 'crew' && u.def.arm !== 'mg' ? P.worth.gun : P.worth.foot);
   }
   return v;
 }

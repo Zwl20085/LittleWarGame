@@ -571,7 +571,7 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   `fordWatchPoints`, `deckSiteAt`.
 - **As built, second round (stage C follow-ups):**
   - *Who wades:* one rule, `riverProfile.wadesFords(u)`: men on foot only. No vehicle, no squad riding its trucks
-    (`u.mounted`), no crew of a towed gun (`FORD_RULES.towed`: at_gun, howitzer; a machine gun or mortar is carried and
+    (`u.mounted`), no crew of a towed gun (units.csv `towed`: at_gun, howitzer; a machine gun or mortar is carried and
     its crew wades). Such foot units path on the foot grid without the fords (`World.navFor`, `NavClass.noFord`); the
     bridge choice (`corridor.ts`) and the pontoon order (`pontoon.ts`) ask the same rule.
   - *Railways:* the rail net is routed in rounds (`RIVER.railRounds`, at most 4): after each, the river is drawn in to

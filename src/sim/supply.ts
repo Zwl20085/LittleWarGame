@@ -66,7 +66,7 @@ export function supplyTick(world: World, u: Unit, seconds: number): void {
   if (!canRecover && u.supplied) {
     for (const o of world.spatial.query(u.pos.x, u.pos.z, s.truck_recovery_radius_m, SC_TRUCKS)) {
       if (o.owner === u.owner && isSupplyTruck(o.def) && o.hp > 0 && o.supplied) {
-        canRecover = world.spatial.query(u.pos.x, u.pos.z, 15, SC_ENGINEERS).some((e) => e.owner === u.owner && e.def.id === 'engineer' && e.hp > 0);
+        canRecover = world.spatial.query(u.pos.x, u.pos.z, 15, SC_ENGINEERS).some((e) => e.owner === u.owner && e.def.arm === 'engineer' && e.hp > 0);
         if (canRecover) break;
       }
     }

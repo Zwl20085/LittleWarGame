@@ -132,7 +132,7 @@ export function seaSight(world: World, f: number, vis: Set<number>): void {
     if (dived(world, t)) {
       // (her periscope; the listening gear of the destroyers; the tracks of her torpedoes give her away for a while)
       const far = world.time - t.lastFiredAt < DIVE.loudS ? DIVE.loudM : 0;
-      if (world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= Math.max(far, u.def.id === 'destroyer' ? DIVE.hunterM : DIVE.seenM)) || listens(world, f, t)) vis.add(t.id);
+      if (world.ships.some((u) => u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= Math.max(far, u.def.arm === 'destroyer' ? DIVE.hunterM : DIVE.seenM)) || listens(world, f, t)) vis.add(t.id);
       continue;
     }
     let seen = false;

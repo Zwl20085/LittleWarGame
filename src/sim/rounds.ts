@@ -9,7 +9,7 @@ import type { World } from './world';
  */
 export const ROUNDS = {
   grenades: {
-    /** Volleys a squad carries (one throw of the squad = one), by unit type; not listed: none. */
+    /** Volleys a squad carries (one throw of the squad = one), by arm; not listed: none. */
     max: { infantry: 6, motor_inf: 6, engineer: 4 } as Readonly<Record<string, number>>,
     /** Supply a round costs, rounds handed to one squad a second, and who hands them out. */
     sp: 0.05,
@@ -40,7 +40,7 @@ const have = (u: Unit, kind: RoundKind): number => (kind === 'grenades' ? u.nade
 /** Most rounds of `kind` that `u` can carry (0: it does not carry them). */
 export function roundsMax(u: Unit, kind: RoundKind): number {
   if (u.fixed || (kind === 'grenades' && !ROUNDS_AB.grenades) || (kind === 'rockets' && !u.launcher)) return 0;
-  return ROUNDS[kind].max[u.def.id] ?? 0;
+  return ROUNDS[kind].max[u.def.arm] ?? 0;
 }
 
 /** Rounds of `kind` that `u` lacks and `source` hands out. */

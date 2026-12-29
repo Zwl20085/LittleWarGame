@@ -534,11 +534,11 @@ export function indirectSigma(world: World, u: Unit, w: WeaponDef, t: Unit, rang
  * Units whose observers tighten the fall of shot (DISPERSION.reconMul). 5.1 roster cut: recon is no
  * longer produced, so the front commander's staff (posted behind its front) carries the spotter role.
  */
-const SPOTTER_IDS: ReadonlySet<string> = new Set(['recon', 'commander']);
+const SPOTTERS: ReadonlySet<string> = new Set(['recon', 'commander']);
 
 function hasReconSpotter(world: World, f: number, t: Unit): boolean {
   for (const o of world.spatial.query(t.pos.x, t.pos.z, DISPERSION.reconRange, SC_RECON)) {
-    if (o.owner !== f || !SPOTTER_IDS.has(o.def.id) || o.hp <= 0 || o.routing || o.moraleState !== 'normal') continue;
+    if (o.owner !== f || !SPOTTERS.has(o.def.arm) || o.hp <= 0 || o.routing || o.moraleState !== 'normal') continue;
     if (world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, t.pos.x, t.y + 1, t.pos.z)) return true;
   }
   return false;

@@ -208,7 +208,7 @@ function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Recor
     // (what it is and where it stands before whether it is known: most units are no gun)
     if (u.hp <= 0 || !hostile(u.owner) || u.fixed || !isArtillery(u) || u.moving) continue;
     if (!inReach(u.pos) || !world.knows(f.id, u)) continue;
-    out.push({ what: 'gun', target: u.id, pos: u.pos, worth: isSalvo(u) ? (armOf(u) === 'missile' ? 3.5 : 2.5) : u.def.id === 'howitzer' ? 1.5 : 0.5 });
+    out.push({ what: 'gun', target: u.id, pos: u.pos, worth: isSalvo(u) ? (armOf(u) === 'missile' ? 3.5 : 2.5) : u.def.arm === 'howitzer' ? 1.5 : 0.5 });
   }
   if (weight.rail > 0) for (const l of world.transport?.lines ?? []) {
     if (l.cut || !hostile(l.heldBy)) continue;
@@ -260,7 +260,7 @@ function raidBodies(world: World, f: Faction, g: StaticGrid): RaidBodies {
   const zs = Float64Array.from(foes, ([, p]) => p.z);
   // (WHO CAN STOP TANKS THAT DRIVE BY: his tanks and guns, and of the rifle squads the share that has a launcher. Counted whole, every knot of rifles and
   // machine-guns shut the ground round it, and nine raids in ten turned back at the first squads they saw)
-  const vs = Float64Array.from(foes, ([id, p]) => { const e = world.units.get(Number(id)); return p.v * (!e || isTank(e) || hasAntiTank(e) ? 1 : ROCKET.types.includes(e.def.id) ? ROCKET.share : 0); });
+  const vs = Float64Array.from(foes, ([id, p]) => { const e = world.units.get(Number(id)); return p.v * (!e || isTank(e) || hasAntiTank(e) ? 1 : ROCKET.arms.includes(e.def.arm) ? ROCKET.share : 0); });
   const rocketM = world.data.weapons.get('rocket_launcher')?.range ?? 0;
   const each = (cx: number, cz: number, m: number, n: number, set: (k: number) => void): void => {
     const d = discOf(g.cell, m, n);
@@ -285,7 +285,7 @@ function raidBodies(world: World, f: Faction, g: StaticGrid): RaidBodies {
     const [cx, cz] = [c % g.nx, Math.floor(c / g.nx)];
     each(cx, cz, RAID.passM, n, (k) => { if (v > body[k]) body[k] = v; });
     each(cx, cz, killsM, n, (k) => { guns[k] = 1; });
-    if (e && ROCKET.types.includes(e.def.id)) {
+    if (e && ROCKET.arms.includes(e.def.arm)) {
       rifles.push(p);
       each(cx, cz, rocketM, n, (k) => { price[k] = SUPPLY_NET.fireCost; });
     }
@@ -744,6 +744,6 @@ function stepRaid(world: World, f: Faction, groups: readonly BattleGroup[], o: R
   }
   const r = econRules(world)?.demolish_hp_per_second;
   if (!r) return;
-  const dmg = there.map((u) => (u.def.id === 'engineer' ? r.engineer : u.def.kind === 'vehicle' ? r.vehicle : r.infantry) * (u.hp / u.def.maxHp)).sort((a, b) => b - a).slice(0, RAID.hands).reduce((a, b) => a + b, 0);
+  const dmg = there.map((u) => (u.def.arm === 'engineer' ? r.engineer : u.def.kind === 'vehicle' ? r.vehicle : r.infantry) * (u.hp / u.def.maxHp)).sort((a, b) => b - a).slice(0, RAID.hands).reduce((a, b) => a + b, 0);
   damageEcon(world, world.econ.find((b) => b.id === o.target)!, dmg);
 }

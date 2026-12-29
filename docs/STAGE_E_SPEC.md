@@ -322,7 +322,7 @@ Table `TOW` in a new `src/sim/tow.ts`:
   dropped and asked again at every hitch and unhitch.
 - **Last stretch:** if the goal is not on the wheeled grid, the truck stops at the nearest wheeled point and the
   crew pushes the gun the rest (foot grid without fords), at most 80 m. The placement (4.3) must respect that.
-- **Fords:** `FORD_RULES.towed` stays: neither state wades. A gun never unhitches within 25 m of a deck.
+- **Fords:** column `towed` of units.csv: neither state wades. A gun never unhitches within 25 m of a deck.
 
 **Built (step 2, first part; `src/sim/tow.ts`, `tests/tow60`, lab `tow-move`, `tow-howitzers`):** the limbered state on
 `Unit.mounted` (`movement.handleMount` -> `tow.towStep`), table `TOW`, switch `TOW_AB`, the truck's grid in `world.navFor`,
@@ -786,7 +786,7 @@ The rifle row is shared by nothing else (engineers and recon have rows of their 
 - Morale and break thresholds use the share of HP lost: they follow, so a squad breaks after 6-7 dead, not 4-5.
 - **Unscaled against squads, so weaker by a third:** MG, tank guns, artillery, mines, grenades (105), `beltWorks` close
   combat per squad. Per point of population this is neutral; per squad it is not. Decide in the lab, first with no change. If
-  artillery falls short, raise `heTargetMul` for foot (now 1, `formulas.ts:66`) rather than each weapon.
+  artillery falls short, raise `he_mul` for foot (now 1, `units.csv`) rather than each weapon.
 - Unit-count rules: `AXES.minUnits`, `HQ_OPS` [moving], front tiers (12 / 24 / 40), `units_per_front`,
   `DEFENCE` reserves, `SECTORS.minScreenSquads`, fire group size, `CROSSING.squad.stormApproachCap`. A side has about a quarter fewer units, so
   scale these by 0.75 where they count rifle squads; leave those that count time.

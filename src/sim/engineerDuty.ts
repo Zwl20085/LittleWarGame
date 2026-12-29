@@ -49,13 +49,13 @@ export interface Need {
 /** In this order the errands of one level are served. */
 const ORDER: readonly ErrandKind[] = ['repair', 'pontoon', 'demolition', 'rail', 'road'];
 
-const able = (u: Unit): boolean => u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.routing && !u.rail && !u.fixed;
+const able = (u: Unit): boolean => u.hp > 0 && u.def.arm === 'engineer' && !u.manual && !u.routing && !u.rail && !u.fixed;
 
 /** Once a second (engineerJobs.engineerSecond), over everything that is needed: who is on it stays, then the gaps are filled by the shortest way. */
 export function dealErrands(world: World, needs: readonly Need[]): void {
   for (const f of world.factions) {
     const mine = f.alive ? needs.filter((n) => n.owner === f.id && n.targets.length > 0) : [];
-    const crew = world.unitsOf(f.id).filter((u) => u.def.id === 'engineer');
+    const crew = world.unitsOf(f.id).filter((u) => u.def.arm === 'engineer');
     const have = new Map<Need, number>();
     const reach = (n: Need, u: Unit): number => {
       const d = Math.min(...n.targets.map((t) => dist(u.pos, t.pos)));

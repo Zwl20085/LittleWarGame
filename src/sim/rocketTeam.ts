@@ -29,7 +29,7 @@ export const ROCKET = {
   shareArmour: 1 / 2,
   armourShare: 0.2,
   unlockS: 240,
-  types: ['infantry', 'motor_inf'] as readonly string[],
+  arms: ['infantry', 'motor_inf'] as readonly string[],
   /** Lost when the squad is down to this many men. */
   lostAtMen: 2,
   /** Looks for a target this often (s). */
@@ -59,7 +59,7 @@ export const ROCKET = {
 } as const;
 
 const launcherOf = (world: World): WeaponDef | undefined => world.data.weapons.get('rocket_launcher');
-const rifleSquad = (u: Unit): boolean => !u.fixed && ROCKET.types.includes(u.def.id);
+const rifleSquad = (u: Unit): boolean => !u.fixed && ROCKET.arms.includes(u.def.arm);
 
 // ---------------------------------------------------------------- who carries one
 

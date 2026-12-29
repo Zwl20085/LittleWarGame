@@ -85,7 +85,7 @@ describe('5.1 roads: a tank column takes the road for a 1 km march', () => {
 });
 
 /** Minimal unit stand-in for the pure dispersal function. */
-const fake = (id: number, unitId: string, kind: 'infantry' | 'crew' | 'vehicle'): Unit => ({ id, def: { id: unitId, kind } } as unknown as Unit);
+const fake = (id: number, unitId: string, kind: 'infantry' | 'crew' | 'vehicle'): Unit => ({ id, def: { id: unitId, arm: unitId.endsWith('_tank') ? 'tank' : unitId, kind } } as unknown as Unit);
 
 const openEnv: DisperseEnv = { free: () => true, isPost: () => false };
 

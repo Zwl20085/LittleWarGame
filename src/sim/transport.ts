@@ -16,9 +16,9 @@ export function transportRules(rules: Rules): TransportRules | null {
   return t && t.enabled ? t : null;
 }
 
-/** Movement class of a unit type: rules `class_of` override, else by kind. */
+/** Movement class of a unit type: rules `class_of` override of its arm, else by kind. */
 export function moveClassOf(t: TransportRules | null, def: UnitDef): MoveClass {
-  const o = t?.class_of?.[def.id];
+  const o = t?.class_of?.[def.arm];
   if (o) return o;
   return def.kind === 'vehicle' ? 'tracked' : def.kind === 'crew' ? 'towed' : 'infantry';
 }

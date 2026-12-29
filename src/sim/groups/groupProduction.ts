@@ -40,7 +40,7 @@ export const PRODUCTION6 = {
   /** A type not unlocked yet is part of the army from this long before its unlock (s). */
   aheadS: 240,
   /** Weight / default weight of the HQs and the presets, least and most (cityai.ts). */
-  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 2], howitzer: [0.5, 1.5], at_gun: [0.5, 2], aa_gun: [0.5, 2], engineer: [0.5, 2], light_tank: [0.5, 1.7], medium_tank: [0.5, 1.7], heavy_tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
+  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 2], howitzer: [0.5, 1.5], at_gun: [0.5, 2], aa_gun: [0.5, 2], engineer: [0.5, 2], tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
   /** The convoys' need of trucks is taken as its mean over this time (s): one fight does not buy a park. */
   truckMeanS: 60,
 };
@@ -80,7 +80,7 @@ export function withinBounds(world: World, weights: Readonly<Record<string, numb
   const out: Record<string, number> = {};
   for (const [id, w] of Object.entries(weights)) {
     const base = world.data.rules.proposed_defaults.production_unit_weights[id] ?? 0;
-    const [lo, hi] = PRODUCTION6.bounds[id] ?? [1, 1];
+    const [lo, hi] = PRODUCTION6.bounds[world.data.units.get(id)?.arm ?? ''] ?? [1, 1];
     out[id] = Math.round(Math.max(base * lo, Math.min(base * hi, w)) * 100) / 100;
   }
   return out;
@@ -123,7 +123,7 @@ function sized(room: number, types: readonly ArmyType[], stand: number): Map<str
 }
 
 /** What an infantry group is made of and may be built beyond its number (its weight is in the number: the mix of the plan is kept): not what is held low on purpose (mortars), nor what he has cancelled. */
-const mayExceed = (f: Faction, id: string): boolean => id in GROUPS.establishment.infantry && PRODUCTION6.fill[id] === undefined && f.declined?.[id] === undefined;
+const mayExceed = (f: Faction, d: UnitDef): boolean => d.arm in GROUPS.establishment.infantry && PRODUCTION6.fill[d.arm] === undefined && f.declined?.[d.id] === undefined;
 
 /**
  * Is the type built beyond its number when there is room that nobody below his will need? Only in the proportion of a group: the
@@ -131,12 +131,12 @@ const mayExceed = (f: Faction, id: string): boolean => id in GROUPS.establishmen
  * furthest behind. (A free slot of the barracks does not wait for the guns of the workshop.)
  */
 export function surplus(world: World, f: Faction, id: string, army: ReadonlyMap<string, number>, have: ReadonlyMap<string, number>): boolean {
-  if (!mayExceed(f, id)) return false;
+  if (!mayExceed(f, world.data.units.get(id)!)) return false;
   const full = (x: string): number => (have.get(x) ?? 0) / Math.max(1, army.get(x)!);
   let least = Infinity;
   for (const x of army.keys()) {
     const d = world.data.units.get(x)!;
-    if (!mayExceed(f, x) || d.facility !== world.data.units.get(id)!.facility || world.time < d.unlockSeconds || (have.get(x) ?? 0) >= (f.caps[x] ?? Infinity)) continue;
+    if (!mayExceed(f, d) || d.facility !== world.data.units.get(id)!.facility || world.time < d.unlockSeconds || (have.get(x) ?? 0) >= (f.caps[x] ?? Infinity)) continue;
     least = Math.min(least, full(x));
   }
   return full(id) <= least + 1 / Math.max(1, army.get(id)!) + 1e-9;
@@ -156,7 +156,7 @@ export function standing(world: World, f: Faction): Map<string, number> {
  */
 export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, number> = standing(world, f)): Map<string, number> {
   const data = world.data;
-  const may = (d: UnitDef): boolean => d.producible && !f.paused[d.id] && world.time >= d.unlockSeconds - PRODUCTION6.aheadS && (d.id !== 'aa_gun' || !!f.airMet);
+  const may = (d: UnitDef): boolean => d.producible && !f.paused[d.id] && world.time >= d.unlockSeconds - PRODUCTION6.aheadS && (d.arm !== 'aa_gun' || !!f.airMet);
   const cap = (id: string): number => f.caps[id] ?? Infinity;
   const mul = (id: string): number => weightMul(world, id, f.weights[id] ?? 0);
   let room = populationCap(world, f);
@@ -194,7 +194,7 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
   let stand = 0;
   for (const id of data.unitOrder) {
     const d = data.units.get(id)!;
-    const slot = slotOfType(id);
+    const slot = slotOfType(d);
     if (perGroup(slot) !== undefined) for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed && u.def === d && !raid.has(u.id)) stand += d.population;
     if (isSupplyTruck(d) || d.role === 'rail' || !may(d) || !(mul(id) > 0) || (perGroup(slot) === undefined && slot !== 'howitzer')) continue;
     types.push({ id, slot, pop: d.population, base: data.rules.proposed_defaults.production_unit_weights[id], mul: mul(id), cap: cap(id) - (d === fast ? raiders : 0), less: f.declined?.[id] });

@@ -79,7 +79,7 @@ export function notePush(u: Unit, goal: V2): void {
   pushedTo.set(u, { x: goal.x, z: goal.z });
 }
 
-const rowOf = (u: Unit): (typeof TOW.rows)[string] | undefined => (TOW_AB.on && !u.fixed ? TOW.rows[u.def.id] : undefined);
+const rowOf = (u: Unit): (typeof TOW.rows)[string] | undefined => (TOW_AB.on && !u.fixed ? TOW.rows[u.def.arm] : undefined);
 
 /** Falling back: it stays behind its truck whatever is near, and limbers to get away. */
 const fallsBack = (u: Unit): boolean => u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate';
@@ -137,8 +137,8 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   if (!TOW_AB.door) atDoor = false;
   const back = fallsBack(u);
   // (named for a tank that nobody has under fire yet: the foot waits for it. By hand it took minutes; it rides until somebody can fire at it)
-  const called = !back && u.def.id === 'at_gun' && namedFor(world, u) !== null;
-  const threat = !back && (called ? inSights(world, u) : knownNear(world, u, u.def.id === 'howitzer' && groupOf(world, u)?.kind === 'artillery' ? TOW.fireGroupEnemyM : row.unlimberEnemyM, false));
+  const called = !back && u.def.arm === 'at_gun' && namedFor(world, u) !== null;
+  const threat = !back && (called ? inSights(world, u) : knownNear(world, u, u.def.arm === 'howitzer' && groupOf(world, u)?.kind === 'artillery' ? TOW.fireGroupEnemyM : row.unlimberEnemyM, false));
   // noTow: the player's standing choice (command holdTow); a gun under tow then unhitches once clear of a deck.
   let want = wantsMove && !threat && !u.noTow;
   // Cut off and the truck's fuel gone (supplyState: the vehicle's rule): it unhitches where it is and goes by hand.

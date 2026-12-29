@@ -100,7 +100,7 @@ function firePlace(world: World, u: Unit, t: Unit, tried: readonly V2[], gun: We
   // (a gun: where nobody but the tank can fire at it, if there is such a place)
   const others = !gun ? [] : world.spatial.queryOwners(t.pos.x, t.pos.z, w.range + TOW.unlimberMaxM, hostileMask(world, u.owner), []).filter((e) => e !== t && e.hp > 0 && !e.routing && e.primary !== null && !isIndirect(e.primary) && world.knows(u.owner, e));
   const towed = !!gun && u.def.kind === 'crew';
-  const foot = !towed ? [] : world.spatial.queryOwners(t.pos.x, t.pos.z, w.range + HUNT.footM, 1 << u.owner, []).filter((o) => o.hp > 0 && !o.routing && !o.mounted && o.primary !== null && (o.def.kind === 'infantry' || o.def.id === 'mg'));
+  const foot = !towed ? [] : world.spatial.queryOwners(t.pos.x, t.pos.z, w.range + HUNT.footM, 1 << u.owner, []).filter((o) => o.hp > 0 && !o.routing && !o.mounted && o.primary !== null && (o.def.kind === 'infantry' || o.def.arm === 'mg'));
   for (const k of towed ? HUNT.gunRings : HUNT.rings) for (let i = 0; i < HUNT.bearings; i++) {
     const a = (i * 2 * Math.PI) / HUNT.bearings;
     const r = w.range * k;

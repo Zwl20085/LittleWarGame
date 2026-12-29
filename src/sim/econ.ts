@@ -160,7 +160,7 @@ export function damageEconAt(world: World, at: V3, radius: number, damage: numbe
 /** Is this unit demolishing enemy buildings it stands next to (attack-move / engineers)? */
 function demolisher(u: Unit): boolean {
   if (u.hp <= 0 || u.fixed || u.routing || isSupplyTruck(u.def) || u.primary === null) return false;
-  if (u.def.id === 'engineer' && u.buildTargetId === null) return true;
+  if (u.def.arm === 'engineer' && u.buildTargetId === null) return true;
   return u.manual?.type === 'attackMove' || u.manual?.type === 'focus';
 }
 
@@ -201,7 +201,7 @@ export function econSecond(world: World): void {
     for (const u of world.spatial.query(b.pos.x, b.pos.z, r.demolish_radius_m + (isField(b) ? STRIP.halfL : 0), SC_DEMO)) {
       if (b.owner >= 0 && !world.isHostile(u.owner, b.owner)) continue;
       if (b.owner < 0 || !demolisher(u) || (isField(b) ? offField(b, u.pos) : dist(u.pos, b.pos)) > r.demolish_radius_m) continue;
-      const rate = u.def.id === 'engineer' ? r.demolish_hp_per_second.engineer : u.def.kind === 'vehicle' ? r.demolish_hp_per_second.vehicle : r.demolish_hp_per_second.infantry;
+      const rate = u.def.arm === 'engineer' ? r.demolish_hp_per_second.engineer : u.def.kind === 'vehicle' ? r.demolish_hp_per_second.vehicle : r.demolish_hp_per_second.infantry;
       dmg += rate * (u.hp / u.def.maxHp);
     }
     if (dmg > 0) damageEcon(world, b, dmg);

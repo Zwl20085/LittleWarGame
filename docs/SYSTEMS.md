@@ -10,6 +10,8 @@
 | 我看得见他吗 | `world.knows` | |
 | 不在眼前的敌人，我知道他在哪 | `knownFoes.ts` `knownFoes`（按事件记，不按时间忘） | B4 |
 | 一个单位、一处敌人值多少 | 现在值多少：`strength.ts` `unitValue`；满编值多少：`formulas.ts` `fullValue`；一处敌人：`strengthAt` | |
+| 一个兵种算哪一类（编制、群里的任务、拖车、升级、掩蔽、弹药……都按类别查，不另写兵种名单）；挨高爆弹的倍数、占地的分量、要不要拖车 | `docs/data/units.csv` 的 `arm`、`he_mul`、`line_weight`、`towed` | |
+| 一个兵种怎么显示（名字、图标、战报次序、一堆里显示谁） | `render/unitCards.ts` | |
 | 一种间接火力怎么打（散布、弹道、离自己人多远），谁算炮 | `indirectTable.ts` | |
 | 进攻前的炮火准备打哪几圈、每圈要打掉多少、开始没有（侦察机、榴弹炮、火箭炮、攻击机都读它；只有它写 `Faction.prep`） | `groups/prepPlan.ts` | |
 | 火箭炮连和导弹车站哪、打哪里、要几个连；一处在不在主攻方向前面（`beforeMain`）；导弹要侦察机去哪里找目标（`missileLook`） | `groups/salvoPlan.ts` | |

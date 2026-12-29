@@ -79,7 +79,7 @@ export function collectJobs(world: World, f: Faction): EngineerJobView[] {
   const l = ledger(world);
   const crew = new Map<string, number>();
   for (const u of world.unitsOf(f.id)) {
-    const d = u.def.id === 'engineer' && u.hp > 0 ? dutyOf(u) : null;
+    const d = u.def.arm === 'engineer' && u.hp > 0 ? dutyOf(u) : null;
     if (d) crew.set(`${d.kind}:${d.target}`, (crew.get(`${d.kind}:${d.target}`) ?? 0) + 1);
   }
   for (const fort of world.forts) {

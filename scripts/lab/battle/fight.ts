@@ -97,7 +97,7 @@ function placeSide(f: Field, sc: Scenario, owner: 0 | 1, data: GameData): Placed
   const crews = guns.map((id, i) => squad(f, owner, id, at(f, lineX - dir * Math.min(sc.gunsBack, id === 'mortar' ? FIGHT.mortarBackM : Infinity), linePlace(guns.length, i).z)));
   const units = [...men, ...crews, ...housed];
   for (const u of units) u.ammo = s.ammo;
-  const rifles = units.filter((u) => ROCKET.types.includes(u.def.id));
+  const rifles = units.filter((u) => ROCKET.arms.includes(u.def.arm));
   // (every third squad of the line, from the second on: spread over it)
   const wanted = s.launchers < 0 ? Math.round(rifles.length * ROCKET.share) : Math.min(s.launchers, rifles.length);
   for (let i = 0; i < wanted; i++) rifles[Math.floor(((i + 0.5) * rifles.length) / wanted)].launcher = true;

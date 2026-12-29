@@ -572,7 +572,7 @@ export class UnitViews implements ViewHost {
       t = markEnd('ground', t);
       if (v.spec.body || v.spec.turret) {
         // 6.0 stage E: a limbered gun is the truck with the gun behind it (also while it unhitches).
-        const row = TOW.rows[u.def.id];
+        const row = TOW.rows[u.def.arm];
         if (isRailGun(u)) { if (draw) drawRailGun(this, v, u, this.trackUnder); }
         else if (row && !row.selfMoved && (u.mounted || (v.mounted && w.time < u.mountUntil))) this.drawTow(v, u, row.hitchS, dt, draw);
         else {

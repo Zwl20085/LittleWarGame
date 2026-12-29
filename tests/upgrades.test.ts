@@ -110,7 +110,7 @@ describe('3.0 unit upgrades', () => {
     const fresh = w.spawnUnit(0, 'light_tank', w.cityOf(0).exit);
     expect(fresh.upg).toBe(UPG.armour_1);
     refitAtTown(w, old);
-    expect(old.upg).toBe(UPG.armour_1 & classMask('light_tank'));
+    expect(old.upg).toBe(UPG.armour_1 & classMask(data.units.get('light_tank')!));
   });
 
   it('motorization: new rifle squads are motorized, old ones at a town rearm (drawSecond)', () => {
