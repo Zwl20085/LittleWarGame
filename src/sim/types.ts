@@ -19,7 +19,8 @@ export type InfoMode = 'open' | 'fog';
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
 export type ManualTask =
-  | { type: 'move'; dest: V2; arrivedAt: number | null; hold: boolean }
+  /** `home`: not the player's, but the way off a former partner's ground (pacts.ts). */
+  | { type: 'move'; dest: V2; arrivedAt: number | null; hold: boolean; home?: boolean }
   | { type: 'attackMove'; dest: V2; clearSince: number | null }
   | { type: 'focus'; targetId: number; startedAt: number }
   | { type: 'retreat' }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { trs } from '../../instancing';
 import type { CoverPoint } from './coverPlace';
-import { markRange } from './uploadRange';
+import { markRange } from '../../gl/uploadRange';
 
 /** Hedgerow look and level of detail. */
 export const HEDGE = {

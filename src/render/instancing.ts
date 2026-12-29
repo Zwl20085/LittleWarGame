@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sentWhole } from './gl/uploadRange';
 
 /**
  * Instancing helpers: merged vertex-coloured geometry with a per-vertex `tint` weight, a
@@ -161,8 +162,8 @@ export class InstanceBatch {
 
   private make(cap: number): THREE.InstancedMesh {
     const im = new THREE.InstancedMesh(this.geometry, this.material, cap);
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+    sentWhole(im.instanceMatrix).setUsage(THREE.DynamicDrawUsage);
+    im.instanceColor = sentWhole(new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3));
     im.instanceColor.setUsage(THREE.DynamicDrawUsage);
     if (this.strided) {
       const arr = new Float32Array(cap);

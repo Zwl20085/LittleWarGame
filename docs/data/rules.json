@@ -332,8 +332,10 @@
     "end_margin": 0.8,
     "ask_again": 0.2,
     "answer_s": 60,
-    "notice_min_s": 30,
-    "notice_s": 90,
+    "notice_min_s": 120,
+    "notice_s": 240,
+    "war_in_s": 30,
+    "pass_s": 90,
     "look_s": 5
   },
   "information": {"enemy_memory_seconds": 15},

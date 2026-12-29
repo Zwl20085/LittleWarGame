@@ -227,7 +227,7 @@ const missionOf = (u: Unit): number => GROUP_PARTY.of?.(u) ?? -1;
 
 /** The queue row of `u` (ARBITER.priority). */
 export function rowOf(u: Unit): Row {
-  if (u.manual) return 'player';
+  if (u.manual && !(u.manual.type === 'move' && u.manual.home)) return 'player';
   if (u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate') return 'retreat';
   if (GROUP_PARTY.of && !isSupplyTruck(u.def) && GROUP_PARTY.of(u) != null) return 'party';
   return isSupplyTruck(u.def) ? 'supply' : 'other';

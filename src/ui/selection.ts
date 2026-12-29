@@ -117,12 +117,13 @@ export class SelectionPanel {
     if (enemyView) return;
     this.el.append(kv(t('sel.supply'), `${t(`sel.supplyState.${(u.supplyMark ?? 0) & 3}`)}${u.supplied ? '' : ` · ${t('sel.noConvoy')}`}`));
     // Command priority (orderPriority.ts): who commands it now (the player directly, else its battle group's task), and at what level.
+    const his = !!u.manual && !(u.manual.type === 'move' && u.manual.home); // (else the way home when a pact has ended is no order of his)
     const via = u.manual ? null : bodyOrder(w, u);
-    const order = u.manual ? `${t('prio.band.player')} · ${t(`prio.${u.orderLevel ?? 'normal'}`)}` : via ? `${via.who} · ${via.task} · ${t(`prio.${LEVELS[via.level] ?? 'normal'}`)}` : '';
+    const order = his ? `${t('prio.band.player')} · ${t(`prio.${u.orderLevel ?? 'normal'}`)}` : via ? `${via.who} · ${via.task} · ${t(`prio.${LEVELS[via.level] ?? 'normal'}`)}` : '';
     if (order) this.el.append(kv(t('prio.order'), order));
     if (u.def.setupSeconds > 0) this.el.append(kv('⚙', t(`sel.setup.${u.setup}`)));
     this.el.append(
-      kv(t('sel.mode'), u.manual ? t('sel.manual') : t('sel.auto'), u.manual ? 'manual' : ''),
+      kv(t('sel.mode'), his ? t('sel.manual') : t('sel.auto'), his ? 'manual' : ''),
       kv(t('sel.group'), bodyLabel(w, u)),
       h('div', { class: 'status' }, u.status ? t(u.status) : '—'),
     );
