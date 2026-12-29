@@ -8,6 +8,7 @@ import { hardwareSurface } from './hardwareSurface';
 import { tintedMaterial } from './instancing';
 import { drawPlaneGlyph } from './planeGlyph';
 import { attackGeometry, bombGeometry, bomberGeometry, fighterGeometry, reconGeometry } from './planeModels';
+import type { SmokingPlane } from './fx/fxRouter';
 import type { ScreenOverlay } from './screenOverlay';
 import { counterAlpha } from './units/lodTable';
 
@@ -33,7 +34,7 @@ const NOSE: Readonly<Record<Plane['kind'], { readonly x: number; readonly r: num
 /** How long the sign of an aircraft is on the screen (px). */
 const SIGN_PX: Readonly<Record<Plane['kind'], number>> = { recon: 20, fighter: 19, attack: 21, bomber: 27 };
 
-interface Pose { bank: number; pitch: number; heading: number; smoke: number; /** Rolling as it falls (rad). */ roll: number }
+interface Pose { bank: number; pitch: number; heading: number; /** Rolling as it falls (rad). */ roll: number }
 
 export class PlaneView {
   readonly group = new THREE.Group();
@@ -55,8 +56,8 @@ export class PlaneView {
   private readonly nose = { x: 0, y: 0 };
   /** The squadrons the player has selected (sim/air.ts Wing ids). */
   readonly selected = new Set<number>();
-  /** Smoke of a machine that has been hit (effects.chimneySmoke). */
-  onSmoke: ((x: number, y: number, z: number) => void) | null = null;
+  /** Those that trail smoke in this frame (fxRouter.syncProjectiles). */
+  readonly smoking: SmokingPlane[] = [];
 
   constructor(private readonly colorOf: (owner: number) => string, private readonly height: AirHeight) {
     this.group.name = 'planes';
@@ -79,6 +80,7 @@ export class PlaneView {
   update(planes: readonly Plane[], falling: readonly Bomb[], time: number, alpha: number, dt: number): void {
     const n = { recon: 0, fighter: 0, attack: 0, bomber: 0 };
     let discs = 0;
+    this.smoking.length = 0;
     let bombs = 0;
     for (const b of falling) {
       if (bombs >= MAX_BOMBS) break;
@@ -97,7 +99,7 @@ export class PlaneView {
       const stands = p.state === 'ready' || p.state === 'refit';
       if (n[p.kind] >= MAX || (stands && p.ship !== null)) continue; // (what stands on a deck is drawn with the ship)
       let o = this.poses.get(p.id);
-      if (!o) this.poses.set(p.id, (o = { bank: 0, pitch: 0, heading: p.heading, smoke: 0, roll: 0 }));
+      if (!o) this.poses.set(p.id, (o = { bank: 0, pitch: 0, heading: p.heading, roll: 0 }));
       const x = p.px + (p.x - p.px) * alpha;
       const z = p.pz + (p.z - p.pz) * alpha;
       const true_ = p.py + (p.y - p.py) * alpha;
@@ -115,9 +117,8 @@ export class PlaneView {
         const way = Math.hypot(p.x - p.px, p.z - p.pz);
         o.pitch += ((way > 0.01 ? Math.atan2(p.y - p.py, way) : 0) * 0.7 - o.pitch) * ease;
         if (p.state === 'falling') o.roll += dt * 2.6 * (p.id % 2 ? 1 : -1);
-        o.smoke -= dt;
-        if (p.hp < AIR.rows[p.kind].hp * 0.5 && o.smoke <= 0) { this.onSmoke?.(x - Math.cos(p.heading) * 4, y + 0.5, z - Math.sin(p.heading) * 4); o.smoke = 0.12; }
       }
+      if (p.hp < AIR.rows[p.kind].hp * 0.5 && !onGround(p)) this.smoking.push({ id: p.id, x: x - Math.cos(p.heading) * 3 * size, y: y + 0.3, z: z - Math.sin(p.heading) * 3 * size, falls: p.state === 'falling' });
       this.e.set(o.bank + o.roll, -p.heading, o.pitch, 'YZX');
       this.q.setFromEuler(this.e);
       this.p.set(x, y, z);

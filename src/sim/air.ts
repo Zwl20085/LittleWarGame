@@ -304,10 +304,12 @@ export function airSecond(world: World): void {
     const p = world.planes[i];
     if (p.state === 'falling') continue;
     if (p.hp <= 0 && p.ship === null && onGround(p)) {
-      world.emit({ t: 'explosion', pos: { x: p.x, y: p.y + 1, z: p.z }, radius: 6, kind: 'he' });
+      world.emit({ t: 'explosion', pos: { x: p.x, y: p.y + 1, z: p.z }, radius: 6, kind: 'he', weapon: 'plane_crash' });
       world.note(p.owner, 'log.planeBurnt', { plane: p.kind }, 'warn');
     }
-    if (p.hp > 0 && world.factions[p.owner].alive && (p.ship === null || world.unitAlive(p.ship) !== null) && ((p.state !== 'ready' && p.state !== 'refit') || !wingById(world, p.wing)?.gone)) continue; // (a ship that sinks takes hers with her)
+    const sunk = p.ship !== null && world.unitAlive(p.ship) === null;
+    if (p.hp <= 0 || sunk) world.factions[p.owner].airTally.lost++; // (those shot down: airCombat.strike)
+    if (p.hp > 0 && world.factions[p.owner].alive && !sunk && ((p.state !== 'ready' && p.state !== 'refit') || !wingById(world, p.wing)?.gone)) continue; // (a ship that sinks takes hers with her)
     world.planes.splice(i, 1);
   }
   for (let i = world.wings.length - 1; i >= 0; i--) {

@@ -213,6 +213,12 @@ export function blastLooks(g: Soil): Readonly<Record<BlastId, BlastLook>> {
       flash: 12, sparks: { n: 24, speed: 44, cone: 180, glow: false }, fire: { n: 6, size: 6, life: 0.24, out: 12 },
       smoke: { n: 8, size: 19, life: 7, heat: 2.2, heatS: 0.4, up: 5, at: 0, rise: 0.2, tone: [PAL.oilGrey, PAL.burstGrey] },
     },
+    // An aircraft that is hit for good: petrol goes up in a ball, bits of it rain down, a black cloud stays where it was.
+    aircraft: {
+      flash: 13, flashS: 0.1, sparks: { n: 34, speed: 30, life: 1.1, size: 0.26, cone: 180, glow: false }, fire: { n: 12, size: 10, life: 0.6, out: 14 },
+      smoke: { n: 9, size: 20, life: 7, over: true, heat: 5, heatS: 0.9, up: 5, at: 0, rise: 0.8, tone: [PAL.oilBlack, PAL.soot], to: [PAL.oilGrey] },
+      clods: { n: 9, speed: 12, size: 0.5, tone: [PAL.metal, PAL.metalHot] },
+    },
     // Into the sea: a white column that stands and falls back as rain, and a ring of foam.
     splash: {
       flash: 8, jet: { high: 38, life: 3.6, n: 2, tone: WATER, tip: WATER }, skirt: { n: 12, out: 12, size: 8, life: 3.2, tone: [PAL.foam], alpha: 0.5 },
@@ -249,7 +255,7 @@ export function blastLooks(g: Soil): Readonly<Record<BlastId, BlastLook>> {
   };
 }
 
-export type BlastId = 'shell' | 'mortar' | 'rocket' | 'bomb' | 'missile' | 'heavy' | 'shot' | 'charge' | 'ammo' | 'air' | 'splash' | 'torpedo' | 'depth' | 'building' | 'armour' | 'vehicle';
+export type BlastId = 'shell' | 'mortar' | 'rocket' | 'bomb' | 'missile' | 'heavy' | 'shot' | 'charge' | 'ammo' | 'air' | 'aircraft' | 'splash' | 'torpedo' | 'depth' | 'building' | 'armour' | 'vehicle';
 /** The recipe of a look. */
 export const blastRecipe = (id: BlastId): string => `blast.${id}`;
 export const blastRecipes = (g: Soil): Recipe[] => (Object.entries(blastLooks(g)) as [BlastId, BlastLook][]).map(([id, b]) => blast(blastRecipe(id), b));

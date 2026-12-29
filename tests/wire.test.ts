@@ -246,5 +246,11 @@ describe('the telegrams: the reporter', () => {
     r.scan();
     expect(r.waiting).toBe(1);
     expect(r.next()).toMatchObject({ key: 'raidWarn', foes: 6, from: { id: own[0].id } });
+    // (an aircraft that comes down near them, not one far off)
+    for (const [key, x] of [['log.planeLost', 5000], ['log.planeDowned', 200]] as const) w.log.push({ tick: w.tick, key, params: { plane: 'fighter', x, z: 0 }, faction: 0, severity: 'warn' });
+    t.now += 1;
+    r.scan();
+    expect(r.waiting).toBe(1);
+    expect(r.next()?.key).toBe('foeDown');
   });
 });

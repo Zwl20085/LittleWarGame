@@ -265,6 +265,21 @@ One of ours! Caps in the air!
 Our aircraft, so low you could count the rivets.
 He waggled his wings at us.
 Better than any general's speech.`,
+  dogfight: `
+They are at it up there. Nobody down here remembers to duck.
+Round and round, and we cannot tell which is ours.
+Cartridge cases falling out of a clear sky.
+Get on his tail! As if he could hear us.`,
+  foeDown: `
+He is burning! He is coming down!
+One fewer over our heads. A cheer went all along {p}.
+We shouted until he hit the ground. Then it was quiet.
+Tell whoever got him that the drinks are on us.`,
+  ownDown: `
+One of ours, on fire. Jump, man, jump.
+Our aircraft down near {p}. Please send someone for the pilot.
+He waggled his wings at us not a minute ago.
+We are all looking for a parachute.`,
   spotted: `
 {p}: {f} {e} at {d} m, not firing yet.
 We see enemy {e}. They do not see us.

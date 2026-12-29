@@ -27,6 +27,7 @@ export const AIR_ZH: Record<string, string> = {
   'town.airfield': '机场', 'town.stands': '停机位 {n}/{of}', 'town.runway.cratered': '跑道被炸坏，正在修', 'town.runway.unfed': '补给线断了，不能整备', 'town.raiseHere': '在这里组建',
   'fail.NO_STRIP': '附近没有足够长的平地修跑道', 'fail.MOST_FIELDS': '前进机场已达上限',
   'town.fail.NO_STRIP': '附近没有足够长的平地修跑道', 'town.fail.MOST_FIELDS': '前进机场已达上限（{n} 座）',
+  'rep.air': '空中', 'rep.sorties': '出动架次', 'rep.downed': '击落敌机', 'rep.planesLost': '损失飞机',
   'rep.cause.air': '飞机轰炸', 'rep.cause.naval': '舰炮、岸炮和鱼雷', 'rep.cause.aaGun': '高射炮平射',
 };
 
@@ -58,5 +59,6 @@ export const AIR_EN: Record<string, string> = {
   'town.airfield': 'Airfield', 'town.stands': 'stands {n}/{of}', 'town.runway.cratered': 'runway cratered, under repair', 'town.runway.unfed': 'supply line cut: no refits', 'town.raiseHere': 'Raise here',
   'fail.NO_STRIP': 'No level ground long enough for a runway', 'fail.MOST_FIELDS': 'No more forward airfields can be built',
   'town.fail.NO_STRIP': 'No level ground long enough for a runway', 'town.fail.MOST_FIELDS': 'No more than {n} forward airfields',
+  'rep.air': 'In the air', 'rep.sorties': 'Sorties', 'rep.downed': 'Aircraft downed', 'rep.planesLost': 'Aircraft lost',
   'rep.cause.air': 'Air attack', 'rep.cause.naval': 'Ship and coastal guns, torpedoes', 'rep.cause.aaGun': 'AA guns (ground fire)',
 };

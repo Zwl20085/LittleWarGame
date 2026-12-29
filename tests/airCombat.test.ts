@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { airSecond, airTick, inTheAir, knowsPlane, newPlane, newWing, planeFor, planesIn, raidsShown, sendFighters, sendPlane, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
+import { airSecond, airTick, callHome, inTheAir, knowsPlane, newPlane, newWing, planeFor, planesIn, raidsShown, sendFighters, sendPlane, sendRaid, wingsOf, type Plane, type Wing } from '../src/sim/air';
 import { airfield, isHome } from '../src/sim/airfields';
 import { AIR, type PlaneKind } from '../src/sim/airTable';
 import { lookFrom, thinkAir } from '../src/sim/airPlan';
@@ -65,14 +65,19 @@ describe('air combat', () => {
     up(f, at, 0);
     sendFighters(w, of(f), at, foe, false);
     const p = of(foe)[0];
+    w.fx.length = 0;
     run(60, () => p.state === 'falling');
     expect(p.state).toBe('falling');
     expect(w.log.some((l) => l.key === 'log.planeDowned' && l.faction === 0)).toBe(true);
+    expect([w.factions[0].airTally.downed, w.factions[1].airTally.lost]).toEqual([1, 1]);
+    expect(w.fx.some((e) => e.t === 'explosion' && e.weapon === 'plane_hit')).toBe(true);
+    expect(w.fx.some((e) => e.t === 'muzzle' && e.weapon === 'coax_mg')).toBe(true); // (the guns are heard)
     const y = p.y;
     run(1);
     expect(p.y).toBeLessThan(y);
     run(30, () => !w.planes.includes(p));
     expect(w.planes.includes(p)).toBe(false);
+    expect(w.fx.some((e) => e.t === 'explosion' && e.weapon === 'plane_crash')).toBe(true);
     // (their work is done: they go home)
     run(3);
     expect(of(f).every((q) => q.state === 'home')).toBe(true);
@@ -266,6 +271,30 @@ describe('air combat', () => {
     const p = lookFrom(w, w.factions[0], at);
     expect(dist(p, at)).toBeLessThan(AIR.sightM);
     expect(p.x).toBeLessThan(at.x);
+  });
+
+  it('counts a flight when it leaves the ground, and an aircraft lost on the ground too', () => {
+    const w = fresh().world;
+    const f = wing(0, 'fighter');
+    const n = w.factions[0].airTally;
+    for (const p of of(f)) p.state = 'ready';
+    sendFighters(w, of(f), mid(), null, false);
+    for (const p of of(f)) callHome(w, p);
+    run(1);
+    expect(n.sorties).toBe(0); // (called back before they rolled)
+    sendFighters(w, of(f), mid(), null, false);
+    run(60, () => of(f).every((p) => p.state === 'out' || p.state === 'over'));
+    expect(n.sorties).toBe(4);
+    const p = newPlane(w, f);
+    p.state = 'ready';
+    sendFighters(w, [p], mid(), null, false);
+    p.hp = 0; // (hit where it rolls: it does not get away)
+    run(12);
+    expect(w.planes.includes(p)).toBe(false);
+    expect([n.sorties, n.lost]).toEqual([4, 1]);
+    Object.assign(of(f)[0], { ship: 999_999 }); // (hers has gone down)
+    airSecond(w);
+    expect(n.lost).toBe(2);
   });
 
   it('a carrier has a scout, two fighters and two attackers', () => {
