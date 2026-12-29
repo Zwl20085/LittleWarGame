@@ -1,4 +1,4 @@
-import { DEG, angleDiff, clamp, dist, headingTo, type V2 } from '../vec';
+import { DEG, angleDiff, clamp, dist, headingTo, segDist, type V2 } from '../vec';
 import type { Unit } from '../types';
 import type { World } from '../world';
 import { SEA } from './coast';
@@ -264,7 +264,7 @@ export function seaWay(world: World, a: V2, b: V2, dangers: readonly Danger[] = 
 }
 
 /** Before the last narrow leg of a way (a channel, a berth) a ship comes into line: she steers for a place in open water from where the channel lies straight ahead. */
-function runUp(world: World, u: Unit, way: V2[]): V2[] {
+function runUp(world: World, u: Unit, way: V2[], dangers: readonly Danger[]): V2[] {
   const g = seaGrid(world)!;
   for (let i = way.length - 2; i >= 0; i--) {
     const [a, b] = [way[i], way[i + 1]];
@@ -277,7 +277,7 @@ function runUp(world: World, u: Unit, way: V2[]): V2[] {
     let bs = Infinity;
     for (const m of [0.8, 1.1, 1.4, 1.8, 2.3]) {
       const q = { x: a.x - Math.cos(line) * r * m, z: a.z - Math.sin(line) * r * m };
-      if (clearWater(g, q, a, SEA_NAV.narrowM / 2) && clearWater(g, from, q, 1)) {
+      if (clearWater(g, q, a, SEA_NAV.narrowM / 2) && clearWater(g, from, q, 1) && !dangers.some((d) => dist(d.pos, a) >= d.r && dist(d.pos, from) >= d.r && Math.min(segDist(d.pos, from, q), segDist(d.pos, q, a)) < d.r)) {
         // (what she can turn in one sweep, else the place from which the turn is least)
         const v = Math.max(0, Math.abs(angleDiff(headingTo(from, q), line)) - 1.7) * 10 + Math.abs(m - 1.4);
         if (v < bs) { bs = v; best = q; }
@@ -294,7 +294,7 @@ export function sail(world: World, u: Unit, to: V2, dangers: readonly Danger[] =
   if (s.goal && dist(s.goal, to) < 12 && (s.pathIdx < s.path.length || dist(u.pos, s.goal) < SEA_NAV.arriveM * 1.5 || beside(world, u, s.goal))) return true;
   const way = seaWay(world, u.pos, to, dangers);
   if (!way) return false;
-  s.path = [{ x: u.pos.x, z: u.pos.z }, ...runUp(world, u, way)];
+  s.path = [{ x: u.pos.x, z: u.pos.z }, ...runUp(world, u, way, dangers)];
   s.pathIdx = 1;
   s.goal = { x: to.x, z: to.z };
   s.stuckS = 0;
@@ -482,12 +482,14 @@ function clearCourse(world: World, g: SeaGrid, full: number, u: Unit, bearing: n
     const v = free - cost + (c.off === now.off && c.pace === now.pace && c.round === now.round ? SEA_NAV.stayS : 0);
     if (v > bs) { bs = v; best = c; }
   };
+  const rounds: boolean[] = [];
   for (let k = 0; k < SEA_NAV.paces.length; k++) {
     const pace = top * SEA_NAV.paces[k];
     const free = freeFor(g, full, u, by, never, null, pace);
     // (to come round ahead is well in open water, not in a channel, nor when she has begun to do it astern)
     const h = helm(g, full, u, u.pos, u.heading, u.speedNow, pace, u.ship!.pathIdx);
     const runs = (h.inside || Math.abs(angleDiff(u.heading, h.bearing)) > 1.2) && (u.speedNow < 0 || room < turnRadius(full, u, pace));
+    rounds.push(h.inside);
     if (k === 0 && free >= SEA_NAV.meetS && !runs) return best;
     tried({ off: 0, pace: SEA_NAV.paces[k], round: false }, free, k * SEA_NAV.slowS + (runs ? SEA_NAV.runsS : 0));
   }
@@ -496,7 +498,8 @@ function clearCourse(world: World, g: SeaGrid, full: number, u: Unit, bearing: n
     const about = Math.abs(angleDiff(u.heading, b)) > 1.2;
     for (let k = 0; k < 2; k++) {
       const pace = top * SEA_NAV.paces[k];
-      const runs = about && (u.speedNow < 0 || room < turnRadius(full, u, pace));
+      // (nor does a course beside her way help to a goal inside her turning circle: she would go round and round it)
+      const runs = rounds[k] || (about && (u.speedNow < 0 || room < turnRadius(full, u, pace)));
       tried({ off, pace: SEA_NAV.paces[k], round: false }, freeFor(g, full, u, by, never, b, pace), Math.abs(off) * SEA_NAV.offS + (off < 0 ? 1 : 0) + k * SEA_NAV.slowS + (runs ? SEA_NAV.runsS : 0));
     }
   }
@@ -556,11 +559,13 @@ export function sailTick(world: World, u: Unit): void {
     const z = u.pos.z + Math.sin(u.heading) * u.speedNow * dt;
     if (free(x, z) || !free(u.pos.x, u.pos.z)) { u.pos.x = x; u.pos.z = z; } else u.speedNow *= 1 - Math.min(1, dt * 2);
   }
+  // (where she would be without the tugs: their work is no headway)
+  const was = { x: u.prev.x, z: u.prev.z };
   // On a shoal, or held by one ahead and astern: tugs work her off toward deeper water.
   if ((s.stuckS > SEA_NAV.stuckS / 5 && s.pathIdx < s.path.length) || !(seaRoom(g, u.pos) > 0)) {
     const deep = nearestWater(world, u.pos, 160, SEA_NAV.cellM * 2 - 1);
     const r = deep ? dist(deep, u.pos) : 0;
-    if (deep && r > 0.5) { const step = Math.min(r, SEA_NAV.tugMps * dt) / r; u.pos.x += (deep.x - u.pos.x) * step; u.pos.z += (deep.z - u.pos.z) * step; }
+    if (deep && r > 0.5) { const step = Math.min(r, SEA_NAV.tugMps * dt) / r; const tx = (deep.x - u.pos.x) * step; const tz = (deep.z - u.pos.z) * step; u.pos.x += tx; u.pos.z += tz; was.x += tx; was.z += tz; }
   }
   u.pos.x = clamp(u.pos.x, SEA.borderM, world.terrain.width - SEA.borderM);
   u.pos.z = clamp(u.pos.z, SEA.borderM, world.terrain.depth - SEA.borderM);
@@ -570,13 +575,13 @@ export function sailTick(world: World, u: Unit): void {
     const gap = hullGap(u, u.pos, u.heading, o, o.pos, SEA_NAV.hullM);
     if (!gap) continue;
     // (she does not drive on into the other)
-    if (gap.m < 0 && Math.cos(u.heading) * gap.x + Math.sin(u.heading) * gap.z < -0.2 && u.speedNow > 0) u.speedNow = Math.max(0, u.speedNow - specOf(u).accel * SEA_NAV.brake * 3 * dt);
+    if (gap.m < 0 && (Math.cos(u.heading) * gap.x + Math.sin(u.heading) * gap.z) * Math.sign(u.speedNow) < -0.2) u.speedNow -= Math.sign(u.speedNow) * Math.min(Math.abs(u.speedNow), specOf(u).accel * SEA_NAV.brake * 3 * dt);
     const step = Math.min(SEA_NAV.fendMps, SEA_NAV.hullM - gap.m) * (specOf(o).lengthM / near(u, o)) * dt;
     const q = { x: u.pos.x + gap.x * step, z: u.pos.z + gap.z * step };
     if (seaRoom(g, q) > 0) { u.pos.x = q.x; u.pos.z = q.z; }
   }
   u.moving = Math.abs(u.speedNow) > 0.3;
-  if (Math.abs(want) > 0.5 && Math.hypot(u.pos.x - u.prev.x, u.pos.z - u.prev.z) < 0.15 * dt) s.stuckS += dt;
+  if (Math.abs(want) > 0.5 && dist(u.pos, was) < 0.15 * dt) s.stuckS += dt;
   else s.stuckS = Math.max(0, s.stuckS - dt);
   // (driven off its way: the next leg is behind a shoal now)
   const off = s.goal && s.pathIdx < s.path.length && (world.tick + u.id * 7) % (SEA_NAV.checkS * world.tickHz) === 0 && !clearWater(g, u.pos, s.path[s.pathIdx], 1);

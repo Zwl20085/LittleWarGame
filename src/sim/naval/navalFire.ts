@@ -20,7 +20,7 @@ export const NAVAL_FIRE = {
   /** A gun is laid this well before it fires (degrees), and looks for a target this often (s). */
   laidDeg: 5, lookS: 0.6,
   /** A ship that lies this near the quay of her home port (m) and has not fired for so long (s) is not shelled by a fleet. */
-  homeM: 450, peaceS: 20,
+  homeM: 650, peaceS: 20,
   /** A shell bursting this near a hull (m) has struck it. */
   hitM: 2.5,
   /** Ammunition a ship keeps for ships: it does not shell the land below this. */
@@ -80,7 +80,7 @@ function shell(world: World, w: WeaponDef, m: V3, at: V2, sigma: number, who: { 
 
 /** Where a ship under way will be when the shell comes down. */
 function lead(t: Unit, from: V2, speed: number): V2 {
-  if (t.speedNow < 0.3) return t.pos;
+  if (Math.abs(t.speedNow) < 0.3) return t.pos;
   const s = (dist(from, t.pos) / speed) * 1.12 * t.speedNow;
   return { x: t.pos.x + Math.cos(t.heading) * s, z: t.pos.z + Math.sin(t.heading) * s };
 }
@@ -97,7 +97,7 @@ interface Mute { readonly at: V2; readonly until: number }
 
 /** Does ship `t` lie in the port of her side that has the heavy guns? */
 function liesAtHome(world: World, t: Unit): boolean {
-  if (t.speedNow > 1) return false;
+  if (Math.abs(t.speedNow) > 1) return false;
   for (const h of world.map.sea?.harbours ?? []) {
     if (dist(h.quay, t.pos) > NAVAL_FIRE.homeM) continue;
     const p = world.places.find((q) => q.id === h.place);
@@ -106,16 +106,18 @@ function liesAtHome(world: World, t: Unit): boolean {
   return false;
 }
 
+/** Does `u` keep that peace herself? One of a sheltering fleet that lies in port draws no stronger one's fire on her, unless she is fired on. */
+const keepsPeace = (world: World, u: Unit): boolean => { const s = u.ship!; return s.task.kind === 'port' && !s.player && navyOf(world.factions[u.owner]).shelter && world.time - u.lastDamagedAt > NAVAL_FIRE.peaceS && liesAtHome(world, u); };
+
 /** A ship first (the one it was told to, then the most dangerous near), then the battery within reach, then the place on land it was given (the player's word: before the battery), then what of the enemy's lies in reach (shore.ts). */
 function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]): Aim | null {
   const s = u.ship!;
   const told = s.task.kind === 'attack' ? s.task.target : -1;
-  // (one of a sheltering fleet keeps that peace herself: she draws no stronger one's fire on her, unless she is fired on)
-  if (s.task.kind === 'port' && !s.player && navyOf(world.factions[u.owner]).shelter && world.time - u.lastDamagedAt > NAVAL_FIRE.peaceS && liesAtHome(world, u)) return null;
+  const quiet = keepsPeace(world, u);
   let best: Unit | null = null;
   let bs = -Infinity;
   for (const t of world.ships) {
-    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.visibleTo[u.owner].has(t.id) || dived(world, t)) continue;
+    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.visibleTo[u.owner].has(t.id) || dived(world, t) || (quiet && t.primary !== null)) continue;
     // (no fleet goes for a home port: who lies in it has peace while she does not fire, unless the player says otherwise)
     if (!s.player && world.time - t.lastFiredAt > NAVAL_FIRE.peaceS && liesAtHome(world, t)) continue;
     const d = dist(u.pos, t.pos);
@@ -210,7 +212,7 @@ function shellsLand(world: World, u: Unit, at: V2): void {
 /** Torpedoes at the enemy warship (else any hull) nearest the ship, ahead of where it steams, a fan of them; not with a friend in the way. */
 function torpedoes(world: World, u: Unit): void {
   const s = u.ship!;
-  if (world.time < s.fishAt || (world.tick + u.id) % world.tickHz !== 0) return;
+  if (world.time < s.fishAt || (world.tick + u.id) % world.tickHz !== 0 || keepsPeace(world, u)) return;
   const w = world.data.weapons.get(TORPEDO.weapon)!;
   let best: Unit | null = null;
   let bs = -Infinity;

@@ -3,7 +3,7 @@ import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, segDist, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupById } from '../groups/battleGroups';
-import { SEA_NAV, stopLength, arrived, halt, nearestWater, sail, sameSea, topSpeed, type Danger } from './seaNav';
+import { SEA_NAV, beside, stopLength, arrived, halt, nearestWater, sail, sameSea, topSpeed, type Danger } from './seaNav';
 import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
 import { SQUAD, beat, squadOf, squadWorth } from './squads';
 import { approach } from './seaLink';
@@ -104,7 +104,10 @@ function berthFree(world: World, u: Unit, id: string): boolean {
 export function toBerth(world: World, u: Unit, id: string): boolean {
   const h = harbourOf(world, id)!;
   if (dist(u.pos, h.berth) < NAVAL_EXEC.waitingM) u.ship!.cameAt ??= world.time;
-  if (dist(u.pos, h.berth) < NAVAL_EXEC.berthM) { if (arrived(u)) return true; return u.speedNow < 1.5; }
+  if (dist(u.pos, h.berth) < NAVAL_EXEC.berthM) return arrived(u) || Math.abs(u.speedNow) < 1.5;
+  // (another lies there for good: alongside her)
+  const goal = u.ship!.goal;
+  if (goal && arrived(u) && dist(goal, h.berth) < SEA_NAV.arriveM && beside(world, u, goal) && Math.abs(u.speedNow) < 1.5) return true;
   const to = berthFree(world, u, id) ? h.berth : roads(world, u, id);
   if (to && dist(u.pos, to) > SEA_NAV.arriveM * 1.2) sail(world, u, to, dangersFor(world, u.owner));
   return false;
