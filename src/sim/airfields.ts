@@ -15,7 +15,9 @@ import type { World } from './world';
  * AIRFIELDS: where aircraft stand, how they get up and down, and what becomes of them on the ground. The field itself is a building of the economy (econ.ts, kind `airfield`): that file
  * builds, damages and hands it over. The capital's is there from the start and is never lost. A carrier's deck is a field too: the same runway, only that it sails (naval/shipAir.ts).
  *
- *   one runway: one aircraft every `gapS`; cratered (under `craterShare` of its strength) nobody takes off from it, but it can be landed on
+ *   one runway: one aircraft every `gapS`; cratered (under `craterShare` of its strength) nobody sets out from it, but it can be landed on
+ *   on the ground they go round one way: out of the stand, down the taxiway to the near end of the runway, along it; who has landed leaves it at the far end and comes back on the
+ *   same taxiway. All roll at one speed there; `freeSlot` keeps them apart
  *   stands: a squadron is raised, or moves, only where there are stands for all of it
  *   an aircraft whose field is gone comes down on the nearest one its side still has
  */
@@ -81,22 +83,26 @@ function comesTo(world: World, p: Plane): EconBuilding | null {
 /** Does it fly from the catapult of a ship that is no carrier? It has no runway: it is in the air at once, and comes down on the water beside her. */
 export const isFloat = (world: World, p: Pick<Plane, 'ship'>): boolean => { const s = world.unitAlive(p.ship); return !!s && s.def.arm !== 'carrier'; };
 
-interface Runway { readonly x: number; readonly z: number; readonly y: number; readonly heading: number; /** Half its length; where along it one that takes off begins. */ readonly halfL: number; readonly from: number }
+interface Runway { readonly x: number; readonly z: number; readonly y: number; readonly heading: number; /** Half its length. */ readonly halfL: number }
+/** How far the middle of its runway lies beside the middle of the field. */
+export const runwayB = (home: boolean): number => (home ? 0 : STRIP.runwayIn - STRIP.townW);
 /** The runway aircraft `p` uses; `home`: the one it comes down on, not the one it stands at. */
 function runway(world: World, p: Plane, home: boolean): Runway | null {
   const s = world.unitAlive(p.ship);
-  if (s) { const h = specOf(s).lengthM * 0.47; return { x: s.pos.x, z: s.pos.z, y: s.y + DECK_M, heading: s.heading, halfL: h, from: -h * 0.1 }; }
+  if (s) { const h = specOf(s).lengthM * 0.47; return { x: s.pos.x, z: s.pos.z, y: s.y + DECK_M, heading: s.heading, halfL: h }; }
   const b = home ? comesTo(world, p) : fieldById(world, p.base);
   if (!b) return null;
-  const m = atStrip(stripOf(b), 0, STRIP.runwayIn - fieldHalfW(b));
-  return { x: m.x, z: m.z, y: world.terrain.heightAt(m.x, m.z), heading: b.facing, halfL: STRIP.halfL, from: 6 - STRIP.halfL };
+  const m = atStrip(stripOf(b), 0, runwayB(isHome(b)));
+  return { x: m.x, z: m.z, y: world.terrain.heightAt(m.x, m.z), heading: b.facing, halfL: STRIP.halfL };
 }
 
-/** Where stand `i` of the field is. (More than it has: one more row.) */
-export function standAt(b: EconBuilding, i: number): V2 {
-  const row = Math.floor(i / STRIP.perRow);
-  return atStrip(stripOf(b), (i % STRIP.perRow - (STRIP.perRow - 1) / 2) * STRIP.standM, STRIP.runwayIn - fieldHalfW(b) + STRIP.rowM + row * STRIP.rowGapM);
-}
+/** On which side of the runway stand `i` is (1, -1), and where along it. */
+export const standSide = (i: number): number => (Math.floor(i / STRIP.perRow) % 2 ? -1 : 1);
+const standAlong = (i: number): number => (i % STRIP.perRow - (STRIP.perRow - 1) / 2) * STRIP.standM;
+/** So far behind the first row of its side (only where more come than there are stands). */
+const standBehind = (i: number): number => Math.floor(i / (2 * STRIP.perRow)) * STRIP.behindM;
+/** Where stand `i` of the field is. */
+export const standAt = (b: EconBuilding, i: number): V2 => atStrip(stripOf(b), standAlong(i), runwayB(isHome(b)) + standSide(i) * (STRIP.rowM + standBehind(i)));
 
 /** Where an aircraft stands, or will come down: the middle of its field. */
 export function airfield(world: World, p: Pick<Plane, 'id' | 'owner' | 'ship' | 'base'>): V2 {
@@ -112,14 +118,17 @@ function standOf(world: World, p: Plane): { x: number; z: number; heading: numbe
   if (!b) { const e = world.cityOf(p.owner).exit; return { x: e.x, z: e.z, heading: p.heading }; }
   const q = standAt(b, p.stand);
   // (nose to the runway)
-  return { x: q.x, z: q.z, heading: b.facing - Math.PI / 2 };
+  return { x: q.x, z: q.z, heading: b.facing - (standSide(p.stand) * Math.PI) / 2 };
 }
 
 function freeStand(world: World, p: Plane): number {
   const taken = new Set<number>();
   for (const o of world.planes) if (o !== p && o.ship === null && o.base === p.base && onGround(o)) taken.add(o.stand);
+  // (a town's field has the one side only)
+  const b = fieldById(world, p.base);
+  const one = b !== null && !isHome(b);
   let i = 0;
-  while (taken.has(i)) i++;
+  while (taken.has(i) || (one && standSide(i) < 0)) i++;
   return i;
 }
 
@@ -140,10 +149,87 @@ export function stand(world: World, p: Plane): void {
   p.y = u ? u.y + DECK_M : world.terrain.heightAt(p.x, p.z);
 }
 
-/** When the runway is free for one more: after all that are on it or booked. */
-function runwayFree(world: World, p: Plane, base: number | null): number {
-  let t = world.time;
-  for (const o of world.planes) if (o !== p && o.owner === p.owner && o.ship === p.ship && o.base === base && (o.state === 'takeoff' || o.state === 'landing' || o.state === 'taxi')) t = Math.max(t, o.slot + AIRFIELD.gapS);
+// The way between a stand and the runway, seen in the direction of take-off (`x` along the runway from its middle, `y` from it towards the stand): straight out, round onto the
+// taxiway, along it to the near end and round onto the runway. From the stand at that end straight onto the runway. The way back in is the same one in the mirror, backwards.
+/** It turns onto the taxiway with this radius, from the end stand onto the runway with this one; it goes round the end from `END_X`. */
+const TURN_M = 8;
+const ENTRY_M = 7.5;
+export const END_X = STRIP.halfL - 14;
+const ROUND_M = STRIP.taxiM / 2;
+const atEnd = (x: number): boolean => x < TURN_M + 2 - END_X;
+/** Where on the runway the way from the stand at `x` ends, and how long it is. */
+const wayEnd = (x: number): number => (atEnd(x) ? x + ENTRY_M : -END_X);
+const wayLen = (x: number): number => (atEnd(x) ? STRIP.rowM - ENTRY_M + (ENTRY_M * Math.PI) / 2 : STRIP.rowM - STRIP.taxiM - TURN_M + (TURN_M * Math.PI) / 2 + (x - TURN_M + END_X) + ROUND_M * Math.PI);
+interface Pose { readonly x: number; readonly y: number; readonly h: number }
+/** Where it is after `s` metres of it, and the way it goes there. */
+function onWay(x: number, s: number): Pose {
+  const r = atEnd(x) ? ENTRY_M : TURN_M;
+  const y = atEnd(x) ? ENTRY_M : STRIP.taxiM + TURN_M;
+  let d = s - (STRIP.rowM - y);
+  if (d <= 0) return { x, y: STRIP.rowM - s, h: -Math.PI / 2 };
+  if (d <= (r * Math.PI) / 2) {
+    const k = d / r;
+    return atEnd(x) ? { x: x + r * (1 - Math.cos(k)), y: y - r * Math.sin(k), h: k - Math.PI / 2 } : { x: x - r * (1 - Math.cos(k)), y: y - r * Math.sin(k), h: -Math.PI / 2 - k };
+  }
+  d -= (r * Math.PI) / 2;
+  const along = x - r + END_X;
+  if (d <= along) return { x: x - r - d, y: STRIP.taxiM, h: -Math.PI };
+  const k = Math.min(Math.PI, (d - along) / ROUND_M);
+  return { x: -END_X - ROUND_M * Math.sin(k), y: ROUND_M * (1 + Math.cos(k)), h: k - Math.PI };
+}
+/** Puts it at that place of the runway `r`; `back`: the way in. */
+function putOnWay(p: Plane, r: Runway, q: Pose, back: boolean): void {
+  const side = standSide(p.stand);
+  const c = at(r, 1, p.dir * (back ? -q.x : q.x), side * q.y);
+  p.x = c.x; p.z = c.z;
+  // (in the mirror and backwards: along the runway the same way, across it the other)
+  p.heading = r.heading + Math.atan2(side * (back ? -1 : 1) * Math.sin(q.h), p.dir * Math.cos(q.h));
+}
+/** Gathering its speed, or losing it, takes so long, and so many metres. */
+const RAMP_S = AIRFIELD.rollMps / AIRFIELD.rollAcc;
+const RAMP_M = (AIRFIELD.rollMps * RAMP_S) / 2;
+/** So far it has still to go `t` seconds before it stops. */
+const toGo = (t: number): number => (t <= 0 ? 0 : t < RAMP_S ? (AIRFIELD.rollAcc * t * t) / 2 : RAMP_M + (t - RAMP_S) * AIRFIELD.rollMps);
+/** How far it has gone on it when it is `s` metres on its way from its stand (less than nothing: still behind the first row). */
+const past = (p: Plane, s: number): number => s - standBehind(p.stand);
+/** Its stand along the runway, seen the way it takes off; and the way it has landed, in the mirror. */
+const outX = (p: Plane): number => p.dir * standAlong(p.stand);
+const inX = (p: Plane): number => -p.dir * standAlong(p.stand);
+/** How long it rolls from its stand to where it takes off. */
+const rollOutS = (p: Plane): number => (p.ship !== null ? AIRFIELD.deckS : (wayLen(outX(p)) + standBehind(p.stand)) / AIRFIELD.rollMps + RAMP_S);
+/** How long it runs out on the runway, `L` metres from where it touched down, until it rolls at `to` (m/s). */
+const runOutS = (p: Plane, L: number, to: number): number => (2 * L) / (AIR.rows[p.kind].speed * AIRFIELD.touchSpeed + to);
+/** How long it runs before it is off the ground. */
+const runS = (p: Plane, L: number): number => (2.3 * L) / AIR.rows[p.kind].speed;
+/** One that has landed would be so long in coming to where it could take off again. */
+const roundS = (p: Plane): number => runOutS(p, STRIP.halfL + END_X, AIRFIELD.rollMps) + (2 * END_X + 2 * ROUND_M * Math.PI) / AIRFIELD.rollMps + RAMP_S / 2;
+/** Does it still stand on its stand though it has been sent off? */
+export const waits = (world: World, p: Plane): boolean => p.state === 'takeoff' && p.slot - world.time >= rollOutS(p);
+
+/** Those that use the runway of `p`'s field or deck, or are on their way to it or from it. */
+const moving = (world: World, p: Plane, base: number | null): Plane[] => world.planes.filter((o) => o !== p && o.ship === p.ship && o.base === base && (o.state === 'takeoff' || o.state === 'landing' || o.state === 'taxi'));
+
+/** From `t` on, when it can take off, or (`lands`) touch down: apart from the others on the runway and on the taxiway, and never against them. */
+function freeSlot(world: World, p: Plane, base: number | null, t: number, lands: boolean): number {
+  const all = moving(world, p, base);
+  if (p.ship !== null) return all.reduce((s, o) => Math.max(s, o.slot + AIRFIELD.deckGapS), t);
+  const gap = AIRFIELD.gapS;
+  const mine = lands ? 0 : rollOutS(p);
+  for (const o of all) if (o.dir !== p.dir) t = Math.max(t, o.slot + (o.state === 'takeoff' ? 2 * gap : roundS(o)) + mine);
+  // when one that has landed is off the runway, seen from when another begins its run and passes there
+  const L = STRIP.halfL + END_X;
+  const clear = (down: Plane, up: Plane): number => runOutS(down, L, AIRFIELD.rollMps) + 2 - runS(up, L);
+  // the moments that are taken, on the runway and where they come together on the taxiway; each step goes past one of them
+  const taken: number[] = [];
+  for (const o of all) {
+    if (o.dir !== p.dir) continue;
+    taken.push(o.slot);
+    if (o.state === 'takeoff') { if (lands) taken.push(o.slot - roundS(p), o.slot - clear(p, o) + gap); }
+    else if (lands) taken.push(o.slot + roundS(o) - roundS(p));
+    else taken.push(o.slot + roundS(o), o.slot + clear(o, p) - gap);
+  }
+  taken.sort((a, b) => a - b);
+  for (const c of taken) if (Math.abs(t - c) < gap - 1e-6) t = c + gap;
   return t;
 }
 
@@ -155,12 +241,20 @@ export function canGo(world: World, p: Plane): boolean {
   return !!b && serves(b, p.owner) && runwayWhole(b);
 }
 
-/** It leaves its stand for the runway; `toward`: what it takes off for (it takes the end that points there). */
+/** It leaves its stand for the runway; `toward`: what it takes off for. */
 export function leave(world: World, p: Plane, toward: V2): void {
   if (isFloat(world, p)) { world.factions[p.owner].airTally.sorties++; p.state = 'out'; p.heading = headingTo(p, toward); return; }
   const r = runway(world, p, false);
-  p.dir = p.ship === null && r && Math.cos(r.heading - headingTo(p, toward)) < 0 ? -1 : 1;
-  p.slot = Math.max(world.time + AIRFIELD.taxiS, runwayFree(world, p, p.base));
+  // (into the traffic that is there; else the way that is quicker)
+  const o = p.ship === null ? moving(world, p, p.base)[0] : undefined;
+  p.dir = 1;
+  if (o) p.dir = o.dir;
+  else if (p.ship === null && r) {
+    // (how long it rolls, and then turns)
+    const takes = (d: number): number => { p.dir = d; return rollOutS(p) + Math.abs(angleDiff(d < 0 ? r.heading + Math.PI : r.heading, headingTo(p, toward))) / (AIR.rows[p.kind].turnDegps * DEG); };
+    p.dir = takes(-1) < takes(1) ? -1 : 1;
+  }
+  p.slot = freeSlot(world, p, p.base, world.time + rollOutS(p), false);
   p.state = 'takeoff';
 }
 
@@ -172,34 +266,44 @@ export function takeoff(world: World, p: Plane): void {
   const r = runway(world, p, false);
   const t = world.time - p.slot;
   const b = fieldById(world, p.base);
-  if (!r || (p.ship === null && (!b || !serves(b, p.owner) || (t < 0 && !runwayWhole(b))))) {
-    // (bombed before it got away: it waits again, and what he has ordered holds)
-    const g = world.wings.find((w) => w.id === p.wing);
-    if (g && !g.order && p.ordered && p.aim) g.order = p.targetId !== null ? { kind: 'unit', id: p.targetId, at: p.aim } : { kind: 'place', at: p.aim };
+  const lost = !r || (p.ship === null && (!b || !serves(b, p.owner)));
+  if (lost || (b && !runwayWhole(b) && waits(world, p))) {
+    // (cratered before it has set out: what he has ordered waits till the runway is mended, the staff thinks again; one that rolls already gets away)
     stand(world, p);
-    p.state = 'ready'; p.aim = null; p.raid = null; p.targetId = null; p.goal = null; p.with = null; p.ordered = false;
+    if (!lost && p.ordered) p.slot = freeSlot(world, p, p.base, world.time + rollOutS(p) + 1, false);
+    else { p.state = 'ready'; p.aim = null; p.raid = null; p.targetId = null; p.goal = null; p.with = null; p.ordered = false; }
     return;
   }
   const head = p.dir < 0 ? r.heading + Math.PI : r.heading;
-  const turn = 2.4 * world.dt;
+  const deck = p.ship !== null;
+  const from = deck ? -r.halfL * 0.1 : wayEnd(outX(p));
   if (t < 0) {
-    const s = standOf(world, p);
-    const to = at(r, p.dir, r.from, 0);
-    const k = clamp(1 + t / AIRFIELD.taxiS, 0, 1);
-    p.x = s.x + (to.x - s.x) * k;
-    p.z = s.z + (to.z - s.z) * k;
-    p.y = p.ship !== null ? r.y : world.terrain.heightAt(p.x, p.z);
-    p.heading = turnToward(p.heading, k > 0 && k < 0.85 ? headingTo(s, to) : k > 0 ? head : p.heading, turn);
+    if (waits(world, p)) { stand(world, p); return; }
+    if (deck) {
+      const s = standOf(world, p);
+      const to = at(r, p.dir, from, 0);
+      const k = 1 + t / AIRFIELD.deckS;
+      p.x = s.x + (to.x - s.x) * k;
+      p.z = s.z + (to.z - s.z) * k;
+      p.heading = turnToward(p.heading, k < 0.85 ? headingTo(s, to) : head, 2.4 * world.dt);
+    } else {
+      // (it gathers speed on the way out of its stand, and loses it on the way round the end)
+      const left = toGo(-t);
+      const S = wayLen(outX(p)) + standBehind(p.stand);
+      putOnWay(p, r, onWay(outX(p), past(p, left > S - RAMP_M ? toGo(rollOutS(p) + t) : S - left)), false);
+    }
+    p.y = deck ? r.y : world.terrain.heightAt(p.x, p.z);
     return;
   }
-  const v = AIR.rows[p.kind].speed;
-  const L = r.halfL - r.from;
-  const a = (v * v * t * t) / (4 * L);
-  const q = at(r, p.dir, r.from + Math.min(a, L), 0);
+  // (slowly at first, and at its flying speed when it is off the ground)
+  const L = r.halfL - from;
+  const k = t / runS(p, L);
+  const a = L * k * k * (0.7 + 0.3 * k);
+  const q = at(r, p.dir, from + Math.min(a, L), 0);
   p.x = q.x; p.z = q.z;
-  p.heading = turnToward(p.heading, head, turn * 2);
+  p.heading = turnToward(p.heading, head, 4.8 * world.dt);
   const up = clamp((a / L - 0.6) / 0.4, 0, 1);
-  p.y = (p.ship !== null ? r.y : world.terrain.heightAt(p.x, p.z)) + up * up * AIR.rows[p.kind].altM * 0.082;
+  p.y = (deck ? r.y : world.terrain.heightAt(p.x, p.z)) + up * up * AIR.rows[p.kind].altM * 0.082;
   if (a < L) return;
   p.heading = head;
   p.left = AIR.rows[p.kind].fuelS;
@@ -207,7 +311,30 @@ export function takeoff(world: World, p: Plane): void {
   p.state = p.aim ? 'out' : 'home';
 }
 
-/** Where one that is on its way home flies to: round to the end of the runway and onto its line; near enough on it, and the runway free, it comes down. */
+/**
+ * The shortest way from (`x`, `y`), turned by `h`, onto the origin and along +x, with turns of radius `r`: a turn, straight on, a turn (the four such ways are tried).
+ * Returns how far it has to turn first (rad; the sign as of headings). The way gets shorter with every step along it, so nobody circles for ever.
+ */
+function wayIn(x: number, y: number, h: number, r: number): number {
+  // (a turn that is all but a full one is none: it is a little past its line)
+  const round = (a: number): number => { const q = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return q > 2 * Math.PI - 0.12 ? q - 2 * Math.PI : q; };
+  let best = Infinity;
+  let turn = 0;
+  for (const s of [1, -1]) for (const e of [1, -1]) {
+    // the middles of the two turns
+    const dx = -(x - s * r * Math.sin(h));
+    const dy = e * r - (y + s * r * Math.cos(h));
+    const d = Math.hypot(dx, dy);
+    if (s !== e && d < 2 * r) continue;
+    const way = Math.atan2(dy, dx) + (s === e ? 0 : s * Math.asin((2 * r) / d));
+    const t = round(s * (way - h));
+    const long = r * (Math.abs(t) + Math.abs(round(-e * way))) + (s === e ? d : Math.sqrt(d * d - 4 * r * r));
+    if (long < best) { best = long; turn = s * t; }
+  }
+  return clamp(turn, -1.5, 1.5);
+}
+
+/** Where one that is on its way home flies to: the shortest way onto the line of the runway; near enough on it, and the runway free, it comes down. */
 export function approach(world: World, p: Plane): V2 {
   const r = runway(world, p, true);
   if (!r) return { x: p.x, z: p.z };
@@ -219,7 +346,8 @@ export function approach(world: World, p: Plane): V2 {
     const gate = (d: number): V2 => at(r, d, -r.halfL - 3 * R, 0);
     const [m, n] = [gate(1), gate(-1)];
     const [im, io] = [world.terrain.inBounds(m.x, m.z), world.terrain.inBounds(n.x, n.z)];
-    p.dir = im !== io ? (im ? 1 : -1) : dist(p, m) <= dist(p, n) ? 1 : -1;
+    const there = im && io ? moving(world, p, comesTo(world, p)!.id)[0] : undefined; // (the way the others go)
+    p.dir = there ? there.dir : im !== io ? (im ? 1 : -1) : dist(p, m) <= dist(p, n) ? 1 : -1;
   }
   const head = p.dir < 0 ? r.heading + Math.PI : r.heading;
   const c = Math.cos(head);
@@ -227,20 +355,21 @@ export function approach(world: World, p: Plane): V2 {
   // (`a`: along the way in, 0 at the near end of the runway; `b`: beside it)
   const a = (p.x - r.x) * c + (p.z - r.z) * s + r.halfL;
   const b = -(p.x - r.x) * s + (p.z - r.z) * c;
-  const off = Math.abs(angleDiff(p.heading, head));
+  const turned = angleDiff(head, p.heading);
+  const off = Math.abs(turned);
   const gate = -(2.2 * R + 120);
   const on = (x: number, y: number): V2 => at(r, p.dir, x - r.halfL, y);
-  if (a < -70 && a > gate * 1.7 && Math.abs(b) < 40 && off < 0.35) {
+  if (a < -70 && a > gate * 1.7 && Math.abs(b) < 70 && off < 0.8) {
+    // (all but on the line: first straight along it)
+    if (Math.abs(b) > 30 || off > 0.3) return on(a + 100, 0);
     const base = p.ship === null ? comesTo(world, p)!.id : null;
     // (behind others it comes in more slowly, as slowly as it can; else it goes round again)
-    const when = Math.max(world.time - a / (row.speed * AIRFIELD.landSpeed), runwayFree(world, p, base));
+    const when = freeSlot(world, p, base, world.time - a / (row.speed * AIRFIELD.landSpeed), true);
     if (when <= world.time - a / (row.speed * AIRFIELD.slowSpeed)) { p.state = 'landing'; p.slot = when; p.base = base; }
     return on(a + 100, 0);
   }
-  if (a < gate || (a < -150 && off < 1.2 && Math.abs(b) < 1.2 * R)) return on(a + 1.1 * R, 0);
-  // the way out, beside the field, to turn in from (on the side it is on, unless only the other one lies on the map)
-  const [near, far] = [on(gate - 0.6 * R, (b < 0 ? -2 : 2) * R), on(gate - 0.6 * R, (b < 0 ? 2 : -2) * R)];
-  return !world.terrain.inBounds(near.x, near.z) && world.terrain.inBounds(far.x, far.z) ? far : near;
+  const to = p.heading + wayIn(a - gate, b, turned, 1.1 * R);
+  return { x: p.x + Math.cos(to) * 200, z: p.z + Math.sin(to) * 200 };
 }
 
 /** Down the line and onto the runway. */
@@ -253,9 +382,11 @@ export function landing(world: World, p: Plane): void {
   const s = Math.sin(head);
   let a = (p.x - r.x) * c + (p.z - r.z) * s + r.halfL;
   let b = -(p.x - r.x) * s + (p.z - r.z) * c;
-  const v = clamp(-a / Math.max(world.dt, p.slot - world.time), row.speed * AIRFIELD.slowSpeed * 0.9, row.speed * AIRFIELD.landSpeed);
+  // (slower all the way, so that it touches down at its time and as fast as all do)
+  const touch = row.speed * AIRFIELD.touchSpeed;
+  const v = clamp((-2 * a) / Math.max(world.dt, p.slot - world.time) - touch, touch, row.speed);
   a += v * world.dt;
-  b *= Math.max(0, 1 - 0.9 * world.dt);
+  b *= Math.max(0, 1 - Math.max(0.9, 2.5 / Math.max(world.dt, p.slot - world.time)) * world.dt); // (on the line when it touches down)
   const q = at(r, p.dir, a - r.halfL, b);
   p.x = q.x; p.z = q.z;
   p.heading = turnToward(p.heading, head, 0.5 * world.dt);
@@ -264,7 +395,7 @@ export function landing(world: World, p: Plane): void {
   p.y = Math.max(p.y, p.ship !== null ? r.y : world.terrain.heightAt(p.x, p.z) + Math.min(6, Math.max(0, -a) * 0.1));
   if (a < 0) return;
   p.state = 'taxi';
-  p.slot = world.time;
+  p.slot = world.time - a / touch; // (it is so far along already)
   if (p.ship === null) p.stand = freeStand(world, p);
 }
 
@@ -272,21 +403,35 @@ export function landing(world: World, p: Plane): void {
 export function taxi(world: World, p: Plane): boolean {
   const r = runway(world, p, false);
   if (!r) return true;
-  const v = AIR.rows[p.kind].speed * AIRFIELD.landSpeed;
-  const L = 2 * r.halfL - 14;
-  const T = (2 * L) / v;
-  const t = world.time - p.slot;
-  const s = Math.min(t, T);
-  const end = at(r, p.dir, -r.halfL + v * s - (v * v * s * s) / (4 * L), 0);
+  const deck = p.ship !== null;
   const head = p.dir < 0 ? r.heading + Math.PI : r.heading;
-  const k = clamp((t - T) / AIRFIELD.taxiS, 0, 1);
-  const q = standOf(world, p);
-  p.x = end.x + (q.x - end.x) * k;
-  p.z = end.z + (q.z - end.z) * k;
-  const g = p.ship !== null ? r.y : world.terrain.heightAt(p.x, p.z);
+  const L = deck ? 2 * r.halfL - 14 : r.halfL - wayEnd(inX(p));
+  const v = AIR.rows[p.kind].speed * AIRFIELD.touchSpeed;
+  const to = deck ? 0 : AIRFIELD.rollMps;
+  const T = runOutS(p, L, to);
+  const t = world.time - p.slot;
+  let done = false;
+  if (t < T || deck) {
+    const s = Math.min(t, T);
+    const e = at(r, p.dir, -r.halfL + v * s - ((v - to) * s * s) / (2 * T), 0);
+    const k = clamp((t - T) / AIRFIELD.deckS, 0, 1);
+    const q = standOf(world, p);
+    p.x = e.x + (q.x - e.x) * k;
+    p.z = e.z + (q.z - e.z) * k;
+    p.heading = turnToward(p.heading, k <= 0 ? head : k < 0.8 ? headingTo(e, q) : q.heading, (k > 0 ? 2.4 : 0.8) * world.dt);
+    done = k >= 1;
+  } else {
+    const S = wayLen(inX(p)) + standBehind(p.stand);
+    const rolls = S / AIRFIELD.rollMps + RAMP_S / 2;
+    putOnWay(p, r, onWay(inX(p), past(p, Math.min(S, toGo(rolls - (t - T))))), true);
+    // (there it stands with its tail to the runway, and swings round)
+    const k = clamp((t - T - rolls) / AIRFIELD.swingS, 0, 1);
+    p.heading += Math.PI * k * k * (3 - 2 * k);
+    done = k >= 1;
+  }
+  const g = deck ? r.y : world.terrain.heightAt(p.x, p.z);
   p.y = Math.max(g, p.y - 8 * world.dt);
-  p.heading = turnToward(p.heading, k <= 0 ? head : k < 0.8 ? headingTo(end, q) : q.heading, (k > 0 ? 2.4 : 0.8) * world.dt);
-  return k >= 1;
+  return done;
 }
 
 /** Is there a way for fuel and bombs to the field? (The capital's has its own.) */
@@ -324,7 +469,7 @@ export function fieldSecond(world: World): void {
       const here = world.planes.filter((p) => p.base === b.id).length;
       const away = nearestField(world, b.owner, b.pos, here, b.id);
       for (const p of world.planes) {
-        if (p.ship !== null || p.base !== b.id || (p.state !== 'ready' && p.state !== 'refit')) continue;
+        if (p.ship !== null || p.base !== b.id || (p.state !== 'ready' && p.state !== 'refit' && !(waits(world, p) && !runwayWhole(b)))) continue;
         if (away && p.owner === b.owner && canGo(world, p)) {
           const g = world.wings.find((x) => x.id === p.wing);
           if (g && g.base === b.id) g.base = away.id;

@@ -162,22 +162,22 @@ describe('the missile', () => {
     expect(Math.hypot(to.x - 1500, to.z - 1500)).toBeGreaterThan(60);
     expect(hasIndirectSolution(world, { ...u, pos: to, y: world.terrain.heightAt(to.x, to.z) }, u.primary!, { x: 2500, z: 1500 })).toBe(true);
   });
-  it('has a small one: two to a truck, each truck at a crowd of its own, where one or two squads are not enough for the big one', () => {
+  it('has a small one: two to a truck, each truck at a crowd of its own first, two at a big one, and never at two squads', () => {
     const us = [0, 1, 2].map((i) => { const u = put(0, 'tactical_launcher', 1500, 1420 + i * 80); u.ammo = 1; u.setup = 'set'; return u; });
-    crowd(2500, 1500, 1);
+    crowd(2500, 1500, 2);
     settle();
     thinkSalvo(world, me);
-    expect(us.some((u) => u.fireOrder)).toBe(false); // (one squad is nothing for it either)
+    expect(us.some((u) => u.fireOrder)).toBe(false); // (two squads are nothing for it either)
     const foes = [crowd(2500, 1200, 4), crowd(2500, 1800, 4)];
     settle();
     thinkSalvo(world, me);
     const at = us.filter((u) => u.fireOrder).map((u) => u.fireOrder!.at);
-    expect(at.length).toBe(2);
-    expect(Math.hypot(at[0].x - at[1].x, at[0].z - at[1].z)).toBeGreaterThan(400);
+    expect(at.length).toBe(3); // (four squads are enough for a second truck, not for a third)
+    expect([at.filter((p) => p.z < 1500).length, at.filter((p) => p.z > 1500).length].sort()).toEqual([1, 2]);
     for (const f of foes.flat()) f.manual = { type: 'hold', pos: { ...f.pos } };
     let up = 0;
     for (let i = 0; i < 45 * world.tickHz; i++) { step(match); up = Math.max(up, world.projectiles.length); }
-    expect(up).toBe(4);
+    expect(up).toBe(6);
     expect(foes.flat().filter((f) => f.hp <= 0).length).toBeGreaterThanOrEqual(4);
     expect(told(1).filter((k) => k.includes('issile'))).toEqual([]);
     expect(ARMS.tactical.playerMost).toBeGreaterThan(ARMS.missile.playerMost);

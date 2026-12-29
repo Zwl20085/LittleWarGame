@@ -37,12 +37,18 @@ export const AIRFIELD = {
   townStands: 8,
   /** So many a side may build beside the capital's. */
   most: 3,
-  /** One aircraft on the runway every so many seconds; from the stand to the runway, or back, it takes so long. */
-  gapS: 3,
-  taxiS: 5,
-  /** It comes in at this share of its speed, behind others down to the second one, on a slope of so much. */
-  landSpeed: 0.85,
-  slowSpeed: 0.52,
+  /** One aircraft on the runway every so many seconds, on a deck every so many. */
+  gapS: 4.4,
+  deckGapS: 3,
+  /** It rolls at this speed (m/s), and gathers and loses it at this rate; back on its stand it swings its nose round in so many seconds. On a deck it takes so long to its place or from it. */
+  rollMps: 9,
+  rollAcc: 3.5,
+  swingS: 3.5,
+  deckS: 5,
+  /** Shares of its flying speed: when it touches down; on the average of its way in, and behind others down to the last one. It comes in on a slope of so much. */
+  touchSpeed: 0.55,
+  landSpeed: 0.79,
+  slowSpeed: 0.56,
   glide: 0.17,
   /** Under this share of its strength nobody takes off. It mends so much a second; all of a town's costs so many munitions. */
   craterShare: 0.5,
@@ -63,10 +69,10 @@ export const AIRFIELD = {
 
 export const AIR = {
   rows: {
-    recon: { unlockS: 600, wing: 1, buyP: 30, buyM: 160, refitM: 30, refitS: 30, speed: 60, turnDegps: 30, altM: 95, hp: 420, fuelS: 300, radiusM: Infinity, climb: 14, rear: null },
-    fighter: { unlockS: 720, wing: 4, buyP: 30, buyM: 140, refitM: 20, refitS: 35, speed: 80, turnDegps: 42, altM: 100, hp: 280, fuelS: 280, radiusM: 1500, climb: 24, rear: null },
-    attack: { unlockS: 900, wing: 4, buyP: 40, buyM: 220, refitM: 60, refitS: 50, speed: 62, turnDegps: 27, altM: 60, hp: 320, fuelS: 230, radiusM: 2200, climb: 14, rear: { rangeM: 90, dps: 4 } },
-    bomber: { unlockS: 1200, wing: 6, buyP: 15, buyM: 75, refitM: 35, refitS: 80, speed: 52, turnDegps: 15, altM: 125, hp: 460, fuelS: 360, radiusM: Infinity, climb: 14, rear: { rangeM: 150, dps: 4 } },
+    recon: { unlockS: 600, wing: 1, buyP: 30, buyM: 160, refitM: 30, refitS: 15, speed: 60, turnDegps: 30, altM: 95, hp: 420, fuelS: 300, radiusM: Infinity, climb: 14, rear: null },
+    fighter: { unlockS: 720, wing: 4, buyP: 30, buyM: 140, refitM: 20, refitS: 20, speed: 80, turnDegps: 42, altM: 100, hp: 280, fuelS: 280, radiusM: 1500, climb: 24, rear: null },
+    attack: { unlockS: 900, wing: 4, buyP: 40, buyM: 220, refitM: 60, refitS: 35, speed: 62, turnDegps: 27, altM: 60, hp: 320, fuelS: 230, radiusM: 2200, climb: 14, rear: { rangeM: 90, dps: 4 } },
+    bomber: { unlockS: 1200, wing: 6, buyP: 15, buyM: 75, refitM: 35, refitS: 65, speed: 52, turnDegps: 15, altM: 125, hp: 460, fuelS: 360, radiusM: Infinity, climb: 14, rear: { rangeM: 150, dps: 4 } },
   } as Readonly<Record<PlaneKind, PlaneRow>>,
   /** The recon aircraft circles its place at this radius and sees so far round itself, on its way too; troops under trees only from close by. */
   orbitM: 130,
@@ -147,7 +153,7 @@ export const AIR = {
     strikeCells: 8,
     /** What a sortie takes, about (targetWorth.ts): guns before all (they stand still and cost most); a missile truck the bombs are laid on counts for more than it costs (it is seen for a moment only, and nothing else takes so much). */
     takes: { lossShare: 0.55, armourShare: 0.495, gunShare: 0.88, follows: true } as Takes,
-    launcher: 2.2,
+    launcher: { missile: 2.2, tactical: 3.8 },
     /** Every known anti-aircraft gun that covers the place leaves this share of its worth. */
     aaMul: 0.45,
     /** Fighters: a squadron of his is met with so many for each of his at least; one that does not bomb only over men or ships of ours (overM) or a town (townM). Such a one that only looks is let go once it is offM farther away than that. A place loses so much of its worth by each fighter of his known within skyM; no scout is sent there. An aircraft that looks from the side of the guns looks from asideM off. */
