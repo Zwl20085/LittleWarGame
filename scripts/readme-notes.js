@@ -100,7 +100,7 @@
       const about = w.planes.filter((o) => o.id !== p.id && Math.hypot(o.x - p.x, o.z - p.z) < 260 && Math.abs(o.y - p.y) < 120);
       events.push({ k: 'shotdown', t, plane: p.id, x: p.x, z: p.z, n: about.length });
     }
-    // Aircraft taking off one behind the other, and fighters among the aircraft of an enemy: the most of them at one time.
+    // Aircraft taking off one behind the other (`heading`: the way they leave), and fighters among the aircraft of an enemy: the most of them at one time.
     for (const p of w.planes) {
       const up = p.state === 'takeoff' && p.ship === null;
       if (!up && !(p.kind === 'fighter' && (p.state === 'out' || p.state === 'over'))) continue;
@@ -111,7 +111,7 @@
       const last = events.findLast((e) => e.k === k && t - e.last < 6 && Math.hypot(e.x - p.x, e.z - p.z) < 400);
       if (last) { last.last = t; if (n > last.n) { last.n = n; last.peak = t; last.plane = p.id; } continue; }
       const field = up && w.econ.find((b) => b.id === p.base);
-      events.push({ k, t, last: t, owner: p.owner, x: field ? field.pos.x : p.x, z: field ? field.pos.z : p.z, heading: field ? field.facing : p.heading, n, peak: t, plane: p.id });
+      events.push({ k, t, last: t, owner: p.owner, x: field ? field.pos.x : p.x, z: field ? field.pos.z : p.z, heading: field ? field.facing + (p.dir < 0 ? Math.PI : 0) : p.heading, n, peak: t, plane: p.id });
     }
     if (t < nextFight) return;
     // Where the reconnaissance aircraft are.
