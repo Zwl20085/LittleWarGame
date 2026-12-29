@@ -1,4 +1,6 @@
 import { segDist } from './roadnet';
+import type { RiverDef } from './mapdef';
+import { crossingsS, pointAtS, widthAtS } from './riverProfile';
 import { DEG, dist, headingTo, type V2 } from './vec';
 
 /**
@@ -9,9 +11,10 @@ import { DEG, dist, headingTo, type V2 } from './vec';
  * 1. the staircases are pulled straight where the ground allows it;
  * 2. a town's grid is turned to meet its roads, and each road enters it along a street;
  * 3. bends are rounded;
- * 4. a road that runs beside an earlier one joins it.
+ * 4. a road that runs beside an earlier one joins it;
+ * 5. where two bridges would lie on each other, both roads cross on the one.
  *
- * Near water nothing is moved: the bridges stay where the routes crossed (of two side by side one is left). Pure geometry, no RNG.
+ * Near water nothing is moved: the bridges stay where the routes crossed (of two at one place one is left). Pure geometry, no RNG.
  */
 export const ROAD_SHAPE = {
   /** A straight stretch may leave the routed way by this much (m). */
@@ -29,6 +32,13 @@ export const ROAD_SHAPE = {
   /** A road leaves the open country for a street this far outside a town (m). */
   gateM: 34,
   sampleM: 6,
+  /** Bridges whose middle lines come closer than this lie on each other (m, two half decks); a bridge reaches this far past the water on either bank (m, terrain.ts). */
+  deckM: 8,
+  deckPastM: 7,
+  /** Crossings closer than this get one bridge anyway (m, terrain.ts). */
+  oneBridgeM: 10,
+  /** A road that gives up its bridge for another one turns off to it at most this far from the bank (m). */
+  toBridgeM: 90,
 } as const;
 
 /** From house front to house front across a street of a town or city (m; a column passes and a tank turns in it), and the width of a block. */
@@ -55,6 +65,7 @@ export interface RoadGround {
   ok(p: V2): boolean;
   /** Distance to the nearest river's water (m). */
   water(p: V2): number;
+  readonly rivers: readonly RiverDef[];
 }
 
 const S = ROAD_SHAPE;
@@ -300,6 +311,66 @@ function joined(line: readonly V2[], laid: Laid, g: RoadGround): V2[][] {
   return out.map(thinned).filter((l) => l.length > 1 && dist(l[0], l[l.length - 1]) > 1);
 }
 
+/** The samples of a road either side of its crossing nearest `at`, each from its first dry one away from the water (empty: the road ends in the water or beside it). */
+function banks(line: readonly V2[], at: V2, g: RoadGround): [V2[], V2[]] {
+  const pts = sampled(line);
+  let mid = 0;
+  pts.forEach((p, i) => { if (dist(p, at) < dist(pts[mid], at)) mid = i; });
+  let a = mid;
+  let b = mid;
+  while (a >= 0 && !g.ok(pts[a])) a--;
+  while (b < pts.length && !g.ok(pts[b])) b++;
+  return [pts.slice(0, a + 1).reverse(), pts.slice(b)];
+}
+
+/** The way from one road (its samples from the bank on) to another one on the same bank: the shortest detour that is dry; null: none. */
+function ontoOther(own: readonly V2[], its: readonly V2[], g: RoadGround): V2[] | null {
+  const far = Math.round(S.toBridgeM / S.sampleM);
+  for (let n = 0; n <= far; n++) for (let k = 0; k <= n; k++) {
+    if (n - k < own.length && k < its.length && lineOk(own[n - k], its[k], g)) return thinned([its[k], ...own.slice(n - k)]);
+  }
+  return null;
+}
+
+/** The ends of the bridge that `line` gets where it crosses `river` at `s` (as terrain.ts builds it). */
+function deck(line: readonly V2[], river: RiverDef, s: number): [V2, V2] {
+  const at = pointAtS(river, s) as V2;
+  let k = 1;
+  for (let i = 1; i < line.length; i++) if (segDist(at, line[i - 1], line[i]) < segDist(at, line[k - 1], line[k])) k = i;
+  const h = headingTo(line[k - 1], line[k]);
+  const half = widthAtS(river, s) / 2 + S.deckPastM;
+  return [{ x: at.x - Math.cos(h) * half, z: at.z - Math.sin(h) * half }, { x: at.x + Math.cos(h) * half, z: at.z + Math.sin(h) * half }];
+}
+
+/** Whether two decks lie on each other (the bridges of one and the same crossing are one already: terrain.ts). */
+function onEachOther([a, b]: readonly [V2, V2], [c, d]: readonly [V2, V2]): boolean {
+  const side = (p: V2, q: V2, r: V2): number => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
+  if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+  return Math.min(segDist(a, c, d), segDist(b, c, d), segDist(c, a, b), segDist(d, a, b)) < S.deckM;
+}
+
+/** 5. `line` without its own bridge where an earlier road has one that it would lie on: the two parts end on that road, either side of the water. */
+function overOneBridge(line: V2[], before: readonly V2[][], g: RoadGround): V2[][] {
+  for (const river of g.rivers) for (const s of crossingsS(river, [line])) {
+    const here = pointAtS(river, s) as V2;
+    for (const other of before) for (const q of crossingsS(river, [other])) {
+      const there = pointAtS(river, q) as V2;
+      if (dist(here, there) < S.oneBridgeM || !onEachOther(deck(line, river, s), deck(other, river, q))) continue;
+      const own = banks(line, here, g);
+      const its = banks(other, there, g);
+      if (its[0].length === 0 || its[1].length === 0) continue;
+      const mine = own.find((o) => o.length > 0);
+      if (!mine) continue;
+      if ((dist(mine[0], its[0][0]) > dist(mine[0], its[1][0])) === (mine === own[0])) its.reverse();
+      // (a road that ends at the water's edge beside the other one: that one goes on from there)
+      const parts = own.map((o, k) => (o.length > 0 ? ontoOther(o, its[k], g) : []));
+      if (parts.some((q) => q === null)) continue;
+      return parts.filter((q): q is V2[] => q !== null && q.length > 1 && dist(q[0], q[q.length - 1]) > 1).flatMap((q) => overOneBridge(q, before, g));
+    }
+  }
+  return [line];
+}
+
 export function shapeRoads(roads: readonly (readonly V2[])[], places: readonly RoadPlace[], g: RoadGround): { readonly roads: V2[][]; readonly streetAng: readonly (number | undefined)[] } {
   // (the routing grid ends a road up to half a cell from the middle of its place)
   const middle = (p: V2): V2 => { const t = places.find((q) => dist(p, q) < 14); return t ? { x: t.x, z: t.z } : p; };
@@ -309,9 +380,10 @@ export function shapeRoads(roads: readonly (readonly V2[])[], places: readonly R
   const laid = new Laid();
   const out: V2[][] = [];
   for (const l of lines) for (const p of joined(rounded(thinned(l), towns, g), laid, g)) {
-    const piece = rounded(p, towns, g);
-    out.push(piece);
-    laid.add(piece);
+    for (const piece of overOneBridge(rounded(p, towns, g), out, g)) {
+      out.push(piece);
+      laid.add(piece);
+    }
   }
   return { roads: out, streetAng };
 }
