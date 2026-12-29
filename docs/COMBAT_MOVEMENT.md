@@ -76,7 +76,8 @@ base of fire against field cover, and needs 3:1 or artillery against a trench.
 
 - **One reachability service** (as built, `standPoint.ts`): `standPoint(unit, wanted, opts) -> { point,
   verdict, movedM }`. Every producer of slots and goals and `moveTo` itself use it. Bare
-  `nearestPassable` is not a goal validator.
+  `nearestPassable` is not a goal validator. No standing place lies on a bridge or in its mouths (`deckGeom.onWay`);
+  only engineers at work there ask for one (`onDeck`).
 - **Goal status** (as built, `goalState.ts`): `moving | arrived | blocked | unreachable` with the reason.
 - **Route choice by unit class through cost weights**; march or deployed is a property of the order.
 - **Commitment.** Approach points, lane vias, flank waypoints and group slots change only on a real change.

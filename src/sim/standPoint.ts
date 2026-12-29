@@ -1,3 +1,5 @@
+import { bridgesNear } from './column';
+import { onWay } from './deckGeom';
 import { deckDest } from './deckLane';
 import { STAND } from './goalTable';
 import type { NavGrid } from './nav';
@@ -27,6 +29,8 @@ export interface StandPoint {
 export interface StandOpts {
   /** How far from the wanted point still serves the order (e.g. the capture radius); default STAND.withinM. */
   readonly withinM?: number;
+  /** Also on a bridge or in front of its ends: a point on the way, or the work is there. */
+  readonly onDeck?: boolean;
 }
 
 /** The connected ground `u` moves on; 0 = it squeezed into a small pocket (or stands nowhere): not held to it, so it can get out. */
@@ -36,11 +40,13 @@ export function groundOf(nav: Pick<NavGrid, 'regionFrom' | 'regionCells'>, from:
 }
 
 /** Can a unit of `u`'s class on connected ground `region` (0 = any) stand at `p`? */
-function stands(world: World, u: Unit, nav: NavGrid, region: number, p: V2): boolean {
+function stands(world: World, u: Unit, nav: NavGrid, region: number, p: V2, onDeck: boolean): boolean {
   const own = region === 0 ? nav.passableXZ(p.x, p.z) : nav.regionAt(p) === region;
   if (!own || !world.terrain.inBounds(p.x, p.z) || world.terrain.buildingH(p.x, p.z) > 0) return false;
   // 6.0: nobody is told to stand in a ford (riverProfile.ts): it is waded through, slow and exposed.
   if (world.terrain.groundAt(p.x, p.z) === Ground.Ford) return false;
+  // Nor on a bridge or in its mouth: it would hold up all who cross.
+  if (!onDeck && bridgesNear(world, p.x, p.z).some((b) => onWay(b, p.x, p.z))) return false;
   return deckDest(world, u, p) === p;
 }
 
@@ -91,7 +97,7 @@ export function standPoint(world: World, u: Unit, wanted: V2, opts?: StandOpts):
   if (u.fixed) return result(u.pos, wanted, within);
   const nav = world.navFor(u);
   const region = groundOf(nav, u.pos);
-  const ok = (p: V2): boolean => stands(world, u, nav, region, p);
+  const ok = (p: V2): boolean => stands(world, u, nav, region, p, opts?.onDeck ?? false);
   if (ok(wanted)) return { point: { x: wanted.x, z: wanted.z }, verdict: 'ok', movedM: 0 };
   const s = snapped(world, u, nav, region, wanted);
   const chain = s && ok(s) ? s : null;
@@ -108,7 +114,7 @@ export function standPoint(world: World, u: Unit, wanted: V2, opts?: StandOpts):
 export function standsAt(world: World, u: Unit, p: V2): boolean {
   if (u.fixed) return false;
   const nav = world.navFor(u);
-  return stands(world, u, nav, groundOf(nav, u.pos), p);
+  return stands(world, u, nav, groundOf(nav, u.pos), p, false);
 }
 
 function result(p: V2, wanted: V2, within: number): StandPoint {

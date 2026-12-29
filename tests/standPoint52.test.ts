@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { deckPoint, onWay } from '../src/sim/deckGeom';
 import { DECK_LANE, deckDest } from '../src/sim/deckLane';
 import { goalCounters, goalCounterLines } from '../src/sim/goalCounters';
 import { GOAL, MOVE_CONTRACT_AB } from '../src/sim/goalTable';
@@ -97,9 +98,26 @@ describe('standPoint', () => {
     const u = put('infantry');
     const nav = w.navFor(u);
     const b = w.terrain.bridges.find((x) => nav.regionAt(x) === nav.regionFrom(u.pos))!;
-    const s = standPoint(w, u, { x: b.x - Math.sin(b.angle) * 7, z: b.z + Math.cos(b.angle) * 7 });
+    const s = standPoint(w, u, { x: b.x - Math.sin(b.angle) * 7, z: b.z + Math.cos(b.angle) * 7 }, { onDeck: true });
     expect(Math.abs(-(s.point.x - b.x) * Math.sin(b.angle) + (s.point.z - b.z) * Math.cos(b.angle))).toBeLessThanOrEqual(DECK_LANE.footM + 1e-6);
     valid(u, s.point);
+  });
+
+  it('keeps a standing place off the deck and out of its mouths', () => {
+    const u = put('infantry');
+    const nav = w.navFor(u);
+    const b = w.terrain.bridges.find((x) => nav.regionAt(x) === nav.regionFrom(u.pos))!;
+    const ends = b.length / 2;
+    for (const along of [0, ends / 2, -ends / 2, ends, -ends]) {
+      const s = standPoint(w, u, deckPoint(b, along, 0));
+      expect(s.verdict).toBe('moved');
+      expect(onWay(b, s.point.x, s.point.z)).toBe(false);
+      expect(s.movedM).toBeLessThan(ends + 30);
+      valid(u, s.point);
+    }
+    // The work on the bridge is at its end, and the way over it goes on.
+    const end = deckPoint(b, ends, 0);
+    expect(standPoint(w, u, end, { onDeck: true }).verdict).toBe('ok');
   });
 
   it('names the best point there is when nothing is near', () => {

@@ -144,7 +144,7 @@ export function pontoonDuty(world: World, u: Unit): boolean {
     clearDuty(u);
     return false;
   }
-  if (dist(u.pos, fort.start) > BRIDGE_REPAIR.workM) moveTo(world, u, fort.start);
+  if (dist(u.pos, fort.start) > BRIDGE_REPAIR.workM) moveTo(world, u, fort.start, false, { onDeck: true });
   else {
     stop(u);
     if (u.moraleState === 'normal') {
