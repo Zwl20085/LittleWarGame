@@ -44,7 +44,7 @@
 | 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`；攒、付、退：`saveUp`、`payFrom`、`giveBack` | |
 | 屋里的班组朝哪边、从哪边来的火被墙挡住 | `shelter.ts` `atWindows` | |
 | 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算）；朝哪边、街区多宽：`roadShape.ts` | |
-| 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城）：`roadShape.ts` `shapeRoads` | |
+| 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城，两桥相叠时并成一座）：`roadShape.ts` `shapeRoads` | |
 | 地图是哪种地形（平原、群山） | `MatchConfig.land`；群山的山、谷、隘口、主峰：`highland.ts` | |
 | 地图奇观是什么、在哪里 | `wonder.ts` `siteWonder`（群山：`obeliskAt`）；模型 `render/wonder/wonder.ts` | |
 | 哪些敌舰值得用战术导弹打、舰上能拦下几枚；几辆车一起打 | `naval/coastMissile.ts` `menaces`、`stops`；`groups/salvoPlan.ts` `seaMark` | |
