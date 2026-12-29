@@ -65,7 +65,7 @@ export function formSquads(world: World, f: Faction, ships: readonly Unit[], fit
   // (those that escort a ship stay with her, and are of those that sail alone)
   const escorts = (id: number): boolean => world.unitAlive(id)!.ship!.task.kind === 'escort';
   const loose = [...free].filter((id) => typeOf(id) === 'destroyer' && !escorts(id));
-  let over = loose.length - Math.max(0, Math.ceil(ships.filter((u) => u.def.id === 'destroyer').length * SQUAD.alone) - [...free].filter((id) => typeOf(id) === 'destroyer' && escorts(id)).length);
+  let over = loose.length - Math.max(0, Math.ceil(ships.filter((u) => u.def.arm === 'destroyer').length * SQUAD.alone) - [...free].filter((id) => typeOf(id) === 'destroyer' && escorts(id)).length);
   for (const id of loose) {
     if (over <= 0) break;
     if (put(id, (q) => q.ships.filter((k) => typeOf(k) === 'destroyer').length < SQUAD.small)) over--;

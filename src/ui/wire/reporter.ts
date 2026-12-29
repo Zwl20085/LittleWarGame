@@ -111,7 +111,7 @@ const HEAVY: Readonly<Record<string, readonly [MomentKey, number]>> = {
   battleship_gun: ['navalHit', 60], destroyer_gun: ['navalHit', 40],
 };
 /** Whose fate is told: not a fixed strongpoint's, not a train's. Who writes: not while it is carried. */
-const counts = (u: Unit): boolean => u.hp > 0 && !u.fixed && u.def.id !== 'train';
+const counts = (u: Unit): boolean => u.hp > 0 && !u.fixed && u.def.arm !== 'train';
 const onLand = (u: Unit): boolean => counts(u) && !u.rail;
 /** Between its troop ship and the beach (sim/naval/seaLift.ts). */
 const inCraft = (u: Unit): boolean => u.rail?.stage === 'craft';
@@ -282,7 +282,7 @@ export class Reporter {
     let others = 0;
     let nearest: Unit | null = null;
     for (const o of w.spatial.query(u.pos.x, u.pos.z, r)) {
-      if (o.hp <= 0 || o.def.id === 'supply_truck') continue;
+      if (o.hp <= 0 || o.def.arm === 'supply_truck') continue;
       if (o.owner === u.owner) friends++;
       else if (!w.isHostile(u.owner, o.owner)) others++;
       else if (w.isHostile(u.owner, o.owner) && w.knows(u.owner, o)) {

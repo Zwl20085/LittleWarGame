@@ -105,7 +105,7 @@ export class FrontlineField {
     for (const u of w.aliveUnits) {
       if (u.hp <= 0 || u.fixed || !w.factions[u.owner].alive) continue;
       if (this.observer !== null && u.owner !== this.observer && !w.visibleTo[this.observer].has(u.id)) continue;
-      const base = FRONTLINE.weights[u.def.id] ?? 0;
+      const base = u.def.lineWeight;
       if (base <= 0 || yields(u)) continue; // (6.0: a broken squad holds no ground, routTactics.ts)
       const morale = u.routing ? 0.2 : u.moraleState === 'pinned' ? 0.6 : 1;
       const wt = base * Math.sqrt(u.hp / u.def.maxHp) * morale;

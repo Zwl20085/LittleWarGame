@@ -40,7 +40,7 @@ export const PRODUCTION6 = {
   /** A type not unlocked yet is part of the army from this long before its unlock (s). */
   aheadS: 240,
   /** Weight / default weight of the HQs and the presets, least and most (cityai.ts). */
-  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 2], howitzer: [0.5, 1.5], at_gun: [0.5, 2], aa_gun: [0.5, 2], engineer: [0.5, 2], light_tank: [0.5, 1.7], medium_tank: [0.5, 1.7], heavy_tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
+  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 2], howitzer: [0.5, 1.5], at_gun: [0.5, 2], aa_gun: [0.5, 2], engineer: [0.5, 2], tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
   /** The convoys' need of trucks is taken as its mean over this time (s): one fight does not buy a park. */
   truckMeanS: 60,
 };
@@ -80,7 +80,7 @@ export function withinBounds(world: World, weights: Readonly<Record<string, numb
   const out: Record<string, number> = {};
   for (const [id, w] of Object.entries(weights)) {
     const base = world.data.rules.proposed_defaults.production_unit_weights[id] ?? 0;
-    const [lo, hi] = PRODUCTION6.bounds[id] ?? [1, 1];
+    const [lo, hi] = PRODUCTION6.bounds[world.data.units.get(id)?.arm ?? ''] ?? [1, 1];
     out[id] = Math.round(Math.max(base * lo, Math.min(base * hi, w)) * 100) / 100;
   }
   return out;
@@ -194,7 +194,7 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
   let stand = 0;
   for (const id of data.unitOrder) {
     const d = data.units.get(id)!;
-    const slot = slotOfType(id);
+    const slot = slotOfType(d);
     if (perGroup(slot) !== undefined) for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed && u.def === d && !raid.has(u.id)) stand += d.population;
     if (isSupplyTruck(d) || d.role === 'rail' || !may(d) || !(mul(id) > 0) || (perGroup(slot) === undefined && slot !== 'howitzer')) continue;
     types.push({ id, slot, pop: d.population, base: data.rules.proposed_defaults.production_unit_weights[id], mul: mul(id), cap: cap(id) - (d === fast ? raiders : 0), less: f.declined?.[id] });

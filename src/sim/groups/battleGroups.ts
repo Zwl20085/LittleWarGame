@@ -1,5 +1,6 @@
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
+import type { UnitDef } from '../../data/types';
 import type { World } from '../world';
 import { openingBody } from '../openingBodies';
 import type { BattleGroup, GroupKind, GroupTask } from './contracts';
@@ -39,7 +40,7 @@ export interface GroupRegister {
 }
 
 export const GROUPS = {
-  /** Full establishment by unit type. A type not listed for the kind counts under `other`. */
+  /** Full establishment by arm. A type not listed for the kind counts under `other`. */
   establishment: {
     infantry: { infantry: 9, mg: 2, at_gun: 2, mortar: 2, engineer: 1, aa_gun: 1 },
     armour: { tank: 6 },
@@ -50,8 +51,8 @@ export const GROUPS = {
     missile: { missile_launcher: 1 },
     guard: { fixed: 12 },
   } as Record<GroupKind, Record<string, number>>,
-  /** Unit types that count as another in the establishment. */
-  countsAs: { motor_inf: 'infantry', recon: 'infantry', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank' } as Record<string, string>,
+  /** Arms that count as another in the establishment. */
+  countsAs: { motor_inf: 'infantry', recon: 'infantry' } as Record<string, string>,
   /** The types a group of the kind is FORMED of: one of them with no group to go to founds a new group; the others are attached to the nearest group. */
   core: { infantry: ['infantry'], armour: ['tank'], raiders: ['tank'], artillery: ['howitzer'], salvo: ['salvo_launcher'], tactical: ['tactical_launcher'], missile: ['missile_launcher'], guard: ['fixed'] } as Record<GroupKind, string[]>,
   /** Who may be in the raiding group: the fast types only. */
@@ -78,10 +79,10 @@ export const fieldUnit = (u: Unit): boolean => u.hp > 0 && u.def.role === 'comba
 /** The establishment slot of a unit: `fixed` for a fixed weapon or a fort's garrison, else its type. */
 export function slotOf(u: Unit): string {
   if (u.fixed) return 'fixed';
-  return slotOfType(u.def.id);
+  return slotOfType(u.def);
 }
 /** The slot a unit type fills. */
-export const slotOfType = (id: string): string => GROUPS.countsAs[id] ?? id;
+export const slotOfType = (d: UnitDef): string => GROUPS.countsAs[d.arm] ?? d.arm;
 /** Whose establishment a slot belongs to (the raiders are made of tanks, and are asked for by name). A type nobody has a slot for is an error, not a rifle squad. */
 export function kindOfSlot(slot: string): GroupKind {
   for (const k of KINDS) if (k !== 'raiders' && slot in GROUPS.establishment[k]) return k;

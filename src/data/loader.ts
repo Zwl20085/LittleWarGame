@@ -5,7 +5,7 @@ import { validateInfiltrationRules } from './infiltrationRules';
 import { artyDamageOf, artySplashOf, withShellDamage, withSplash } from './artySplash';
 import { moveScaleOf } from './moveScale';
 import { validateTransportRules } from './transportRules';
-import type { DefensiveRules, FireMode, GameData, Rules, UnitDef, UnitKind, WeaponDef, Facility, UnitRole } from './types';
+import { type DefensiveRules, type FireMode, type GameData, type Rules, UNIT_ARMS, type UnitDef, type UnitKind, type WeaponDef, type Facility, type UnitRole } from './types';
 
 const KINDS: readonly UnitKind[] = ['infantry', 'crew', 'vehicle'];
 const FACILITIES: readonly Facility[] = ['barracks', 'vehicle', 'support'];
@@ -77,6 +77,10 @@ function parseUnit(row: CsvRow): UnitDef {
     producible: row.producible === undefined || row.producible === '' ? true : bool(row, 'producible'),
     // 6.0 stage E: required column (no default: a new truck must say what it is).
     role: oneOf(row, 'role', ROLES),
+    arm: oneOf(row, 'arm', UNIT_ARMS),
+    heMul: num(row, 'he_mul'),
+    lineWeight: num(row, 'line_weight'),
+    towed: bool(row, 'towed'),
   };
   if (u.costP < 0 || u.costM < 0) throw new Error(`units line ${row.__line}: negative cost`);
   if (u.maxHp <= 0) throw new Error(`units line ${row.__line}: max_hp must be > 0`);

@@ -252,7 +252,7 @@ function followers(world: World, q: Squad, known: readonly KnownShip[], never: r
   for (const id of q.ships.slice(1)) {
     const u = world.unitAlive(id)!;
     const t = u.ship!.task;
-    const small = u.def.id === 'destroyer';
+    const small = u.def.arm === 'destroyer';
     const after = small ? l.id : line;
     const screen = small ? k++ : -1;
     if (!small) line = id;
@@ -279,7 +279,7 @@ function prowl(world: World, f: Faction, u: Unit, ships: readonly Unit[], known:
     if (isSubmarine(k.u) || !open(k.pos) || !dares(k)) continue;
     const d = dist(k.pos, u.pos);
     if (d > FLEET.huntM) continue;
-    const v = (k.u.primary === null ? 1.3 : k.u.def.id === 'destroyer' ? 0.35 : 1.5) * (k.seen ? 1 : 0.6) * (2 - d / FLEET.huntM) * (t.kind === 'attack' && t.target === k.u.id ? 1.3 : 1);
+    const v = (k.u.primary === null ? 1.3 : k.u.def.arm === 'destroyer' ? 0.35 : 1.5) * (k.seen ? 1 : 0.6) * (2 - d / FLEET.huntM) * (t.kind === 'attack' && t.target === k.u.id ? 1.3 : 1);
     if (v > bs) { bs = v; best = k; }
   }
   if (best) { if (t.kind !== 'attack' || t.target !== best.u.id) setTask(world, u, { kind: 'attack', target: best.u.id }); return; }
@@ -337,7 +337,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   const nearHome = (k: KnownShip): boolean => !(n.shelter && port && dist(port, k.pos) > FLEET.shelter.roamM);
   const marks = landMarks(world, f.id, FLEET.batteryWorth);
   const tired = (u: Unit): boolean => u.hp < u.def.maxHp * FLEET.tired || u.ammo < FLEET.dryAmmo || (u.ship!.task.kind === 'port' && (u.hp < u.def.maxHp * FLEET.fit || u.ammo < FLEET.fit));
-  const band = ships.reduce((a, u) => a + (u.def.id === 'destroyer' && !u.ship!.player && !tired(u) ? 1 : 0), 0);
+  const band = ships.reduce((a, u) => a + (u.def.arm === 'destroyer' && !u.ship!.player && !tired(u) ? 1 : 0), 0);
   /** Does she set out for it: with those by her strong enough for what stands there, and if the fleet shelters, near home and with a band to go out with? (Once out she breaks off by the strength alone.) */
   const dares = (u: Unit, k: KnownShip): boolean => nearHome(k) && !(sallies(k) && band < FLEET.shelter.band) && withHer(u, k) >= against(u, k) * FLEET.dare;
   /** Does a submarine of a fleet that shelters go on with it? (Her friends stay behind, so what she set out against is not held against her again.) */
@@ -346,7 +346,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   const crosses = landings.flatMap((g) => { const v = world.unitAlive(g.sea!.ship); return v?.ship && lifts(v) ? [{ ship: v, off: g.sea!.off, goes: g.sea!.stage === 'sail' || (g.sea!.stage === 'gather' && v.ship.aboard.length >= g.members.length * SEA_LIFT.sailShare) }] : []; });
   for (const u of ships) if (u.ship!.ward !== null && (n.shelter || u.ship!.player || tired(u) || !crosses.some((c) => c.ship.id === u.ship!.ward))) u.ship!.ward = null;
   if (!n.shelter) for (const { ship } of crosses) {
-    const small = ships.filter((u) => u.def.id === 'destroyer' && !u.ship!.player);
+    const small = ships.filter((u) => u.def.arm === 'destroyer' && !u.ship!.player);
     const have = small.filter((u) => u.ship!.ward === ship.id).length;
     const free = small.filter((u) => u.ship!.ward === null && (RANK[u.ship!.task.kind] ?? 0) < 4 && !tired(u) && !barred(u.pos, ship.pos)).sort((a, b) => seaMiles(world, a.pos, ship.pos) - seaMiles(world, b.pos, ship.pos) || a.id - b.id);
     for (const u of free.slice(0, Math.max(0, FLEET.landingEscorts - have))) { u.ship!.ward = ship.id; setTask(world, u, { kind: 'escort', ship: ship.id }); }
@@ -364,7 +364,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
   }
   const beaches = landings.filter((g) => g.sea!.stage !== 'gather').map((g) => (g.sea!.stage === 'ashore' ? g.sea!.to : g.sea!.beach));
   /** A beach near by with something on it to shell, and nobody there to do it. */
-  const calls = (u: Unit): V2 | null => (u.def.id !== 'battleship' ? null : beaches.find((b) => marks.some((k) => dist(k.at, b) < SQUAD.beachM) && seaMiles(world, u.pos, b) < FLEET.joinM && !ships.some((o) => o.def.id === 'battleship' && o.ship!.task.kind === 'support' && dist(o.ship!.task.from, b) < o.primary!.range)) ?? null);
+  const calls = (u: Unit): V2 | null => (u.def.arm !== 'battleship' ? null : beaches.find((b) => marks.some((k) => dist(k.at, b) < SQUAD.beachM) && seaMiles(world, u.pos, b) < FLEET.joinM && !ships.some((o) => o.def.arm === 'battleship' && o.ship!.task.kind === 'support' && dist(o.ship!.task.from, b) < o.primary!.range)) ?? null);
   for (const q of n.squads) followers(world, q, known, never);
   for (const u of ships) {
     const s = u.ship!;
@@ -378,7 +378,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     if (isSubmarine(u)) { prowl(world, f, u, ships, known, never, n.shelter ? home : null, (k) => !n.shelter || (s.task.kind === 'attack' && s.task.target === k.u.id ? goesOn(u, k) : dares(u, k))); continue; }
     const squad = squadOf(f, u.id);
     if (squad && squad.ships[0] !== u.id) continue; // (followers)
-    if (u.def.id === 'carrier') { const p = havenFor(world, f.id, u.pos); if (p && (s.task.kind !== 'port' || s.task.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id }); continue; } // (she waits for battleships to go with)
+    if (u.def.arm === 'carrier') { const p = havenFor(world, f.id, u.pos); if (p && (s.task.kind !== 'port' || s.task.place !== p.id)) setTask(world, u, { kind: 'port', place: p.id }); continue; } // (she waits for battleships to go with)
     if (s.task.kind === 'form') setTask(world, u, { kind: 'hold' });
     const t = s.task;
     let rank = RANK[t.kind] ?? 0;
@@ -421,7 +421,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     if (rank < 5) {
       let best: KnownShip | null = null;
       let bs = 0;
-      const big = u.def.id === 'battleship';
+      const big = u.def.arm === 'battleship';
       for (const k of known) {
         const d = dist(k.pos, u.pos);
         if (d > (big ? FLEET.bigHuntM : FLEET.huntM) || (big && isSubmarine(k.u))) continue;
@@ -434,7 +434,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     if (n.shelter) { if (rank === 0 && taskOf(u) !== 'port') home(); continue; }
     // 2. the landing she belongs to; a supply or merchant ship under way, where there is danger
     if (s.ward !== null) { if (rank < 4) setTask(world, u, { kind: 'escort', ship: s.ward }); continue; }
-    if (rank < 4 && u.def.id === 'destroyer' && !squad) {
+    if (rank < 4 && u.def.arm === 'destroyer' && !squad) {
       const out = ships.reduce((a, o) => a + (o.ship!.task.kind === 'escort' && wards.some((q) => o.ship!.task.kind === 'escort' && q.id === o.ship!.task.ship) ? 1 : 0), 0);
       const w = out >= Math.max(1, FLEET.escorts * count(world, f, 'destroyer')) ? undefined : wards.filter((q) => escortable(q) && !barred(u.pos, q.pos) && !ships.some((o) => o !== u && o.ship!.task.kind === 'escort' && (o.ship!.task as { ship: number }).ship === q.id))
         .sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0];

@@ -120,7 +120,7 @@ export const inTheAir = airborne;
 /** The squadrons of the headquarters. */
 export const wingsOf = (world: World, f: number, kind?: PlaneKind): Wing[] => world.wings.filter((g) => g.owner === f && g.ship === null && !g.gone && (!kind || g.kind === kind));
 /** ... and with them those of its carriers: what the player can order about (a battleship's float plane looks for her own guns). */
-export const wingsFor = (world: World, f: number): Wing[] => world.wings.filter((g) => g.owner === f && !g.gone && (g.ship === null || world.unitAlive(g.ship)?.def.id === 'carrier'));
+export const wingsFor = (world: World, f: number): Wing[] => world.wings.filter((g) => g.owner === f && !g.gone && (g.ship === null || world.unitAlive(g.ship)?.def.arm === 'carrier'));
 export const wingById = (world: World, id: number): Wing | null => world.wings.find((g) => g.id === id) ?? null;
 export const planesIn = (world: World, g: Wing): Plane[] => world.planes.filter((p) => p.wing === g.id);
 /** Has the player nothing to say to it now? */
@@ -633,7 +633,7 @@ function tellFound(world: World, p: Plane): void {
 /** Anti-aircraft guns that can fire at (x, z) now, of the sides hostile to `owner`. */
 function gunsOn(world: World, owner: number, at: V2, visit: (u: Unit, row: { rangeM: number; dps: number; ammo: number }) => void): void {
   for (const u of world.spatial.query(at.x, at.z, AIR.aa.aa_gun!.rangeM, SC)) {
-    const row = AIR.aa[u.def.id];
+    const row = AIR.aa[u.def.arm];
     if (!row || u.hp <= 0 || u.ammo <= 0 || u.routing || u.mounted || u.moraleState === 'pinned' || (u.def.setupSeconds > 0 && u.setup !== 'set')) continue;
     if (!world.isHostile(owner, u.owner) || dist(u.pos, at) > row.rangeM) continue;
     visit(u, row);
@@ -649,8 +649,8 @@ function shotAt(world: World, p: Plane, busy: Set<number>): void {
     u.lastFiredAt = world.time;
     const from = { x: u.pos.x, y: u.y + 2, z: u.pos.z };
     const j = ((u.id * 37 + world.tick) % 13) - 6;
-    world.emit({ t: 'tracer', from, to: { x: p.x + j, y: p.y - 2, z: p.z - j }, hit: false, weapon: u.def.id === 'aa_gun' ? 'aa_flak' : 'mg' });
-    if (u.def.id === 'aa_gun') {
+    world.emit({ t: 'tracer', from, to: { x: p.x + j, y: p.y - 2, z: p.z - j }, hit: false, weapon: u.def.arm === 'aa_gun' ? 'aa_flak' : 'mg' });
+    if (u.def.arm === 'aa_gun') {
       world.emit({ t: 'flak', pos: { x: p.x - j * 1.7, y: p.y + j * 0.8, z: p.z + j * 1.3 } });
       world.emit({ t: 'muzzle', pos: from, dir: headingTo(u.pos, p), big: false, weapon: 'aa_cannon' });
       if (u.targetId === null) u.turret = headingTo(u.pos, p);
@@ -670,7 +670,7 @@ function shotAt(world: World, p: Plane, busy: Set<number>): void {
 /** Known anti-aircraft guns of the enemies of `f` that cover `at` (whom the side knows of). */
 export function aaOver(world: World, f: number, at: V2): number {
   let n = 0;
-  for (const u of world.spatial.query(at.x, at.z, AIR.aa.aa_gun!.rangeM, SC)) if (u.def.id === 'aa_gun' && u.hp > 0 && world.isHostile(f, u.owner) && world.knows(f, u)) n++;
+  for (const u of world.spatial.query(at.x, at.z, AIR.aa.aa_gun!.rangeM, SC)) if (u.def.arm === 'aa_gun' && u.hp > 0 && world.isHostile(f, u.owner) && world.knows(f, u)) n++;
   return n + seaAaOver(world, f, at);
 }
 

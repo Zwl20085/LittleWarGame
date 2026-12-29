@@ -18,7 +18,7 @@ function scene(force: Record<string, number>, at: V2 = { x: 0, z: 0 }): Scene {
   let id = 1;
   const n = Object.values(force).reduce((s, k) => s + k, 0);
   let i = 0;
-  for (const [cls, k] of Object.entries(force)) for (let j = 0; j < k; j++, i++) ms.set(id, { id: id++, pos: { x: at.x - 20 * (i % 3), z: at.z + (i - n / 2) * 25 }, cls, rangeM: RANGE[cls] ?? 0, fit: true, stuck: false, value: 100 });
+  for (const [cls, k] of Object.entries(force)) for (let j = 0; j < k; j++, i++) ms.set(id, { id: id++, pos: { x: at.x - 20 * (i % 3), z: at.z + (i - n / 2) * 25 }, cls: cls === 'light_tank' ? 'tank' : cls, raids: cls === 'light_tank', rangeM: RANGE[cls] ?? 0, fit: true, stuck: false, value: 100 });
   const enemy: Scene['enemy'] = [];
   const now = { t: 0 };
   const orders = new Map<number, UnitTask>();
@@ -320,7 +320,7 @@ describe('6.0 groupExec: an attacking group', () => {
     // all squads in lanes but the assault's own reserve; the base of fire is weapons only, the tanks watch over
     expect(count(inf, 'assault/take')).toBe(8);
     expect(count(inf, 'reserve/standBy')).toBe(1);
-    expect(roles(s, 'light_tank')).toEqual(['base/fireSupport', 'base/fireSupport']);
+    expect(roles(s, 'tank')).toEqual(['base/fireSupport', 'base/fireSupport']);
     expect(roles(s, 'mg')).toEqual(['base/denyFoot', 'base/denyFoot']);
     // the base stands short of the objective, within its shortest weapon's range of it; the assault's areas are on it
     const base = [...tasks(s).values()].find((t) => t.role === 'base')!;
@@ -348,7 +348,7 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(s.g.reason).toBe('reason.group.taken');
     expect(count(roles(s, 'infantry'), 'line/hold')).toBe(9); // (the assault's reserve takes the ground that was won with the rest)
     expect(roles(s, 'mg')).toEqual(['support/denyFoot', 'support/denyFoot']);
-    expect(roles(s, 'light_tank')).toEqual(['reserve/standBy', 'reserve/standBy']);
+    expect(roles(s, 'tank')).toEqual(['reserve/standBy', 'reserve/standBy']);
   });
 
   it('with go false it waits for go, however long; a second echelon says what it waits for', () => {
@@ -1321,7 +1321,7 @@ describe('6.0 groupExec: an attacking group', () => {
     s.g.task.go = true;
     look(s);
     expect(groupPhase(s.g)).toBe('assault');
-    expect(roles(s, 'light_tank')).toEqual(['assault/take', 'assault/take']);
+    expect(roles(s, 'tank')).toEqual(['assault/take', 'assault/take']);
   });
 
   it('second echelon: gathers behind the first, passes up the axis as one body, opens into lanes only beyond', () => {
@@ -1458,7 +1458,7 @@ describe('6.0 groupExec: marching and withdrawing', () => {
   });
 
   it('a group with a task is a party at a crossing; cut and broken go up as states', () => {
-    const u = { id: 5, manual: null, routing: false, behavior: 'advance', def: { id: 'infantry', kind: 'infantry' } } as unknown as Unit;
+    const u = { id: 5, manual: null, routing: false, behavior: 'advance', def: { id: 'infantry', arm: 'infantry', kind: 'infantry' } } as unknown as Unit;
     expect(rowOf(u)).toBe('other');
     GROUP_PARTY.of = (x) => (x.id === 5 ? 7 : null);
     expect(rowOf(u)).toBe('party');

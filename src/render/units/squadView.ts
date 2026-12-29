@@ -390,7 +390,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
     let tilt = 0;
     let lift = 0;
     let sStride = stride;
-    const building = u.def.id === 'engineer' && !u.moving && (u.buildTargetId !== null || u.behavior === 'hold');
+    const building = u.def.arm === 'engineer' && !u.moving && (u.buildTargetId !== null || u.behavior === 'hold');
     if (sv > WALKING) {
       // Walking: lean into the stride, rise as the legs pass.
       const amp = Math.min(1, sv / 1.2);

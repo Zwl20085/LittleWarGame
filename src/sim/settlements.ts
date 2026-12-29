@@ -53,7 +53,7 @@ export const armyScale = (world: World): number => world.data.rules.proposed_def
 
 /** 3.0.2: share of a full load `u` may take per second (tanks rearm at tank_rearm_multiplier × the rate). */
 export function rearmRate(l: LogisticsRules, u: Unit): number {
-  const tank = u.def.id.endsWith('_tank') ? (l.tank_rearm_multiplier ?? 1) : 1;
+  const tank = u.def.arm === 'tank' ? (l.tank_rearm_multiplier ?? 1) : 1;
   return l.rearm_per_second * tank;
 }
 

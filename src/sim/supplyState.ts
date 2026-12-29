@@ -85,7 +85,7 @@ export function supplyIntervalMul(world: World, u: Unit): number {
   if (!statesOn()) return 1;
   const s = states.get(u);
   if (!s || s.level === 0) return 1;
-  const row = SUPPLY_STATE.interval[u.def.id] ?? SUPPLY_STATE.interval.other;
+  const row = SUPPLY_STATE.interval[u.def.arm] ?? SUPPLY_STATE.interval.other;
   return s.level === 2 && world.time - s.since >= SUPPLY_STATE.graceS ? row[1] : row[0];
 }
 

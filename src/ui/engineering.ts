@@ -25,7 +25,7 @@ const jobsOf = (w: World): readonly { kind: string; lineId: number; owner: numbe
 function freeEngineers(w: World, owner: number): number {
   const busy = new Set(jobsOf(w).filter((j) => j.owner === owner).map((j) => j.worker));
   let n = 0;
-  for (const u of w.aliveUnits) if (u.owner === owner && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && !busy.has(u.id)) n++;
+  for (const u of w.aliveUnits) if (u.owner === owner && u.hp > 0 && u.def.arm === 'engineer' && !u.manual && !u.rail && !busy.has(u.id)) n++;
   return n;
 }
 

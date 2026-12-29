@@ -140,7 +140,7 @@ export function gunsWay(world: World, f: Faction, g: Pick<BattleGroup, 'centre'>
 
 // ---------------------------------------------------------------- batteries
 
-const isGun = (u: Unit | undefined): u is Unit => !!u && u.hp > 0 && u.def.id === 'howitzer' && !u.fixed;
+const isGun = (u: Unit | undefined): u is Unit => !!u && u.hp > 0 && u.def.arm === 'howitzer' && !u.fixed;
 const fit = (u: Unit): boolean => !u.routing && !u.manual && !u.rail;
 
 /** The board's batteries are the side's artillery groups, one each. */
@@ -275,7 +275,7 @@ function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: Group
   const { a, b: e } = task.area;
   let best: { p: V2; s: number; reach: number } | null = null;
   // (the ground in reach first, then a known enemy in reach; then the shortest trip, and what a gun crew sees from up there counts in metres as the trip does: a battery on a height finds its own targets)
-  const optics = visionRules(world.data.rules).artillery.optics_m[us[0].def.id] ?? 0;
+  const optics = visionRules(world.data.rules).artillery.optics_m[us[0].def.arm] ?? 0;
   for (const k of [0.5, 0.25, 0.75, 0, 1]) for (const d of [0, -0.6, 0.6]) {
     const at = toward({ x: a.x + (e.x - a.x) * k, z: a.z + (e.z - a.z) * k }, task.facing, d * task.area.depthM);
     for (const x of optics > 0 ? [at, bestObservationSpot(world, at, task.area.depthM / 2, optics)] : [at]) {

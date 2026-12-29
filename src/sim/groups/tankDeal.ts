@@ -65,7 +65,7 @@ function oddsAt(world: World, f: number, c: V2): boolean {
   return own >= foe;
 }
 
-const isGun = (o: Unit): boolean => o.def.id === 'at_gun';
+const isGun = (o: Unit): boolean => o.def.arm === 'at_gun';
 /** Free to go for another group (the raiders never are): at its post (not on a march, an assault or a retreat), nothing to fire at (`had`: it is on its way already), and not under the player's order. */
 const spare = (g: BattleGroup, o: Unit, had: boolean): boolean => g.kind !== 'raiders' && !g.task?.byPlayer && (had || o.targetId === null) && !!o.order6 && (o.order6.purpose === 'standBy' || o.order6.purpose === 'hold' || o.order6.purpose === 'denyArmour');
 

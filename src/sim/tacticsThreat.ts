@@ -150,7 +150,7 @@ const closeGround = (world: World, p: V2): boolean => {
 
 /** Friendly foot troops within r of p. */
 function footNear(world: World, u: Unit, p: V2, r: number): boolean {
-  return world.spatial.findOwner(p.x, p.z, r, 1 << u.owner, (o) => o.hp > 0 && o.def.kind === 'infantry' && o.def.id !== 'commander' && !o.routing) !== null;
+  return world.spatial.findOwner(p.x, p.z, r, 1 << u.owner, (o) => o.hp > 0 && o.def.kind === 'infantry' && o.def.arm !== 'commander' && !o.routing) !== null;
 }
 
 /**

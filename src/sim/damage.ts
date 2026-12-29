@@ -8,7 +8,7 @@ import { MOTOR } from './movement';
 import { towDamageMul, tows } from './tow';
 import { COMBAT, COVER, type CoverLevel } from './config';
 import { crowding, OPS } from './operations';
-import { armorSuppressionMul, blastFalloff, heTargetMul, isSupplyTruck, type ArmorFacing } from './formulas';
+import { armorSuppressionMul, blastFalloff, isSupplyTruck, type ArmorFacing } from './formulas';
 import { ARMOUR_FACING_AB, hitOn } from './armourFacing';
 import { recordDamage, recordRemoval } from './stats';
 import { moraleLossMul } from './groups/groupCommanders';
@@ -254,8 +254,8 @@ export function resolveBlast(
     const cover = coverAgainst(world, u, { x: at.x, z: at.z }, !blocked);
     const kept = footRow(world, u, null, cover) ?? COVER[cover];
     // Inside a building (shelter.ts): reduced blast, the walls take part of it; no double count with the blocked ray.
-    const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * heTargetMul(u.def), attackerOwner) : null;
-    const dmg = damage * fall * (garrisonBlastMul(u) ?? inside ?? kept.blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
+    const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * u.def.heMul, attackerOwner) : null;
+    const dmg = damage * fall * (garrisonBlastMul(u) ?? inside ?? kept.blast) * u.def.heMul * (inside !== null ? 1 : blockMul);
     const crew = (kind === 'shell' ? crewBlastMul(u) : 1) * scatterMul(u); // 6.0: half the men, half the harm (artilleryAim.ts); men on the run are no knot (routTactics.ts)
     const supMul = armorSuppressionMul(u.def) * (blocked ? 0.5 : 1) * crowdMul * exposureSuppressionMul(world, u);
     addSuppression(world, u, suppression * fall * kept.supp * supMul);

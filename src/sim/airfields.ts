@@ -79,7 +79,7 @@ function comesTo(world: World, p: Plane): EconBuilding | null {
 }
 
 /** Does it fly from the catapult of a ship that is no carrier? It has no runway: it is in the air at once, and comes down on the water beside her. */
-export const isFloat = (world: World, p: Pick<Plane, 'ship'>): boolean => { const s = world.unitAlive(p.ship); return !!s && s.def.id !== 'carrier'; };
+export const isFloat = (world: World, p: Pick<Plane, 'ship'>): boolean => { const s = world.unitAlive(p.ship); return !!s && s.def.arm !== 'carrier'; };
 
 interface Runway { readonly x: number; readonly z: number; readonly y: number; readonly heading: number; /** Half its length; where along it one that takes off begins. */ readonly halfL: number; readonly from: number }
 /** The runway aircraft `p` uses; `home`: the one it comes down on, not the one it stands at. */

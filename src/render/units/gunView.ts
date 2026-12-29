@@ -62,7 +62,7 @@ export function drawHardware(h: ViewHost, v: UnitView, u: Unit, dt: number, draw
     v.raise = raiseTo(v.raise, goal, dt);
     v.raising = v.raise !== goal;
   }
-  const tank = draw && spec.vehicle ? h.art?.tankFor(u.def.id === 'missile_launcher' && u.ammo <= 0 ? 'missile_launcher_empty' : u.def.id) : undefined;
+  const tank = draw && spec.vehicle ? h.art?.tankFor(u.def.arm === 'missile_launcher' && u.ammo <= 0 ? 'missile_launcher_empty' : u.def.id) : undefined;
   if (tank) {
     if (!h.showSoldiers) v.drawn = false;
     // An asset with authored upgrade parts shows them by mask; else the 4.x parts hang on the
