@@ -611,6 +611,7 @@ describe('the force plan: the line strikes too', () => {
       step(input(groups, st, op, { style: press }), m);
       // (the tanks hold a quiet stretch, with foot beside them)
       delete m.own;
+      m.given[8] = 'hold:5';
       m.given[99] = 'hold:5';
       const kinds = sent(step(input(groups, st, op, { now: 5, ...o }), m)).map((id) => groups.find((g) => g.id === id)!.kind).sort();
       expect(kinds).toEqual(['armour', 'infantry']);
