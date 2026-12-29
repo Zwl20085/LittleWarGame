@@ -312,7 +312,7 @@ describe('the battery', () => {
     expect(salvosBuilt(world, me)).toBe(row.start);
     me.salvo = { seq: 1, by: {}, asks: [], shots: [], fired: { salvo: row.moreFrom * row.start, tactical: 0, missile: 0 } };
     expect(salvosBuilt(world, me)).toBe(row.start + 1);
-    me.salvoGroups = 0;
+    me.groupsSaid = { salvo: 0 };
     expect(salvosBuilt(world, me)).toBe(0);
   });
 });
@@ -361,12 +361,12 @@ describe('the player', () => {
     bus.flush(match);
     const id = me.salvo!.asks[0].id;
     bus.issue(match, 0, { type: 'cancelBarrage', missionId: id, arm: 'salvo' });
-    bus.issue(match, 0, { type: 'setSalvoGroups', n: 2 });
-    bus.issue(match, 0, { type: 'setSalvoGroups', n: 99 });
+    bus.issue(match, 0, { type: 'setGroupCount', kind: 'salvo', n: 2 });
+    bus.issue(match, 0, { type: 'setGroupCount', kind: 'salvo', n: 99 });
     bus.issue(match, 0, { type: 'orderBarrage', a: { x: NaN, z: 0 }, b: at.b, halfW: 40, arm: 'salvo' });
     bus.flush(match);
     expect(out).toEqual([true, true, true, false, false]);
-    expect([me.salvo!.asks.length, me.salvoGroups]).toEqual([0, 2]);
+    expect([me.salvo!.asks.length, me.groupsSaid?.salvo]).toEqual([0, 2]);
   });
   it('an attack order to a launcher is one salvo at that place, and then it is free again', () => {
     const [u] = battery();
@@ -455,7 +455,7 @@ describe('the player', () => {
   it('the number he sets counts again after he struck launchers off the list', () => {
     me.declined = { salvo_launcher: 3 };
     const bus = new CommandBus();
-    bus.issue(match, 0, { type: 'setSalvoGroups', n: 1 });
+    bus.issue(match, 0, { type: 'setGroupCount', kind: 'salvo', n: 1 });
     bus.flush(match);
     expect(me.declined?.salvo_launcher).toBeUndefined();
   });

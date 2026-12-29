@@ -200,7 +200,7 @@ describe('the missile', () => {
     thinkSalvo(world, me);
     expect(me.salvo!.asks.map((a) => a.why)).toEqual(['TOO_CLOSE']);
     expect(us.filter((u) => u.fireOrder).length).toBe(2);
-    me.tacticalGroups = 9;
+    me.groupsSaid = { tactical: 9 };
     expect(salvosBuilt(world, me, 'tactical')).toBe(9);
   });
   it('breaks every house within its wide blast', () => {
@@ -230,7 +230,7 @@ describe('the missile', () => {
     for (let i = 0; i < 60; i++) put(0, 'infantry', 1200 + (i % 10) * 40, 1200 + Math.floor(i / 10) * 90);
     settle();
     expect(salvosBuilt(world, me, 'missile')).toBe(1);
-    me.missileGroups = 3;
+    me.groupsSaid = { missile: 3 };
     truck();
     settle();
     expect(salvosOf(world, 0, 'missile').length).toBe(1);

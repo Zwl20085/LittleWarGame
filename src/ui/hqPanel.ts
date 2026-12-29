@@ -2,10 +2,7 @@ import { ARROW6 } from '../sim/groups/playerOrders';
 import type { PlanMemory } from '../sim/groups/forcePlan';
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../sim/directive';
 import { isMerchant, navyOf, shipsOf } from '../sim/naval/ships';
-import { RAID } from '../sim/groups/raidInput';
-import { raidersOf } from '../sim/groups/raiders';
-import type { SalvoArm } from '../sim/indirectTable';
-import { ARM_KINDS, ARMS, batteriesSaid, salvosOf } from '../sim/groups/salvoPlan';
+import { COUNTED, type CountedGroup, countOf, mostOf } from '../sim/groups/groupCount';
 import { homeArrival, type HomeArrival } from '../sim/capitalState';
 import type { OrderKind } from '../render/orderLines';
 import type { Directive, DirectiveKind, Faction } from '../sim/types';
@@ -13,7 +10,7 @@ import { dist, type V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { airRow, airSig } from './airPanel';
-import { fmtTime, h, PressGuard } from './dom';
+import { fmtTime, h, PressGuard, toggle } from './dom';
 import { t } from './i18n';
 import { objectiveLabel } from './labels';
 
@@ -179,25 +176,21 @@ export class HqPanel {
     const status = !on ? '' : active ? t('auto.cmdNow', { dir: t(`dir.${f.directive.kind}`) })
       : t(f.directive.forced ? 'auto.cmdPausedForced' : 'auto.cmdPaused', { t: fmtTime(Math.ceil(Math.max(0, autoResumeAt(w, f) - w.time) / 10) * 10) });
     return h('div', { class: 'auto-hq' },
-      h('div', { class: 'row hq-toggles' }, this.forceButton(f), h('button', {
-        class: `btn ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: t('auto.cmdTip', { min: Math.round(autoResumeS(w) / 60) }),
-        onclick: () => this.ctx.issue({ type: 'setAutoCommand', on: !on }),
-      }, t(on ? 'auto.cmdOn' : 'auto.cmdOff'))),
+      h('div', { class: 'row hq-toggles' }, this.forceButton(f), toggle(on, t(on ? 'auto.cmdOn' : 'auto.cmdOff'), () => this.ctx.issue({ type: 'setAutoCommand', on: !on }), { title: t('auto.cmdTip', { min: Math.round(autoResumeS(w) / 60) }) })),
       status ? h('span', { class: 'small' }, status) : null,
-      this.countRow('raid', raidersOf(w, f.id).length, f.raidGroups, RAID.groupsMax, (n) => this.ctx.issue({ type: 'setRaidGroups', n })),
-      ...ARM_KINDS.map((arm) => this.countRow(arm, salvosOf(w, f.id, arm).length, batteriesSaid(f, arm), ARMS[arm].playerMost, (n) => this.ctx.issue({ type: 'setSalvoGroups', n, arm }))),
+      ...COUNTED.map((kind) => this.countRow(kind, countOf(w, f, kind), f.groupsSaid?.[kind])),
       this.fleetRow(w, f), airRow(w, f, this.ctx));
   }
 
   /** A kind of group the commander numbers himself (raiders, rocket batteries, missile trucks): automatic (the number there is), or the player's number by the stepper; the name in the middle hands it back. */
-  private countRow(key: 'raid' | SalvoArm, has: number, n: number | undefined, most: number, set: (n: number | null) => void): HTMLElement {
+  private countRow(key: CountedGroup, has: number, n: number | undefined): HTMLElement {
+    const most = mostOf(key);
+    const set = (to: number | null): void => this.ctx.issue({ type: 'setGroupCount', kind: key, n: to });
     const step = (d: number): HTMLElement => {
       const to = (n ?? has) + d;
       return h('button', { class: 'btn', style: 'flex: 0 0 30px', disabled: to < 0 || to > most, 'aria-label': t(`hq.${key}${d < 0 ? 'Less' : 'More'}`), onclick: () => set(to) }, d < 0 ? '−' : '+');
     };
-    return h('div', { class: 'row hq-toggles' }, step(-1), h('button', {
-      class: `btn ${n === undefined ? 'on' : ''}`, 'aria-pressed': String(n === undefined), title: t(`hq.${key}Tip`), onclick: () => set(null),
-    }, t(`hq.${key}${n === undefined ? 'Auto' : 'Set'}`, { n: n ?? has, has })), step(1));
+    return h('div', { class: 'row hq-toggles' }, step(-1), toggle(n === undefined, t(`hq.${key}${n === undefined ? 'Auto' : 'Set'}`, { n: n ?? has, has }), () => set(null), { title: t(`hq.${key}Tip`) }), step(1));
   }
 
   /** The fleet: led by the fleet command or by the player; the button beside it goes from ship to ship. */
@@ -206,7 +199,7 @@ export class HqPanel {
     const on = navyOf(f).auto;
     const n = shipsOf(w, f.id).filter((u) => !isMerchant(u)).length;
     return h('div', { class: 'row hq-toggles' },
-      h('button', { class: `btn ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: t('fleet.tip'), onclick: () => this.ctx.issue({ type: 'setAutoFleet', on: !on }) }, t(on ? 'fleet.auto' : 'fleet.manual', { n })),
+      toggle(on, t(on ? 'fleet.auto' : 'fleet.manual', { n }), () => this.ctx.issue({ type: 'setAutoFleet', on: !on }), { title: t('fleet.tip') }),
       h('button', { class: 'btn', style: 'flex: 0 0 30px', disabled: n === 0, title: t('fleet.next'), 'aria-label': t('fleet.next'), onclick: () => this.nextShip() }, '⚓'));
   }
 
@@ -222,10 +215,7 @@ export class HqPanel {
 
   /** 强制执行: the plan begins the operation in the named direction although its ratio is too low (directiveInput.ts `force`). */
   private forceButton(f: Faction): HTMLElement {
-    return h('button', {
-      class: `btn force-toggle ${this.forceOn ? 'on' : ''} ${f.directive.forced ? 'forced' : ''}`, 'aria-pressed': String(this.forceOn), title: t('dir.forceTip'),
-      onclick: () => this.toggleForce(),
-    }, t('dir.force'));
+    return toggle(this.forceOn, t('dir.force'), () => this.toggleForce(), { class: `btn force-toggle ${f.directive.forced ? 'forced' : ''}`, title: t('dir.forceTip') });
   }
 
   /** Supreme-HQ card: title, capital alert, staff notes, the directive in force and the directive palette. */
@@ -242,7 +232,7 @@ export class HqPanel {
     const forcedRatio = op && op.force !== undefined && opEnemy > 0 ? Math.round((op.force / opEnemy) * 10) / 10 : null;
     const come = this.arrival(w);
     const eta = come ? Math.round(come.etaS / 5) * 5 : -1;
-    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, ...ARM_KINDS.flatMap((a) => [batteriesSaid(f, a) ?? -1, salvosOf(w, f.id, a).length]), w.map.sea ? [navyOf(f).auto, shipsOf(w, f.id).length] : 0, autoLeft, home?.alert, eta, come?.units, airSig(w, f, this.ctx)]);
+    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.groupsSaid, ...COUNTED.map((k) => countOf(w, f, k)), w.map.sea ? [navyOf(f).auto, shipsOf(w, f.id).length] : 0, autoLeft, home?.alert, eta, come?.units, airSig(w, f, this.ctx)]);
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     this.command.innerHTML = '';

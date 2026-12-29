@@ -2,7 +2,7 @@ import { populationCap, unitCount } from '../sim/production';
 import { templateWeights } from '../sim/template';
 import type { Faction } from '../sim/types';
 import type { GameContext } from './context';
-import { h, setText } from './dom';
+import { h, setText, kv, price } from './dom';
 import { natoSymbol, silhouette } from './icons';
 import { t, unitName, unitShortName, weaponName } from './i18n';
 import { OrderChips, whyText } from './orderChips';
@@ -139,10 +139,10 @@ export class ProductionBar {
     const f = w.factions[this.ctx.playerId];
     this.tipUnit = id;
     const primary = def.primaryWeapon ? w.data.weapons.get(def.primaryWeapon) : null;
-    const row = (k: string, v: string): HTMLElement => h('div', { class: 'kv' }, h('span', {}, t(k)), h('b', { class: 'num' }, v));
+    const row = (k: string, v: string): HTMLElement => kv(t(k), v, 'num');
     this.tip.innerHTML = '';
     const parts: (HTMLElement | null)[] = [
-      h('div', { class: 'tip-head' }, natoSymbol(id), h('div', {}, h('div', { class: 'tip-name' }, unitName(id)), h('div', { class: 'tip-cost num' }, `${def.costP} P · ${def.costM} M`))),
+      h('div', { class: 'tip-head' }, natoSymbol(id), h('div', {}, h('div', { class: 'tip-name' }, unitName(id)), h('div', { class: 'tip-cost num' }, price(def.costP, def.costM)))),
       h('div', { class: 'tip-sil' }, silhouette(id)),
       row('tip.hp', `${def.maxHp}${def.memberCount > 1 ? ` · ${def.memberCount}×` : ''}`),
       row('tip.speed', `${Math.round(def.speed * 10) / 10} m/s`),
@@ -272,7 +272,7 @@ export class ProductionBar {
     this.pop.append(
       h('div', { class: 'title' }, natoSymbol(id), unitName(id), h('button', { class: 'btn icon close', 'aria-label': '×', onclick: () => this.open(null) }, '×')),
       h('div', { class: 'stats num' },
-        `${t('prod.cost')} ${def.costP}P / ${def.costM}M · HP ${def.maxHp} · ${Math.round(def.speed * 10) / 10} m/s`,
+        `${t('prod.cost')} ${price(def.costP, def.costM)} · HP ${def.maxHp} · ${Math.round(def.speed * 10) / 10} m/s`,
         primary ? ` · ${primary.range} m` : '',
         def.armorFront > 0 ? ` · ${def.armorFront}/${def.armorSide}/${def.armorRear} mm` : ''),
       h('label', { class: 'row' }, h('span', { class: 'lbl' }, t('prod.weight')), weight.el),

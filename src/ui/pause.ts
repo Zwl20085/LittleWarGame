@@ -1,5 +1,5 @@
 import { audio } from '../audio';
-import { h } from './dom';
+import { h, toggle } from './dom';
 import { lang, setLang, t } from './i18n';
 import { settings, TELEGRAM_RATES, updateSettings } from './settings';
 import { lastShellStatus, setShellAutoDownload, shellBridge } from '../update/shell';
@@ -10,8 +10,7 @@ export function settingsFields(onLang?: () => void): HTMLElement {
   const pct = (v: number): string => `${Math.round(v * 100)}%`;
   const scaleOut = h('span', { class: 'num' }, pct(s.uiScale));
   const smokeOut = h('span', { class: 'num' }, pct(s.smoke));
-  const langBtn = (l: 'zh' | 'en', label: string): HTMLButtonElement =>
-    h('button', { class: `btn seg ${lang() === l ? 'on' : ''}`, 'aria-pressed': String(lang() === l), onclick: () => { setLang(l); onLang?.(); } }, label);
+  const langBtn = (l: 'zh' | 'en', label: string): HTMLButtonElement => toggle(lang() === l, label, () => { setLang(l); onLang?.(); }, { class: 'btn seg' });
   return h('div', { class: 'settings-form' },
     h('div', { class: 'field' }, h('span', { class: 'lbl' }, t('set.lang')),
       h('div', { class: 'seg-group' }, langBtn('zh', '中文'), langBtn('en', 'English'))),
@@ -29,10 +28,10 @@ export function settingsFields(onLang?: () => void): HTMLElement {
       h('span', {}, t('set.shake'))),
     h('div', { class: 'field' }, h('span', { class: 'lbl' }, t('set.quality')),
       h('div', { class: 'seg-group' }, ...(['auto', 'high', 'medium', 'low'] as const).map((q) =>
-        h('button', { class: `btn seg ${s.quality === q ? 'on' : ''}`, 'aria-pressed': String(s.quality === q), onclick: () => { updateSettings({ quality: q }); onLang?.(); } }, t(`quality.${q}`))))),
+        toggle(s.quality === q, t(`quality.${q}`), () => { updateSettings({ quality: q }); onLang?.(); }, { class: 'btn seg' })))),
     h('div', { class: 'field' }, h('span', { class: 'lbl' }, t('set.telegrams')),
       h('div', { class: 'seg-group' }, ...TELEGRAM_RATES.map((r) =>
-        h('button', { class: `btn seg ${s.telegrams === r ? 'on' : ''}`, 'aria-pressed': String(s.telegrams === r), onclick: () => { updateSettings({ telegrams: r }); onLang?.(); } }, t(`telegrams.${r}`))))),
+        toggle(s.telegrams === r, t(`telegrams.${r}`), () => { updateSettings({ telegrams: r }); onLang?.(); }, { class: 'btn seg' })))),
     volumeField('set.volMaster', 'volMaster'),
     volumeField('set.volMusic', 'volMusic'),
     nowPlayingField(),

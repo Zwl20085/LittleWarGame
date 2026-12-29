@@ -8,7 +8,7 @@ import { stationOwner } from '../sim/rail';
 import { RAILHEAD } from '../sim/transportstate';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
-import { h, PressGuard } from './dom';
+import { h, PressGuard, toggle } from './dom';
 import { lang, t } from './i18n';
 
 /** Station label: its settlement's name, or its capital's. */
@@ -129,16 +129,15 @@ export class EngineeringPanel {
       h('div', { class: 'title' }, t('eng.title'), h('button', { class: 'btn icon close', onclick: () => this.toggle() }, '×')),
       // 3.0.1: the engineers work on their own unless the player takes them over.
       ...(me ? [h('div', { class: 'row' },
-        h('button', { class: `btn ${me.autoEngineering ? 'on' : ''}`, title: t('auto.engTip'), 'aria-pressed': String(me.autoEngineering), onclick: () => this.ctx.issue({ type: 'setAutoEngineering', on: !me.autoEngineering }) },
-          t(me.autoEngineering ? 'auto.engOn' : 'auto.engOff')),
+        toggle(me.autoEngineering, t(me.autoEngineering ? 'auto.engOn' : 'auto.engOff'), () => this.ctx.issue({ type: 'setAutoEngineering', on: !me.autoEngineering }), { title: t('auto.engTip') }),
         me.autoEngineering && me.autoEngReason ? h('span', { class: 'small' }, t(me.autoEngReason)) : null)] : []),
       ...(w.transport ? [h('div', { class: 'row' },
-        h('button', { class: `btn ${tool === 'road' ? 'on' : ''}`, onclick: () => pick(tool === 'road' ? { kind: 'normal' } : { kind: 'engineer', tool: 'road', a: null }) }, t('eng.road')),
-        h('button', { class: `btn ${tool === 'extend' ? 'on' : ''}`, onclick: () => pick(tool === 'extend' ? { kind: 'normal' } : { kind: 'engineer', tool: 'extend', station: null }) }, t('eng.extend')))] : []),
+        toggle(tool === 'road', t('eng.road'), () => pick(tool === 'road' ? { kind: 'normal' } : { kind: 'engineer', tool: 'road', a: null })),
+        toggle(tool === 'extend', t('eng.extend'), () => pick(tool === 'extend' ? { kind: 'normal' } : { kind: 'engineer', tool: 'extend', station: null })))] : []),
       // 6.0 stage C: pontoons and bridge demolition.
       h('div', { class: 'row' },
-        h('button', { class: `btn ${tool === 'pontoon' ? 'on' : ''}`, title: t('eng.pontoonTip'), onclick: () => pick(tool === 'pontoon' ? { kind: 'normal' } : { kind: 'engineer', tool: 'pontoon' }) }, t('eng.pontoon')),
-        h('button', { class: `btn ${tool === 'demolish' ? 'on' : ''}`, title: t('eng.demolishTip'), onclick: () => pick(tool === 'demolish' ? { kind: 'normal' } : { kind: 'engineer', tool: 'demolish' }) }, t('eng.demolish'))),
+        toggle(tool === 'pontoon', t('eng.pontoon'), () => pick(tool === 'pontoon' ? { kind: 'normal' } : { kind: 'engineer', tool: 'pontoon' }), { title: t('eng.pontoonTip') }),
+        toggle(tool === 'demolish', t('eng.demolish'), () => pick(tool === 'demolish' ? { kind: 'normal' } : { kind: 'engineer', tool: 'demolish' }), { title: t('eng.demolishTip') })),
       h('div', { class: 'small' }, t('eng.engineers', { n: eng })),
       ...(eng === 0 ? [h('div', { class: 'small' }, t('eng.noEngineer'))] : []),
       ...(charges.length > 0 ? [h('div', { class: 'title small' }, t('eng.charges'))] : []),

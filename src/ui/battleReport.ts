@@ -3,7 +3,7 @@ import { OWN_FIRE, REPORT_CAUSES, type BattleReport, type FactionReport, type Ma
 import { navyOf } from '../sim/naval/ships';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
-import { fmtTime, h, PressGuard, setText } from './dom';
+import { fmtTime, h, PressGuard, setText, toggle } from './dom';
 import { lang, t, unitShortName } from './i18n';
 import { cityLabel, factionLabel, objectiveLabel } from './labels';
 import { buildCharts, type ChartHover, type ReportSeriesMode } from './reportCharts';
@@ -160,7 +160,7 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
 
   // The curves first: every side, whatever the fog.
   const modeBtn = (m: ReportSeriesMode, label: string): HTMLElement =>
-    h('button', { class: `btn ${view.mode === m ? 'on' : ''}`, onclick: () => onMode(m) }, label);
+    toggle(view.mode === m, label, () => onMode(m));
   body.append(h('div', { class: 'rep-legends' },
     ...world.factions.map((f) => h('span', { class: `rep-legend ${f.alive ? '' : 'dead'}` }, sideBadge(world, f.id), ' ', cityLabel(world, f.id))),
     h('span', { class: 'rep-modes', title: t('rep.modeTip') }, modeBtn('bucket', t('rep.perBucket', { s: r.bucketS })), modeBtn('cumulative', t('rep.cumulative')))),

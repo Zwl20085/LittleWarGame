@@ -9,7 +9,7 @@ import type { EconBuilding, Place } from '../sim/types';
 import { dist, type V2 } from '../sim/vec';
 import { raiseButton } from './airPanel';
 import type { GameContext } from './context';
-import { h, PressGuard, setText } from './dom';
+import { h, PressGuard, setText, price } from './dom';
 import { natoSymbol } from './icons';
 import { t, unitShortName } from './i18n';
 import { factionLabel, objectiveLabel } from './labels';
@@ -162,7 +162,7 @@ export class TownPanel {
       if (id === w.data.rules.command.commander_unit || !def.producible || !facs.has(def.facility as (typeof FACILITIES)[number])) continue;
       const locked = w.time < def.unlockSeconds;
       add.append(h('button', {
-        class: 'btn tunit', disabled: locked, title: `${unitShortName(id)} · ${def.costP}P ${def.costM}M`,
+        class: 'btn tunit', disabled: locked, title: `${unitShortName(id)} · ${price(def.costP, def.costM)}`,
         onclick: () => this.ctx.issue({ type: 'queueUnit', unitId: id, placeId: p.id }),
       }, natoSymbol(id), unitShortName(id)));
     }
@@ -239,7 +239,7 @@ export class TownPanel {
         class: 'btn tbuild', disabled: why !== null,
         title: `${t(`econ.${k}Tip`, { n: AIRFIELD.townStands })}${why ? ` — ${t(`town.fail.${why}`, { n: AIRFIELD.most })}` : ''}`,
         onclick: () => this.ctx.issue({ type: 'buildEcon', placeId: p.id, kind: k as EconKind }),
-      }, h('b', {}, t(`econ.${k}`)), h('span', { class: 'small num' }, `${cost.p}P · ${cost.m}M · ${r.buildings[k].build_seconds}s`)));
+      }, h('b', {}, t(`econ.${k}`)), h('span', { class: 'small num' }, `${price(cost.p, cost.m)} · ${r.buildings[k].build_seconds}s`)));
     }
     sec.append(btns);
     return sec;

@@ -10,7 +10,7 @@ import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { wingCard, wingSig } from './airPanel';
 import type { GameContext } from './context';
-import { h } from './dom';
+import { h, kv } from './dom';
 import { natoSymbol, silhouette } from './icons';
 import { t, unitName, unitShortName } from './i18n';
 import { bodyLabel, bodyOrder, factionLabel, objectiveLabel } from './labels';
@@ -48,7 +48,7 @@ export class SelectionPanel {
       const have = units.reduce((n, u) => n + (roundsMax(u, kind) > 0 ? left(u) : 0), 0);
       const held = kind === 'rockets' && units.every((u) => !u.launcher || u.holdRockets) ? ` · ${t('sel.rocketsHeld')}` : '';
       const pips = units.length === 1 ? h('span', { class: 'pips', 'aria-hidden': 'true' }, '●'.repeat(have) + '○'.repeat(Math.max(0, max - have))) : null;
-      return h('div', { class: 'kv' }, h('span', {}, label), h('b', {}, pips, ` ${have}/${max}${held}`));
+      return kv(label, [pips, ` ${have}/${max}${held}`]);
     };
     return [row('grenades', t('sel.grenades'), (u) => u.nades), row('rockets', t('sel.rockets'), (u) => u.rockets)].filter((e): e is HTMLElement => e !== null);
   }
@@ -106,24 +106,24 @@ export class SelectionPanel {
       ...(u.ship ? [] : [this.meter(t('sel.morale'), u.morale, 100, u.morale < 40 ? 'danger' : ''), this.meter(t('sel.supp'), u.suppression, 100, 'supp')]),
       ...(u.ship && !isWarship(u) ? [] : [this.meter(t('sel.ammo'), u.ammo * 100, 100, u.ammo < 0.3 ? 'danger' : '')]),
       ...this.rounds([u]),
-      ...(u.ship ? [] : [h('div', { class: 'kv' }, h('span', {}, t('sel.morale')), h('b', {}, this.moraleText(u)))]),
+      ...(u.ship ? [] : [kv(t('sel.morale'), this.moraleText(u))]),
     );
     if (u.ship) {
       this.ship(u, enemyView);
       return;
     }
     // 3.0: upgrades this unit has been fitted with.
-    if (u.upg) this.el.append(h('div', { class: 'kv' }, h('span', {}, t('upg.card')), h('b', { class: 'upg-tags' }, unitUpgradeNames(u).join(' · '))));
+    if (u.upg) this.el.append(kv(t('upg.card'), unitUpgradeNames(u).join(' · '), 'upg-tags'));
     if (enemyView) return;
-    this.el.append(h('div', { class: 'kv' }, h('span', {}, t('sel.supply')), h('b', {}, `${t(`sel.supplyState.${(u.supplyMark ?? 0) & 3}`)}${u.supplied ? '' : ` · ${t('sel.noConvoy')}`}`)));
+    this.el.append(kv(t('sel.supply'), `${t(`sel.supplyState.${(u.supplyMark ?? 0) & 3}`)}${u.supplied ? '' : ` · ${t('sel.noConvoy')}`}`));
     // Command priority (orderPriority.ts): who commands it now (the player directly, else its battle group's task), and at what level.
     const via = u.manual ? null : bodyOrder(w, u);
     const order = u.manual ? `${t('prio.band.player')} · ${t(`prio.${u.orderLevel ?? 'normal'}`)}` : via ? `${via.who} · ${via.task} · ${t(`prio.${LEVELS[via.level] ?? 'normal'}`)}` : '';
-    if (order) this.el.append(h('div', { class: 'kv' }, h('span', {}, t('prio.order')), h('b', {}, order)));
-    if (u.def.setupSeconds > 0) this.el.append(h('div', { class: 'kv' }, h('span', {}, '⚙'), h('b', {}, t(`sel.setup.${u.setup}`))));
+    if (order) this.el.append(kv(t('prio.order'), order));
+    if (u.def.setupSeconds > 0) this.el.append(kv('⚙', t(`sel.setup.${u.setup}`)));
     this.el.append(
-      h('div', { class: 'kv' }, h('span', {}, t('sel.mode')), h('b', { class: u.manual ? 'manual' : '' }, u.manual ? t('sel.manual') : t('sel.auto'))),
-      h('div', { class: 'kv' }, h('span', {}, t('sel.group')), h('b', {}, bodyLabel(w, u))),
+      kv(t('sel.mode'), u.manual ? t('sel.manual') : t('sel.auto'), u.manual ? 'manual' : ''),
+      kv(t('sel.group'), bodyLabel(w, u)),
       h('div', { class: 'status' }, u.status ? t(u.status) : '—'),
     );
   }
@@ -133,7 +133,6 @@ export class SelectionPanel {
     if (enemyView) return;
     const w = this.ctx.match.world;
     const s = u.ship!;
-    const kv = (label: string, v: string, cls = ''): HTMLElement => h('div', { class: 'kv' }, h('span', {}, label), h('b', { class: cls }, v));
     if (isSupplyShip(u)) this.el.append(this.meter(t('ship.cargo'), s.sp, shipCapacity(w)), kv(t('ship.trucks'), String(s.aboard.length)));
     if (hasTubes(u)) this.el.append(kv(t('ship.fish'), `${s.fish} / ${loadsOf(u)}`));
     if (isTroopShip(u)) this.el.append(kv(t('ship.men'), String(s.aboard.length)));
@@ -166,8 +165,8 @@ export class SelectionPanel {
       h('div', { class: 'title stencil-head' }, t('sel.multi', { n: units.length })),
       h('div', { class: 'chips' }, ...[...counts].map(([id, n]) => h('span', { class: 'chip' }, natoSymbol(id), `${unitShortName(id)} ×${n}`))),
       ...this.rounds(units),
-      h('div', { class: 'kv' }, h('span', {}, t('sel.lowestMorale')), h('b', {}, String(Math.round(lowest)))),
-      h('div', { class: 'kv' }, h('span', {}, t('sel.unsupplied')), h('b', {}, String(unsupplied))),
+      kv(t('sel.lowestMorale'), String(Math.round(lowest))),
+      kv(t('sel.unsupplied'), String(unsupplied)),
     );
   }
 
@@ -189,7 +188,7 @@ export class SelectionPanel {
     const go = !g.sea || g.sea.stage === 'port' ? [h('button', { class: 'btn', onclick: () => (this.ctx.mode = { kind: 'landing' }) }, t('cmd.land'))] : [];
     if (!g.sea) return go;
     const off = g.sea.stage === 'gather' || g.sea.stage === 'sail';
-    return [h('div', { class: 'kv' }, h('span', {}, t('sel.landing')), h('b', {}, t(g.sea.held && g.sea.stage === 'ashore' ? 'landing.held' : `landing.${g.sea.stage}`))), ...go,
+    return [kv(t('sel.landing'), t(g.sea.held && g.sea.stage === 'ashore' ? 'landing.held' : `landing.${g.sea.stage}`)), ...go,
       ...(off ? [h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'callOffLanding', groupId: g.id }) }, t('landing.cancel'))] : [])];
   }
 

@@ -3,7 +3,7 @@ import { stopAutoResearch } from '../upgrades';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
-import { RAID } from '../groups/raidInput';
+import { COUNTED, mostOf } from '../groups/groupCount';
 import { OK, fail } from './shared';
 
 type C<T extends Command['type']> = Extract<Command, { type: T }>;
@@ -33,19 +33,13 @@ export function applySetAutoCommand(f: Faction, c: C<'setAutoCommand'>): Command
   return OK;
 }
 
-export function applySetSalvoGroups(f: Faction, c: C<'setSalvoGroups'>): CommandOutcome {
-  const arm = c.arm ?? 'salvo';
-  if (!(arm in ARMS) || (c.n !== null && (!Number.isInteger(c.n) || c.n < 0 || c.n > ARMS[arm].playerMost))) return fail('BAD_VALUE');
-  if (arm === 'salvo') f.salvoGroups = c.n ?? undefined; else if (arm === 'tactical') f.tacticalGroups = c.n ?? undefined; else f.missileGroups = c.n ?? undefined;
-  const type = ARMS[arm].type;
-  if (c.n !== null && f.declined?.[type] !== undefined) { f.declined = { ...f.declined }; delete f.declined[type]; } // (he wants them after all)
-  return OK;
-}
-
-export function applySetRaidGroups(f: Faction, c: C<'setRaidGroups'>): CommandOutcome {
-  // (set to undefined, not deleted: the browser's mirror only takes over the fields a side has)
-  if (c.n === null) { f.raidGroups = undefined; return OK; }
-  if (!Number.isInteger(c.n) || c.n < 0 || c.n > RAID.groupsMax) return fail('BAD_VALUE');
-  f.raidGroups = c.n;
+/** `n` null: the commander decides again. */
+export function applySetGroupCount(f: Faction, c: C<'setGroupCount'>): CommandOutcome {
+  if (!COUNTED.includes(c.kind) || (c.n !== null && (!Number.isInteger(c.n) || c.n < 0 || c.n > mostOf(c.kind)))) return fail('BAD_VALUE');
+  f.groupsSaid = { ...f.groupsSaid };
+  if (c.n === null) { delete f.groupsSaid[c.kind]; return OK; }
+  f.groupsSaid[c.kind] = c.n;
+  const type = c.kind === 'raid' ? null : ARMS[c.kind].type;
+  if (type !== null && f.declined?.[type] !== undefined) { f.declined = { ...f.declined }; delete f.declined[type]; } // (he wants them after all)
   return OK;
 }

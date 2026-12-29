@@ -476,7 +476,7 @@ describe('the raiders', () => {
       const raid = look(m)[0].raid!;
       onIt(r, raid);
       Object.assign(r.centre, c(raid.area));
-      f.raidGroups = 0;
+      f.groupsSaid = { raid: 0 };
       expect(look(m)[0].raid?.id).toBe(raid.id); // (it ends this one)
       r.exec = { taskId: r.task!.id, phase: 'return' } as unknown as BattleGroup['exec'];
       const home = look(m)[0].home!;
@@ -521,12 +521,12 @@ describe('the raiders', () => {
       expect([m.use, m.more]).toEqual([undefined, undefined]);
       manRaiders(world, f);
       expect(raidersOf(world, 0)).toEqual([]);
-      f.raidGroups = 1;
+      f.groupsSaid = { raid: 1 };
       manRaiders(world, f);
       expect(raidersOf(world, 0).length).toBe(1);
-      f.raidGroups = 0;
+      f.groupsSaid = { raid: 0 };
       manRaiders(world, f);
-      f.raidGroups = undefined;
+      f.groupsSaid = undefined;
       expect(raidersOf(world, 0)).toEqual([]);
       look(m);
       expect(m.use).toBe(true);
@@ -546,10 +546,10 @@ describe('the raiders', () => {
       manRaiders(world, f);
       expect(raidersOf(world, 0).length).toBe(1);
       f.forcePlan!.short = true;
-      f.raidGroups = 1;
+      f.groupsSaid = { raid: 1 };
       manRaiders(world, f);
       expect(raidersOf(world, 0).length).toBe(1);
-      f.raidGroups = undefined;
+      f.groupsSaid = undefined;
       manRaiders(world, f);
       expect(raidersOf(world, 0)).toEqual([]);
     });
@@ -652,7 +652,7 @@ describe('the raiders', () => {
       const bus = new CommandBus();
       let ok = false;
       bus.onResult = (_, out): void => { ok = out.ok; };
-      const set = (n: number | null): boolean => { bus.issue(match, 0, { type: 'setRaidGroups', n }); bus.flush(match); return ok; };
+      const set = (n: number | null): boolean => { bus.issue(match, 0, { type: 'setGroupCount', kind: 'raid', n }); bus.flush(match); return ok; };
       expect([set(-1), set(1.5), set(RAID.groupsMax + 1), set(3)]).toEqual([false, false, false, true]);
       for (let i = 0; i < 4; i++) manRaiders(world, f);
       expect(raidersOf(world, 0).length).toBe(3);
@@ -669,7 +669,7 @@ describe('the raiders', () => {
       // (the browser's mirror shows the number, and that it was handed back)
       const mirror = emptyMatch(data, map, places, 1, 900, 1);
       const cur = newCursor();
-      const shown = (): number | undefined => { let x = makeSnapshot(match, cur, 0); while (!x.factions) x = makeSnapshot(match, cur, 0); applySnapshot(mirror, structuredClone(x), 0); return mirror.world.factions[0].raidGroups; };
+      const shown = (): number | undefined => { let x = makeSnapshot(match, cur, 0); while (!x.factions) x = makeSnapshot(match, cur, 0); applySnapshot(mirror, structuredClone(x), 0); return mirror.world.factions[0].groupsSaid?.raid; };
       expect(shown()).toBe(0);
       expect(set(null)).toBe(true);
       expect(shown()).toBeUndefined();
@@ -706,7 +706,7 @@ describe('the raiders', () => {
     const { r } = withRaiders();
     const f = f0();
     world.tick = 1e4 * world.tickHz;
-    f.salvoGroups = f.tacticalGroups = f.missileGroups = 0; // (a battery of rockets, or the missile truck, alone would fill the small army of this field)
+    f.groupsSaid = { salvo: 0, tactical: 0, missile: 0 }; // (a battery of rockets, or the missile truck, alone would fill the small army of this field)
     const withIt = targetArmy(world, f);
     r.kind = 'armour';
     const without = targetArmy(world, f);

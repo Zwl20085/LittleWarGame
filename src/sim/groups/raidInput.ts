@@ -411,7 +411,7 @@ export function raidInput(world: World, f: Faction, m: RaidMemory, groups: reado
   for (const id of Object.keys(m.by).map(Number)) if (!rs.some((g) => g.id === id)) delete m.by[id];
   // (ONE SEARCH FOR A TARGET A LOOK, that is what a raid costs the machine: who is out comes first, then who has waited longest)
   const turn = { free: true };
-  const most = f.raidGroups ?? m.want ?? 1;
+  const most = f.groupsSaid?.raid ?? m.want ?? 1;
   const raiders = [...rs].sort((a, b) => Number(!!m.by[a.id]?.home) - Number(!!m.by[b.id]?.home) || (m.by[a.id]?.asked ?? -1) - (m.by[b.id]?.asked ?? -1) || a.id - b.id)
     .map((g) => raidersDuty(world, f, m, g, line, worth, mean, turn, rs.length > most, post)).filter((o): o is RaidOrder => !!o);
   howMany(world, f, m, groups, rs, line, mean, over);
@@ -431,7 +431,7 @@ function howMany(world: World, f: Faction, m: RaidMemory, groups: readonly Battl
   delete m.use;
   const extra = Math.max(0, rs.length - 1);
   m.want = 1 + (over ? Math.min(RAID.groupsMax - 1, Math.floor((extra + over.length) * steering(world, f).raid_share)) : 0);
-  if (f.raidGroups !== undefined || f.besieged) return;
+  if (f.groupsSaid?.raid !== undefined || f.besieged) return;
   if (rs.length === 0) {
     const fast = groups.filter((g) => g.kind === 'armour' && !g.task?.byPlayer && g.state !== 'cut' && g.state !== 'spent');
     const ready = fast.filter((g) => canRaid(world, g));

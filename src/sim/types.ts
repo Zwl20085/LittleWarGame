@@ -344,14 +344,8 @@ export interface Faction {
   cutOff?: boolean;
   /** 3.0.1: the HQ commands the player's side while no manual directive is in force (directive.autoCommandActive). */
   autoCommand: boolean;
-  /** 6.0: the raiding groups the player wants (raiders.ts); absent: the commander decides. */
-  raidGroups?: number;
-  /** 6.1: the rocket batteries the player wants (groups/salvoPlan.ts); absent: the commander decides. */
-  salvoGroups?: number;
-  /** 6.4: the same for the missile trucks. */
-  missileGroups?: number;
-  /** ... and for the tactical missile trucks. */
-  tacticalGroups?: number;
+  /** How many raiding groups, rocket batteries and missile trucks the player wants, by kind (groups/groupCount.ts); a kind that is not in it: the commander decides. */
+  groupsSaid?: Record<string, number>;
   /** 6.1: what the rocket batteries are doing and the player's salvos (groups/salvoPlan.ts), and the loads being made (heavyAmmo.ts). Plain data. */
   salvo?: import('./groups/salvoPlan').SalvoBoard;
   /** The covering fire of its attacks (groups/prepPlan.ts). */

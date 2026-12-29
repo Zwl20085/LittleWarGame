@@ -4,7 +4,7 @@ import { portsOf } from '../sim/naval/seaSupply';
 import { tradeIncome } from '../sim/naval/seaTrade';
 import { stockSummary } from '../sim/settlements';
 import type { GameContext } from './context';
-import { h, PressGuard } from './dom';
+import { h, PressGuard, toggle } from './dom';
 import { t } from './i18n';
 import { spreadShares } from './productionView';
 import { autoResearchRow } from './upgrades';
@@ -54,7 +54,7 @@ export class EconomyPanel {
     this.el.append(
       h('div', { class: 'title' }, t('eco.title'), h('button', { class: 'btn icon close', onclick: () => this.toggle() }, '×')),
       h('div', { class: 'row' },
-        h('button', { class: `btn ${f.autoEconomy ? 'on' : ''}`, onclick: () => this.ctx.issue({ type: 'setAuto', on: !f.autoEconomy }) }, f.autoEconomy ? t('eco.autoOn') : t('eco.autoOff')),
+        toggle(f.autoEconomy, f.autoEconomy ? t('eco.autoOn') : t('eco.autoOff'), () => this.ctx.issue({ type: 'setAuto', on: !f.autoEconomy })),
         h('button', { class: 'btn', title: t('eco.resetTip'), onclick: () => {
           // (the steward goes on from there: the locks come off too)
           f.locks.forEach((on, index) => { if (on) this.ctx.issue({ type: 'setLock', index, locked: false }); });
@@ -63,7 +63,7 @@ export class EconomyPanel {
         this.ctx.match.world.transport ? h('button', { class: 'btn', onclick: () => this.onEngineering() }, t('eng.btn')) : null),
       // 2.2.1: the steward invests in economic buildings unless the player takes it over.
       h('div', { class: 'row' },
-        h('button', { class: `btn ${f.autoInvest ? 'on' : ''}`, title: t('eco.investTip'), onclick: () => this.ctx.issue({ type: 'setAutoInvest', on: !f.autoInvest }) }, f.autoInvest ? t('eco.investOn') : t('eco.investOff')),
+        toggle(f.autoInvest, f.autoInvest ? t('eco.investOn') : t('eco.investOff'), () => this.ctx.issue({ type: 'setAutoInvest', on: !f.autoInvest }), { title: t('eco.investTip') }),
         f.autoInvest && (f.econFund.p >= 1 || f.econFund.m >= 1) ? h('span', { class: 'small' }, t('eco.investFund', { p: Math.round(f.econFund.p), m: Math.round(f.econFund.m) })) : null),
       // 3.0.1: auto research sits next to auto invest (the same toggle as the Upgrades panel's).
       ...(w.data.rules.upgrades?.enabled && f.upgrades ? [autoResearchRow(f, (on) => this.ctx.issue({ type: 'setAutoResearch', on }))] : []),

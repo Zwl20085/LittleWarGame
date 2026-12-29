@@ -200,10 +200,10 @@ function packForts(world: World): StaffAsk['forts'] {
 }
 
 /** What everybody may know of a side, and what the judgement of any side reads of it. */
-type FactionRow = Pick<Faction, 'id' | 'isPlayer' | 'cityIdx' | 'template' | 'difficulty' | 'alive' | 'popPresent' | 'autoCommand' | 'besieged' | 'raidGroups' | 'upgrades' | 'trucksUnderFire'>;
+type FactionRow = Pick<Faction, 'id' | 'isPlayer' | 'cityIdx' | 'template' | 'difficulty' | 'alive' | 'popPresent' | 'autoCommand' | 'besieged' | 'groupsSaid' | 'upgrades' | 'trucksUnderFire'>;
 const factionRow = (f: Faction): FactionRow => ({
   id: f.id, isPlayer: f.isPlayer, cityIdx: f.cityIdx, template: f.template, difficulty: f.difficulty,
-  alive: f.alive, popPresent: f.popPresent, autoCommand: f.autoCommand, besieged: f.besieged, raidGroups: f.raidGroups, upgrades: f.upgrades, trucksUnderFire: f.trucksUnderFire,
+  alive: f.alive, popPresent: f.popPresent, autoCommand: f.autoCommand, besieged: f.besieged, groupsSaid: f.groupsSaid, upgrades: f.upgrades, trucksUnderFire: f.trucksUnderFire,
 });
 
 function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround: boolean): StaffAsk {

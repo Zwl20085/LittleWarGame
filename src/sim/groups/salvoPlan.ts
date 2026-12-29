@@ -382,14 +382,11 @@ function loadsOf(world: World, f: Faction, kind: SalvoArm): HeavyWant[] {
   return out;
 }
 
-/** How many the player wants of an arm (undefined: automatic). */
-export const batteriesSaid = (f: Faction, arm: SalvoArm): number | undefined => (arm === 'salvo' ? f.salvoGroups : arm === 'tactical' ? f.tacticalGroups : f.missileGroups);
-
 /** How many batteries the production builds: the player's number, else by the size of the foot (groupProduction.targetArmy). */
 export function salvosBuilt(world: World, f: Faction, arm: SalvoArm = 'salvo'): number {
   const row = ARMS[arm];
   const has = salvosOf(world, f.id, arm).length;
-  const said = batteriesSaid(f, arm);
+  const said = f.groupsSaid?.[arm];
   const foot = groupsOf(world, f.id).filter((g) => g.kind === 'infantry').length;
   if (said !== undefined) return Math.min(said, Math.max(row.start, has + 1));
   if (foot < row.footFrom) return 0;
