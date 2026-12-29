@@ -1,6 +1,6 @@
 import { readFileSync, writeSync } from 'node:fs';
 import { buildGameData } from '../../../src/data/loader';
-import { groundOf } from '../../../src/sim/pactGround';
+import { cutOffPlaces, groundOf } from '../../../src/sim/pactGround';
 import { createMatch, step } from '../../../src/sim/sim';
 import type { WarTap } from '../../../src/sim/warTap';
 import { unitValue } from '../../../src/sim/strength';
@@ -14,6 +14,7 @@ import { dist } from '../../../src/sim/vec';
  *   node scripts/lab/trace/pacts.mjs [--pacts 1] [--sides 4] [--seed 1] [--until 3600] [--every 300] [--max 4] [--map generated]
  *     [--scale 9]  a quarter of the armies (as the quickwar preset duel): several times faster
  *     [--boost 2 --strong 0]  side `strong` has so many times its starting army (put down beside it)
+ *     [--ratio 1.2]           a pact sooner; [--life S] every pact is given notice after S s: how pacts end, in a short run
  *     [--wall S]              stop after S s of real time and give the totals so far
  */
 const num = (k: string, d: number): number => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? Number(process.argv[i + 1]) : d; };
@@ -24,6 +25,7 @@ const until = num('until', 3600);
 const every = num('every', 300);
 const rules = JSON.parse(readFileSync('docs/data/rules.json', 'utf8'));
 rules.diplomacy.changes_max = num('max', rules.diplomacy.changes_max);
+rules.diplomacy.ratio = num('ratio', rules.diplomacy.ratio);
 const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), JSON.stringify(rules));
 const match = createMatch(data, { mapId: text('map', 'generated') as 'generated', mapSize: 'medium', factions: num('sides', 4), infoMode: 'open', seed: num('seed', 1), difficulty: 'normal', playerSlot: 0, spectate: true, pacts: on, ...(num('scale', 0) > 0 ? { armyScale: num('scale', 0) } : {}) });
 const w = match.world;
@@ -46,7 +48,7 @@ const phase = (): number => (w.pacts?.pact && !w.pacts.pact.notice ? 1 : had ? 2
 const nothing = (): void => {};
 w.tap = {
   shot: nothing, source: nothing, impact: nothing, direct: nothing, removed: nothing,
-  damage: (u, _dmg, hp, by) => { if (by !== u.owner && by >= 0) { lost[u.owner] += hp; blood[phase()][by][u.owner] += hp; if (w.inPact(by, u.owner)) friendly += hp; if (u.passOf === by) stab += hp; } },
+  damage: (u, _dmg, hp, by) => { if (by !== u.owner && by >= 0) { lost[u.owner] += hp; blood[phase()][by][u.owner] += hp; if (ex?.ms.includes(by) && ex.ms.includes(u.owner)) exBlood += hp; if (w.inPact(by, u.owner)) friendly += hp; if (u.passOf === by) stab += hp; } },
 } satisfies WarTap;
 
 const FRONT_M = 350;
@@ -76,6 +78,18 @@ const lookMembers = (): void => {
     if (!o) x.none++; else if (at === p.against) x.effortHim++; else x.effortOther++;
   }
 };
+/** How mixed two former partners are: squads on the other's ground, squads within 300 m of one of his, towns cut off from their capital's ground. */
+const mixed = (ms: readonly number[]): string => {
+  const us = ms.map((m) => w.unitsOf(m).filter((u) => u.hp > 0 && !u.fixed && !u.railGun));
+  const guests = ms.map((m, i) => us[i].filter((u) => { const g = groundOf(w, u.pos); return g !== m && ms.includes(g); }).length);
+  const near = ms.map((_, i) => us[i].filter((u) => us.some((o, j) => j !== i && o.some((e) => dist(e.pos, u.pos) < 300))).length);
+  const cut = ms.map((m) => cutOffPlaces(w, m).length);
+  return `of ${us.map((x) => x.length).join('/')} squads ${guests.join('/')} on the other's ground, ${near.join('/')} within 300 m of his; towns cut off ${cut.join('/')} of ${ms.map((m) => w.objectives.filter((o) => o.owner === m).length).join('/')}`;
+};
+let ex: { ms: number[]; at: number } | null = null;
+let forced = false;
+let exMembers: number[] = [];
+let exBlood = 0;
 let key = '';
 let since = 0;
 const spells: { who: string; from: number; to: number }[] = [];
@@ -83,17 +97,25 @@ let warned = '';
 while (!w.result && w.time < until && Date.now() - wall0 < wall) {
   step(match);
   if (w.tick % w.tickHz !== 0) continue;
+  const life = num('life', 0);
+  if (life && w.pacts?.pact && !w.pacts.pact.notice && w.time - w.pacts.pact.since >= life) { rules.diplomacy.end_margin = w.data.rules.diplomacy!.end_margin = 99; forced = true; }
+  else if (forced) { w.data.rules.diplomacy!.end_margin = 0.8; forced = false; }
   const p = w.pacts?.pact;
+  if (p?.notice && Math.round(w.time - p.notice.at) % 30 === 0) say(`      notice +${Math.round(w.time - p.notice.at)}: ${mixed(p.members)}`);
+  if (ex && Math.round(w.time - ex.at) % 60 === 0 && w.time > ex.at) { say(`      war +${Math.round(w.time - ex.at)}: ${mixed(ex.ms)}; ${Math.round(exBlood)} hp taken of each other`); exBlood = 0; if (w.time - ex.at > 230) ex = null; }
   const now = p ? `${p.members.map((m) => w.factions[m].roman).join('+')}${p.notice ? ' under notice' : ''}` : '';
   if (now) had = true;
   if (now !== key) {
     say(`t=${Math.round(w.time)} ${now ? `PACT ${now} against ${w.factions[p!.against].roman}, he has ${p!.ratio.toFixed(2)} x theirs${p!.notice ? `, reason ${p!.notice.reason}` : ''}` : 'no pact'}`);
     if (key && !key.includes('notice')) spells.push({ who: key, from: since, to: w.time });
     if (key.includes('notice') && !now) {
+      ex = { ms: exMembers, at: w.time }; exBlood = 0;
+      say(`      war +0: ${mixed(exMembers)}`);
       const left = w.aliveUnits.filter((u) => u.passOf !== undefined);
       say(`      war again: ${left.length} squads still on the former partner's ground (${left.filter((u) => groundOf(w, u.pos) === u.passOf).length} deep in it)`);
     }
     key = now; since = w.time;
+    exMembers = p ? [...p.members] : exMembers;
   }
   const dead = w.factions.filter((f) => !f.alive).map((f) => f.roman).join(',');
   if (dead !== warned) { say(`t=${Math.round(w.time)} OUT: ${dead}`); warned = dead; }

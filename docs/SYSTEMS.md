@@ -66,7 +66,7 @@
 |---|---|---|
 | 单位的组内命令 `Unit.order6` | `groups/groupExec.ts` | |
 | 单位此刻做什么（战斗单位） | `groups/unitAction.ts`；旧模块的判断要经 `groups/ask.ts` `asked` 问，不直接驱动单位 | |
-| 玩家的直接命令 `Unit.manual` | `commands/`，由 `behavior.ts` 执行和收尾 | B9 |
+| 玩家的直接命令 `Unit.manual` | `commands/`，由 `behavior.ts` 执行和收尾；盟约终止后的回撤也走它，标记 `home`（`pacts.ts`） | |
 | 路线 `path`、`dest` | `movement.ts` | B8 |
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
 | 重弹药：生产、存量、装弹（`Place.heavy`、`Faction.heavyOrders`） | `heavyAmmo.ts` | |

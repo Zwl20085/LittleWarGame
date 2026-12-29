@@ -9,6 +9,15 @@ import { cityLabel, factionLabel } from './labels';
 /** How long the slip with a piece of news stays (s of real time), when nobody closes it. */
 const NEWS_S = 20;
 
+/** The war after a notice: at the earliest in `a`, at the latest in `b` (the same once its hour is set). */
+function warIn(p: Pact, r: DiplomacyRules, now: number): { a: string; b: string } {
+  const n = p.notice!;
+  const b = n.warAt ?? n.at + r.notice_s;
+  const a = n.warAt ?? Math.min(b, Math.max(n.at + r.notice_min_s, now + r.war_in_s));
+  const left = (at: number): string => fmtTime(Math.max(0, Math.ceil(at - now)));
+  return { a: left(a), b: left(b) };
+}
+
 /**
  * 6.0 pacts (sim/pacts.ts). One line under the top bar says who is allied against whom, and opened (a click on it) lists the sides the
  * player may ask and what the limit leaves him. What CHANGES comes on a slip in the middle of the screen, which nobody can overlook:
@@ -42,7 +51,7 @@ export class PactPanel {
     const names = (m: readonly number[]): string => m.map((s) => (mine && s === me ? t('pact.you') : w.factions[s].roman)).join(' + ');
     const p = st.pact;
     const head = !p ? t('pact.none')
-      : p.notice ? t('pact.notice', { sides: names(p.members), s: Math.max(0, Math.ceil(p.notice.at + r.notice_s - w.time)) })
+      : p.notice ? t(p.notice.warAt === undefined ? 'pact.notice' : 'pact.noticeAt', { sides: names(p.members), ...warIn(p, r, w.time) })
       : t('pact.with', { sides: names(p.members), foe: w.factions[p.against].roman });
     const member = mine && !!p && !p.notice && p.members.includes(me);
     const endS = member ? Math.max(p.since + r.pact_min_s - w.time, ...p.members.map((m) => nextChangeIn(st, r, m, w.time))) : 0;
@@ -103,9 +112,12 @@ export class PactPanel {
       rows = slip('offer', t(joins ? 'pact.slip.joins' : 'pact.slip.offer'), sides(who),
         `${t('pact.slip.against', { foe: factionLabel(w, offer.against) })}${t(auto ? 'pact.slip.offerAuto' : 'pact.slip.offerOwn', { s: Math.max(0, Math.ceil(offer.until - w.time)) })}`,
         h('button', { class: 'btn primary', onclick: () => this.say('accept') }, t('pact.yes')), h('button', { class: 'btn', onclick: () => this.say('refuse') }, t('pact.no')), look(who[0]));
-    } else if (mine && p?.notice && p.members.includes(me) && p.notice.at !== this.closed) {
-      rows = slip('war', t('pact.slip.end'), sides(others(p.members)), t(`pact.slip.why.${p.notice.reason}`, { s: Math.max(0, Math.ceil(p.notice.at + r.notice_s - w.time)) }),
-        h('button', { class: 'btn', onclick: () => { this.closed = p.notice!.at; this.slip.style.display = 'none'; } }, t('pact.close')));
+    } else if (mine && p?.notice && p.members.includes(me) && (p.notice.warAt ?? p.notice.at) !== this.closed) {
+      const at = p.notice.warAt ?? p.notice.at; // (closed once, it comes again when the hour is set)
+      const soon = p.notice.warAt !== undefined;
+      const inS = warIn(p, r, w.time);
+      rows = slip('war', t(soon ? 'pact.slip.soon' : 'pact.slip.end'), sides(others(p.members)), soon ? t('pact.slip.soonBody', { ...inS, p: r.pass_s }) : `${t(`pact.slip.why.${p.notice.reason}`)}${t('pact.slip.home', inS)}`,
+        h('button', { class: 'btn', onclick: () => { this.closed = at; this.slip.style.display = 'none'; } }, t('pact.close')));
     } else if (this.news) {
       const n = this.news;
       rows = n.kind === 'ally' ? slip('ally', t('pact.slip.ally'), sides(others(n.pact.members)), `${t('pact.slip.against', { foe: factionLabel(w, n.pact.against) })}${t('pact.slip.allyBody')}`, look(others(n.pact.members)[0]), close)

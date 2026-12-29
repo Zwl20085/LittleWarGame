@@ -15,6 +15,7 @@ import { forceInput } from '../src/sim/groups/forcePlanInput';
 import { frontRuns } from '../src/sim/sectorLine';
 import { soleEnemy } from '../src/sim/warFocus';
 import { lookSectors, sectorsOf } from '../src/sim/sectors';
+import { groundOf } from '../src/sim/pactGround';
 import { applyTable, pactSecond, worthsOf } from '../src/sim/pacts';
 import { tallyDead, tallySecond } from '../src/sim/armyWorth';
 import { createMatch, step, updateVisibility, type Match } from '../src/sim/sim';
@@ -292,12 +293,66 @@ describe('its end without a shot in the back', () => {
     applyDamage(w, guest, 5, 1, 'mine');
     expect(guest.hp).toBeLessThan(hp - 5);
   });
+  it('the war comes when all are home, never at once: its hour is told ahead', () => {
+    pact3();
+    army(0, 60);
+    know();
+    seconds(R.pact_min_s + 6);
+    const n = w.pacts!.pact!.notice!;
+    const at = n.at;
+    expect(n.warAt).toBeUndefined();
+    seconds(Math.ceil(at + R.notice_min_s - R.war_in_s - w.time)); // (nobody is on the other's ground)
+    expect(n.warAt).toBe(w.time + R.war_in_s);
+    expect(w.log.some((l) => l.key === 'log.pactSoon')).toBe(true);
+    seconds(R.war_in_s - 1);
+    expect(w.isHostile(0, 1)).toBe(false);
+    seconds(1);
+    expect(w.isHostile(0, 1)).toBe(true);
+    expect(w.time - at).toBeGreaterThanOrEqual(R.notice_min_s);
+  });
+  it('the way home leads to ground that hangs together with the capital, not to a town of his own in the middle of the other\'s', () => {
+    pact3();
+    const o = w.objectives[0];
+    const put = (id: string, x: number, z: number, owner: number): void => { w.objectives.push({ ...o, id, pos: { x, z }, owner, progress: {} }); };
+    put('mid', 200, 1100, 0);
+    put('mid', 200, 1900, 1);
+    put('mid', 1000, 2800, 0); // (his, behind the other's line)
+    put('mid', 1000, 1900, 1);
+    put('mid', 1800, 2800, 1);
+    put('mid', 1000, 2300, 1);
+    const [lost] = army(0, 1, { x: 560, z: 2760 });
+    const [held] = army(0, 1, { x: 1010, z: 2790 });
+    army(0, 60);
+    know();
+    seconds(R.pact_min_s + 6);
+    expect(w.pacts!.pact!.notice).not.toBeNull();
+    expect(groundOf(w, lost.pos)).toBe(1);
+    expect(lost.manual).toMatchObject({ type: 'move', dest: { x: 200, z: 1100 }, home: true });
+    expect(held.manual).toBeNull(); // (who holds a town of his own stands on his own ground)
+    // once he is off it, his group has him again
+    lost.pos.x = 200; lost.pos.z = 1300;
+    seconds(1);
+    expect(lost.manual).toBeNull();
+  });
+  it('the player\'s men go home too, also when he commands himself; only whom he has sent stays his', () => {
+    pact3();
+    (w.factions[0] as { isPlayer: boolean }).isPlayer = true;
+    w.factions[0].autoCommand = false;
+    const [idle, sent] = army(0, 2, { x: 260, z: 2700 });
+    army(0, 60);
+    know();
+    sent.manual = { type: 'hold', pos: { ...sent.pos } };
+    seconds(R.pact_min_s + 6);
+    expect(w.pacts!.pact!.notice).not.toBeNull();
+    expect(idle.manual).toMatchObject({ type: 'move', home: true });
+    expect(sent.manual).toEqual({ type: 'hold', pos: { ...sent.pos } });
+  });
   it('nobody stays under it for ever', () => {
     pact3();
     const guest = army(0, 1, { x: 260, z: 2700 })[0];
     army(0, 60);
     know();
-    seconds(data.rules.diplomacy!.pact_min_s + 2 * data.rules.diplomacy!.notice_s + 20);
+    seconds(data.rules.diplomacy!.pact_min_s + R.notice_s + R.pass_s + 20);
     expect(guest.passOf).toBeUndefined();
     expect(w.isHostile(0, 1)).toBe(true);
   });
