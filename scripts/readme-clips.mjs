@@ -208,6 +208,19 @@ async function film(page, war, shot, done, every) {
     };
     rig.followRate = s.plane ? 1000 : null;
     rig.follow = s.plane ? flying : s.follow ? () => { const u = w.units.get(s.follow); return u ? aside(u.pos) : null; } : null;
+    // (a ship is drawn coming round slowly to the way she lies: after the leap in time she would swing about in the picture)
+    for (const v of r.ships.views.values()) {
+      const u = w.units.get(v.id);
+      if (!u) continue;
+      v.heading = u.heading;
+      v.speed = u.speedNow;
+      v.track.n = 0;
+      v.yaw = v.model.mounts.map((m) => { // (each turret as far round as its arc lets it)
+        const rest = m.aft ? Math.PI : 0;
+        const off = Math.atan2(Math.sin(u.turret - u.heading - rest), Math.cos(u.turret - u.heading - rest));
+        return rest + Math.max(-2.35, Math.min(2.35, off));
+      });
+    }
     // (standing still: shadows, art and ground of the new place arrive)
     for (let i = 0; i < 6; i++) window.__clock.step(50);
     g.host.unranTicks = 0;

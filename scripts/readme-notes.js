@@ -134,7 +134,10 @@
       const near = w.spatial.query(u.pos.x, u.pos.z, 70).filter((o) => o.owner === u.owner && o.hp > 0);
       const tanks = near.filter((o) => /tank/.test(o.def.id) && o.speedNow > 1).length;
       const foot = near.filter((o) => o.def.id === 'infantry').length;
-      if (!col || tanks * 2 + Math.min(foot, 4) > col.n) col = { n: tanks * 2 + Math.min(foot, 4), x: u.pos.x, z: u.pos.z, heading: u.heading, tanks, foot, unit: u.id };
+      // (`cars`: all vehicles about it, `gap`: how near two of them are to each other: where many meet some drive into each other)
+      const cars = near.filter((o) => o.def.kind === 'vehicle');
+      const gap = Math.min(60, ...cars.flatMap((o, i) => cars.slice(i + 1).map((q) => Math.hypot(o.pos.x - q.pos.x, o.pos.z - q.pos.z))));
+      if (!col || tanks * 2 + Math.min(foot, 4) > col.n) col = { n: tanks * 2 + Math.min(foot, 4), gap, cars: cars.length, x: u.pos.x, z: u.pos.z, heading: u.heading, tanks, foot, unit: u.id };
     }
     if (col) events.push({ k: 'tanks', t, open: inOpen(w, col.x, col.z) && inOpen(w, col.x + Math.cos(col.heading) * 50, col.z + Math.sin(col.heading) * 50), ...col });
     // Squadrons under way: the warships about a large one that steer as it does, and what else swims there.
