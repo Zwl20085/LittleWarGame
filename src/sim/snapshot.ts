@@ -1,7 +1,7 @@
 import { placeOwner } from './settlements';
 import { HEAVY_KINDS, heavyAt, type HeavyKind } from './heavyAmmo';
 import { razeBuilding, razedOf } from './buildings';
-import { knowsPlane, planeFor, type Bomb, type Plane } from './air';
+import { knowsPlane, planeFor, type Bomb, type Plane, type Wing } from './air';
 import { seesFx, seesRound } from './missileSight';
 import type { PactState } from './pactRules';
 import type { Level } from './orderPriority';
@@ -74,6 +74,8 @@ export interface Snapshot {
   readonly projectiles: Projectile[];
   /** 6.1 aircraft the observer knows of (air.knowsPlane). */
   readonly planes: Plane[];
+  /** ... and the observer's own squadrons (a spectator: all). */
+  readonly wings: Wing[];
   readonly bombs: Bomb[];
   /** Null on most snapshots: sent every FORT_EVERY-th, and whenever works are added or removed. */
   readonly forts: Fort[] | null;
@@ -256,6 +258,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     objectives: packObjectives(w.objectives),
     projectiles: seesAll ? w.projectiles : w.projectiles.filter((p) => seesRound(w, observer, p)),
     planes: w.planes.filter((p) => w.config.spectate || knowsPlane(w, observer, p)).map((p) => (w.config.spectate ? p : planeFor(w, observer, p))),
+    wings: w.wings.filter((g) => w.config.spectate || g.owner === observer),
     bombs: w.bombs,
     forts: sendForts ? w.forts : null,
     rubble,
@@ -383,6 +386,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     if (was) { p.px = was.x; p.pz = was.z; p.py = was.y; }
   }
   replace(w.planes, snap.planes);
+  replace(w.wings, snap.wings);
   replace(w.bombs, snap.bombs);
   if (snap.forts) replace(w.forts, snap.forts);
   if (snap.rubble) for (const k of snap.rubble) razeBuilding(w.terrain, k);

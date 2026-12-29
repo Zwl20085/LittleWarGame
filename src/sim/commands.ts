@@ -56,10 +56,9 @@ export type Command =
   | { type: 'setSalvoGroups'; n: number | null; arm?: SalvoArm }
   /** 6.1 aircraft (air.ts): the staff buys and sends them (on) or only the player; buy one; the recon aircraft's place (null: the staff's choice); a strike on a place. */
   | { type: 'setAutoAir'; on: boolean }
-  | { type: 'buyPlane'; kind: PlaneKind }
-  | { type: 'flyRecon'; at: V2 | null }
-  | { type: 'flyStrike'; at: V2 | null }
-  | { type: 'flyRaid'; at: V2 | null }
+  | { type: 'raiseWing'; kind: PlaneKind }
+  /** Squadrons (sim/air.ts Wing): to a place, at a unit, home, to stay on the ground, back to the staff, given up. */
+  | { type: 'wingOrder'; wingIds: number[]; order: 'go' | 'target' | 'home' | 'ground' | 'resume' | 'disband'; pos?: V2; targetId?: number }
   | { type: 'setLock'; index: number; locked: boolean }
   | { type: 'resetAlloc' }
   /**
@@ -194,10 +193,8 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'setRaidGroups': return applySetRaidGroups(f, c);
     case 'setSalvoGroups': return applySetSalvoGroups(f, c);
     case 'setAutoAir':
-    case 'buyPlane':
-    case 'flyRecon':
-    case 'flyStrike':
-    case 'flyRaid':
+    case 'raiseWing':
+    case 'wingOrder':
       return applyAir(match, f, c);
     case 'setLock': return applySetLock(f, c);
     case 'resetAlloc': return applyResetAlloc(match, f);

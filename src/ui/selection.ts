@@ -1,5 +1,6 @@
 import { LEVELS } from '../sim/orderPriority';
 import { shipCapacity } from '../sim/naval/seaSupply';
+import { wingsFor } from '../sim/air';
 import { groupOf } from '../sim/groups/battleGroups';
 import { isMerchant, isSupplyShip, isTroopShip, isWarship, hasTubes, loadsOf } from '../sim/naval/ships';
 import { aliveMembers } from '../sim/formulas';
@@ -7,6 +8,7 @@ import { packRounds, roundsMax, type RoundKind } from '../sim/rounds';
 import { tows } from '../sim/tow';
 import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
+import { wingCard, wingSig } from './airPanel';
 import type { GameContext } from './context';
 import { h } from './dom';
 import { natoSymbol, silhouette } from './icons';
@@ -62,6 +64,18 @@ export class SelectionPanel {
     const w = this.ctx.match.world;
     const sel = [...this.ctx.renderer.units.selected].map((id) => w.unitAlive(id)).filter((u): u is Unit => !!u);
     const enemy = this.inspectEnemy !== null ? w.unitAlive(this.inspectEnemy) : null;
+    const air = this.ctx.renderer.planes.selected;
+    for (const id of [...air]) if (sel.length > 0 || !wingsFor(w, this.ctx.playerId).some((g) => g.id === id)) air.delete(id);
+    if (air.size > 0) {
+      const wings = wingsFor(w, this.ctx.playerId).filter((g) => air.has(g.id));
+      const sig = JSON.stringify(wings.map((g) => wingSig(w, g)));
+      this.el.style.display = '';
+      if (sig === this.sig) return;
+      this.sig = sig;
+      this.el.innerHTML = '';
+      this.el.append(...wingCard(w, wings, this.ctx));
+      return;
+    }
     if (sel.length === 0 && !enemy) {
       this.el.style.display = 'none';
       this.sig = '';
