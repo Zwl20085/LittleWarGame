@@ -13,6 +13,7 @@
 | 一个兵种算哪一类（编制、群里的任务、拖车、升级、掩蔽、弹药……都按类别查，不另写兵种名单）；挨高爆弹的倍数、占地的分量、要不要拖车 | `docs/data/units.csv` 的 `arm`、`he_mul`、`line_weight`、`towed` | |
 | 一个兵种怎么显示（名字、图标、战报次序、一堆里显示谁） | `render/unitCards.ts` | |
 | 一种间接火力怎么打（散布、弹道、离自己人多远），谁算炮 | `indirectTable.ts` | |
+| 一发炮弹有没有路可走、怎么飞出去；落点附近有没有自己人 | `shellFire.ts` `openArc`、`lobShell`；`friendWithin` | |
 | 进攻前的炮火准备打哪几圈、每圈要打掉多少、开始没有（侦察机、榴弹炮、火箭炮、攻击机都读它；只有它写 `Faction.prep`） | `groups/prepPlan.ts` | |
 | 火箭炮连和导弹车站哪、打哪里、要几个连；一处在不在主攻方向前面（`beforeMain`）；导弹要侦察机去哪里找目标（`missileLook`） | `groups/salvoPlan.ts` | |
 | 铁路能从哪修到哪、怎么走 | `railPlan.ts` `planTrack` | |

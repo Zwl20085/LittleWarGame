@@ -1,7 +1,8 @@
 import { homeGrowM } from './capitalSize';
 import { atWindows, faceWindow, housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
-import { arcClear, solveArc } from './ballistics';
+import { solveArc } from './ballistics';
+import { lobShell, openArc, spawnProjectile } from './shellFire';
 import { railGunRow } from './railGunTable';
 import { COMBAT, DISPERSION, TERRAIN_COMBAT, type CoverLevel } from './config';
 import { addSuppression, coverAgainst, deflectCue, resolveBlast, resolveDirectHit } from './damage';
@@ -565,35 +566,12 @@ function fireIndirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): bool
   return fireAt(world, u, w, leadPoint(world, u, w, t, m, g, preferHigh), sigma, m);
 }
 
-/** Lay on `aimAt` and fire with scatter `sigma`: the arc, its clearance, the shell. */
+/** Lay on `aimAt` and fire with scatter `sigma`: the arc, its clearance, the shell. A masked gun gets NO_ARC from canEngage. */
 function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m: V3, ship: number | null = null): boolean {
-  const g = world.data.rules.simulation.gravity_mps2;
-  const preferHigh = indirectRow(w.id).high;
-  const land = { x: aimAt.x + world.rngScatter.normal() * sigma, z: aimAt.z + world.rngScatter.normal() * sigma };
-  const p1: V3 = { x: land.x, y: world.terrain.surfaceAt(land.x, land.z), z: land.z };
-  const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
-  if (!res.ok) {
-    u.status = 'status.noArc';
-    return false;
-  }
-  const h = (x: number, z: number): number => world.terrain.heightAt(x, z) + world.terrain.buildingH(x, z);
-  let sol = res.sol;
-  if (!arcClear(m, sol, g, h)) {
-    // Neither arc clears this fall of shot: the crew does not fire into the crest or the wall in
-    // front of it (balance lab 1.1: ~30 % of howitzer shells used to burst short, many on our own
-    // troops). Next tick draws a new fall of shot; a masked gun gets NO_ARC from canEngage.
-    if (!res.alt || !arcClear(m, res.alt, g, h)) {
-      u.status = 'status.noArc';
-      return false;
-    }
-    sol = res.alt;
-  }
-  const fp = firepowerScale(u.def, u.hp, u.def.maxHp);
-  spawnProjectile(world, {
-    owner: u.owner, weapon: w, kind: 'shell', pos: m, vel: sol.vel, targetId: ship, intendedHit: false, sourceId: u.id, srcType: u.def.id,
-    damage: w.damage * fp, blastRadius: w.blastRadius, suppression: w.suppression, penetration: w.penetration,
-  });
-  return true;
+  const who = { owner: u.owner, id: u.id, type: u.def.id, power: firepowerScale(u.def, u.hp, u.def.maxHp), ship };
+  if (lobShell(world, w, m, aimAt, sigma, indirectRow(w.id).high, true, who)) return true;
+  u.status = 'status.noArc';
+  return false;
 }
 
 /** Whether an indirect weapon has any legal arc to `t` (used by AI to choose firing positions). */
@@ -602,18 +580,7 @@ export function hasIndirectSolution(world: World, u: Unit, w: WeaponDef, at: V2)
   return arcFrom(world, w, m, at);
 }
 /** The same from the muzzle `m`. */
-export function arcFrom(world: World, w: WeaponDef, m: V3, at: V2): boolean {
-  const g = world.data.rules.simulation.gravity_mps2;
-  const p1: V3 = { x: at.x, y: world.terrain.heightAt(at.x, at.z), z: at.z };
-  const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, true);
-  if (!res.ok) return false;
-  const h = (x: number, z: number): number => world.terrain.heightAt(x, z) + world.terrain.buildingH(x, z);
-  return arcClear(m, res.sol, g, h) || (!!res.alt && arcClear(m, res.alt, g, h));
-}
-
-export function spawnProjectile(world: World, p: Omit<Projectile, 'id' | 'prev' | 'age' | 'done'>): void {
-  world.projectiles.push({ ...p, id: world.newId(), prev: { ...p.pos }, pos: { ...p.pos }, age: 0, done: false });
-}
+export const arcFrom = (world: World, w: WeaponDef, m: V3, at: V2): boolean => openArc(world, w, m, { x: at.x, y: world.terrain.heightAt(at.x, at.z), z: at.z }, true, true) !== null;
 
 /** Integrate projectiles with swept collision against terrain and units (§4.3, C05). */
 export function updateProjectiles(world: World): void {

@@ -1,6 +1,6 @@
 import { indirectRow, sigmaAt } from '../indirectTable';
 import type { WeaponDef } from '../../data/types';
-import { arcClear, solveArc } from '../ballistics';
+import { friendWithin, lobShell } from '../shellFire';
 import { applyDamage } from '../damage';
 import { firepowerScale } from '../formulas';
 import { placeOwner } from '../settlements';
@@ -58,36 +58,11 @@ const muzzle = (u: Unit, k: number): V3 => {
   return { x: u.pos.x + Math.cos(u.heading) * along + Math.cos(u.turret) * out - Math.sin(u.turret) * side, y: u.y + (big ? 9 : 5), z: u.pos.z + Math.sin(u.heading) * along + Math.sin(u.turret) * out + Math.cos(u.turret) * side };
 };
 
-function shell(world: World, w: WeaponDef, m: V3, at: V2, sigma: number, who: { owner: number; id: number; type: string; power: number }): boolean {
-  const g = world.data.rules.simulation.gravity_mps2;
-  const x = at.x + world.rngScatter.normal() * sigma;
-  const z = at.z + world.rngScatter.normal() * sigma;
-  const res = solveArc(m, { x, y: world.terrain.surfaceAt(x, z), z }, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, false);
-  if (!res.ok) return false;
-  const h = (a: number, b: number): number => world.terrain.surfaceAt(a, b) + world.terrain.buildingH(a, b);
-  let sol = res.sol;
-  if (!arcClear(m, sol, g, h)) {
-    if (!res.alt || !arcClear(m, res.alt, g, h)) return false;
-    sol = res.alt;
-  }
-  const p: Omit<Projectile, 'id' | 'prev' | 'age' | 'done'> = {
-    owner: who.owner, weapon: w, kind: 'shell', pos: { ...m }, vel: sol.vel, targetId: null, intendedHit: false, sourceId: who.id, srcType: who.type,
-    damage: w.damage * who.power, blastRadius: w.blastRadius, suppression: w.suppression, penetration: w.penetration,
-  };
-  world.projectiles.push({ ...p, id: world.newId(), prev: { ...p.pos }, age: 0, done: false });
-  return true;
-}
-
 /** Where a ship under way will be when the shell comes down. */
 function lead(t: Unit, from: V2, speed: number): V2 {
   if (Math.abs(t.speedNow) < 0.3) return t.pos;
   const s = (dist(from, t.pos) / speed) * 1.12 * t.speedNow;
   return { x: t.pos.x + Math.cos(t.heading) * s, z: t.pos.z + Math.sin(t.heading) * s };
-}
-
-/** Is own infantry or armour within the burst of a shell laid at `p`? */
-export function ownNear(world: World, f: number, p: V2, r: number): boolean {
-  return world.spatial.findOwner(p.x, p.z, r, 0xff, (o) => o.hp > 0 && !world.isHostile(f, o.owner)) !== null;
 }
 
 /** What a ship's guns are laid on: a ship, the place its task names (`told`), or a battery or mark on land within reach. */
@@ -128,7 +103,7 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
     if (v > bs) { bs = v; best = t; }
   }
   if (best) return { at: lead(best, u.pos, w.muzzleSpeed), ship: best, told: false };
-  const clear = (at: V2): boolean => dist(u.pos, at) <= w.range && !nearHq(world, u.owner, at) && !ownNear(world, u.owner, at, w.blastRadius + indirectRow(w.id).safeM);
+  const clear = (at: V2): boolean => dist(u.pos, at) <= w.range && !nearHq(world, u.owner, at) && !friendWithin(world, u.owner, at, w.blastRadius + indirectRow(w.id).safeM, true);
   const free = (at: V2): boolean => !mute.some((q) => dist(q.at, at) < NAVAL_FIRE.muteM) && clear(at);
   const place: Aim | null = s.task.kind === 'bombard' && clear(s.task.at) ? { at: s.task.at, ship: null, told: true } : null;
   if (place && s.player) return place;
@@ -182,7 +157,7 @@ export function shipGuns(world: World, u: Unit): void {
   // (a fast ship is harder to hit, however well it is led)
   const sigma = sigmaAt(w.id, d) * (1 + (a.ship ? Math.abs(a.ship.speedNow) * NAVAL_FIRE.dodge : 0)) * NAVAL_FIRE.spread[Math.min(u.ship!.ranged, NAVAL_FIRE.spread.length - 1)];
   let n = 0;
-  for (let k = 0; k < s.salvo; k++) if (bears(u, k, want) && shell(world, w, muzzle(u, k), at, sigma, { owner: u.owner, id: u.id, type: u.def.id, power: firepowerScale(u.def, u.hp, u.def.maxHp) })) {
+  for (let k = 0; k < s.salvo; k++) if (bears(u, k, want) && lobShell(world, w, muzzle(u, k), at, sigma, false, false, { owner: u.owner, id: u.id, type: u.def.id, power: firepowerScale(u.def, u.hp, u.def.maxHp), ship: null })) {
     world.emit({ t: 'muzzle', pos: muzzle(u, k), dir: u.turret, big: true, weapon: w.id });
     n++;
   }
@@ -333,7 +308,7 @@ export function batteryGuns(world: World, p: Place, owner: number): void {
     const to = lead(best, g, w.muzzleSpeed);
     b.dir = headingTo(g, to);
     const from: V3 = { x: g.x, y: g.y + HOME_PORT.muzzleY, z: g.z };
-    if (shell(world, w, from, to, sigmaAt(w.id, dist(g, to)), { owner, id: -1, type: 'coastal_battery', power: 1 })) world.emit({ t: 'muzzle', pos: from, dir: b.dir, big: true, weapon: w.id });
+    if (lobShell(world, w, from, to, sigmaAt(w.id, dist(g, to)), false, false, { owner, id: -1, type: 'coastal_battery', power: 1, ship: null })) world.emit({ t: 'muzzle', pos: from, dir: b.dir, big: true, weapon: w.id });
     return;
   }
   b.cooldown = best ? w.interval * (world.time - b.hitAt < BATTERY.underFireS ? 2 : 1) : 1;
@@ -342,7 +317,7 @@ export function batteryGuns(world: World, p: Place, owner: number): void {
   const at = lead(best, h.quay, w.muzzleSpeed);
   b.dir = headingTo(h.quay, at);
   let n = 0;
-  for (let k = 0; k < BATTERY.guns; k++) if (shell(world, w, m, at, sigmaAt(w.id, dist(h.quay, at)), { owner, id: -1, type: 'coastal_battery', power: 0.5 + (0.5 * b.hp) / BATTERY.hp })) n++;
+  for (let k = 0; k < BATTERY.guns; k++) if (lobShell(world, w, m, at, sigmaAt(w.id, dist(h.quay, at)), false, false, { owner, id: -1, type: 'coastal_battery', power: 0.5 + (0.5 * b.hp) / BATTERY.hp, ship: null })) n++;
   if (n === 0) return;
   p.stock -= BATTERY.spPerShot;
   world.emit({ t: 'muzzle', pos: m, dir: b.dir, big: true, weapon: w.id });

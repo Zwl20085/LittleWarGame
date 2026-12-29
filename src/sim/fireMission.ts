@@ -2,6 +2,7 @@ import { planeSees } from './air';
 import { levelNum } from './orderPriority';
 import { steadyWorth } from './artilleryAim';
 import { hasIndirectSolution } from './combat';
+import { friendWithin } from './shellFire';
 import { sigmaAt } from './indirectTable';
 import { DISPERSION, TERRAIN_COMBAT } from './config';
 import { countFire, createFireBoard, aimPoints, FIRE, FIRE_AB, FIRE_COUNT, FIRE_LAB, missionLive, type Battery, type FireBoard, type FireFail, type FireKind, type FireMission, type FireOrder, type FireShape } from './fireTable';
@@ -82,9 +83,6 @@ export function worthNear(world: World, f: number, p: V2, r: number): number {
 
 /** Metres to be kept from own troops (howitzerSafeM + the 95 % ring of the scatter). */
 export const safeM = (sigma: number): number => TACTICS.howitzerSafeM + DISPERSION.ninetyFiveFactor * sigma;
-const friendMask = (world: World, f: number): number => ((1 << world.factions.length) - 1) & ~hostileMask(world, f);
-const counts = (o: Unit): boolean => o.hp > 0 && o.rail?.stage !== 'aboard';
-export const friendWithin = (world: World, f: number, p: V2, r: number): Unit | null => world.spatial.findOwner(p.x, p.z, r, friendMask(world, f), counts);
 
 /** Move the shape away from own troops until every aim point is safe; null: not within FIRE.shiftM. */
 export function clearOfOwn(world: World, f: number, s: FireShape, r: number): FireShape | null {

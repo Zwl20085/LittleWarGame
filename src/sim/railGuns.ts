@@ -1,4 +1,5 @@
-import { friendWithin, placeSeen, placeSigma, type BarrageForecast } from './fireMission';
+import { placeSeen, placeSigma, type BarrageForecast } from './fireMission';
+import { friendWithin } from './shellFire';
 import type { FireFail, FireShape } from './fireTable';
 import { arcFrom, fireAtPlace } from './combat';
 import { trySpend } from './economy';
