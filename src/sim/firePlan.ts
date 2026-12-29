@@ -4,6 +4,7 @@ import { aimAhead, steadyWorth } from './artilleryAim';
 import { fixHalfM } from './fireCounter';
 import { bridgeOnOwnRoute, openMission, placeOf, placeSeen, placeSigma, reaches, safeM } from './fireMission';
 import { friendWithin } from './shellFire';
+import { bySquares, type Spot } from './targetWorth';
 import { shellable } from './observation';
 import { hostileMask } from './spatial';
 import type { Faction, Unit } from './types';
@@ -15,18 +16,11 @@ const live = (b: FireBoard, kind: FireMission['kind'], ref?: number): FireMissio
 // ---------------------------------------------------------------- what a mission is laid on
 
 const SC_AIM: Unit[] = [];
-interface Bin { x: number; z: number; v: number }
-const put = (bins: Map<number, Bin>, at: V2, v: number): void => {
-  const key = Math.floor(at.x / FIRE.binM) * 4096 + Math.floor(at.z / FIRE.binM);
-  const c = bins.get(key) ?? { x: 0, z: 0, v: 0 };
-  c.x += at.x * v; c.z += at.z * v; c.v += v;
-  bins.set(key, c);
-};
-/** The bins worth `min` and more, best first, that at least half of one battery reaches now and that lie clear of our own troops: what cannot be fired is dropped here, not at the gun. */
-function places(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, bins: Map<number, Bin>, min: number, n: number): V2[] {
+/** The squares of these worth `min` and more, best first, that at least half of one battery reaches now and that lie clear of our own troops: what cannot be fired is dropped here, not at the gun. */
+function places(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, ms: readonly Spot[], min: number, n: number): V2[] {
   const out: V2[] = [];
-  for (const [, c] of [...bins].filter(([, x]) => x.v >= min).sort((q, r) => r[1].v - q[1].v || q[0] - r[0])) {
-    const at = { x: c.x / c.v, z: c.z / c.v };
+  for (const { pos: at, v } of bySquares(ms, FIRE.binM)) {
+    if (v < min) break;
     if (!b.batteries.some((t) => t.guns.length > 0 && t.guns.filter((id) => { const u = world.unitAlive(id); return !!u && reaches(world, u, at); }).length * 2 >= t.guns.length)) continue;
     const eyes = placeSeen(world, f.id, at);
     if (!eyes) continue;
@@ -41,27 +35,27 @@ function places(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, bins:
 
 /** Known enemy foot round the head of a mass; one on the move is met flightS ahead on its way. */
 export function defSpots(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, c: V2, r: number = FIRE.defWideM): V2[] {
-  const bins = new Map<number, Bin>();
+  const ms: Spot[] = [];
   for (const u of world.spatial.queryOwners(c.x, c.z, r, hostileMask(world, f.id), SC_AIM)) {
     if (u.hp <= 0 || u.def.kind === 'vehicle') continue;
     const v = steadyWorth(u);
     const at = v > 0 ? placeOf(world, f.id, u) : null;
-    if (at) put(bins, u.moving && at === u.pos ? aimAhead(u, u.speedNow * FIRE.flightS) : at, v);
+    if (at) ms.push({ pos: u.moving && at === u.pos ? aimAhead(u, u.speedNow * FIRE.flightS) : at, v });
   }
-  return places(world, f, b, bins, FIRE.massWorth, FIRE.prepSpots);
+  return places(world, f, b, ms, FIRE.massWorth, FIRE.prepSpots);
 }
 
 // ---------------------------------------------------------------- the covering fire of an attack
 
 /** What battery `b` lays its rounds on in a circle of the covering fire (groups/prepPlan.ts): where his foot and guns stand in it, most first. */
 export function circleSpots(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, c: V2, r: number): V2[] {
-  const bins = new Map<number, Bin>();
+  const ms: Spot[] = [];
   for (const u of world.spatial.queryOwners(c.x, c.z, r, hostileMask(world, f.id), SC_AIM)) {
     if (u.hp <= 0 || u.moving || u.def.kind === 'vehicle' || steadyWorth(u) === 0) continue;
     const at = placeOf(world, f.id, u);
-    if (at && dist(at, c) <= r) put(bins, at, 1);
+    if (at && dist(at, c) <= r) ms.push({ pos: at, v: 1 });
   }
-  return places(world, f, b, bins, FIRE.pointWorth, FIRE.prepSpots);
+  return places(world, f, b, ms, FIRE.pointWorth, FIRE.prepSpots);
 }
 
 // ---------------------------------------------------------------- counter-battery and interdiction

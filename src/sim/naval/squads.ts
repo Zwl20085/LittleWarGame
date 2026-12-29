@@ -6,6 +6,7 @@ import { nearestWater, sameSea, seaMiles } from './seaNav';
 import { friendWithin } from '../shellFire';
 import { batteryAgainst, isSubmarine, navyOf, ownWorth, shipWorth, type Squad } from './ships';
 import { spotterOf } from './shipAir';
+import { fairGame } from '../pactRules';
 import { shoreMarks, type Mark } from './shore';
 import { placeOwner } from '../settlements';
 
@@ -86,7 +87,7 @@ export function landMarks(world: World, f: number, batteryWorth: number): Mark[]
   const out: Mark[] = [];
   for (const h of world.map.sea?.harbours ?? []) {
     const p = world.places.find((q) => q.id === h.place)!;
-    if (batteryAgainst(world, f, p, placeOwner(world, p))) out.push({ at: h.quay, worth: batteryWorth, fixed: true, seen: true, truck: false });
+    if (fairGame(world, f, placeOwner(world, p)) && batteryAgainst(world, f, p, placeOwner(world, p))) out.push({ at: h.quay, worth: batteryWorth, fixed: true, seen: true, truck: false });
   }
   out.push(...shoreMarks(world, f));
   return out;

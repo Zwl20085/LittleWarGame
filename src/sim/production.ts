@@ -339,16 +339,15 @@ export type Why =
 function railSecond(world: World, f: Faction, army: ReadonlyMap<string, number>, have: Map<string, number>, claim: Claim | null, tell: (id: string, k: Why, who?: string | null) => void): void {
   const fund = f.railFund;
   const missing = RAIL_GUN_IDS.filter((id) => Math.round((army.get(id) ?? 0) - (have.get(id) ?? 0)) > 0);
-  const open = missing.filter((id) => unlocked(world, world.data.units.get(id)!));
-  for (const id of missing) if (!open.includes(id)) tell(id, 'locked');
   // (the one it has begun with, else the smallest)
-  const id = fund.want !== null && open.includes(fund.want) ? fund.want : open[0];
+  const id = fund.want !== null && missing.includes(fund.want) ? fund.want : missing[0];
   fund.want = id ?? null;
   if (id === undefined) { giveBack(f, fund, world.data.rules); return; }
-  for (const o of open) if (o !== id) tell(o, 'savingFor', id);
+  for (const o of missing) if (o !== id) tell(o, 'savingFor', id);
   const def = world.data.units.get(id)!;
   saveUp(f, fund, priceOf(def), setAside(world, f, 'rail'));
   if (!covers(fund, priceOf(def))) { tell(id, 'saving'); return; }
+  if (!unlocked(world, def)) { tell(id, 'locked'); return; }
   const at = pickPlace(world, f, def.facility);
   if (!at) { tell(id, noPlace(world, f, def)); return; }
   const block = canStart(world, f, def, false, undefined, claim?.pop ?? 0, undefined, true);

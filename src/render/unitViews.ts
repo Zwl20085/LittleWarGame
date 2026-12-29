@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { isRailGun, RAIL_GUNS } from '../sim/railGunTable';
-import { drawRailGun, type TrackUnder } from './units/railGunView';
+import { RAIL_TOP_M } from './trains/trackGeometry';
+import { drawRailGun, railGunParts, type TrackUnder } from './units/railGunView';
 import { aliveMembers } from '../sim/formulas';
 import { Ground } from '../sim/terrain';
 import type { Unit } from '../sim/types';
@@ -454,7 +455,15 @@ export class UnitViews implements ViewHost {
     const life = spec.vehicle ? 75 : 40;
     const pos = new THREE.Vector3(v.x, v.y, v.z);
     if (spec.body) this.addCorpse({ key: spec.body, m: body, color: v.color, wreck: true, maxLife: life, smoke: spec.vehicle, pos });
-    if (spec.turret) {
+    if (RAIL_GUNS[v.unitType]) {
+      // (its barrel sinks)
+      const mount = new THREE.Matrix4();
+      const barrel = new THREE.Matrix4();
+      body.elements[13] += RAIL_TOP_M;
+      railGunParts(v, body, 0.25, mount, barrel);
+      this.addCorpse({ key: `railMount:${v.unitType}`, m: mount, color: v.color, wreck: true, maxLife: life, smoke: false, pos });
+      this.addCorpse({ key: `railBarrel:${v.unitType}`, m: barrel, color: v.color, wreck: true, maxLife: life, smoke: false, pos });
+    } else if (spec.turret) {
       const t = this.turretMatrix(v, body, new THREE.Matrix4(), spec.vehicle ? (Math.random() - 0.5) * 1.2 : 0);
       this.addCorpse({ key: spec.turret, m: t, color: v.color, wreck: true, maxLife: life, smoke: false, pos });
     }
@@ -785,8 +794,8 @@ export class UnitViews implements ViewHost {
       if (!v.spec.turret || !v.onScreen) continue;
       // (a railway gun's muzzle is a long way from its middle)
       const fore = RAIL_GUNS[v.unitType]?.muzzleM ?? 0;
-      const dx = v.x + Math.cos(v.heading) * fore - x;
-      const dz = v.z + Math.sin(v.heading) * fore - z;
+      const dx = v.x + Math.cos(v.turretYaw) * fore - x;
+      const dz = v.z + Math.sin(v.turretYaw) * fore - z;
       const d = dx * dx + dz * dz;
       if (d < bd) {
         bd = d;

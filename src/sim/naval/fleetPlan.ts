@@ -31,7 +31,7 @@ export const FLEET = {
   /** Not more than this share of the destroyers goes with supply and merchant ships. */
   escorts: 0.5,
   /** Shelling the land (squads.bestStation): the least worth of all that lies in reach a ship goes there for, a mark x `frontMul` where own troops are near; how far a ship alone and a squadron go for troops (m); off the coast without a shot for this long: another place (s). */
-  shellWorth: 7, frontMul: 1.7, frontM: 320, shoreM: 1600, squadShoreM: 9000, blindS: 90,
+  shellWorth: 280, frontMul: 1.7, frontM: 320, shoreM: 1600, squadShoreM: 9000, blindS: 90,
   /** From this game second on it keeps two troop ships. */
   secondLiftS: 1200,
   /** Destroyers that go with a troop ship; a squadron on the coast this near by sea to the beach of a landing goes there to shell it (m); one of the destroyers goes for no enemy farther from the troop ship than `wardM`. */
@@ -42,7 +42,7 @@ export const FLEET = {
   wayM: 900,
   blockadeWorth: 2,
   /** A port's working battery in a fight at sea, in destroyers; what silencing one gains (as `shellWorth`). */
-  batteryShips: 1.2, batteryWorth: 24,
+  batteryShips: 1.2, batteryWorth: 960,
   /** The destroyers of a squadron go in against an enemy within this distance (m). */
   chargeM: 1300,
   /** A fleet worth less than `below` of the strongest enemy fleet it knows of stays at its home port and goes only for what comes within `roamM` of it, outside its guns, whatever the ship, only while `band` destroyers of its own command are fit for sea, and `sally` times as strong as what is there, submarines counted in full; at `above` it puts to sea again. It builds `guard` destroyers before anything dearer. The heavy guns there count as `homeWorth` destroyers in a fight under them. */

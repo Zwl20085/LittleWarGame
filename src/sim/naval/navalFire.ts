@@ -9,6 +9,7 @@ import type { Place, Projectile, Unit, V3 } from '../types';
 import { DEG, angleDiff, dist, headingTo, turnToward, type V2 } from '../vec';
 import type { World } from '../world';
 import { takePrize } from './seaTrade';
+import { fairGame } from '../pactRules';
 import { nearHq, shoreMarks } from './shore';
 import { BATTERY, HOME_PORT, TORPEDO, batteryAgainst, dived, harbourOf, hasTubes, homeWorks, hullDist, isMerchant, isSubmarine, isWarship, navyOf, seaRange, specOf } from './ships';
 
@@ -114,7 +115,9 @@ function pickTarget(world: World, u: Unit, w: WeaponDef, mute: readonly Mute[]):
   if (u.ammo <= NAVAL_FIRE.keepAmmo) return null;
   // (before a battery too, and before what the staff sent her for: it is seen for a moment only)
   for (const k of shoreMarks(world, u.owner)) if (k.truck && dist(u.pos, k.at) >= w.minRange && free(k.at)) return { at: k.at, ship: null, battery: false, told: false };
-  for (const h of quays) if (free(h.quay)) return { at: h.quay, ship: null, battery: true, told: false };
+  // (by herself not at one of a side that is let be; the player's word may)
+  const letBe = (h: { readonly place: string }): boolean => { const p = world.places.find((q) => q.id === h.place); return !p || !fairGame(world, u.owner, placeOwner(world, p)); };
+  for (const h of quays) if (!letBe(h) && free(h.quay)) return { at: h.quay, ship: null, battery: true, told: false };
   if (place) return place;
   const t = s.task;
   if (t.kind === 'support' && t.shots === 0 && free(t.at) && shoreMarks(world, u.owner).some((k) => k.seen && dist(k.at, t.at) < NAVAL_FIRE.muteM)) return { at: t.at, ship: null, battery: false, told: false };
