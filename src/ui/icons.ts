@@ -4,38 +4,9 @@
  */
 
 import { SHIP_GLYPH } from '../render/ships/shipGlyph';
+import { UNIT_CARDS } from '../render/unitCards';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/** NATO-flavoured frame symbol (matches the 3D counters in render/icons.ts). viewBox 0 0 36 24. */
-const NATO: Record<string, string> = {
-  infantry: '<path d="M3 3L33 21M3 21L33 3"/>',
-  // NATO motorized infantry: the infantry cross over two wheels.
-  motor_inf: '<path d="M3 3L33 15M3 15L33 3"/><circle cx="12" cy="19" r="2.5" class="f"/><circle cx="24" cy="19" r="2.5" class="f"/>',
-  recon: '<path d="M3 21L33 3"/>',
-  mg: '<path d="M3 3L33 21M3 21L33 3"/><circle cx="18" cy="5" r="2" class="f"/>',
-  engineer: '<path d="M8 18V8H28V18M18 8V18"/>',
-  at_gun: '<path d="M8 20L18 5L28 20M18 5V20"/>',
-  aa_gun: '<path d="M10 20A8 8 0 0 1 26 20M18 12V4M14 8L18 4L22 8"/>',
-  mortar: '<circle cx="18" cy="16" r="3"/><path d="M18 13V4M14 8L18 4L22 8"/>',
-  light_tank: '<ellipse cx="18" cy="12" rx="11" ry="5"/>',
-  medium_tank: '<ellipse cx="18" cy="12" rx="11" ry="5"/><ellipse cx="18" cy="12" rx="6" ry="2"/>',
-  heavy_tank: '<ellipse cx="18" cy="12" rx="11" ry="5"/><ellipse cx="18" cy="12" rx="6" ry="2"/><ellipse cx="18" cy="12" rx="2" ry="1" class="f"/>',
-  howitzer: '<circle cx="18" cy="12" r="4" class="f"/>',
-  // Rocket artillery: the gun's dot under two chevrons.
-  salvo_launcher: '<circle cx="18" cy="18" r="3" class="f"/><path d="M11 12L18 6L25 12M11 8L18 2L25 8"/>',
-  // Ballistic missile: a missile standing on its truck.
-  // Tactical missiles: two small ones on their truck.
-  tactical_launcher: '<path d="M4 19H32"/><path d="M11 19V10L13.5 5L16 10V19ZM20 19V10L22.5 5L25 10V19Z" class="f"/>',
-  missile_launcher: '<path d="M4 19H32"/><path d="M15 19V8L18 2L21 8V19Z" class="f"/><path d="M15 14L11 18M21 14L25 18"/>',
-  // Railway guns: the gun's dot on a track, one, two or three strokes for its size.
-  rail_gun_light: '<path d="M3 19H33M8 17V21M18 17V21M28 17V21"/><circle cx="18" cy="12" r="3.5" class="f"/><path d="M18 8V3"/>',
-  rail_gun_heavy: '<path d="M3 19H33M8 17V21M18 17V21M28 17V21"/><circle cx="18" cy="12" r="3.5" class="f"/><path d="M15.5 8V3M20.5 8V3"/>',
-  rail_gun_super: '<path d="M3 19H33M8 17V21M18 17V21M28 17V21"/><circle cx="18" cy="12" r="4" class="f"/><path d="M13 8V3M18 7V2M23 8V3"/>',
-  supply_truck: '<path d="M3 12H33"/><circle cx="11" cy="18" r="2.5"/><circle cx="25" cy="18" r="2.5"/>',
-  // Front commander: headquarters pennant on its staff.
-  commander: '<path d="M11 20V4"/><path d="M11 4.5H27L23 8.5L27 12.5H11Z" class="f"/><path d="M7 20H15"/>',
-};
 
 /** Side silhouettes, viewBox 0 0 64 26, drawn in currentColor. */
 const SIL: Record<string, string> = {
@@ -95,8 +66,12 @@ const SIL: Record<string, string> = {
     + '<rect x="42" y="1.5" width="1.4" height="23.5"/><path d="M43.4 2.5h15l-4 4.5 4 4.5h-15z"/><path d="M38 24.5h10v1.5H38z"/>',
 };
 
+/** The frame and the sign of a type (the counters over the map show the same one: render/icons.ts). */
 export function natoSymbol(unitId: string): SVGSVGElement {
-  return svg('0 0 36 24', 'nato', `<rect x="1.5" y="1.5" width="33" height="21" rx="1.5"/>${NATO[unitId] ?? (SHIP_GLYPH[unitId] ? `<path class="f" transform="translate(4 6.5) scale(.58)" d="${SHIP_GLYPH[unitId]}"/>` : '')}`);
+  const sign = UNIT_CARDS[unitId]?.sign;
+  const glyph = SHIP_GLYPH[unitId];
+  const art = sign ? `${sign.line ? `<path d="${sign.line}"/>` : ''}${sign.solid ? `<path d="${sign.solid}" class="f"/>` : ''}` : glyph ? `<path class="f" transform="translate(4 6.5) scale(.58)" d="${glyph}"/>` : '';
+  return svg('0 0 36 24', 'nato', `<rect x="1.5" y="1.5" width="33" height="21" rx="1.5"/>${art}`);
 }
 
 export function silhouette(unitId: string): SVGSVGElement {

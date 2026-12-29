@@ -1,3 +1,4 @@
+import type { UnitArm } from '../../data/types';
 import { inTheAir, knowsPlane } from '../../sim/air';
 import type { PlaneKind } from '../../sim/airTable';
 import type { LogEntry, Unit } from '../../sim/types';
@@ -85,14 +86,13 @@ export const WIRE = {
 } as const;
 
 type Arm = 'foot' | 'engineer' | 'recon' | 'mg' | 'at' | 'mortar' | 'howitzer' | 'salvo' | 'aa' | 'tank' | 'truck' | 'commander' | 'tactical' | 'missile' | 'railgun' | 'warship' | 'submarine' | 'carrier' | 'hauler' | 'trooper' | 'merchant' | 'other';
-const ARMS: Readonly<Record<string, Arm>> = {
-  infantry: 'foot', motor_inf: 'foot', engineer: 'engineer', recon: 'recon', mg: 'mg', at_gun: 'at', mortar: 'mortar', howitzer: 'howitzer', salvo_launcher: 'salvo',
-  aa_gun: 'aa', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank', supply_truck: 'truck', commander: 'commander', supply_ship: 'hauler', troop_ship: 'trooper',
-  tactical_launcher: 'tactical', missile_launcher: 'missile', rail_gun_light: 'railgun', rail_gun_heavy: 'railgun', rail_gun_super: 'railgun',
-  submarine: 'submarine', carrier: 'carrier', merchant_ship: 'merchant',
+/** How the telegrams speak of an arm (units.csv `arm`). */
+const VOICE: Readonly<Record<UnitArm, Arm>> = {
+  infantry: 'foot', motor_inf: 'foot', engineer: 'engineer', recon: 'recon', mg: 'mg', at_gun: 'at', mortar: 'mortar', howitzer: 'howitzer', salvo_launcher: 'salvo', tactical_launcher: 'tactical',
+  missile_launcher: 'missile', aa_gun: 'aa', tank: 'tank', rail_gun: 'railgun', supply_truck: 'truck', commander: 'commander', train: 'other',
+  destroyer: 'warship', battleship: 'warship', submarine: 'submarine', carrier: 'carrier', supply_ship: 'hauler', troop_ship: 'trooper', merchant_ship: 'merchant',
 };
-/** The arm of a type; one this list does not know speaks only for itself (a warship excepted). */
-export const armOf = (u: Pick<Unit, 'def' | 'primary'>): Arm => ARMS[u.def.id] ?? (u.def.role === 'ship' ? (u.primary ? 'warship' : 'hauler') : 'other');
+export const armOf = (u: Pick<Unit, 'def'>): Arm => VOICE[u.def.arm];
 const ON_FOOT: ReadonlySet<Arm> = new Set(['foot', 'engineer', 'recon', 'mg', 'commander']);
 const GUNS: ReadonlySet<Arm> = new Set(['at', 'mortar', 'howitzer', 'salvo', 'aa', 'tactical', 'missile', 'railgun']);
 /** The tags of the lines it may send (wire/deck.ts). */
@@ -100,9 +100,9 @@ export const groupOfArm = (u: Unit): string => { const a = armOf(u); return u.de
 /** What a side has few of, and feels the loss of for long. */
 const BIG_SHIPS: ReadonlySet<string> = new Set(['battleship', 'carrier']);
 /** Which text a loss or a kill of such a unit has. */
-const lossOf = (u: Pick<Unit, 'def' | 'primary'>): 'Foot' | 'Gun' | 'Tank' | 'Truck' | 'Ship' | 'BigShip' | 'Rail' | null => {
+const lossOf = (u: Pick<Unit, 'def'>): 'Foot' | 'Gun' | 'Tank' | 'Truck' | 'Ship' | 'BigShip' | 'Rail' | null => {
   const a = armOf(u);
-  if (u.def.role === 'ship') return BIG_SHIPS.has(u.def.id) ? 'BigShip' : 'Ship';
+  if (u.def.role === 'ship') return BIG_SHIPS.has(u.def.arm) ? 'BigShip' : 'Ship';
   return ON_FOOT.has(a) ? 'Foot' : a === 'railgun' ? 'Rail' : GUNS.has(a) ? 'Gun' : a === 'tank' ? 'Tank' : a === 'truck' ? 'Truck' : null;
 };
 /** What comes down from far off and is known by its size: the text of those it strikes, and how near it strikes them (m). */

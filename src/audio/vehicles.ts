@@ -88,8 +88,7 @@ export class VehicleSounds {
     let marchPan = 0;
     for (const u of w.aliveUnits) {
       if (u.hp <= 0) continue;
-      const cls = TANK_CLASS[u.def.id];
-      if (cls !== undefined) this.candidate(tanks, u, ear, cls, 0.05);
+      if (u.def.arm === 'tank') this.candidate(tanks, u, ear, TANK_CLASS[u.def.id] ?? 1, 0.05);
       else if (TRUCKS.has(u.def.arm)) {
         if (u.moving || u.def.arm === 'supply_truck') this.candidate(trucks, u, ear, u.id % truckDrives, 0.06);
       } else if (u.def.kind === 'infantry' && u.moving && u.rail?.stage !== 'aboard' && u.rail?.stage !== 'craft') {
