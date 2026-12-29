@@ -100,7 +100,7 @@
       const about = w.planes.filter((o) => o.id !== p.id && Math.hypot(o.x - p.x, o.z - p.z) < 260 && Math.abs(o.y - p.y) < 120);
       events.push({ k: 'shotdown', t, plane: p.id, x: p.x, z: p.z, n: about.length });
     }
-    // Aircraft taking off one behind the other, and fighters among the aircraft of an enemy: the most of them at one time.
+    // Aircraft taking off one behind the other (`heading`: the way they leave), and fighters among the aircraft of an enemy: the most of them at one time.
     for (const p of w.planes) {
       const up = p.state === 'takeoff' && p.ship === null;
       if (!up && !(p.kind === 'fighter' && (p.state === 'out' || p.state === 'over'))) continue;
@@ -111,7 +111,7 @@
       const last = events.findLast((e) => e.k === k && t - e.last < 6 && Math.hypot(e.x - p.x, e.z - p.z) < 400);
       if (last) { last.last = t; if (n > last.n) { last.n = n; last.peak = t; last.plane = p.id; } continue; }
       const field = up && w.econ.find((b) => b.id === p.base);
-      events.push({ k, t, last: t, owner: p.owner, x: field ? field.pos.x : p.x, z: field ? field.pos.z : p.z, heading: field ? field.facing : p.heading, n, peak: t, plane: p.id });
+      events.push({ k, t, last: t, owner: p.owner, x: field ? field.pos.x : p.x, z: field ? field.pos.z : p.z, heading: field ? field.facing + (p.dir < 0 ? Math.PI : 0) : p.heading, n, peak: t, plane: p.id });
     }
     if (t < nextFight) return;
     // Where the reconnaissance aircraft are.
@@ -134,7 +134,10 @@
       const near = w.spatial.query(u.pos.x, u.pos.z, 70).filter((o) => o.owner === u.owner && o.hp > 0);
       const tanks = near.filter((o) => /tank/.test(o.def.id) && o.speedNow > 1).length;
       const foot = near.filter((o) => o.def.id === 'infantry').length;
-      if (!col || tanks * 2 + Math.min(foot, 4) > col.n) col = { n: tanks * 2 + Math.min(foot, 4), x: u.pos.x, z: u.pos.z, heading: u.heading, tanks, foot, unit: u.id };
+      // (`cars`: all vehicles about it, `gap`: how near two of them are to each other: where many meet some drive into each other)
+      const cars = near.filter((o) => o.def.kind === 'vehicle');
+      const gap = Math.min(60, ...cars.flatMap((o, i) => cars.slice(i + 1).map((q) => Math.hypot(o.pos.x - q.pos.x, o.pos.z - q.pos.z))));
+      if (!col || tanks * 2 + Math.min(foot, 4) > col.n) col = { n: tanks * 2 + Math.min(foot, 4), gap, cars: cars.length, hidden: hidden(w, u.pos.x, u.pos.z), x: u.pos.x, z: u.pos.z, heading: u.heading, tanks, foot, unit: u.id };
     }
     if (col) events.push({ k: 'tanks', t, open: inOpen(w, col.x, col.z) && inOpen(w, col.x + Math.cos(col.heading) * 50, col.z + Math.sin(col.heading) * 50), ...col });
     // Squadrons under way: the warships about a large one that steer as it does, and what else swims there.

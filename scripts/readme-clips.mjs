@@ -208,6 +208,19 @@ async function film(page, war, shot, done, every) {
     };
     rig.followRate = s.plane ? 1000 : null;
     rig.follow = s.plane ? flying : s.follow ? () => { const u = w.units.get(s.follow); return u ? aside(u.pos) : null; } : null;
+    // (a ship is drawn coming round slowly to the way she lies: after the leap in time she would swing about in the picture)
+    for (const v of r.ships.views.values()) {
+      const u = w.units.get(v.id);
+      if (!u) continue;
+      v.heading = u.heading;
+      v.speed = u.speedNow;
+      v.track.n = 0;
+      v.yaw = v.model.mounts.map((m) => { // (each turret as far round as its arc lets it)
+        const rest = m.aft ? Math.PI : 0;
+        const off = Math.atan2(Math.sin(u.turret - u.heading - rest), Math.cos(u.turret - u.heading - rest));
+        return rest + Math.max(-2.35, Math.min(2.35, off));
+      });
+    }
     // (standing still: shadows, art and ground of the new place arrive)
     for (let i = 0; i < 6; i++) window.__clock.step(50);
     g.host.unranTicks = 0;
@@ -289,17 +302,17 @@ function animation(pictures, ms) {
   return chunk('RIFF', body);
 }
 
-/** The film behind the start screen: its shots melt into each other and the last into the first, so that it runs in a loop; and its first picture. */
+/** The film behind the start screen: its shots melt into each other and the last into the first, so that it runs in a loop; and its first picture. Parts are [shot, from second]: each runs to its end. */
 function film30(clip) {
   const melt = 1;
-  const shots = clip.parts.map(([shot]) => ({ dir: framesOf(shot, 'en'), secs: existsSync(framesOf(shot, 'en')) ? readdirSync(framesOf(shot, 'en')).length / 30 : 0 }));
+  const shots = clip.parts.map(([shot, from = 0]) => ({ dir: framesOf(shot, 'en'), from: Math.round(from * FPS), secs: existsSync(framesOf(shot, 'en')) ? readdirSync(framesOf(shot, 'en')).length / 30 - (from * FPS) / 30 : 0 }));
   const missing = clip.parts.filter((_, i) => !shots[i].secs);
   if (missing.length) throw new Error(`${clip.name}: no frames of ${missing.join(', ')}`);
   const reel = [...shots, { ...shots[0], secs: melt }];
   let at = 0;
   const steps = reel.slice(1).map((_, i) => { at += reel[i].secs - melt; return `[${i ? `m${i}` : '0:v'}][${i + 1}:v]xfade=duration=${melt}:offset=${at.toFixed(3)}[m${i + 1}]`; });
   const graph = `${steps.join(';')};[m${steps.length}]trim=start=${melt},setpts=PTS-STARTPTS,eq=contrast=1.06:saturation=0.88,colorbalance=rm=0.03:bm=-0.03`;
-  const reels = reel.flatMap((o) => ['-framerate', '30', '-t', o.secs.toFixed(3), '-i', `${o.dir}/%04d.jpg`]);
+  const reels = reel.flatMap((o) => ['-framerate', '30', '-start_number', String(o.from), '-t', o.secs.toFixed(3), '-i', `${o.dir}/%04d.jpg`]);
   mkdirSync(clip.film, { recursive: true });
   const to = `${clip.film}/${clip.name}.webm`;
   ffmpeg(...reels, '-filter_complex', `${graph},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`, '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
